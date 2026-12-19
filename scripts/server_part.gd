@@ -1,0 +1,21 @@
+extends StaticBody3D
+## One interactive slot/part of a server (empty socket, installed component or lid).
+## All behaviour lives in the owning ServerUnit; this body only forwards ray hits.
+
+var slot_id := ""
+var server: Node
+var interactive := true
+var chassis_only_when_loose := false
+
+func _ready() -> void:
+	collision_layer = 0 if chassis_only_when_loose else (1 if interactive else 0)
+	collision_mask = 0
+
+func get_prompt() -> String:
+	if server != null and server.has_method("part_prompt"):
+		return server.part_prompt(self)
+	return ""
+
+func interact(actor: Node) -> void:
+	if server != null and server.has_method("part_interact"):
+		server.part_interact(self, actor)
