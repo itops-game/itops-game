@@ -14,7 +14,7 @@ const PickupScript := preload("res://scripts/pickup.gd")
 const DeviceFactory := preload("res://scripts/device_factory.gd")
 const ServiceBenchScript := preload("res://scripts/service_bench.gd")
 
-const COMPONENT_TYPES := ["motherboard", "motherboard_dual", "motherboard_amd", "cpu", "cpu_amd", "cooler", "ram", "nic", "raid", "psu", "fan", "ssd", "hdd", "hdd_sled", "paste", "atx_power", "cpu_power", "fan_cable", "sata_power", "sata_data"]
+const COMPONENT_TYPES := DeviceFactory.COMPONENT_TYPES
 
 const MODEL_LAMP := preload("res://assets/models/desk_lamp.glb")
 const MODEL_MOUSE := preload("res://assets/models/mouse.glb")
@@ -80,12 +80,9 @@ var service_ghost: Node3D
 var service_ghost_slot := ""
 var service_screw_slot := ""
 var service_unscrew_slot := ""
-var service_cable_start := ""
-var service_cable_preview: Node3D
 var _svc_driver: Node3D
 var _svc_driver_spin: Node3D
 var _svc_last_pct := -1
-var _svc_last_preview_pt := Vector3(1e9, 0.0, 0.0)
 var _svc_highlight: MeshInstance3D
 var _held_visual: Node3D
 var has_screwdriver := false
@@ -326,6 +323,11 @@ func _is_descendant(node: Node, ancestor: Node) -> bool:
 
 func _spawn_model(scene: PackedScene, parent: Node, pos: Vector3, rot_y := 0.0, model_scale := 1.0) -> Node3D:
 	var n: Node3D = scene.instantiate()
+	# Remove the leads built into the office props, including the loose USB plug.
+	if scene in [MODEL_MOUSE, MODEL_LAMP, FAB_CHAIR]:
+		for lead in n.find_children("*", "Node3D", true, false):
+			if lead.name == "cable" or (scene == MODEL_MOUSE and lead.name == "usb"):
+				lead.free()
 	n.position = pos
 	n.rotation.y = deg_to_rad(rot_y)
 	if not is_equal_approx(model_scale, 1.0):
@@ -695,11 +697,9 @@ func _build_server_room() -> void:
 	# sign above the doorway
 	_add_room_sign("SERWEROWNIA", Vector3(-4.1, 2.52, -2.46), 0.0, 1.3)
 
-	# overhead cable trays running into the room
+	# empty overhead trays
 	for cx in [-7.6, -5.2]:
 		_box(Vector3(0.12, 0.05, 5.2), Vector3(cx, 2.95, -5.3), Color(0.5, 0.4, 0.18), 0.6, 0.4)
-		for ci in range(5):
-			_box(Vector3(0.04, 0.04, 4.9), Vector3(cx - 0.04 + ci * 0.016, 2.9, -5.3), Color(0.1, 0.1, 0.12))
 
 	# NOC display on the back wall (right of the racks)
 	_box(Vector3(1.7, 1.05, 0.06), Vector3(-4.35, 1.9, -7.95), Color(0.05, 0.06, 0.08), 0.3, 0.5)
@@ -792,12 +792,12 @@ func _build_offices() -> void:
 	# ---- player's private office ----
 	_add_player_office()
 
-	# ---- wall cable trunking + LAN sockets (sockets sit centred on the cover) ----
+	# Wall trunking and LAN sockets
 	var back_trunk = _add_trunking(Vector3(0.8, 1.55, -7.90), 0.0, 3.2)
-	_mount_socket(back_trunk, true)
-	_mount_socket(back_trunk, false)
+	_mount_socket(back_trunk)
+	_mount_socket(back_trunk)
 	var side_trunk = _add_trunking(Vector3(-8.995, 1.26, 0.65), 90.0, 4.9)
-	_mount_socket(side_trunk, true)
+	_mount_socket(side_trunk)
 
 func _build_storage() -> void:
 	var ph := ROOM_H
@@ -883,7 +883,7 @@ func _add_storage_details() -> void:
 	bench.position = Vector3(-5.85, 0.96, 3.05)
 	add_child(bench)
 	_service_bench = bench
-	# toolbox, spools and small parts sitting on the bench top
+	# toolbox
 	_mesh(self, Vector3(0.48, 0.17, 0.26), Vector3(-7.45, 1.015, 2.92), Color(0.55, 0.12, 0.11), 0.35, 0.45)
 	_mesh(self, Vector3(0.16, 0.025, 0.04), Vector3(-7.45, 1.11, 3.03), Color(0.10, 0.10, 0.11), 0.6, 0.35)
 	# yellow floor safety markings and mat
@@ -899,10 +899,8 @@ func _add_trunking(pos: Vector3, rot_y: float, length: float) -> Node:
 	add_child(t)
 	return t
 
-func _mount_socket(trunk: Node, wired := true) -> Node:
+func _mount_socket(trunk: Node) -> Node:
 	var s = SocketScript.new()
-	s.wired = wired
-	s.installed = true
 	s.ports = 2
 	s.trunk = trunk
 	trunk.mount_socket(s)
@@ -911,21 +909,13 @@ func _mount_socket(trunk: Node, wired := true) -> Node:
 func mount_socket_on(trunk: Node) -> void:
 	if held_device != "lan_socket":
 		return
-	if trunk.cable_count() + 2 > 8:
-		_message("W maskownicy nie ma już wolnych par")
+	if trunk.port_total() + 2 > 8:
+		_message("Brak miejsca na maskownicy")
 		return
-	var s = _mount_socket(trunk, false)
+	_mount_socket(trunk)
 	held_device = ""
 	_update_held()
-	_message("Domontowano gniazdo 2×RJ45 na maskownicy - dodano 2 kable")
-
-func trunk_cable_count() -> int:
-	var total := 0
-	for c in get_children():
-		var sc = c.get_script()
-		if sc and str(sc.resource_path).ends_with("trunking.gd"):
-			total += c.cable_count()
-	return total
+	_message("Domontowano gniazdo 2×RJ45 na maskownicy")
 
 func set_trunking_open(_node: Node, open: bool) -> void:
 	_open_trunkings = maxi(0, _open_trunkings + (1 if open else -1))
@@ -962,7 +952,7 @@ func _add_boss_desk(pos: Vector3, rot_y: float, dual := false) -> void:
 		var y := 0.62 - i * 0.175
 		_mesh(root, Vector3(0.55, 0.145, 0.020), Vector3(0.80, y, 0.485), wood, 0.0, 0.4)
 		_mesh(root, Vector3(0.18, 0.014, 0.022), Vector3(0.80, y + 0.040, 0.500), Color(0.66, 0.67, 0.70), 0.8, 0.28)
-	# cable grommet + tray
+	# desktop grommet and tray
 	_cyl(root, 0.052, 0.014, Vector3(0, 0.822, -0.30), Color(0.055, 0.055, 0.065), PI * 0.5)
 	_mesh(root, Vector3(1.55, 0.035, 0.34), Vector3(-0.15, 0.685, -0.26), Color(0.09, 0.10, 0.12), 0.2, 0.6)
 	# monitors
@@ -1789,20 +1779,9 @@ func _add_monitor(root: Node3D, origin: Vector3, variant: int, ms := 1.0) -> voi
 	screen.position = Vector3(origin.x, cy, origin.z + 0.014 * ms)
 	screen.material_override = _screen_mat(variant, ms)
 	root.add_child(screen)
-	# power LED, badge, rear cable
+	# power LED, badge
 	_mesh(root, Vector3(0.012 * ms, 0.006 * ms, 0.004 * ms), Vector3(origin.x + w * 0.5 - 0.035 * ms, cy - h * 0.5 + 0.023 * ms, zf + 0.004), Color(0.1, 0.1, 0.1), 0.0, 0.4, Color(0.2, 0.9, 0.5))
 	_mesh(root, Vector3(0.075 * ms, 0.014 * ms, 0.004 * ms), Vector3(origin.x, cy - h * 0.5 + 0.020 * ms, zf + 0.004), Color(0.42, 0.43, 0.46), 0.5, 0.3)
-	var cab := MeshInstance3D.new()
-	var cc := CylinderMesh.new()
-	cc.top_radius = 0.007 * ms
-	cc.bottom_radius = 0.007 * ms
-	cc.height = 0.26 * ms
-	cc.radial_segments = 8
-	cab.mesh = cc
-	cab.position = Vector3(origin.x + 0.09 * ms, origin.y + 0.14 * ms, origin.z - 0.055 * ms)
-	cab.rotation.x = deg_to_rad(18)
-	cab.material_override = _mat(Color(0.035, 0.035, 0.04), 0.05, 0.6)
-	root.add_child(cab)
 
 func _screen_mat(variant: int, _ms := 1.0) -> StandardMaterial3D:
 	var key := "screen_%d" % (variant % 3)
@@ -1845,17 +1824,6 @@ func _add_keyboard(root: Node3D, origin: Vector3) -> void:
 		root.add_child(q)
 	for i in range(4):
 		_mesh(root, Vector3(0.445, 0.0015, 0.003), origin + Vector3(0, 0.011, -0.062 + i * 0.036), Color(0.03, 0.03, 0.035), 0.0, 0.5)
-	var cable := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.004
-	cm.bottom_radius = 0.004
-	cm.height = 0.20
-	cm.radial_segments = 8
-	cable.mesh = cm
-	cable.position = origin + Vector3(0.10, -0.012, -0.10)
-	cable.rotation.x = deg_to_rad(86)
-	cable.material_override = _mat(Color(0.04, 0.04, 0.05), 0.0, 0.6)
-	root.add_child(cable)
 	# mouse pad + detailed mouse model
 	_mesh(root, Vector3(0.24, 0.004, 0.20), origin + Vector3(0.33, -0.008, 0.01), Color(0.045, 0.05, 0.06), 0.0, 0.82)
 	_mesh(root, Vector3(0.235, 0.002, 0.195), origin + Vector3(0.33, -0.005, 0.01), Color(0.09, 0.10, 0.13), 0.0, 0.6)
@@ -2029,19 +1997,6 @@ func _add_carton(pos: Vector3, size: Vector3, rot_y: float) -> void:
 	m.scale = Vector3(size.x / 0.387, size.y / 0.342, size.z / 0.516)
 	m.position.y = 0.1834 * (size.y / 0.342)
 	_add_collider(root, size, Vector3(0, size.y * 0.5, 0))
-
-func _add_coil(pos: Vector3) -> void:
-	var m := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.16
-	tm.outer_radius = 0.28
-	tm.rings = 24
-	tm.ring_segments = 10
-	m.mesh = tm
-	m.position = pos + Vector3(0, 0.05, 0)
-	m.rotation.x = deg_to_rad(90)
-	m.material_override = _mat(Color(0.05, 0.05, 0.06), 0.1, 0.6)
-	add_child(m)
 
 # ----------------------------------------------------------------------- hud
 func _build_hud() -> void:
@@ -2289,51 +2244,9 @@ func device_label(t: String) -> String:
 			return "Szyny montażowe"
 		"lan_socket":
 			return "Gniazdo LAN 2×RJ45"
-		"patchcord":
-			return "Patchcord RJ45"
 		"side_panel":
 			return "Panel boczny"
-		"motherboard":
-			return "Płyta główna"
-		"cpu":
-			return "Procesor"
-		"cooler":
-			return "Chłodzenie CPU"
-		"ram":
-			return "RAM"
-		"nic":
-			return "Karta sieciowa"
-		"raid":
-			return "Kontroler RAID"
-		"psu":
-			return "Zasilacz"
-		"fan":
-			return "Wentylator"
-		"ssd":
-			return "SSD"
-		"hdd":
-			return "Dysk HDD"
-		"motherboard_amd":
-			return "Płyta główna AMD"
-		"motherboard_dual":
-			return "Płyta główna 2×CPU"
-		"cpu_amd":
-			return "Procesor AMD"
-		"paste":
-			return "Pasta termoprzewodząca"
-		"atx_power":
-			return "Kabel ATX 24-pin"
-		"cpu_power":
-			return "Kabel zasilania CPU 8-pin"
-		"fan_cable":
-			return "Kabel wentylatora"
-		"sata_power":
-			return "Kabel zasilania SATA"
-		"sata_data":
-			return "Kabel danych SATA/SAS"
-		"hdd_sled":
-			return "Sanki HDD"
-	return t
+	return DeviceFactory.ServerUnitScript.label_of(t)
 
 func install_held_side_panel(rack: Node) -> bool:
 	var panel: Node3D = _held_side_panel
@@ -2551,7 +2464,10 @@ func _on_service_menu_part(pickup: Node) -> void:
 
 func _service_spawn_ghost(t: String) -> void:
 	_service_clear_ghost_visual()
-	service_ghost = DeviceFactory.make_component(t)
+	var kind := t
+	if t == "cooler" and service_server._slots.motherboard.comp == "motherboard_amd":
+		kind = "cooler_amd"
+	service_ghost = DeviceFactory.make_component(kind)
 	add_child(service_ghost)
 	service_ghost.visible = false
 	for mi in service_ghost.find_children("*", "MeshInstance3D", true, false):
@@ -2582,13 +2498,8 @@ func _service_clear_ghost_visual() -> void:
 		service_ghost.queue_free()
 	service_ghost = null
 	service_ghost_slot = ""
-	service_cable_start = ""
 	if is_instance_valid(_svc_driver):
 		_svc_driver.visible = false
-	if is_instance_valid(service_cable_preview):
-		service_cable_preview.queue_free()
-	service_cable_preview = null
-	_svc_last_preview_pt = Vector3(1e9, 0.0, 0.0)
 	if is_instance_valid(_svc_highlight):
 		_svc_highlight.visible = false
 
@@ -2681,85 +2592,14 @@ func _service_position_ghost_at_slot(slot_id: String) -> void:
 	hm.albedo_color = Color(0.2, 1.0, 0.35, 0.35)
 	hm.emission = Color(0.2, 1.0, 0.35)
 
-func _service_nearest_endpoint(t: String, screen_pos: Vector2) -> String:
-	if service_server == null or not service_server.has_method("cable_endpoint_ids"):
-		return ""
-	var pt_world := _service_plane_point(screen_pos)
-	var pt_local: Vector3 = service_server.to_local(pt_world)
-	var best := ""
-	var bestd := 0.08
-	for ep in service_server.cable_endpoint_ids(t):
-		if not service_server.endpoint_available(ep):
-			continue
-		var p: Vector3 = service_server.endpoint_pos(ep)
-		var d := Vector2(pt_local.x - p.x, pt_local.z - p.z).length()
-		if d < bestd:
-			bestd = d
-			best = str(ep)
-	return best
-
-func _service_cable_choose(ep: String) -> bool:
-	var server = service_server
-	if server == null or service_held_type == "":
-		return false
-	if service_cable_start == "":
-		service_cable_start = ep
-		_message("Zaczepiono: %s — kliknij drugie złącze" % server.endpoint_label(ep))
-		return true
-	var t := service_held_type
-	var a := service_cable_start
-	if server.connect_cables(t, a, ep):
-		if is_instance_valid(service_held_pickup):
-			_service_bench.unregister_part(service_held_pickup)
-			service_held_pickup.queue_free()
-		_service_reset_held(false)
-		_message("Podłączono: %s" % device_label(t))
-		_update_service_hud()
-		return true
-	_message("Nieprawidłowe złącza dla tego kabla")
-	return false
-
-func _service_ghost_update() -> void:
+func _service_ghost_update(screen_pos := Vector2(-1, -1)) -> void:
 	if service_held_type == "" or service_ghost == null or service_server == null:
 		return
-	var mp := get_viewport().get_mouse_position()
-	if service_held_type in ["atx_power", "cpu_power", "fan_cable", "sata_power", "sata_data"]:
-		var pt_c := _service_plane_point(mp)
-		var local_pt: Vector3 = service_server.to_local(pt_c)
-		var ep := _service_nearest_endpoint(service_held_type, mp)
-		if service_cable_start == "":
-			service_ghost.visible = true
-			service_ghost.rotation = service_server.rotation
-			service_ghost.global_position = Vector3(pt_c.x, service_server.global_position.y + 0.040, pt_c.z)
-			_svc_highlight.visible = ep != ""
-			if ep != "":
-				var ep_pos: Vector3 = service_server.to_global(service_server.endpoint_pos(ep))
-				_svc_highlight.global_position = Vector3(ep_pos.x, service_server.global_position.y + 0.032, ep_pos.z)
-				_svc_highlight.scale = Vector3(0.07, 0.004, 0.07)
-				var hm0: StandardMaterial3D = _svc_highlight.material_override
-				hm0.albedo_color = Color(0.2, 1.0, 0.35, 0.4)
-				hm0.emission = Color(0.2, 1.0, 0.35)
-		else:
-			service_ghost.visible = false
-			if local_pt.distance_to(_svc_last_preview_pt) > 0.01 or service_cable_preview == null:
-				_svc_last_preview_pt = local_pt
-				if is_instance_valid(service_cable_preview):
-					service_cable_preview.queue_free()
-				var col: Color = service_server.CABLE_COLORS.get(service_held_type, Color(0.08, 0.08, 0.09))
-				var rad := 0.0018 if service_held_type == "fan_cable" else 0.0028
-				service_cable_preview = service_server.make_cable_preview(service_server.endpoint_pos(service_cable_start), local_pt, col, rad)
-				service_server.add_child(service_cable_preview)
-			_svc_highlight.visible = ep != ""
-			if ep != "":
-				var ep_pos2: Vector3 = service_server.to_global(service_server.endpoint_pos(ep))
-				_svc_highlight.global_position = Vector3(ep_pos2.x, service_server.global_position.y + 0.032, ep_pos2.z)
-				_svc_highlight.scale = Vector3(0.07, 0.004, 0.07)
-				var hm3: StandardMaterial3D = _svc_highlight.material_override
-				hm3.albedo_color = Color(0.2, 1.0, 0.35, 0.4)
-				hm3.emission = Color(0.2, 1.0, 0.35)
-		return
+	var mp: Vector2 = get_viewport().get_mouse_position() if screen_pos.x < 0.0 else screen_pos
 	var candidates: Array = service_server.candidate_slots(service_held_type) if service_server.has_method("candidate_slots") else []
 	var hover := _service_hover_slot(mp)
+	if service_held_type == "cooler" and hover in service_server.CPU_COOLERS:
+		hover = service_server.CPU_COOLERS[hover]
 	var snapped := ""
 	if hover != "" and hover in candidates:
 		snapped = hover
@@ -2788,12 +2628,18 @@ func _service_ghost_update() -> void:
 		hm2.albedo_color = Color(1.0, 0.25, 0.2, 0.35)
 		hm2.emission = Color(1.0, 0.25, 0.2)
 
-func _service_place_ghost() -> bool:
+func _service_place_ghost(screen_pos: Vector2) -> bool:
 	if service_held_type == "":
 		return false
-	_service_ghost_update()
+	_service_ghost_update(screen_pos)
+	if not service_server.is_lid_open():
+		_message("Najpierw zdejmij pokrywę serwera")
+		return false
 	if service_ghost_slot == "":
-		_message("Umieść część nad właściwym gniazdem")
+		if service_server.candidate_slots(service_held_type).is_empty():
+			_message(service_server.install_block_reason(service_held_type))
+		else:
+			_message("Umieść część nad właściwym gniazdem")
 		return false
 	return _service_place_ghost_at(service_ghost_slot)
 
@@ -2806,7 +2652,7 @@ func _service_place_ghost_at(slot_id: String) -> bool:
 	var pickup = service_held_pickup
 	var from_slot := service_held_from_slot
 	if t == "paste":
-		if server.apply_paste():
+		if server.apply_paste(slot_id):
 			if is_instance_valid(pickup):
 				bench.unregister_part(pickup)
 				pickup.queue_free()
@@ -2817,7 +2663,7 @@ func _service_place_ghost_at(slot_id: String) -> bool:
 		_message(server.install_block_reason("paste"))
 		return false
 	if not server.install_into(slot_id, t):
-		_message("Nie udało się zamontować: %s" % device_label(t))
+		_message(server.install_block_reason(t))
 		return false
 	if from_slot == slot_id:
 		server.set_slot_screw(slot_id, service_held_from_screw)
@@ -2825,9 +2671,9 @@ func _service_place_ghost_at(slot_id: String) -> bool:
 		bench.unregister_part(pickup)
 		pickup.queue_free()
 	_service_reset_held(false)
-	if slot_id == "motherboard" or slot_id == "psu":
+	if slot_id == "motherboard" or slot_id.begins_with("psu"):
 		service_screw_slot = slot_id
-		_message("Położono %s — przytrzymaj [LPM] nad nią, aby przykręcić" % device_label(t))
+		_message("Położono %s — przytrzymaj [LPM] nad częścią, aby ją przykręcić" % device_label(t))
 	else:
 		_message("Zamontowano: %s" % device_label(t))
 	_update_service_hud()
@@ -2890,11 +2736,7 @@ func _service_update_driver() -> void:
 	_service_ensure_driver()
 	var s: Dictionary = service_server._slots[slot_id]
 	var prog := float(s.get("screw", 0.0))
-	var pts: Array = []
-	if slot_id == "motherboard":
-		pts = [Vector3(-0.11, 0.006, -0.15), Vector3(0.11, 0.006, -0.15), Vector3(-0.11, 0.006, 0.15), Vector3(0.11, 0.006, 0.15)]
-	else:
-		pts = [Vector3(-0.020, 0.040, -0.08), Vector3(0.020, 0.040, -0.08), Vector3(-0.020, 0.040, 0.08), Vector3(0.020, 0.040, 0.08)]
+	var pts: Array = service_server.screw_points(slot_id)
 	var idx := clampi(int(prog * 4.0), 0, 3)
 	var target: Vector3 = service_server.to_global(s.pos + pts[idx])
 	_svc_driver.visible = true
@@ -2973,7 +2815,10 @@ func _update_service_hud() -> void:
 			any = true
 			var b := Button.new()
 			b.text = device_label(str(p.device_type))
-			b.custom_minimum_size = Vector2(0, 34)
+			b.tooltip_text = b.text
+			b.add_theme_font_size_override("font_size", 13)
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			b.custom_minimum_size = Vector2(0, 42)
 			b.pressed.connect(_on_service_menu_part.bind(p))
 			service_list.add_child(b)
 	if not any:
@@ -2982,23 +2827,6 @@ func _update_service_hud() -> void:
 		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_style(empty_lbl, 13, Color(0.75, 0.82, 0.90))
 		service_list.add_child(empty_lbl)
-
-func _service_install_pickup(pickup: Node) -> bool:
-	var server = service_server
-	var bench = _service_bench
-	if server == null or not is_instance_valid(server) or bench == null or not is_instance_valid(bench):
-		return false
-	var t: String = str(pickup.get("device_type"))
-	var slot_id: String = server.find_install_slot(t) if server.has_method("find_install_slot") else ""
-	if slot_id == "":
-		_message(server.install_block_reason(t) if server.has_method("install_block_reason") else "Brak wolnego gniazda")
-		return false
-	bench.unregister_part(pickup)
-	pickup.queue_free()
-	server.install_into(slot_id, t)
-	_message("Zamontowano: %s" % device_label(t))
-	_update_service_hud()
-	return true
 
 func _service_put_held_on_bench() -> bool:
 	if service_held_type == "" or not is_instance_valid(_service_bench):
@@ -3031,26 +2859,18 @@ func _service_remove_hovered() -> void:
 	var occupied: bool = str(server._slots[sid].get("comp", "")) != "" or str(server._slots[sid].get("state", "empty")) != "empty"
 	if not occupied:
 		return
-	if (sid == "motherboard" or sid == "psu") and float(server._slots[sid].get("screw", 1.0)) >= 1.0:
+	if server._removal_blocker(sid) != "":
+		_message("Najpierw wyjmij: %s" % server._removal_blocker(sid))
+		return
+	if (sid == "motherboard" or sid.begins_with("psu")) and float(server._slots[sid].get("screw", 1.0)) >= 1.0:
 		service_unscrew_slot = sid
 		service_screw_slot = ""
 		_message("Przytrzymaj [LPM] nad komponentem, aby odkręcić")
-		return
-	if server._removal_blocker(sid) != "":
-		_message("Najpierw wyjmij: %s" % server._removal_blocker(sid))
 		return
 	_service_take_out_to_ghost(sid)
 
 func _service_click(screen_pos: Vector2 = Vector2(-1, -1)) -> void:
 	if not service_active or player == null or player.cam == null:
-		return
-	if service_held_type in ["atx_power", "cpu_power", "fan_cable", "sata_power", "sata_data"]:
-		var mp2 := get_viewport().get_mouse_position() if screen_pos.x < 0.0 else screen_pos
-		var ep2 := _service_nearest_endpoint(service_held_type, mp2)
-		if ep2 == "":
-			_message("Celuj w złącze tego kabla na serwerze")
-			return
-		_service_cable_choose(ep2)
 		return
 	# holding a part: place it where the ghost currently snaps, or put it on the bench
 	if service_held_type != "":
@@ -3059,7 +2879,7 @@ func _service_click(screen_pos: Vector2 = Vector2(-1, -1)) -> void:
 		if colh != null and colh == _service_bench:
 			_service_put_held_on_bench()
 			return
-		_service_place_ghost()
+		_service_place_ghost(mp3)
 		return
 	var col = null
 	if screen_pos.x >= 0.0:
@@ -3097,7 +2917,11 @@ func _service_click(screen_pos: Vector2 = Vector2(-1, -1)) -> void:
 		if not occupied:
 			_message("Wybierz część z menu po lewej lub kliknij ją na stole")
 			return
-		if sid == "motherboard" or sid == "psu":
+		var blocker: String = server._removal_blocker(sid)
+		if blocker != "":
+			_message("Najpierw wyjmij: %s" % blocker)
+			return
+		if sid == "motherboard" or sid.begins_with("psu"):
 			var sc := float(server._slots[sid].get("screw", 1.0))
 			if sc >= 1.0:
 				service_unscrew_slot = sid
@@ -3107,10 +2931,6 @@ func _service_click(screen_pos: Vector2 = Vector2(-1, -1)) -> void:
 				service_screw_slot = sid
 				service_unscrew_slot = ""
 				_message("Przytrzymaj [LPM] nad komponentem, aby przykręcić")
-			return
-		var blocker: String = server._removal_blocker(sid)
-		if blocker != "":
-			_message("Najpierw wyjmij: %s" % blocker)
 			return
 		_service_take_out_to_ghost(sid)
 		return
@@ -3217,28 +3037,10 @@ func _spawn_held_visual(type: String) -> void:
 		_hold_box(root, Vector3(0.045, 0.045, 0.020), Vector3(0.13, -0.05, 0.020), Color(0.52, 0.53, 0.56))
 	elif type in COMPONENT_TYPES:
 		var comp: Node3D = DeviceFactory.make_component(type)
-		var cs := 0.55 if type == "motherboard" else 0.7
+		var cs := 0.55 if type.begins_with("motherboard") else 0.7
 		comp.scale = Vector3(cs, cs, cs)
 		comp.rotation_degrees = Vector3(8.0, -6.0, 0.0)
 		root.add_child(comp)
-	elif type == "patchcord":
-		var coil := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.05
-		tm.outer_radius = 0.09
-		tm.rings = 24
-		tm.ring_segments = 8
-		coil.mesh = tm
-		coil.rotation.x = deg_to_rad(90)
-		coil.material_override = _mat(Color(0.10, 0.22, 0.52), 0.05, 0.55)
-		root.add_child(coil)
-		var plug := MeshInstance3D.new()
-		var pb := BoxMesh.new()
-		pb.size = Vector3(0.03, 0.02, 0.045)
-		plug.mesh = pb
-		plug.position = Vector3(0.0, -0.02, 0.02)
-		plug.material_override = _mat(Color(0.8, 0.8, 0.78), 0.0, 0.45)
-		root.add_child(plug)
 	elif type == "lan_socket":
 		var plate := MeshInstance3D.new()
 		var cb := BoxMesh.new()
@@ -4430,17 +4232,9 @@ func _debug_bench_flow() -> void:
 	for i in range(4):
 		_service_screw_tick(0.3)
 	print("[BENCHTEST] mb_rescrewed=", server._slots["motherboard"].get("screw", 0.0))
-	held_device = "atx_power"
-	_update_held()
-	print("[BENCHTEST] place_atx_on_bench=", place_component_on_bench(bench), " bench_parts=", bench.part_pickups.size())
-	var atx_pickup = null
-	for p in bench.part_pickups:
-		if str(p.device_type) == "atx_power":
-			atx_pickup = p
-	if atx_pickup != null:
-		_service_pickup_ghost_from_bench(atx_pickup)
-		_service_cable_choose("psu_out")
-		print("[BENCHTEST] cable_atx_connected=", _service_cable_choose("mb_atx"), " has=", server._cables.has("atx_power:mb_atx"))
+	print("[BENCHTEST] incompatible_blocked=", not server.install_into("cpu2", "cpu_amd"))
+	print("[BENCHTEST] second_cpu=", server.install_into("cpu2", "cpu"), " paste=", server.apply_paste("cpu2"), " cooler=", server.install_into("cooler2", "cooler"))
+	print("[BENCHTEST] nic=", server.install_into("nic", "nic"), " gpu=", server.install_into("raid", "gpu"), " nvme=", server.install_into("nvme", "nvme"))
 	print("[BENCHTEST] service_active_at_shot=", service_active)
 	# park the camera fully top-down, zoomed in, for the screenshot (mode stays on)
 	var sc: Vector3 = server.global_position

@@ -16,10 +16,7 @@ func _ready() -> void:
 	if device_type == "lan_socket":
 		bs.size = Vector3(0.24, 0.06, 0.20)
 		col.position = Vector3(0, 0.03, 0)
-	elif device_type == "patchcord":
-		bs.size = Vector3(0.28, 0.05, 0.28)
-		col.position = Vector3(0, 0.02, 0)
-	elif device_type in ["motherboard", "motherboard_dual", "motherboard_amd", "cpu", "cpu_amd", "cooler", "ram", "nic", "raid", "psu", "fan", "ssd", "hdd", "hdd_sled", "paste", "atx_power", "cpu_power", "fan_cable", "sata_power", "sata_data"]:
+	elif device_type in DeviceFactory.COMPONENT_TYPES:
 		bs.size = Vector3(0.34, 0.10, 0.34)
 		col.position = Vector3(0, 0.05, 0)
 	else:
@@ -39,13 +36,10 @@ func _build() -> void:
 	elif device_type == "lan_socket":
 		_build_lan_socket()
 		_label = "Gniazdo LAN 2×RJ45"
-	elif device_type == "patchcord":
-		_build_patchcord()
-		_label = "Patchcord RJ45"
-	elif device_type in ["motherboard", "motherboard_dual", "motherboard_amd", "cpu", "cpu_amd", "cooler", "ram", "nic", "raid", "psu", "fan", "ssd", "hdd", "hdd_sled", "paste", "atx_power", "cpu_power", "fan_cable", "sata_power", "sata_data"]:
+	elif device_type in DeviceFactory.COMPONENT_TYPES:
 		var comp: Node3D = DeviceFactory.make_component(device_type)
 		comp.position.y = 0.02
-		var cs := 0.85 if device_type != "motherboard" else 0.75
+		var cs := 0.85 if not device_type.begins_with("motherboard") else 0.75
 		comp.scale = Vector3(cs, cs, cs)
 		comp.rotation_degrees = Vector3(0, -14, 0)
 		add_child(comp)
@@ -82,32 +76,6 @@ func _build_lan_socket() -> void:
 	_add_box(Vector3(0.20, 0.022, 0.15), Vector3(0, 0.011, 0), Color(0.87, 0.88, 0.90))
 	for px in [-0.035, 0.035]:
 		_add_box(Vector3(0.045, 0.010, 0.038), Vector3(px, 0.024, 0.005), Color(0.10, 0.10, 0.12))
-	# loose cable tail
-	var cable := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.006
-	cm.bottom_radius = 0.006
-	cm.height = 0.12
-	cm.radial_segments = 8
-	cable.mesh = cm
-	cable.rotation_degrees = Vector3(0, 0, 90)
-	cable.position = Vector3(0.14, 0.008, 0.0)
-	cable.material_override = _mat(Color(0.10, 0.22, 0.52), 0.05, 0.55)
-	add_child(cable)
-
-func _build_patchcord() -> void:
-	var coil := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.07
-	tm.outer_radius = 0.12
-	tm.rings = 24
-	tm.ring_segments = 8
-	coil.mesh = tm
-	coil.rotation_degrees = Vector3(90, 0, 0)
-	coil.position = Vector3(0, 0.014, 0)
-	coil.material_override = _mat(Color(0.10, 0.22, 0.52), 0.05, 0.55)
-	add_child(coil)
-	_add_box(Vector3(0.028, 0.018, 0.040), Vector3(0.0, 0.014, 0.10), Color(0.80, 0.80, 0.78))
 
 func _build_marker() -> void:
 	var ring := MeshInstance3D.new()
@@ -137,47 +105,7 @@ func _device_label(t: String) -> String:
 			return "Panel krosowy"
 		"router":
 			return "Router"
-		"motherboard":
-			return "Płyta główna"
-		"cpu":
-			return "Procesor"
-		"cooler":
-			return "Chłodzenie CPU"
-		"ram":
-			return "RAM"
-		"nic":
-			return "Karta sieciowa"
-		"raid":
-			return "Kontroler RAID"
-		"psu":
-			return "Zasilacz"
-		"fan":
-			return "Wentylator"
-		"ssd":
-			return "SSD"
-		"hdd":
-			return "Dysk HDD"
-		"motherboard_amd":
-			return "Płyta główna AMD"
-		"motherboard_dual":
-			return "Płyta główna 2×CPU"
-		"cpu_amd":
-			return "Procesor AMD"
-		"paste":
-			return "Pasta termoprzewodząca"
-		"atx_power":
-			return "Kabel ATX 24-pin"
-		"cpu_power":
-			return "Kabel zasilania CPU 8-pin"
-		"fan_cable":
-			return "Kabel wentylatora"
-		"sata_power":
-			return "Kabel zasilania SATA"
-		"sata_data":
-			return "Kabel danych SATA/SAS"
-		"hdd_sled":
-			return "Sanki HDD"
-	return t
+	return DeviceFactory.ServerUnitScript.label_of(t)
 
 func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")

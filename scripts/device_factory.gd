@@ -1,6 +1,7 @@
 extends RefCounted
 
 const ServerUnitScript := preload("res://scripts/server_unit.gd")
+const COMPONENT_TYPES := ServerUnitScript.LABELS
 
 const S := Vector3(0.46, 0.042, 0.6)
 

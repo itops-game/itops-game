@@ -100,7 +100,6 @@ func _build_cabinet() -> void:
 	_part(Vector3(W, 0.05, D), Vector3(0, 0.10, 0), dark)
 	_part(Vector3(W, 0.06, D), Vector3(0, H - 0.03, 0), metal)
 	# deep front door frame: the door sits ~15 cm ahead of the front uprights
-	# so cables/plugs on the front devices have room to bend inside the glass
 	var frame_z0 := D * 0.5
 	var frame_z1 := D * 0.5 + 0.15
 	var frame_zc := (frame_z0 + frame_z1) * 0.5
@@ -176,10 +175,6 @@ func _build_cabinet() -> void:
 		grille_xf.append(Transform3D(Basis(), Vector3(0, H - 0.14 - i * 0.022, D * 0.5 - 0.02)))
 	_mm(Vector3(0.4, 0.012, 0.012), grille_xf, Color(0.03, 0.03, 0.04))
 
-	# cable bundle at the back-bottom
-	var cable_colors := [Color(0.1, 0.3, 0.8), Color(0.8, 0.2, 0.2), Color(0.2, 0.6, 0.3), Color(0.7, 0.6, 0.1)]
-	for i in cable_colors.size():
-		_part(Vector3(0.03, 0.5, 0.03), Vector3(-0.18 + i * 0.05, 0.32, -D * 0.5 + 0.1), cable_colors[i])
 
 	# front glass door
 	var door = DoorScript.new()
@@ -465,7 +460,7 @@ func _attach_slide_rails(dev: Node3D) -> void:
 		dev.add_child(tab)
 
 func install_device(type: String, slot: int) -> Node3D:
-	if type in ["motherboard", "cpu", "cooler", "ram", "nic", "raid", "psu", "fan", "ssd", "hdd", "hdd_sled"]:
+	if type in DeviceFactory.COMPONENT_TYPES:
 		return null
 	if not is_slot_free(slot):
 		return null
@@ -556,7 +551,7 @@ func get_prompt() -> String:
 	var held: bool = g != null and g.held_device != ""
 	if held and g.held_device == "side_panel":
 		return "[E] Przykręć panel boczny do %s" % rack_name
-	if held and g.held_device in ["motherboard", "cpu", "cooler", "ram", "nic", "raid", "psu", "fan", "ssd", "hdd", "hdd_sled"]:
+	if held and g.held_device in DeviceFactory.COMPONENT_TYPES:
 		return "Komponent montuje się w serwerze, nie bezpośrednio w szafie"
 	if _door and not _door.is_open:
 		if held:

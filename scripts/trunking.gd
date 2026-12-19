@@ -3,19 +3,11 @@ extends StaticBody3D
 signal toggled(open: bool)
 
 var length := 4.0
-var cables := 0
 var sockets: Array = []
 var _open := false
 var _pivot: Node3D
 var _cover: Node3D
-var _cable_root: Node3D
 var _game: Node
-
-const CABLE_COLORS := [
-	Color(0.10, 0.28, 0.62), Color(0.10, 0.44, 0.62), Color(0.12, 0.50, 0.24),
-	Color(0.72, 0.68, 0.58), Color(0.55, 0.20, 0.55), Color(0.20, 0.55, 0.50),
-	Color(0.62, 0.32, 0.12), Color(0.38, 0.38, 0.42),
-]
 
 func _ready() -> void:
 	collision_layer = 1
@@ -60,11 +52,6 @@ func _build() -> void:
 	gutter.material_override = _mat(inner, 0.1, 0.65)
 	add_child(gutter)
 
-	# structured cabling (rebuilt from `cables`) hidden until the cover is removed
-	_cable_root = Node3D.new()
-	_cable_root.visible = false
-	add_child(_cable_root)
-	_rebuild_cables()
 
 	# front cover is a separate panel that can be pulled off
 	_pivot = Node3D.new()
@@ -103,32 +90,6 @@ func _build() -> void:
 	col.position = Vector3(0, 0, 0.05)
 	add_child(col)
 
-func _rebuild_cables() -> void:
-	for c in _cable_root.get_children():
-		c.queue_free()
-	for i in cables:
-		var cable := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.008
-		cm.bottom_radius = 0.008
-		cm.height = length - 0.10
-		cm.radial_segments = 8
-		cable.mesh = cm
-		cable.rotation.z = deg_to_rad(90)
-		cable.position = Vector3(0, -0.038 + (i % 3) * 0.024, 0.058 + (i % 4) * 0.003)
-		cable.material_override = _mat(CABLE_COLORS[i % CABLE_COLORS.size()], 0.05, 0.55)
-		_cable_root.add_child(cable)
-
-func set_cable_count(n: int) -> void:
-	cables = maxi(0, n)
-	_rebuild_cables()
-
-func add_cable(n := 1) -> void:
-	set_cable_count(cables + n)
-
-func cable_count() -> int:
-	return cables
-
 func port_total() -> int:
 	var t := 0
 	for s in sockets:
@@ -141,14 +102,10 @@ func is_open() -> bool:
 
 func toggle() -> void:
 	_open = not _open
-	if _open:
-		_cable_root.visible = true
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	var target := Vector3(0, -1.42, 0.09) if _open else Vector3.ZERO
 	tw.tween_property(_cover, "position", target, 0.5)
 	tw.parallel().tween_property(_cover, "rotation:x", deg_to_rad(84.0) if _open else 0.0, 0.5)
-	if not _open:
-		tw.tween_callback(func(): _cable_root.visible = false)
 	if _game and _game.has_method("set_trunking_open"):
 		_game.set_trunking_open(self, _open)
 	toggled.emit(_open)
@@ -165,18 +122,18 @@ func mount_socket(sock: Node3D) -> void:
 	add_child(sock)
 	sock.position = Vector3(socket_offset(idx), 0.0, 0.078)
 	sock.rotation.y = 0.0
-	add_cable(int(sock.ports))
 
 func detach_socket(sock: Node3D) -> void:
 	sockets.erase(sock)
-	set_cable_count(cables - int(sock.ports))
+	for i in sockets.size():
+		sockets[i].position.x = socket_offset(i)
 
 func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
 	if g and g.held_device == "lan_socket":
-		if cables + 2 <= CABLE_COLORS.size():
+		if port_total() + 2 <= 8:
 			return "[E] Domontuj gniazdo LAN (2×RJ45) na maskownicy"
-		return "Brak wolnych par w maskownicy"
+		return "Brak miejsca na maskownicy"
 	return "[E] Załóż maskownicę" if _open else "[E] Zdejmij maskownicę"
 
 func interact(_actor: Node) -> void:

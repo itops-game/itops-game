@@ -5,7 +5,7 @@ extends StaticBody3D
 var placed_server: Node3D = null
 var part_pickups: Array = []
 
-const COMPONENT_TYPES := ["motherboard", "motherboard_dual", "motherboard_amd", "cpu", "cpu_amd", "cooler", "ram", "nic", "raid", "psu", "fan", "ssd", "hdd", "hdd_sled", "paste", "atx_power", "cpu_power", "fan_cable", "sata_power", "sata_data"]
+const COMPONENT_TYPES := preload("res://scripts/device_factory.gd").COMPONENT_TYPES
 const GRID_X := [-0.85, -0.58, -0.34]
 const GRID_Z := [-0.22, 0.02, 0.26]
 
@@ -16,7 +16,7 @@ func _ready() -> void:
 	var bs := BoxShape3D.new()
 	bs.size = Vector3(1.90, 0.02, 0.85)
 	col.shape = bs
-	col.position = Vector3(-0.25, 0.01, 0)
+	col.position = Vector3(-0.25, -0.008, 0)
 	add_child(col)
 
 func register_part(p: Node) -> void:

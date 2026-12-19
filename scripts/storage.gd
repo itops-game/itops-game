@@ -3,7 +3,15 @@ extends StaticBody3D
 const DeviceFactory := preload("res://scripts/device_factory.gd")
 const RailsFactory := preload("res://scripts/rails_factory.gd")
 
-var items: Array[String] = ["server", "switch", "toolbox", "patch", "router", "rails", "lan_socket", "patchcord", "lan_socket", "motherboard", "cpu", "cooler", "ram", "ram", "nic", "raid", "psu", "fan", "fan", "ssd", "hdd_sled", "hdd", "motherboard_dual", "motherboard_amd", "cpu_amd", "paste", "atx_power", "cpu_power", "fan_cable", "fan_cable", "fan_cable", "fan_cable", "sata_power", "sata_data", "psu"]
+var items: Array[String] = [
+	"server", "switch", "toolbox", "patch", "router",
+	"rails", "lan_socket", "lan_socket", "psu", "psu",
+	"ssd", "ssd", "hdd_sled", "hdd", "fan",
+	"motherboard", "cpu", "cpu", "cooler", "ram",
+	"motherboard_amd", "cpu_amd", "cpu_amd", "cooler", "ram",
+	"nic", "gpu", "nvme", "raid", "paste",
+	"fan", "fan", "ram", "ram", "paste",
+]
 var length := 4.4
 var _item_root: Node3D
 var _item_nodes: Array[Node3D] = []
@@ -74,23 +82,37 @@ func _build_frame() -> void:
 func _build_decor() -> void:
 	# dark backing makes the open shelving read as a storage unit
 	_add(Vector3(4.28, 2.06, 0.018), Vector3(0, 1.10, -0.282), Color(0.18, 0.20, 0.23), 0.1, 0.8)
-	# cable reel and a small switch above the top shelf (kept clear of inventory rows)
-	var reel := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.12
-	tm.outer_radius = 0.20
-	tm.rings = 22
-	tm.ring_segments = 8
-	reel.mesh = tm
-	reel.position = Vector3(0.10, 2.00, 0.02)
-	reel.rotation.x = deg_to_rad(90)
-	reel.material_override = _mat(Color(0.06, 0.06, 0.07), 0.1, 0.6)
-	add_child(reel)
-	_add(Vector3(0.34, 0.06, 0.18), Vector3(0.12, 1.96, 0.02), Color(0.12, 0.13, 0.16), 0.3, 0.5)
-	# hanging cable bundle on the side
-	for i in range(3):
-		_add(Vector3(0.025, 0.58 - i * 0.06, 0.025), Vector3(2.02, 1.10, -0.10 + i * 0.07), [Color(0.55, 0.16, 0.12), Color(0.12, 0.22, 0.52), Color(0.12, 0.42, 0.22)][i], 0.0, 0.65)
-	_add(Vector3(0.60, 0.035, 0.05), Vector3(2.02, 1.41, -0.03), Color(0.28, 0.29, 0.32), 0.4, 0.45)
+
+# Fit the tilted model above the shelf lip using its actual mesh bounds.
+func _display_part(type: String, pos: Vector3) -> Node3D:
+	var stand := Node3D.new()
+	stand.position = pos + Vector3(0, 0.095, 0.025)
+	_item_root.add_child(stand)
+	var comp := DeviceFactory.make_component(type)
+	stand.add_child(comp)
+	comp.rotation_degrees.x = 57.0
+	if type in ["ram", "nvme", "nic", "gpu", "raid"]:
+		comp.rotate_object_local(Vector3.UP, PI * 0.5)
+	if type == "ram":
+		comp.rotate_object_local(Vector3.BACK, PI * 0.5)
+	var bounds := AABB()
+	for mesh in comp.find_children("*", "MeshInstance3D", true, false):
+		var local: Transform3D = stand.global_transform.affine_inverse() * mesh.global_transform
+		var box: AABB = local * mesh.get_aabb()
+		bounds = bounds.merge(box) if bounds.has_surface() else box
+	var factor := minf(2.2, minf(0.19 / maxf(bounds.size.y, 0.001), 0.42 / maxf(bounds.size.x, 0.001)))
+	comp.scale = Vector3.ONE * factor
+	comp.position = -bounds.get_center() * factor
+	var bottom := -bounds.size.y * factor * 0.5
+	var base := MeshInstance3D.new()
+	var shape := BoxMesh.new()
+	shape.size = Vector3(maxf(0.15, bounds.size.x * factor + 0.03), 0.124 + bottom, 0.21)
+	base.mesh = shape
+	base.material_override = _mat(Color(0.085, 0.11, 0.14), 0.3, 0.5)
+	base.position.y = bottom - shape.size.y * 0.5
+	stand.add_child(base)
+	return stand
+
 
 func _refresh_items() -> void:
 	for c in _item_root.get_children():
@@ -126,27 +148,8 @@ func _refresh_items() -> void:
 			pl.material_override = _mat(Color(0.88, 0.89, 0.91), 0.1, 0.35)
 			_item_root.add_child(pl)
 			node = pl
-		elif type == "patchcord":
-			var coil := MeshInstance3D.new()
-			var tm2 := TorusMesh.new()
-			tm2.inner_radius = 0.05
-			tm2.outer_radius = 0.09
-			tm2.rings = 20
-			tm2.ring_segments = 8
-			coil.mesh = tm2
-			coil.position = Vector3(x, y + 0.02, z)
-			coil.rotation.x = deg_to_rad(90)
-			coil.material_override = _mat(Color(0.10, 0.22, 0.52), 0.05, 0.55)
-			_item_root.add_child(coil)
-			node = coil
-		elif type in ["motherboard", "motherboard_dual", "motherboard_amd", "cpu", "cpu_amd", "cooler", "ram", "nic", "raid", "psu", "fan", "ssd", "hdd", "hdd_sled", "paste"]:
-			var comp: Node3D = DeviceFactory.make_component(type)
-			comp.position = Vector3(x, y + 0.02, z)
-			var cs := 0.85 if type != "motherboard" else 0.75
-			comp.scale = Vector3(cs, cs, cs)
-			comp.rotation_degrees = Vector3(0, col * 6.0, 0)
-			_item_root.add_child(comp)
-			node = comp
+		elif type in DeviceFactory.COMPONENT_TYPES:
+			node = _display_part(type, Vector3(x, y, z))
 		else:
 			var d: Node3D = DeviceFactory.make(type)
 			d.position = Vector3(x, y + 0.048, z)
@@ -157,6 +160,16 @@ func _refresh_items() -> void:
 				d.set_interactive(false)
 			node = d
 		_item_nodes.append(node)
+		var tag := Label3D.new()
+		tag.text = _label(type)
+		tag.font_size = 30
+		tag.pixel_size = 0.00115
+		tag.outline_size = 4
+		tag.position = Vector3(x, y - 0.025, 0.295)
+		tag.modulate = Color(0.77, 0.91, 1.0)
+		if type.begins_with("cpu") or type.begins_with("motherboard"):
+			tag.modulate = Color(1.0, 0.63, 0.32) if type.ends_with("_amd") else Color(0.35, 0.84, 1.0)
+		_item_root.add_child(tag)
 
 func _build_toolbox(pos: Vector3) -> Node3D:
 	var root := Node3D.new()
@@ -201,49 +214,7 @@ func _label(t: String) -> String:
 			return "Skrzynka narzędzi"
 		"lan_socket":
 			return "Gniazdo LAN 2×RJ45"
-		"patchcord":
-			return "Patchcord RJ45"
-		"motherboard":
-			return "Płyta główna"
-		"cpu":
-			return "Procesor"
-		"cooler":
-			return "Chłodzenie CPU"
-		"ram":
-			return "RAM"
-		"nic":
-			return "Karta sieciowa"
-		"raid":
-			return "Kontroler RAID"
-		"psu":
-			return "Zasilacz"
-		"fan":
-			return "Wentylator"
-		"ssd":
-			return "SSD"
-		"hdd":
-			return "Dysk HDD"
-		"motherboard_amd":
-			return "Płyta główna AMD"
-		"motherboard_dual":
-			return "Płyta główna 2×CPU"
-		"cpu_amd":
-			return "Procesor AMD"
-		"paste":
-			return "Pasta termoprzewodząca"
-		"atx_power":
-			return "Kabel ATX 24-pin"
-		"cpu_power":
-			return "Kabel zasilania CPU 8-pin"
-		"fan_cable":
-			return "Kabel wentylatora"
-		"sata_power":
-			return "Kabel zasilania SATA"
-		"sata_data":
-			return "Kabel danych SATA/SAS"
-		"hdd_sled":
-			return "Sanki HDD"
-	return t
+	return DeviceFactory.ServerUnitScript.label_of(t)
 
 func _aimed_index() -> int:
 	# zwraca indeks przedmiotu, na ktory patrzy gracz (srodek ekranu)
