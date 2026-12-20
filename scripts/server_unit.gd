@@ -1,5 +1,5 @@
 extends Node3D
-## Realistyczny, otwieralny serwer 1U z wnetrzem: plyta glowna, CPU, chlodzenie,
+## Realistyczny, otwieralny serwer 2U z wnetrzem: plyta glowna, CPU, chlodzenie,
 ## RAM, karty NIC/RAID, zasilacz, wentylatory, SSD oraz HDD w sankach.
 ## Gniazda sa osobnymi StaticBody (server_part.gd), wiec gracz celuje w konkretne
 ## miejsce i klawiszem [E] montuje/wyjmuje komponent trzymany w rece.
@@ -21,6 +21,7 @@ const LABELS := {
 	"nic": "Karta sieciowa · 2× LAN",
 	"gpu": "Karta graficzna",
 	"nvme": "Dysk M.2 NVMe",
+	"nvme_card": "Karta PCIe 4× NVMe",
 	"raid": "Kontroler RAID",
 	"psu": "Zasilacz",
 	"fan": "Wentylator",
@@ -29,6 +30,9 @@ const LABELS := {
 	"hdd_sled": "Sanki HDD 3,5″",
 	"paste": "Pasta termoprzewodząca",
 }
+const TOOL_HINT := "Najpierw weź śrubokręt z czerwonej skrzynki w magazynie"
+const DIMM_OFFSETS := [-0.072, -0.064, -0.056, -0.048, 0.048, 0.056, 0.064, 0.072]
+const M2_SLOTS := ["m2_0", "m2_1", "m2_2", "m2_3"]
 const CPU_COOLERS := {"cpu": "cooler", "cpu2": "cooler2"}
 
 var _lid_pivot: Node3D
@@ -117,15 +121,22 @@ static func make_component_visual(t: String) -> Node3D:
 			_comp_cpu(root, false)
 		"cpu_amd":
 			_comp_cpu(root, true)
-		"cooler":
+		"cooler", "cooler_amd":
 			_comp_cooler(root)
+		"nvme_card":
+			_box(root, Vector3(0.106, 0.002, 0.176), Vector3.ZERO, Color("103f4a"))
+			for i in M2_SLOTS.size():
+				_box(root, Vector3(0.022, 0.005, 0.006), Vector3(-0.039 + i * 0.026, 0.003, -0.026), Color("171b20"))
+		"nvme":
+			_box(root, Vector3(0.022, 0.002, 0.080), Vector3.ZERO, Color("152e39"))
+			_box(root, Vector3(0.019, 0.002, 0.061), Vector3(0, 0.002, 0), Color("244568"))
 		"ram":
 			_comp_ram(root)
 		"nic":
 			_comp_pcie(root, true)
 		"raid":
 			_comp_pcie(root, false)
-		"psu":
+		"psu", "psu1":
 			_comp_psu(root)
 		"fan":
 			_comp_fan(root)
@@ -146,29 +157,19 @@ static func _comp_motherboard(root: Node3D, variant := 0) -> void:
 	if variant == 2:
 		pcb_col = Color(0.10, 0.10, 0.16)
 		accent = Color(0.55, 0.16, 0.14)
-	_box(root, Vector3(0.26, 0.003, 0.34), Vector3(0, 0.0015, 0), pcb_col, 0.1, 0.6)
+	_box(root, Vector3(0.33, 0.003, 0.372), Vector3(0, 0.0015, 0), pcb_col, 0.1, 0.6)
 	# rear IO cluster (server z=-0.17 rel. centre)
 	_box(root, Vector3(0.20, 0.020, 0.005), Vector3(-0.01, 0.010, -0.168), Color(0.45, 0.46, 0.48), 0.7, 0.35)
 	for px in [-0.075, -0.025, 0.025]:
 		_box(root, Vector3(0.018, 0.014, 0.006), Vector3(px, 0.010, -0.171), Color(0.08, 0.08, 0.09), 0.2, 0.5)
-	# CPU socket(s): variant 0/2 = one socket, variant 1 = dual-CPU board
-	var sockets := [[-0.03, 0.06]]
-	if variant == 1:
-		sockets = [[-0.03, 0.11], [-0.03, -0.03]]
-	for sp in sockets:
-		_box(root, Vector3(0.070, 0.004, 0.070), Vector3(sp[0], 0.004, sp[1]), Color(0.04, 0.04, 0.05), 0.2, 0.5)
-		_box(root, Vector3(0.050, 0.002, 0.050), Vector3(sp[0], 0.007, sp[1]), Color(0.45, 0.38, 0.12) if variant != 2 else Color(0.62, 0.62, 0.65), 0.8, 0.35, Color(0, 0, 0), Vector3(0, 45.0 if variant == 2 else 0.0, 0))
-		# VRM heatsinks beside the socket
-		for vx in [-0.085, 0.025]:
-			_box(root, Vector3(0.018, 0.010, 0.070), Vector3(sp[0] + vx, 0.008, sp[1]), accent, 0.6, 0.4)
-			for fi in range(4):
-				_box(root, Vector3(0.018, 0.003, 0.004), Vector3(sp[0] + vx, 0.014, sp[1] - 0.024 + fi * 0.016), accent.lightened(0.25), 0.6, 0.4)
-	# DIMM slots (rel. x 0.055..0.115, z +0.07)
-	for i in range(4):
-		var dx := 0.055 + i * 0.02
-		for sx in [-0.006, 0.006]:
-			_box(root, Vector3(0.002, 0.010, 0.140), Vector3(dx + sx, 0.007, 0.07), Color(0.05, 0.05, 0.07), 0.2, 0.5)
-		_box(root, Vector3(0.012, 0.006, 0.004), Vector3(dx, 0.006, 0.002), Color(0.55, 0.56, 0.58), 0.4, 0.5)
+	for x in [-0.085, 0.085]:
+		_box(root, Vector3(0.070, 0.004, 0.070), Vector3(x, 0.004, 0.092), Color(0.04, 0.04, 0.05), 0.2, 0.5)
+		_box(root, Vector3(0.050, 0.002, 0.050), Vector3(x, 0.007, 0.092), Color(0.45, 0.38, 0.12) if variant != 2 else Color(0.62, 0.62, 0.65), 0.8, 0.35)
+		_box(root, Vector3(0.105, 0.010, 0.016), Vector3(x, 0.008, 0), accent, 0.6, 0.4)
+		for offset in DIMM_OFFSETS:
+			_box(root, Vector3(0.006, 0.006, 0.140), Vector3(x + offset, 0.005, 0.092), Color(0.05, 0.05, 0.07), 0.2, 0.5)
+			for z in [0.023, 0.161]:
+				_box(root, Vector3(0.006, 0.009, 0.004), Vector3(x + offset, 0.007, z), accent, 0.4, 0.5)
 	# PCIe x16 slots (long, front-back) under the riser cards
 	for px in [-0.05, 0.03]:
 		_box(root, Vector3(0.004, 0.008, 0.110), Vector3(px, 0.005, -0.07), Color(0.06, 0.06, 0.08), 0.2, 0.5)
@@ -177,10 +178,7 @@ static func _comp_motherboard(root: Node3D, variant := 0) -> void:
 	_box(root, Vector3(0.070, 0.010, 0.070), Vector3(-0.06, 0.008, -0.10), accent, 0.6, 0.4)
 	for i in range(4):
 		_box(root, Vector3(0.070, 0.004, 0.006), Vector3(-0.06, 0.015, -0.13 + i * 0.02), accent.lightened(0.25), 0.6, 0.4)
-	# M.2 slots (2x, front half of the board)
-	for mx in [-0.09, -0.02]:
-		_box(root, Vector3(0.022, 0.003, 0.082), Vector3(mx, 0.004, 0.13), Color(0.06, 0.06, 0.08), 0.3, 0.5)
-		_box(root, Vector3(0.018, 0.002, 0.060), Vector3(mx, 0.006, 0.13), Color(0.10, 0.22, 0.30), 0.3, 0.5)
+	_box(root, Vector3(0.022, 0.003, 0.082), Vector3(-0.029, 0.004, -0.078), Color(0.06, 0.06, 0.08), 0.3, 0.5)
 	# capacitors (two rows)
 	for i in range(10):
 		_cyl(root, 0.005, 0.011, Vector3(-0.10 + (i % 5) * 0.016, 0.008, -0.03 + (i / 5) * 0.045), Color(0.55, 0.56, 0.60), Vector3.ZERO, 10, 0.6, 0.35)
@@ -465,13 +463,16 @@ func _define_slots() -> void:
 	for cpu in CPU_COOLERS:
 		var x := -0.131 if cpu == "cpu" else 0.039
 		_add_slot(cpu, _mnt(Vector3(x, 0.017, -0.028)), Vector3(0, 0.002, 0), Vector3(0.080, 0.006, 0.085), "cpu")
-		_add_slot(CPU_COOLERS[cpu], _mnt(Vector3(x, 0.02275, -0.028)), Vector3(0, 0.0187, 0), Vector3(0.085, 0.039, 0.103), "cooler")
-	var dimm_x := [-0.197, -0.185, -0.077, -0.065, -0.027, -0.015, 0.093, 0.105]
-	for i in range(8):
-		_add_slot("ram%d" % i, _mnt(Vector3(dimm_x[i], 0.017, -0.028)), Vector3(0, 0.013, 0), Vector3(0.012, 0.027, 0.134), "ram")
+		_add_slot(CPU_COOLERS[cpu], _mnt(Vector3(x, 0.02275, -0.028)), Vector3(0, 0.016, 0), Vector3(0.081, 0.033, 0.103), "cooler")
+		for i in DIMM_OFFSETS.size():
+			var index := i if cpu == "cpu" else i + 8
+			_add_slot("ram%d" % index, _mnt(Vector3(x + DIMM_OFFSETS[i], 0.017, -0.028)), Vector3(0, 0.013, 0), Vector3(0.008, 0.027, 0.134), "ram")
 	_add_slot("nic", _mnt(Vector3(-0.152, 0.04125, -0.242)), Vector3(0, 0.012, 0), Vector3(0.090, 0.025, 0.146), "nic")
 	_add_slot("raid", _mnt(Vector3(0.032, 0.04125, -0.220)), Vector3(0, 0.012, 0), Vector3(0.108, 0.027, 0.18), "raid")
 	_add_slot("nvme", _mnt(Vector3(-0.075, 0.018, -0.198)), Vector3(0, 0.002, 0), Vector3(0.023, 0.005, 0.080), "nvme")
+	for i in M2_SLOTS.size():
+		var pos := _mnt(Vector3(-0.007 + 0.026 * i, 0.04725, -0.207))
+		_add_slot(M2_SLOTS[i], pos, Vector3(0, 0.002, 0), Vector3(0.024, 0.005, 0.080), "nvme")
 	_add_slot("psu0", _mnt(Vector3(0.168, 0.022, -0.211)), Vector3(0, 0, 0.045), Vector3(0.089, 0.027, 0.150), "psu")
 	_add_slot("psu1", _mnt(Vector3(0.168, 0.063, -0.211)), Vector3(0, 0, -0.045), Vector3(0.089, 0.027, 0.150), "psu")
 	var fan_x := [-0.175, -0.105, -0.035, 0.035, 0.105, 0.175]
@@ -515,10 +516,25 @@ func _clear_visual(vr: Node3D) -> void:
 		c.queue_free()
 
 
+func needs_screws(id: String) -> bool:
+	return id == "motherboard" or id.begins_with("psu") or id.begins_with("cooler")
+
+
+func missing_tool(id: String) -> bool:
+	if not needs_screws(id) or not is_inside_tree():
+		return false
+	var g := _game()
+	return g != null and not g.has_screwdriver
+
+
 func screw_points(id: String) -> Array:
 	var x := 0.156 if id == "motherboard" else 0.020
 	var z := 0.175 if id == "motherboard" else 0.09
 	var y := 0.002 if id == "motherboard" else 0.013
+	if id.begins_with("cooler"):
+		x = 0.037
+		z = 0.043
+		y = 0.042 * R2_SCALE_Y
 	return [Vector3(-x, y, -z), Vector3(x, y, -z), Vector3(-x, y, z), Vector3(x, y, z)]
 
 
@@ -533,6 +549,13 @@ func _rebuild_slot(id: String) -> void:
 	var s: Dictionary = _slots[id]
 	var vr: Node3D = s.visual
 	_clear_visual(vr)
+	if id == "raid":
+		# The adapter sits below its four independently clickable drives.
+		var adapter: bool = s.comp == "nvme_card"
+		s.collision.position = Vector3.ZERO if adapter else s.hit_off
+		s.collision.shape.size = Vector3(0.108, 0.003, 0.18) if adapter else s.hit_size
+		for bay in M2_SLOTS:
+			_slots[bay].collision.disabled = not adapter
 	# Empty cooler hitboxes must not intercept clicks on a processor.
 	if id.begins_with("cooler"):
 		s.collision.disabled = not _occupied(id)
@@ -556,7 +579,7 @@ func _rebuild_slot(id: String) -> void:
 			component.scale.y = R2_SCALE_Y
 			component.position.z = -0.011
 		vr.add_child(component)
-		if id == "motherboard" or id.begins_with("psu"):
+		if needs_screws(id):
 			_add_screw_heads(vr, id, float(s.get("screw", 1.0)))
 		if id in CPU_COOLERS and bool(s.get("paste", false)):
 			_box(vr, Vector3(0.016, 0.001, 0.022), Vector3(0, 0.0043, 0), Color(0.72, 0.72, 0.74), 0.1, 0.6)
@@ -605,7 +628,7 @@ func _occupied(id: String) -> bool:
 func _secured(id: String) -> bool:
 	if not _occupied(id):
 		return false
-	if id == "motherboard" or id.begins_with("psu"):
+	if needs_screws(id):
 		return float(_slots[id].get("screw", 1.0)) >= 1.0
 	return true
 
@@ -623,6 +646,8 @@ func _cpu_type() -> String:
 
 
 func _dep_ok(id: String) -> bool:
+	if id in M2_SLOTS:
+		return _slots.raid.comp == "nvme_card"
 	if _board_part(id):
 		return _secured("motherboard")
 	if id.begins_with("cooler"):
@@ -632,6 +657,8 @@ func _dep_ok(id: String) -> bool:
 
 
 func _dep_name(id: String) -> String:
+	if id in M2_SLOTS:
+		return label_of("nvme_card")
 	if id.begins_with("cooler"):
 		return "Pasta termoprzewodząca" if _occupied(CPU_COOLERS.find_key(id)) else "Procesor"
 	return "Przykręcona płyta główna" if _occupied("motherboard") else "Płyta główna"
@@ -643,7 +670,7 @@ func _required(id: String) -> String:
 	if id == "motherboard":
 		return "Velqiron VQ-2D lub Orvexa OX-2D"
 	if id == "raid":
-		return "GPU lub kontroler RAID"
+		return "GPU, kontroler RAID lub karta NVMe"
 	return label_of(_slots[id].accept)
 
 
@@ -653,7 +680,7 @@ func _accepts(slot_id: String, t: String) -> bool:
 	if slot_id in CPU_COOLERS:
 		return t == _cpu_type()
 	if slot_id == "raid":
-		return t in ["raid", "gpu"]
+		return t in ["raid", "gpu", "nvme_card"]
 	return t == str(_slots[slot_id].accept)
 
 
@@ -693,18 +720,22 @@ func install_block_reason(t: String) -> String:
 		return "Najpierw włóż sanki HDD do wnęki"
 	if t == "hdd_sled":
 		return "Brak wolnej wnęki HDD"
-	if t in ["cpu", "cpu_amd", "ram", "nic", "raid", "gpu", "nvme"]:
+	if t in ["cpu", "cpu_amd", "ram", "nic", "raid", "gpu", "nvme_card", "nvme"]:
 		if not _occupied("motherboard"):
 			return "Najpierw zamontuj płytę główną"
 		if not _secured("motherboard"):
 			return "Najpierw przykręć płytę główną"
 		if t in ["cpu", "cpu_amd"] and t != _cpu_type():
 			return "Niezgodne gniazdo. Wybierz %s" % label_of(_cpu_type())
+		if t in ["raid", "gpu", "nvme_card"] and _occupied("raid"):
+			return "Gniazdo PCIe jest zajęte przez %s" % label_of(_slots.raid.comp)
+		if t == "nvme" and _occupied("nvme") and _slots.raid.comp != "nvme_card":
+			return "Gniazdo M.2 na płycie jest zajęte. Zamontuj kartę PCIe 4× NVMe."
 	return "Brak wolnego gniazda: %s" % label_of(t)
 
 
 func install_into(slot_id: String, t: String) -> bool:
-	if t == "paste" or not candidate_slots(t).has(slot_id):
+	if missing_tool(slot_id) or t == "paste" or not candidate_slots(t).has(slot_id):
 		return false
 	var s: Dictionary = _slots[slot_id]
 	if slot_id.begins_with("hddbay"):
@@ -719,7 +750,7 @@ func install_into(slot_id: String, t: String) -> bool:
 	else:
 		s.comp = t
 		s.unscrewing = false
-		s.screw = 0.0 if (slot_id == "motherboard" or slot_id.begins_with("psu")) else 1.0
+		s.screw = 0.0 if needs_screws(slot_id) else 1.0
 		if slot_id in CPU_COOLERS:
 			s.paste = false
 	_rebuild_slot(slot_id)
@@ -727,7 +758,7 @@ func install_into(slot_id: String, t: String) -> bool:
 
 
 func take_out(slot_id: String) -> String:
-	if not _slots.has(slot_id):
+	if not _slots.has(slot_id) or missing_tool(slot_id):
 		return ""
 	var s: Dictionary = _slots[slot_id]
 	if slot_id.begins_with("hddbay"):
@@ -744,7 +775,7 @@ func take_out(slot_id: String) -> String:
 		return ""
 	if s.comp == "":
 		return ""
-	if (slot_id == "motherboard" or slot_id.begins_with("psu")) and float(s.get("screw", 1.0)) > 0.0:
+	if needs_screws(slot_id) and float(s.get("screw", 1.0)) > 0.0:
 		return ""
 	if _removal_blocker(slot_id) != "":
 		return ""
@@ -766,7 +797,7 @@ func apply_paste(slot_id: String = "cpu") -> bool:
 
 
 func set_slot_screw(slot_id: String, v: float) -> bool:
-	if not _slots.has(slot_id):
+	if not _slots.has(slot_id) or missing_tool(slot_id):
 		return false
 	var s: Dictionary = _slots[slot_id]
 	var prev_n := int(round(float(s.get("screw", 1.0)) * 4.0))
@@ -784,14 +815,20 @@ func _removal_blocker(id: String) -> String:
 		for slot in _slots:
 			if _board_part(slot) and _occupied(slot):
 				return label_of(_slots[slot].comp)
+	elif id == "raid":
+		for bay in M2_SLOTS:
+			if _occupied(bay):
+				return "Dysk NVMe z karty (M.2 %d)" % (M2_SLOTS.find(bay) + 1)
 	elif id in CPU_COOLERS and _occupied(CPU_COOLERS[id]):
 		return "Chłodzenie CPU"
 	return ""
 
 
 func _slot_label(id: String) -> String:
+	if id in M2_SLOTS:
+		return "M.2 %d na karcie" % (M2_SLOTS.find(id) + 1)
 	if id.begins_with("ram"):
-		return "RAM"
+		return "RAM %d" % (id.to_int() + 1)
 	if id.begins_with("fan"):
 		return "Wentylator"
 	if id.begins_with("ssd"):
@@ -821,7 +858,21 @@ func is_lid_open() -> bool:
 	return _lid_open or _lid_detached
 
 
+func loose_part_hint() -> String:
+	for id in _slots:
+		if needs_screws(id) and _occupied(id) and not _secured(id):
+			var part := label_of(_slots[id].comp)
+			if id.begins_with("cooler"):
+				part += " 2" if id == "cooler2" else " 1"
+			elif id.begins_with("psu"):
+				part += " %d" % (id.to_int() + 1)
+			return "Dokręć śruby przed zamknięciem pokrywy — %s" % part
+	return ""
+
+
 func set_lid(open_it: bool) -> bool:
+	if not open_it and loose_part_hint() != "":
+		return false
 	if open_it == _lid_open:
 		return true
 	if _lid_detached:
@@ -865,6 +916,8 @@ func service_detach_lid() -> bool:
 
 
 func service_attach_lid() -> bool:
+	if loose_part_hint() != "":
+		return false
 	if _lid_body == null or _lid_pivot == null or not _lid_detached:
 		return false
 	if _lid_tween != null and _lid_tween.is_valid():
@@ -919,6 +972,8 @@ func part_prompt(part: Node) -> String:
 		return "[E] Weź serwer" if held == "" else "Odłóż trzymane (Q), aby wziąć serwer"
 	if not is_lid_open():
 		return "Otwórz pokrywę serwera"
+	if missing_tool(id) and (_occupied(id) or _accepts(id, held)):
+		return TOOL_HINT
 	var s: Dictionary = _slots[id]
 	if id.begins_with("hddbay"):
 		if s.state == "hdd":
@@ -945,7 +1000,7 @@ func part_prompt(part: Node) -> String:
 		if blocker != "":
 			return "Najpierw wyjmij: %s" % blocker
 		var lbl: String = LABELS.get(s.comp, s.comp)
-		if id == "motherboard" or id.begins_with("psu"):
+		if needs_screws(id):
 			if held != "":
 				return "Odłóż trzymane (Q), aby obsługiwać śruby: %s" % lbl
 			var sc := float(s.get("screw", 1.0))
@@ -977,6 +1032,10 @@ func part_interact(part: Node, _actor: Node) -> void:
 			if g != null and g.has_method("enter_service_mode"):
 				g.enter_service_mode(self)
 			return
+		if _lid_open and loose_part_hint() != "":
+			if g != null:
+				g._message(loose_part_hint())
+			return
 		if not toggle_lid():
 			if g != null:
 				g._message("Wysuń serwer po szynach [E], aby otworzyć pokrywę")
@@ -990,6 +1049,11 @@ func part_interact(part: Node, _actor: Node) -> void:
 		if held != "":
 			g._message("Najpierw odłóż trzymane (Q)")
 			return
+		if loose_part_hint() != "":
+			g._message(loose_part_hint())
+			return
+		if _lid_open:
+			set_lid(false)
 		visible = false
 		var scene_root := get_tree().current_scene
 		if scene_root != null and get_parent() != scene_root:
@@ -1006,6 +1070,9 @@ func part_interact(part: Node, _actor: Node) -> void:
 	if not is_lid_open():
 		if g != null:
 			g._message("Otwórz pokrywę serwera")
+		return
+	if missing_tool(id) and (_occupied(id) or _accepts(id, held)):
+		g._message(TOOL_HINT)
 		return
 	var s: Dictionary = _slots[id]
 	if held == "paste":
@@ -1052,7 +1119,7 @@ func part_interact(part: Node, _actor: Node) -> void:
 		if held != "":
 			g._message("Najpierw odłóż trzymane (Q)")
 			return
-		if id == "motherboard" or id.begins_with("psu"):
+		if needs_screws(id):
 			var cur := float(s.get("screw", 1.0))
 			var lbl2: String = LABELS.get(str(s.comp), str(s.comp))
 			if cur >= 1.0 or s.get("unscrewing", false):
@@ -1083,7 +1150,7 @@ func part_interact(part: Node, _actor: Node) -> void:
 	var t2: String = held
 	install_into(id, t2)
 	_clear_hand()
-	if id == "motherboard" or id.begins_with("psu"):
+	if needs_screws(id):
 		g._message("Położono %s — przykręć śruby ([E] na komponencie)" % LABELS.get(t2, t2))
 	else:
 		g._message("Zainstalowano: %s" % LABELS.get(t2, t2))

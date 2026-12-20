@@ -117,7 +117,7 @@ func _build_marker() -> void:
 func _device_label(t: String) -> String:
 	match t:
 		"server":
-			return "Serwer 1U"
+			return "Serwer 2U"
 		"switch":
 			return "Switch 24-port"
 		"patch":

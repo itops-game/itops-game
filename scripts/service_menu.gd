@@ -29,7 +29,7 @@ func _ready() -> void:
 
 	var right := _column(true)
 	_ports = _label(right, "", AMBER, 17)
-	_label(right, "Kliknij część, aby ją wymontować", TEXT, 13)
+	_label(right, "Wybierz część do demontażu", TEXT, 13)
 	_installed = _scroll(right)
 	_cover = _button(right, "", AMBER)
 	_cover.pressed.connect(func(): lid_requested.emit())
@@ -42,7 +42,7 @@ func _ready() -> void:
 		strip.set_anchors_and_offsets_preset(PRESET_TOP_WIDE if top else PRESET_BOTTOM_WIDE)
 		strip.offset_top = 0 if top else -48
 		strip.offset_bottom = 48 if top else 0
-	var header := _label(self, "SERWIS   /   R2      •      [R]  Demontuj pod kursorem      [Esc]  Wyjdź", TEXT, 16)
+	var header := _label(self, "SERWIS   /   R2  2U      •      [R]  Demontuj pod kursorem      [Esc]  Wyjdź", TEXT, 16)
 	header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	header.offset_top = 12
 	header.offset_bottom = 45
@@ -151,13 +151,21 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool) 
 		if id.begins_with("cpu") or id.begins_with("cooler"):
 			label = ("CPU 2" if id.ends_with("2") else "CPU 1") + "   ·   " + label.trim_suffix(" CPU")
 		elif id.begins_with("psu") or id.begins_with("ram") or id.begins_with("fan") or id.begins_with("ssd") or id.begins_with("hddbay"):
-			label += "  %d" % (int(id.right(1)) + 1)
+			label += "  %d" % (id.to_int() + 1)
+		elif id in server.M2_SLOTS:
+			label = "NVMe   ·   karta M.2 %d" % (server.M2_SLOTS.find(id) + 1)
+		elif id == "nvme":
+			label = "NVMe   ·   płyta główna"
+		if server.needs_screws(id) and not server._secured(id):
+			label = "%d%%   ·   %s" % [int(server._slots[id].screw * 100), label]
 		var b := _button(_installed, label, TEXT)
 		b.disabled = holding or busy or not opened
 		b.pressed.connect(remove_requested.emit.bind(id))
 	if not _installed.get_child_count():
 		_label(_installed, "Pusta obudowa", Color("90a5b8"), 14)
-	if not opened:
+	if server.missing_tool("motherboard"):
+		status.text = server.TOOL_HINT
+	elif not opened:
 		status.text = "Zdejmij pokrywę, aby rozpocząć pracę."
 	elif holding:
 		status.text = "%s   ·   [Q] odłóż na stół lub kliknij gniazdo" % server.label_of(held)

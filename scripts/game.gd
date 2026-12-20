@@ -2212,7 +2212,7 @@ func _spawn_player() -> void:
 func device_label(t: String) -> String:
 	match t:
 		"server":
-			return "Serwer 1U"
+			return "Serwer 2U"
 		"switch":
 			return "Switch 24-port"
 		"patch":
@@ -2282,6 +2282,9 @@ func take_bench_server(bench: Node) -> bool:
 		return false
 	if held_device != "":
 		_message("Najpierw odłóż trzymane (Q)")
+		return false
+	if srv.loose_part_hint() != "":
+		_message(srv.loose_part_hint())
 		return false
 	bench.placed_server = null
 	if srv.has_method("service_attach_lid") and bool(srv.get("_lid_detached")):
@@ -2571,7 +2574,8 @@ func _service_position_ghost_at_slot(slot_id: String) -> void:
 	var hc: Vector3 = service_server.to_global(s.pos + s.hit_off)
 	_svc_highlight.visible = true
 	_svc_highlight.global_position = hc
-	_svc_highlight.scale = s.hit_size + Vector3(0.02, 0.004, 0.02)
+	var margin := 0.001 if slot_id.begins_with("ram") or slot_id in service_server.M2_SLOTS else 0.02
+	_svc_highlight.scale = s.hit_size + Vector3(margin, 0.004, 0.02)
 	var hm: StandardMaterial3D = _svc_highlight.material_override
 	hm.albedo_color = Color(0.2, 1.0, 0.35, 0.35)
 	hm.emission = Color(0.2, 1.0, 0.35)
@@ -2645,6 +2649,9 @@ func _service_place_ghost_at(slot_id: String) -> bool:
 			return true
 		_message(server.install_block_reason("paste"))
 		return false
+	if server.missing_tool(slot_id):
+		_message(server.TOOL_HINT)
+		return false
 	if not server.install_into(slot_id, t):
 		_message(server.install_block_reason(t))
 		return false
@@ -2654,9 +2661,9 @@ func _service_place_ghost_at(slot_id: String) -> bool:
 		bench.unregister_part(pickup)
 		pickup.queue_free()
 	_service_reset_held(false)
-	if slot_id == "motherboard" or slot_id.begins_with("psu"):
+	if server.needs_screws(slot_id):
 		service_screw_slot = slot_id
-		_message("Położono %s — przytrzymaj [LPM] nad częścią, aby ją przykręcić" % device_label(t))
+		_message("Położono %s. Przytrzymaj [E] lub LPM, aby dokręcić 4 śruby." % device_label(t))
 	else:
 		_message("Zamontowano: %s" % device_label(t))
 	return true
@@ -2723,7 +2730,7 @@ func _service_update_driver() -> void:
 	var s: Dictionary = service_server._slots[slot_id]
 	var prog := float(s.get("screw", 0.0))
 	var pts: Array = service_server.screw_points(slot_id)
-	var idx := clampi(int(prog * 4.0), 0, 3)
+	var idx := clampi(int(prog * 4.0) if service_screw_slot != "" else ceili(prog * 4.0) - 1, 0, 3)
 	var target: Vector3 = service_server.to_global(s.pos + pts[idx])
 	_svc_driver.visible = true
 	_svc_driver.rotation = Vector3(0.0, service_server.rotation.y, 0.0)
@@ -2732,13 +2739,16 @@ func _service_update_driver() -> void:
 	_svc_driver_spin.rotation.y = dir_sign * prog * TAU * 6.0
 
 func _service_screw_tick(delta: float) -> void:
+	if not has_screwdriver:
+		_message(service_server.TOOL_HINT)
+		return
 	if service_screw_slot != "":
 		var cur := float(service_server._slots[service_screw_slot].get("screw", 0.0))
 		var done: bool = service_server.set_slot_screw(service_screw_slot, cur + delta / 1.1)
 		var pct := int(round(float(service_server._slots[service_screw_slot].get("screw", 0.0)) * 100.0))
 		if pct != _svc_last_pct:
 			_svc_last_pct = pct
-			service_panel.status.text = "Przykręcanie   %d%%   ·   Przytrzymaj LPM" % pct
+			service_panel.status.text = "Przykręcanie   %d%%   ·   Przytrzymaj [E] lub LPM" % pct
 		if done:
 			var part_name := device_label(str(service_server._slots[service_screw_slot].comp))
 			service_screw_slot = ""
@@ -2751,7 +2761,7 @@ func _service_screw_tick(delta: float) -> void:
 		var pct2 := int(round(maxf(cur2, 0.0) * 100.0))
 		if pct2 != _svc_last_pct:
 			_svc_last_pct = pct2
-			service_panel.status.text = "Odkręcanie   %d%%" % (100 - pct2)
+			service_panel.status.text = "Odkręcanie   %d%%   ·   Przytrzymaj [E] lub LPM" % (100 - pct2)
 		if cur2 <= 0.0:
 			var sid := service_unscrew_slot
 			service_unscrew_slot = ""
@@ -2777,8 +2787,9 @@ func _service_process(delta: float) -> void:
 		player.cam.fov = _svc_cam_fov
 	if service_held_type != "":
 		_service_ghost_update()
-	var holding := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_key_pressed(KEY_E)
-	if (_service_to_bench or holding) and (service_screw_slot != "" or service_unscrew_slot != ""):
+	var mouse_held := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and get_viewport().gui_get_hovered_control() == null
+	var holding := mouse_held or Input.is_key_pressed(KEY_E)
+	if holding and (service_screw_slot != "" or service_unscrew_slot != ""):
 		_service_screw_tick(delta)
 	else:
 		_service_update_driver()
@@ -2810,7 +2821,9 @@ func _service_toggle_lid() -> void:
 	service_unscrew_slot = ""
 	_service_update_driver()
 	if service_server.is_lid_open():
-		service_server.service_attach_lid()
+		if not service_server.service_attach_lid():
+			_message(service_server.loose_part_hint())
+			return
 	else:
 		service_server.service_detach_lid()
 	_update_service_hud()
@@ -2833,12 +2846,17 @@ func _service_remove_to_bench(sid: String) -> void:
 	if _service_bench.next_part_spot(slot.comp) == Vector3.INF:
 		_message("Brak miejsca. Zabierz część z blatu, zanim wymontujesz kolejną.")
 		return
-	if (sid == "motherboard" or sid.begins_with("psu")) and slot.screw > 0.0:
+	if server.missing_tool(sid):
+		_message(server.TOOL_HINT)
+		return
+	if server.needs_screws(sid) and slot.screw > 0.0:
 		_service_original_screw = slot.screw
 		service_unscrew_slot = sid
 		service_screw_slot = ""
 		_service_to_bench = true
+		_svc_last_pct = -1
 		_update_service_hud()
+		_message("Przytrzymaj [E] lub LPM, aby odkręcić %s. PPM anuluje." % device_label(slot.comp))
 		return
 	if _service_take_out_to_ghost(sid):
 		_service_put_held_on_bench()
@@ -2883,16 +2901,19 @@ func _service_click(screen_pos: Vector2 = Vector2(-1, -1)) -> void:
 		if blocker != "":
 			_message("Najpierw wyjmij: %s" % blocker)
 			return
-		if sid == "motherboard" or sid.begins_with("psu"):
+		if server.missing_tool(sid):
+			_message(server.TOOL_HINT)
+			return
+		if server.needs_screws(sid):
 			var sc := float(server._slots[sid].get("screw", 1.0))
 			if sc >= 1.0 or service_unscrew_slot == sid:
 				service_unscrew_slot = sid
 				service_screw_slot = ""
-				_message("Przytrzymaj [LPM] nad komponentem, aby odkręcić")
+				_message("Przytrzymaj [E] lub LPM, aby odkręcić")
 			else:
 				service_screw_slot = sid
 				service_unscrew_slot = ""
-				_message("Przytrzymaj [LPM] nad komponentem, aby przykręcić")
+				_message("Przytrzymaj [E] lub LPM, aby przykręcić")
 			return
 		_service_take_out_to_ghost(sid)
 		return
@@ -2963,8 +2984,8 @@ func _update_held() -> void:
 		var label := "—"
 		if held_device != "":
 			label = device_label(held_device)
-		var tool := "srubokret" if has_screwdriver else "—"
-		hud_held.text = "W reku: %s   |   Narzedzie: %s" % [label, tool]
+		var tool := "śrubokręt" if has_screwdriver else "—"
+		hud_held.text = "W ręku: %s   |   Narzędzie: %s" % [label, tool]
 	if held_device == "":
 		_clear_held_visual()
 	elif _held_visual == null or not is_instance_valid(_held_visual):
@@ -3084,6 +3105,11 @@ func _clear_held_visual() -> void:
 
 func _drop_held() -> void:
 	var type := held_device
+	if type != "" and type != "side_panel" and player.ray != null:
+		var target = player.ray.get_collider()
+		if target is StorageScript:
+			target.interact(player)
+			return
 	var fwd := -player.global_transform.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
@@ -3407,7 +3433,7 @@ func _update_mount_hud() -> void:
 			lines.append(("ODKRĘCANIE SZYN  |  " if mount_kind == "rails" else "ODKRĘCANIE USZU  |  ") + str(mount_rack.rack_name))
 		else:
 			lines.append(("MONTAZ SZYN  |  " if mount_kind == "rails" else "MONTAZ NA USZACH  |  ") + str(mount_rack.rack_name))
-		lines.append("Szyny montażowe 1U (przód + tył)" if mount_kind == "rails" else device_label(mount_type))
+		lines.append("Szyny montażowe (przód + tył)" if mount_kind == "rails" else device_label(mount_type))
 		lines.append("")
 		match mount_step:
 			0:
@@ -4025,7 +4051,9 @@ func _debug_store_pick_flow() -> void:
 	await get_tree().process_frame
 	print("[STORETEST] aimed=", shelf._aimed_index(), " expected=4 prompt=", shelf.get_prompt())
 	shelf.interact(player)
-	print("[STORETEST] held=", held_device, " screwdriver=", has_screwdriver, " remaining=", shelf.items.size(), " items=", shelf.items)
+	print("[STORETEST] held=", held_device, " screwdriver=", has_screwdriver)
+	shelf.interact(player)
+	print("[STORETEST] returned=", held_device == "" and shelf.items[4] == "router" and shelf._item_nodes[4].is_visible_in_tree())
 
 func _debug_sidepanel_flow() -> void:
 	await get_tree().process_frame
@@ -4086,7 +4114,7 @@ func _debug_server_build_flow() -> void:
 		server.part_interact(server._parts[step[0]], player)
 		await get_tree().create_timer(0.08).timeout
 		print("[SERVERTEST] install ", step[0], " held_after=", held_device)
-		if step[0] == "motherboard" or str(step[0]).begins_with("psu"):
+		if server.needs_screws(step[0]):
 			for si in range(4):
 				server.part_interact(server._parts[step[0]], player)
 				await get_tree().process_frame
@@ -4096,7 +4124,8 @@ func _debug_server_build_flow() -> void:
 	await get_tree().process_frame
 	print("[SERVERTEST] cpu_blocked_by_cooler=", server._slots["cpu"].comp == "cpu", " held=", held_device)
 	# remove cooler, then CPU
-	server.part_interact(server._parts["cooler"], player)
+	for i in range(4):
+		server.part_interact(server._parts["cooler"], player)
 	await get_tree().process_frame
 	print("[SERVERTEST] cooler_removed held=", held_device)
 	held_device = ""
@@ -4118,6 +4147,7 @@ func _debug_server_build_flow() -> void:
 	player.cam.fov = 60.0
 
 func _debug_bench_flow() -> void:
+	has_screwdriver = true
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var bench = _service_bench
@@ -4214,6 +4244,20 @@ func _debug_bench_flow() -> void:
 		_service_pickup_ghost_from_bench(nic)
 		_service_place_ghost_at("nic")
 	print("[BENCHTEST] nic_on_bench_and_back=", before == 3 and after == 1 and server.lan_port_count() == 3)
+	print("[BENCHTEST] loose_cooler_blocks_cover=", not server.service_attach_lid())
+	service_screw_slot = "cooler2"
+	_service_screw_tick(1.2)
+	_service_remove_to_bench("cooler2")
+	_service_process(1.2)
+	print("[BENCHTEST] awaits_unscrewing=", server._secured("cooler2") and _service_to_bench)
+	_service_screw_tick(1.2)
+	print("[BENCHTEST] removed_cooler=", not server._occupied("cooler2") and bench.part_pickups.back().device_type == "cooler")
+	_service_remove_to_bench("raid")
+	print("[BENCHTEST] ram_slots=", server.candidate_slots("ram").size(), " adapter=", server.install_into("raid", "nvme_card"))
+	for bay in server.M2_SLOTS:
+		server.install_into(bay, "nvme")
+	print("[BENCHTEST] nvme_full=", server.candidate_slots("nvme").is_empty(), " adapter_blocked=", server.take_out("raid") == "")
+	_update_service_hud()
 	print("[BENCHTEST] service_active_at_shot=", service_active)
 	# park the camera fully top-down, zoomed in, for the screenshot (mode stays on)
 	var sc: Vector3 = server.global_position
@@ -4238,7 +4282,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					else:
 						exit_service_mode()
 				KEY_E:
-					_service_click()
+					if service_screw_slot == "" and service_unscrew_slot == "":
+						_service_click()
 				KEY_R:
 					_service_remove_to_bench(_service_hover_slot(get_viewport().get_mouse_position()))
 				_:
@@ -4256,7 +4301,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				_svc_rmb_active = true
 				_svc_rmb_moved = 0.0
 			else:
-				if _svc_rmb_active and _svc_rmb_moved < 3.0 and service_held_type != "":
+				if _svc_rmb_active and _svc_rmb_moved < 3.0 and _service_to_bench:
+					service_server.set_slot_screw(service_unscrew_slot, _service_original_screw)
+					service_unscrew_slot = ""
+					_service_to_bench = false
+					_update_service_hud()
+					_message("Anulowano demontaż")
+				elif _svc_rmb_active and _svc_rmb_moved < 3.0 and service_held_type != "":
 					_service_reset_held(true)
 					_message("Część wróciła na miejsce")
 				_svc_rmb_active = false

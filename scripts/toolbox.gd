@@ -5,11 +5,12 @@ const BODY_DARK := Color(0.36, 0.08, 0.08)
 const METAL := Color(0.55, 0.56, 0.59)
 const HANDLE := Color(0.12, 0.12, 0.13)
 
+var on_shelf := false
 var taken := false
 var _driver: Node3D
 
 func _ready() -> void:
-	collision_layer = 1
+	collision_layer = 0 if on_shelf else 1
 	collision_mask = 0
 
 	var col := CollisionShape3D.new()
@@ -37,8 +38,13 @@ func _ready() -> void:
 	_part(Vector3(0.16, 0.009, 0.009), Vector3(0.11, 0, 0), Color(0.72, 0.73, 0.76), _driver)
 	_part(Vector3(0.03, 0.007, 0.007), Vector3(0.20, 0, 0), Color(0.35, 0.35, 0.38), _driver)
 
+	if on_shelf:
+		_driver.position = Vector3(-0.055, 0.105, 0.166)
+		_driver.rotation_degrees = Vector3(0, 0, 12.0)
+		return
+
 	var lb := Label3D.new()
-	lb.text = "NARZEDZIA"
+	lb.text = "NARZĘDZIA"
 	lb.font_size = 36
 	lb.pixel_size = 0.0018
 	lb.position = Vector3(0, 0.32, 0.20)
@@ -61,8 +67,8 @@ func _part(size: Vector3, pos: Vector3, color: Color, parent: Node3D = null) -> 
 
 func get_prompt() -> String:
 	if taken:
-		return "Skrzynka narzedziowa (pusta)"
-	return "[E] Wez srubokret"
+		return "Skrzynka narzędziowa (pusta)"
+	return "[E] Weź śrubokręt"
 
 func interact(_actor: Node) -> void:
 	if taken:
@@ -74,6 +80,6 @@ func interact(_actor: Node) -> void:
 	if g:
 		g.has_screwdriver = true
 		if g.has_method("_message"):
-			g._message("Wziales srubokret - narzedzie gotowe")
+			g._message("Masz śrubokręt")
 		if g.has_method("_update_held"):
 			g._update_held()

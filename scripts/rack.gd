@@ -341,7 +341,7 @@ func first_free_no_rails() -> int:
 func _type_label(t: String) -> String:
 	match t:
 		"server":
-			return "Serwer 1U"
+			return "Serwer 2U"
 		"switch":
 			return "Switch 24-port"
 		"patch":
@@ -617,8 +617,9 @@ func interact(_actor: Node) -> void:
 			g._message("Urzadzenie na uszach - nacisnij [R], aby je zdjac")
 			return
 		if sliding and _last_server_lid_open():
-			if last_device.has_method("set_lid"):
-				last_device.set_lid(false)
+			if last_device.has_method("set_lid") and not last_device.set_lid(false):
+				g._message(last_device.loose_part_hint())
+				return
 			g._message("Zamknięto pokrywę serwera")
 			return
 		var state := toggle_slide()

@@ -7,9 +7,9 @@ var part_pickups: Array = []
 
 const COMPONENT_TYPES := preload("res://scripts/device_factory.gd").COMPONENT_TYPES
 # The origin is at the centre of the server mat, 35 cm right of the bench centre.
-const GRID := Vector2(0.180, 0.164)
-const BOARD_SPOT := Vector3(-1.585, 0.002, -0.246)
-const CAPACITY := 32
+const GRID := Vector2(0.140, 0.136)
+const BOARD_SPOT := Vector3(-1.625, 0.002, -0.272)
+const CAPACITY := 51
 
 func _ready() -> void:
 	collision_layer = 1
@@ -38,11 +38,11 @@ func next_part_spot(type: String) -> Vector3:
 	var board := to_global(BOARD_SPOT)
 	if type.begins_with("motherboard") and not used.has(board):
 		return board
-	for row in range(4, -1, -1):
-		for col in range(6, -1, -1):
+	for row in range(5, -1, -1):
+		for col in range(8, -1, -1):
 			if row < 2 and col < 2:
 				continue
-			var spot := to_global(Vector3(-1.675 + col * GRID.x, 0.002, (row - 2) * GRID.y))
+			var spot := to_global(Vector3(-1.695 + col * GRID.x, 0.002, (row - 2.5) * GRID.y))
 			if not used.has(spot):
 				return spot
 	return Vector3.INF

@@ -1,17 +1,20 @@
 extends StaticBody3D
 
 const DeviceFactory := preload("res://scripts/device_factory.gd")
+const ToolScript := preload("res://scripts/toolbox.gd")
 const RailsFactory := preload("res://scripts/rails_factory.gd")
 
+const COLUMNS := 8
 var items: Array[String] = [
-	"server", "switch", "toolbox", "patch", "router",
-	"rails", "lan_socket", "lan_socket", "psu", "psu",
-	"ssd", "ssd", "hdd_sled", "hdd", "fan",
-	"motherboard", "cpu", "cpu", "cooler", "ram",
-	"motherboard_amd", "cpu_amd", "cpu_amd", "cooler", "ram",
-	"nic", "gpu", "nvme", "raid", "paste",
-	"fan", "fan", "ram", "ram", "paste",
+	"server", "switch", "rails", "patch", "router", "lan_socket", "lan_socket", "",
+	"psu", "psu", "ssd", "ssd", "hdd_sled", "hdd", "fan", "fan",
+	"nic", "gpu", "raid", "nvme_card", "fan", "paste", "paste", "",
+	"motherboard", "cpu", "cpu", "cooler", "motherboard_amd", "cpu_amd", "cpu_amd", "cooler",
+	"nvme", "nvme", "nvme", "nvme", "nvme", "", "", "toolbox",
+	"ram", "ram", "ram", "ram", "ram", "ram", "ram", "ram",
+	"ram", "ram", "ram", "ram", "ram", "ram", "ram", "ram",
 ]
+var _tags: Array[Label3D] = []
 var _stored_servers := {}
 var length := 4.4
 var _item_root: Node3D
@@ -23,7 +26,10 @@ func _ready() -> void:
 	_build_frame()
 	_item_root = Node3D.new()
 	add_child(_item_root)
-	_refresh_items()
+	_item_nodes.resize(items.size())
+	_tags.resize(items.size())
+	for i in items.size():
+		_refresh_cell(i)
 	_build_decor()
 
 func _mat(color: Color, metallic := 0.0, roughness := 0.5) -> StandardMaterial3D:
@@ -92,7 +98,7 @@ func _display_part(type: String, pos: Vector3) -> Node3D:
 	var comp := DeviceFactory.make_component(type)
 	stand.add_child(comp)
 	comp.rotation_degrees.x = 57.0
-	if type in ["ram", "nvme", "nic", "gpu", "raid"]:
+	if type in ["ram", "nvme", "nic", "gpu", "raid", "nvme_card"]:
 		comp.rotate_object_local(Vector3.UP, PI * 0.5)
 	if type == "ram":
 		comp.rotate_object_local(Vector3.BACK, PI * 0.5)
@@ -115,94 +121,95 @@ func _display_part(type: String, pos: Vector3) -> Node3D:
 	return stand
 
 
-func _refresh_items() -> void:
-	for c in _item_root.get_children():
-		c.queue_free()
-	_item_nodes.clear()
-	for i in items.size():
-		var type := items[i]
-		var row := i / 5
-		var col := i % 5
-		var x := -1.70 + col * 0.85
-		var y := 0.215 + row * 0.28
-		var z := 0.06
-		if type == "":
-			_item_nodes.append(null)
-			continue
-		var node: Node3D = null
-		if type == "toolbox":
-			node = _build_toolbox(Vector3(x, y, z))
-		elif type == "rails":
-			var r: Node3D = RailsFactory.make()
-			r.position = Vector3(x, y + 0.035, z)
-			r.scale = Vector3(0.80, 0.80, 0.80)
-			r.rotation_degrees = Vector3(0, col * 8.0, 0)
-			_item_root.add_child(r)
-			node = r
-		elif type == "lan_socket":
-			var pl := MeshInstance3D.new()
-			var pb2 := BoxMesh.new()
-			pb2.size = Vector3(0.16, 0.12, 0.03)
-			pl.mesh = pb2
-			pl.position = Vector3(x, y + 0.07, z)
-			pl.rotation_degrees = Vector3(0, col * 6.0, 0)
-			pl.material_override = _mat(Color(0.88, 0.89, 0.91), 0.1, 0.35)
-			_item_root.add_child(pl)
-			node = pl
-		elif type in DeviceFactory.COMPONENT_TYPES:
-			node = _display_part(type, Vector3(x, y, z))
+func _cell_position(i: int) -> Vector3:
+	return Vector3((i % COLUMNS - 3.5) * 0.525, 0.215 + (i / COLUMNS) * 0.28, 0.09)
+
+
+func _refresh_cell(i: int, highlight := false) -> void:
+	for old in [_item_nodes[i], _tags[i]]:
+		if is_instance_valid(old) and old.get_parent() == _item_root:
+			_item_root.remove_child(old)
+			old.queue_free()
+	var type := items[i]
+	var pos := _cell_position(i)
+	var x := pos.x
+	var y := pos.y
+	var z := pos.z
+	var node: Node3D
+	if type == "":
+		node = Node3D.new()
+		node.position = pos + Vector3.UP * 0.095
+		_item_root.add_child(node)
+	elif type == "toolbox":
+		node = _build_toolbox(pos)
+		node.scale = Vector3.ONE * 0.80
+	elif type == "rails":
+		var r: Node3D = RailsFactory.make()
+		r.position = Vector3(x, y + 0.035, z)
+		r.scale = Vector3.ONE * 0.57
+		_item_root.add_child(r)
+		node = r
+	elif type == "lan_socket":
+		var pl := MeshInstance3D.new()
+		var pb2 := BoxMesh.new()
+		pb2.size = Vector3(0.16, 0.12, 0.03)
+		pl.mesh = pb2
+		pl.position = Vector3(x, y + 0.07, z)
+		pl.material_override = _mat(Color(0.88, 0.89, 0.91), 0.1, 0.35)
+		_item_root.add_child(pl)
+		node = pl
+	elif type in DeviceFactory.COMPONENT_TYPES:
+		node = _display_part(type, Vector3(x, y, z))
+	else:
+		var d: Node3D = _stored_servers.get(i)
+		if is_instance_valid(d):
+			d.reparent(_item_root, false)
+			d.visible = true
 		else:
-			var d: Node3D = DeviceFactory.make(type)
-			d.position = Vector3(x, y + 0.048, z)
-			d.scale = Vector3(0.82, 0.82, 0.82)
-			d.rotation_degrees = Vector3(0, col * 6.0, 0)
+			d = DeviceFactory.make(type)
 			_item_root.add_child(d)
-			if d.has_method("set_interactive"):
-				d.set_interactive(false)
-			node = d
-		_item_nodes.append(node)
-		var tag := Label3D.new()
-		tag.text = _label(type)
-		tag.font_size = 30
-		tag.pixel_size = 0.00115
-		tag.outline_size = 4
-		tag.position = Vector3(x, y - 0.025, 0.295)
-		tag.modulate = Color(0.77, 0.91, 1.0)
-		if type.begins_with("cpu") or type.begins_with("motherboard"):
-			tag.modulate = Color(1.0, 0.63, 0.32) if type.ends_with("_amd") else Color(0.35, 0.84, 1.0)
-		_item_root.add_child(tag)
+		d.scale = Vector3.ONE * 0.76
+		d.position = Vector3(x, y + 0.055, 0.025)
+		if d.has_method("set_interactive"):
+			d.set_interactive(false)
+		node = d
+	_item_nodes[i] = node
+	var tag := Label3D.new()
+	tag.text = _label(type)
+	tag.font_size = 30
+	tag.pixel_size = 0.00087 if tag.text.length() > 25 else 0.00113
+	tag.outline_size = 4
+	tag.position = Vector3(x, y - 0.025, 0.295)
+	tag.modulate = Color(0.77, 0.91, 1.0)
+	if type == "":
+		tag.modulate = Color(0.52, 0.62, 0.68)
+	elif type.begins_with("cpu") or type.begins_with("motherboard"):
+		tag.modulate = Color(1.0, 0.63, 0.32) if type.ends_with("_amd") else Color(0.35, 0.84, 1.0)
+	_item_root.add_child(tag)
+
+	_tags[i] = tag
+	if highlight:
+		var color := tag.modulate
+		tag.modulate = Color(0.35, 1.0, 0.50)
+		var pulse := tag.create_tween()
+		pulse.tween_interval(2.0)
+		pulse.tween_property(tag, "modulate", color, 0.45)
+
 
 func _build_toolbox(pos: Vector3) -> Node3D:
-	var root := Node3D.new()
-	root.position = pos
-	_item_root.add_child(root)
-	var b := MeshInstance3D.new()
-	var bb := BoxMesh.new()
-	bb.size = Vector3(0.52, 0.18, 0.28)
-	b.mesh = bb
-	b.position = Vector3(0, 0.09, 0)
-	b.material_override = _mat(Color(0.55, 0.12, 0.11), 0.35, 0.45)
-	root.add_child(b)
-	var lid := MeshInstance3D.new()
-	var lb := BoxMesh.new()
-	lb.size = Vector3(0.54, 0.045, 0.30)
-	lid.mesh = lb
-	lid.position = Vector3(0, 0.20, 0)
-	lid.material_override = _mat(Color(0.34, 0.07, 0.07), 0.4, 0.5)
-	root.add_child(lid)
-	var handle := MeshInstance3D.new()
-	var hb := BoxMesh.new()
-	hb.size = Vector3(0.14, 0.035, 0.04)
-	handle.mesh = hb
-	handle.position = Vector3(0, 0.245, 0)
-	handle.material_override = _mat(Color(0.10, 0.10, 0.11), 0.6, 0.35)
-	root.add_child(handle)
-	return root
+	var box := ToolScript.new()
+	box.on_shelf = true
+	box.position = pos
+	_item_root.add_child(box)
+	return box
+
 
 func _label(t: String) -> String:
 	match t:
+		"":
+			return "— wolne —"
 		"server":
-			return "Serwer 1U"
+			return "Serwer 2U"
 		"switch":
 			return "Switch 24-port"
 		"patch":
@@ -212,13 +219,12 @@ func _label(t: String) -> String:
 		"rails":
 			return "Szyny montażowe"
 		"toolbox":
-			return "Skrzynka narzędzi"
+			return "Śrubokręt"
 		"lan_socket":
 			return "Gniazdo LAN 2×RJ45"
 	return DeviceFactory.ServerUnitScript.label_of(t)
 
-func _aimed_index() -> int:
-	# zwraca indeks przedmiotu, na ktory patrzy gracz (srodek ekranu)
+func _aimed_index(returning := false) -> int:
 	var g = get_tree().get_first_node_in_group("game")
 	if g == null or not is_instance_valid(g.player):
 		return -1
@@ -228,16 +234,12 @@ func _aimed_index() -> int:
 	var origin: Vector3 = cam.global_position
 	var fwd: Vector3 = -cam.global_transform.basis.z
 	var best := -1
-	var best_dot := 0.972
-	for i in _item_nodes.size():
-		var n = _item_nodes[i]
-		if not is_instance_valid(n):
+	var best_dot := -1.0 if returning else 0.972
+	for i in items.size():
+		if returning and items[i] != "":
 			continue
-		var d: Vector3 = n.global_position - origin
-		var dist := d.length()
-		if dist < 0.12:
-			return i
-		var dot: float = fwd.dot(d / dist)
+		var d := to_global(_cell_position(i) + Vector3.UP * 0.095) - origin
+		var dot := fwd.dot(d.normalized())
 		if dot > best_dot:
 			best_dot = dot
 			best = i
@@ -256,11 +258,14 @@ func get_prompt() -> String:
 	if g.held_device == "side_panel":
 		return "Panel boczny odłóż przy szafie ([Q])"
 	if g.held_device != "":
-		return "[E] Odłóż %s na półkę" % g.device_label(g.held_device)
+		var target := _aimed_index(true)
+		if target < 0:
+			return "Brak wolnych miejsc na półkach"
+		return "[E / Q] Odłóż %s  ·  %s" % [g.device_label(g.held_device), _address(target)]
 	if not _any_items():
 		return "Półki magazynowe (puste)"
 	var idx := _aimed_index()
-	if idx < 0:
+	if idx < 0 or items[idx] == "":
 		return "Wyceluj w przedmiot i naciśnij [E], aby go wziąć"
 	return "[E] Weź z półki: %s" % _label(items[idx])
 
@@ -273,31 +278,24 @@ func interact(_actor: Node) -> void:
 		return
 	if g.held_device != "":
 		var t: String = g.held_device
-		var free_idx := -1
-		for i in items.size():
-			if items[i] == "":
-				free_idx = i
-				break
-		if free_idx >= 0:
-			items[free_idx] = t
-		elif items.size() < 35:
-			items.append(t)
-		else:
+		var free_idx := _aimed_index(true)
+		if free_idx < 0:
 			g._message("Brak miejsca na półce")
 			return
+		items[free_idx] = t
 		if t == "server" and is_instance_valid(g._held_server_node):
-			_stored_servers[free_idx if free_idx >= 0 else items.size() - 1] = g._held_server_node
+			_stored_servers[free_idx] = g._held_server_node
 			g._held_server_node = null
+		_refresh_cell(free_idx, true)
 		g.held_device = ""
 		g._update_held()
-		g._message("Odłożono %s na półkę magazynową" % _label(t))
-		_refresh_items()
+		g._message("Odłożono %s  ·  %s" % [_label(t), _address(free_idx)])
 		return
 	if not _any_items():
 		g._message("Półki są puste")
 		return
 	var idx := _aimed_index()
-	if idx < 0:
+	if idx < 0 or items[idx] == "":
 		g._message("Nie celujesz w żaden przedmiot")
 		return
 	var type: String = items[idx]
@@ -305,12 +303,19 @@ func interact(_actor: Node) -> void:
 	if type == "toolbox":
 		g.has_screwdriver = true
 		g._update_held()
-		g._message("Wziąłeś skrzynkę narzędzi (śrubokręt)")
+		g._message("Masz śrubokręt")
 	else:
 		if type == "server":
 			g._held_server_node = _stored_servers.get(idx)
 			_stored_servers.erase(idx)
+			if is_instance_valid(g._held_server_node):
+				g._held_server_node.scale = Vector3.ONE
+				g._carry_server(g._held_server_node)
 		g.held_device = type
 		g._update_held()
 		g._message("Wziąłeś z magazynu: %s" % _label(type))
-	_refresh_items()
+	_refresh_cell(idx)
+
+
+func _address(index: int) -> String:
+	return "półka %d od dołu, miejsce %d" % [index / COLUMNS + 1, index % COLUMNS + 1]

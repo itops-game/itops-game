@@ -97,7 +97,7 @@ func get_prompt() -> String:
 func _label(t: String) -> String:
 	match t:
 		"server":
-			return "Serwer 1U"
+			return "Serwer 2U"
 		"switch":
 			return "Switch 24-port"
 		"patch":

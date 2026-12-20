@@ -23,6 +23,7 @@ const R2_PARTS := {
 	"nic": "NIC",
 	"gpu": "GPU",
 	"nvme": "NVMe",
+	"nvme_card": "NVMeCard",
 	"psu1": "PSU_2",
 	"motherboard_dual": "Mainboard",
 }
@@ -42,6 +43,8 @@ static func make(kind: String) -> Node3D:
 	if not parts.has(kind):
 		return null
 	var path := OX_PATH if is_ox else R2_PATH
+	if kind == "nvme_card":
+		path = "res://assets/models/NVMeCard.glb"
 	if not _scenes.has(path):
 		if not ResourceLoader.exists(path):
 			return null
