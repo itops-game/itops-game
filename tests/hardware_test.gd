@@ -4,6 +4,7 @@ extends SceneTree
 const Factory := preload("res://scripts/device_factory.gd")
 const Hardware := Factory.Hardware
 const Rack := preload("res://scripts/rack.gd")
+const Bench := preload("res://scripts/service_bench.gd")
 const Storage := preload("res://scripts/storage.gd")
 
 var failures := 0
@@ -22,7 +23,7 @@ func _run() -> void:
 		_check(id in shelf.items, "Missing from inventory: " + id)
 		var model := Factory.make_component(id)
 		_check(model.get_child_count() > 0, "Missing model: " + id)
-		if Hardware.kind(id) in ["motherboard", "cpu", "cooler"]:
+		if Hardware.kind(id) in ["motherboard", "cpu", "cooler", "gpu"]:
 			var mesh := model.get_child(0) as MeshInstance3D
 			_check(mesh != null and mesh.name == id, "Missing GLB model: " + id)
 			if mesh:
@@ -32,6 +33,10 @@ func _run() -> void:
 						_check(size.x > 0.32 and size.z > 0.36 and size.y < 0.05, "Board geometry: " + id)
 					"cpu":
 						_check(size.x < 0.07 and size.z < 0.09 and size.y < 0.01, "CPU geometry: " + id)
+					"gpu":
+						var length_m: float = Hardware.PARTS[id].length_mm * 0.001
+						_check(size.x > 0.105 and size.y < 0.05, "Full-height GPU: " + id)
+						_check(absf(size.z - length_m) < 0.01, "GPU length: " + id)
 					"cooler":
 						_check(size.y > 0.035, "Cooler geometry: " + id)
 		model.free()
@@ -101,6 +106,14 @@ func _platform(board: String) -> void:
 func _case(id: String) -> void:
 	var server = Factory.make(id)
 	root.add_child(server)
+	server.set_loose_context(true)
+	_check(not server.set_lid(true) and not server.service_detach_lid(), "Floor lid: " + id)
+	server.set_loose_context(false)
+	var bench := Bench.new()
+	root.add_child(bench)
+	server.reparent(bench)
+	bench.placed_server = server
+	_check(server.service_detach_lid() and server.is_lid_open(), "Bench lid: " + id)
 	var spec: Dictionary = Hardware.CASES[id]
 	_check(server.candidate_slots("psu").size() == spec.psus, id + " PSU bays")
 	_check(server.candidate_slots("ssd").size() == spec.ssds, id + " SSD bays")
@@ -113,8 +126,9 @@ func _case(id: String) -> void:
 	for i in spec.psus:
 		var slot := "psu%d" % i
 		_check(server.install_into(slot, "psu1600"), "PSU " + slot)
-		server.set_slot_screw(slot, 1.0)
-		_check(server.take_out(slot) == "", "Fastened PSU removed")
+		_check(not server.needs_screws(slot) and server.screw_points(slot).is_empty(), "PSU screws: " + id)
+		_check(server._secured(slot) and server.take_out(slot) == "psu1600", "Slide out PSU: " + id)
+		_check(server.install_into(slot, "psu1600"), "Refit PSU: " + id)
 	_check(server.installed_total("watts") == 1600 * spec.psus, "Power ratings")
 	for part in Hardware.PARTS:
 		var kind := Hardware.kind(part)
@@ -139,6 +153,11 @@ func _case(id: String) -> void:
 		if kind == "hdd":
 			_check(server.take_out(slot) == "hdd_sled", "Sled lost")
 	if id == "server_gpu":
+		for bay in ["ssd0", "ssd1", "hddbay0", "hddbay1"]:
+			var drive: Dictionary = server._slots[bay]
+			var fan: Dictionary = server._slots.fan0
+			_check(drive.pos.z - drive.hit_size.z / 2 > fan.pos.z + fan.hit_size.z / 2, "Drive crosses fans: " + bay)
+			_check(is_equal_approx(drive.pos.y, server._slots.ssd0.pos.y), "G4 drive row: " + bay)
 		_check(server.candidate_slots("gpu_px").size() == 6, "G4 GPU capacity")
 		for i in 6:
 			_check(server.install_into("gpu%d" % i, "gpu_px"), "GPU %d" % i)
@@ -147,11 +166,13 @@ func _case(id: String) -> void:
 		_check(server.candidate_slots("gpu") == ["gpu3"], "Only GPU 4 should be free")
 		_check(server.install_into("gpu3", "gpu"), "Short GPU replacement")
 		_check(server.installed_total("gb") == 2048, "VRAM counted as RAM")
+		_check(server.installed_total("gb", "gpu") == 416, "GPU VRAM after replacement")
 	_check(server.install_into("pcie", "nvme_card"), "NVMe adapter")
 	for bay in server.M2_SLOTS:
 		_check(server.install_into(bay, "nvme4"), bay)
 	_check(server.take_out("pcie") == "", "Adapter removed with disks")
-	server.free()
+	_check(server.service_attach_lid() and not server.is_lid_open(), "Close over slide-in PSUs")
+	bench.free()
 
 func _rack() -> void:
 	var rack := Rack.new()
@@ -159,6 +180,12 @@ func _rack() -> void:
 	_check(not rack.fits("server4", rack.SLOT_COUNT - 3), "Beyond top of rack")
 	var first := rack.install_device("server_gpu", 1)
 	_check(first != null and rack.slots.count(first) == 4, "4U reservation")
+	for extended in [false, true]:
+		rack.sliding = extended
+		_check(not first.set_lid(true) and not first.service_detach_lid(), "Rack lid")
+	rack.sliding = false
+	for rail in first.get_node("SlideRails").get_children():
+		_check(rail.position.z + rail.get_aabb().end.z <= 0.31, "Rail protrudes through front")
 	_check(rack.install_device("server1", 3) == null, "Overlap with 4U")
 	var second := rack.install_device("server3", 5)
 	_check(second != null and rack.slots.count(second) == 3, "Adjacent 3U")

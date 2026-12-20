@@ -2,7 +2,9 @@
 
 W magazynie są dwie szafki, **A** i **B**. Każda ma pełny zestaw modeli i własne zapasy, w tym po sześć sztuk każdej karty graficznej i po dwie sztuki każdego chłodzenia.
 
-Wybierz obudowę i przenieś ją na stół roboczy. Klawisz **E** służy do podnoszenia i odkładania. Na półkach liczba po znaku × oznacza liczbę dostępnych sztuk. Przed montażem weź śrubokręt z czerwonej skrzynki.
+Wybierz obudowę i przenieś ją na stół roboczy. Klawisz **E** służy do podnoszenia i odkładania. Na półkach liczba po znaku × oznacza liczbę dostępnych sztuk. Pokrywę zdejmiesz tylko na stole roboczym. Jeśli serwer jest w szafie, wysuń go klawiszem **E**, zdejmij klawiszem **R** i połóż na stole. Na podłodze **E** podnosi cały serwer.
+
+Do płyty głównej i chłodzeń CPU weź śrubokręt z czerwonej skrzynki. Zasilacze wsuwasz i wyjmujesz bez narzędzi we wszystkich obudowach.
 
 ## Płyty, procesory i pamięć
 
@@ -25,7 +27,7 @@ Do każdego procesora dobierz chłodzenie tej samej marki. W obu gniazdach możn
 1. Przykręć płytę, przytrzymując **E** lub lewy przycisk myszy.
 2. Osadź zgodny procesor, nałóż pastę i przykręć chłodzenie.
 3. Zamontuj pamięć i karty rozszerzeń. Pomarańczowy opis części na liście po lewej oznacza, że w tej chwili nie ma dla niej odpowiedniego miejsca. Najedź na nią, aby sprawdzić przyczynę.
-4. Wsuń dyski i przykręć zasilacze. Do dysku HDD potrzebujesz najpierw sanek 3,5″.
+4. Wsuń dyski i zasilacze. Do dysku HDD potrzebujesz najpierw sanek 3,5″.
 5. Załóż pokrywę. Po wyjściu z serwisu użyj **R**, żeby zabrać serwer ze stołu.
 
 Do demontażu użyj **R** nad częścią lub kliknij jej nazwę na liście po prawej. Przy przykręconych częściach przytrzymaj **E** lub lewy przycisk myszy, aby odkręcić śruby.
@@ -40,7 +42,14 @@ Do demontażu użyj **R** nad częścią lub kliknij jej nazwę na liście po pr
 | 4U R4 Vault | 4 | 6 | 6 | 1 × 182 mm |
 | 4U G4 GPU | 4 | 2 | 2 | 6 × 182 lub 262 mm |
 
-Vela 70 i Vela X90 mają wentylatory. Ion P40 i Ion P80 mają chłodzenie pasywne. Krótsze karty to Vela 70 i Ion P40. Wszystkie cztery są pełnej wysokości.
+Wszystkie karty mają pełną wysokość. Znajdziesz je na dwóch najwyższych półkach każdej szafki. Panel serwisowy podaje sumę VRAM zamontowanych kart.
+
+| Długość | Vela z wentylatorami | Ion z chłodzeniem pasywnym |
+|---|---|---|
+| 182 mm | 50 (8 GB), 60 Duo (12 GB), 70 (16 GB) | P20 (12 GB), P40 (24 GB), P60 (48 GB) |
+| 262 mm | 80 Pro (20 GB), X90 (24 GB), X100 (32 GB) | P80 (80 GB), P100 (96 GB), P120 (128 GB) |
+
+W G4 po zdjęciu pokrywy widać cztery zatoki w jednym rzędzie. Z lewej są dwa miejsca na SSD, a z prawej dwa na sanki HDD. Sześć wentylatorów znajduje się w osobnym rzędzie między zatokami a płytą główną.
 
 W R2, R3 i R4 gniazdo PCIe mieści kartę graficzną albo adapter na cztery dyski NVMe. G4 ma sześć pionowych miejsc GPU 01–06. Można mieszać karty obu długości i zamontować jednocześnie sześć kart graficznych oraz pięć dysków NVMe. Dla łatwiejszego dostępu do płyty załóż karty graficzne na końcu. W R1 gniazdo PCIe służy do montażu adaptera NVMe.
 

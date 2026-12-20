@@ -136,13 +136,16 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool) 
 	_header.text = "%s     •     [R]  Demontuj pod kursorem      [Esc]  Wyjdź" % server.label_of(server.case_id).to_upper()
 	_ports.text = "W SERWERZE   ·   %d× LAN" % server.lan_port_count()
 	_summary.text = "%d rdzeni  ·  %d GB RAM\nZasilacze  ·  %d W łącznie" % [server.installed_total("cores"), server.installed_total("gb"), server.installed_total("watts")]
+	var vram: int = server.installed_total("gb", "gpu")
 	if server.case_id == "server_gpu":
 		var capacity: int = server.Hardware.CASES[server.case_id].gpus
 		var used := 0
 		for i in capacity:
 			if server._occupied("gpu%d" % i):
 				used += 1
-		_summary.text += "\nGPU  ·  %d / %d" % [used, capacity]
+		_summary.text += "\nGPU  ·  %d / %d  ·  %d GB VRAM" % [used, capacity, vram]
+	elif vram > 0:
+		_summary.text += "\nGPU  ·  %d GB VRAM" % vram
 	_action.disabled = not holding or busy
 	_cover.disabled = holding or busy
 	_cover.text = "Załóż pokrywę" if opened else "Zdejmij pokrywę"

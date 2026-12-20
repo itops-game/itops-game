@@ -446,8 +446,10 @@ func _attach_slide_rails(dev: Node3D) -> void:
 		return
 	var rails := Node3D.new()
 	rails.name = "SlideRails"
+	rails.position.y = SLOT_H * 0.5 - 0.030
 	dev.add_child(rails)
-	var length := 0.72
+	# Keep the moving rails behind the front ears and against the case sides.
+	var length := 0.58
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color(0.62, 0.64, 0.68)
 	metal.metallic = 0.85
@@ -461,21 +463,21 @@ func _attach_slide_rails(dev: Node3D) -> void:
 		var rb := BoxMesh.new()
 		rb.size = Vector3(0.016, 0.030, length)
 		rail.mesh = rb
-		rail.position = Vector3(sx * 0.250, 0.0, 0.01)
+		rail.position = Vector3(sx * 0.228, 0.0, 0.0)
 		rail.material_override = metal
 		rails.add_child(rail)
 		var tip := MeshInstance3D.new()
 		var tb := BoxMesh.new()
 		tb.size = Vector3(0.020, 0.034, 0.035)
 		tip.mesh = tb
-		tip.position = Vector3(sx * 0.250, 0.0, 0.01 + length * 0.5)
+		tip.position = Vector3(sx * 0.228, 0.0, length * 0.5)
 		tip.material_override = accent
 		rails.add_child(tip)
 		var tab := MeshInstance3D.new()
 		var ab := BoxMesh.new()
 		ab.size = Vector3(0.026, 0.043, 0.060)
 		tab.mesh = ab
-		tab.position = Vector3(sx * 0.250, 0.0, 0.01 + length * 0.5 - 0.05)
+		tab.position = Vector3(sx * 0.228, 0.0, length * 0.5 - 0.05)
 		tab.material_override = accent
 		rails.add_child(tab)
 

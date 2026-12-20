@@ -8,6 +8,7 @@ var case_id := "server"
 var height := 0.0875
 var deck_scale := 1.0
 
+const BENCH_HINT := "Pokrywę można zdjąć tylko na stole roboczym"
 const TOOL_HINT := "Najpierw weź śrubokręt z czerwonej skrzynki w magazynie"
 const DIMM_OFFSETS := [-0.072, -0.064, -0.056, -0.048, 0.048, 0.056, 0.064, 0.072]
 const M2_SLOTS := ["m2_0", "m2_1", "m2_2", "m2_3"]
@@ -461,7 +462,11 @@ func _define_slots() -> void:
 		_add_slot("gpu%d" % i, pos, Vector3(-0.019, 0, 0), Vector3(0.044, 0.111, 0.262), "gpu")
 	var fan_x := [-0.175, -0.105, -0.035, 0.035, 0.105, 0.175]
 	for i in range(6):
-		_add_slot("fan%d" % i, _mnt(Vector3(fan_x[i], 0.007, 0.107)), Vector3(0, 0.025, 0.001), Vector3(0.068, 0.052, 0.064), "fan")
+		var pos := _mnt(Vector3(fan_x[i], 0.007, 0.107))
+		if case_id == "server_gpu":
+			# The G4 fan bank sits at the height of the vertical GPU cards.
+			pos.y = R2_CENTER_Y + 0.078
+		_add_slot("fan%d" % i, pos, Vector3(0, 0.032, 0.001), Vector3(0.068, 0.064, 0.064), "fan")
 	var drive_x := [-0.1605, -0.0535, 0.0535, 0.1605]
 	for i in spec.ssds:
 		var col: int = i if i < 2 else i - 2
@@ -473,7 +478,7 @@ func _define_slots() -> void:
 
 
 func _drive_slot(id: String, kind: String, x: float, row: int) -> void:
-	var y := 0.022 + 0.042 * row
+	var y := 0.148 if case_id == "server_gpu" else 0.022 + 0.042 * row
 	var pos := Vector3(x, R2_CENTER_Y + y, 0.235)
 	var layers := 1
 	if case_id == "server4":
@@ -486,6 +491,8 @@ func _drive_slot(id: String, kind: String, x: float, row: int) -> void:
 
 
 func is_deck_slot(id: String) -> bool:
+	if id.begins_with("fan") and case_id == "server_gpu":
+		return false
 	return not (id.begins_with("psu") or id.begins_with("ssd") or id.begins_with("hddbay") or id.begins_with("gpu"))
 
 
@@ -534,7 +541,7 @@ func _clear_visual(vr: Node3D) -> void:
 
 
 func needs_screws(id: String) -> bool:
-	return id == "motherboard" or id.begins_with("psu") or id.begins_with("cooler")
+	return id == "motherboard" or id.begins_with("cooler")
 
 
 func missing_tool(id: String) -> bool:
@@ -545,13 +552,11 @@ func missing_tool(id: String) -> bool:
 
 
 func screw_points(id: String) -> Array:
-	var x := 0.156 if id == "motherboard" else 0.020
-	var z := 0.175 if id == "motherboard" else 0.09
-	var y := 0.002 * deck_scale if id == "motherboard" else 0.019
-	if id.begins_with("cooler"):
-		x = 0.037
-		z = 0.043
-		y = 0.042 * deck_scale
+	if not needs_screws(id):
+		return []
+	var x := 0.156 if id == "motherboard" else 0.037
+	var z := 0.175 if id == "motherboard" else 0.043
+	var y := (0.002 if id == "motherboard" else 0.042) * deck_scale
 	return [Vector3(-x, y, -z), Vector3(x, y, -z), Vector3(-x, y, z), Vector3(x, y, z)]
 
 
@@ -674,11 +679,13 @@ func _board() -> Dictionary:
 	return Hardware.PARTS.get(_slots.motherboard.comp, {})
 
 
-func installed_total(field: String) -> int:
+func installed_total(field: String, kind := "") -> int:
 	var total := 0
+	if field == "gb" and kind == "":
+		kind = "ram"
 	for slot in _slots.values():
 		var part: Dictionary = Hardware.PARTS.get(slot.comp, {})
-		if field == "gb" and part.get("kind") != "ram":
+		if kind != "" and part.get("kind") != kind:
 			continue
 		total += int(part.get(field, 0))
 	return total
@@ -863,7 +870,7 @@ func apply_paste(slot_id: String = "cpu") -> bool:
 
 
 func set_slot_screw(slot_id: String, v: float) -> bool:
-	if not _slots.has(slot_id) or missing_tool(slot_id):
+	if not needs_screws(slot_id) or not _slots.has(slot_id) or missing_tool(slot_id):
 		return false
 	var s: Dictionary = _slots[slot_id]
 	var prev_n := int(round(float(s.get("screw", 1.0)) * 4.0))
@@ -927,16 +934,6 @@ func _slot_label(id: String) -> String:
 	return label_of(id)
 
 
-func _in_rack_not_slid() -> bool:
-	var p := get_parent()
-	if p == null:
-		return false
-	var sc = p.get_script()
-	if sc and str(sc.resource_path).ends_with("rack.gd"):
-		return p.get("sliding") != true
-	return false
-
-
 func is_lid_open() -> bool:
 	return _lid_open or _lid_detached
 
@@ -947,20 +944,18 @@ func loose_part_hint() -> String:
 			var part := label_of(_slots[id].comp)
 			if id.begins_with("cooler"):
 				part += " 2" if id == "cooler2" else " 1"
-			elif id.begins_with("psu"):
-				part += " %d" % (id.to_int() + 1)
 			return "Dokręć śruby przed zamknięciem pokrywy — %s" % part
 	return ""
 
 
 func set_lid(open_it: bool) -> bool:
+	if open_it and not _on_service_bench():
+		return false
 	if not open_it and loose_part_hint() != "":
 		return false
 	if open_it == _lid_open:
 		return true
 	if _lid_detached:
-		return false
-	if open_it and _in_rack_not_slid():
 		return false
 	_lid_open = open_it
 	if _lid_tween != null and _lid_tween.is_valid():
@@ -974,7 +969,7 @@ func set_lid(open_it: bool) -> bool:
 
 
 func service_detach_lid() -> bool:
-	if _lid_body == null or _lid_pivot == null or _lid_detached:
+	if not _on_service_bench() or _lid_body == null or _lid_pivot == null or _lid_detached:
 		return false
 	if _lid_tween != null and _lid_tween.is_valid():
 		_lid_tween.kill()
@@ -1032,7 +1027,7 @@ func _on_service_bench() -> bool:
 	if p == null:
 		return false
 	var sc = p.get_script()
-	return sc != null and str(sc.resource_path).ends_with("service_bench.gd")
+	return sc != null and str(sc.resource_path).ends_with("service_bench.gd") and p.get("placed_server") == self
 
 
 func part_prompt(part: Node) -> String:
@@ -1041,18 +1036,21 @@ func part_prompt(part: Node) -> String:
 	var held := _held_type()
 	if Hardware.kind(held) == "cooler" and id in CPU_COOLERS:
 		id = CPU_COOLERS[id]
+	if not _on_service_bench():
+		if _loose_context:
+			return "[E] Weź " + label_of(case_id) + " na stół roboczy" if held == "" else "Odłóż trzymane (Q), aby wziąć serwer"
+		var rack := get_parent()
+		if id == "lid" and rack != null and rack.has_method("detach_device") and rack.last_device == self and rack.sliding:
+			return "[R] Zdejmij serwer  |  " + BENCH_HINT
+		return BENCH_HINT
 	if id == "lid":
-		if _on_service_bench() and (g == null or not bool(g.get("service_active"))):
+		if g == null or not bool(g.get("service_active")):
 			return "[E] Serwisuj serwer   |   [R] Zabierz serwer"
-		if _in_rack_not_slid():
-			return "Wysuń serwer [E], aby otworzyć pokrywę"
 		if _lid_detached:
 			return "Pokrywa zdjęta — leży obok serwera"
 		return "[E] Zamknij pokrywę serwera" if _lid_open else "[E] Otwórz pokrywę serwera"
 	if id == "chassis":
-		if not _loose_context:
-			return ""
-		return "[E] Weź " + label_of(case_id) if held == "" else "Odłóż trzymane (Q), aby wziąć serwer"
+		return ""
 	if not is_lid_open():
 		return "Otwórz pokrywę serwera"
 	if missing_tool(id) and (_occupied(id) or _accepts(id, held)):
@@ -1110,8 +1108,14 @@ func part_interact(part: Node, _actor: Node) -> void:
 	var held := _held_type()
 	if Hardware.kind(held) == "cooler" and id in CPU_COOLERS:
 		id = CPU_COOLERS[id]
+	if not _on_service_bench():
+		if not _loose_context:
+			if g != null:
+				g._message(BENCH_HINT)
+			return
+		id = "chassis"
 	if id == "lid":
-		if _on_service_bench() and (g == null or not bool(g.get("service_active"))):
+		if g == null or not bool(g.get("service_active")):
 			if g != null and g.has_method("enter_service_mode"):
 				g.enter_service_mode(self)
 			return
@@ -1121,13 +1125,13 @@ func part_interact(part: Node, _actor: Node) -> void:
 			return
 		if not toggle_lid():
 			if g != null:
-				g._message("Wysuń serwer po szynach [E], aby otworzyć pokrywę")
+				g._message("Pokrywa leży na stole roboczym")
 			return
 		if g != null:
 			g._message("Otwarto pokrywę serwera" if _lid_open else "Zamknięto pokrywę serwera")
 		return
 	if id == "chassis":
-		if g == null:
+		if g == null or not _loose_context:
 			return
 		if held != "":
 			g._message("Najpierw odłóż trzymane (Q)")

@@ -2290,9 +2290,13 @@ func take_bench_server(bench: Node) -> bool:
 	if srv.loose_part_hint() != "":
 		_message(srv.loose_part_hint())
 		return false
+	if srv.is_lid_open():
+		if srv._lid_detached:
+			if not srv.service_attach_lid():
+				return false
+		elif not srv.set_lid(false):
+			return false
 	bench.placed_server = null
-	if srv.has_method("service_attach_lid") and bool(srv.get("_lid_detached")):
-		srv.service_attach_lid()
 	_carry_server(srv)
 	_message("Wziąłeś serwer ze stołu roboczego")
 	return true
@@ -2357,7 +2361,7 @@ func enter_service_mode(server: Node3D) -> bool:
 	_svc_cam_fov = 50.0
 	_svc_cam_fov_target = 50.0
 	_svc_orbit_yaw = 0.0
-	_svc_orbit_pitch = deg_to_rad(58.0)
+	_svc_orbit_pitch = deg_to_rad(74.0 if server.case_id == "server_gpu" else 58.0)
 	_svc_orbit_dist = 0.95
 	_svc_rmb_active = false
 	_svc_rmb_moved = 0.0
@@ -2555,7 +2559,7 @@ func _service_plane_point(screen_pos: Vector2) -> Vector3:
 func _service_ghost_origin(slot_id: String) -> Vector3:
 	var local_pos: Vector3 = service_server._slots[slot_id].pos
 	local_pos += service_server.component_offset(slot_id, service_held_type)
-	if slot_id.begins_with("ssd") or slot_id.begins_with("hddbay"):
+	if service_server.case_id != "server_gpu" and (slot_id.begins_with("ssd") or slot_id.begins_with("hddbay")):
 		local_pos += Vector3(0.0, 0.032, 0.0)
 	var pos: Vector3 = service_server.to_global(local_pos)
 	if Hardware.kind(service_held_type) == "hdd":
@@ -3140,14 +3144,14 @@ func _drop_held() -> void:
 			_held_server_node = null
 			_update_held()
 			srv.drop_loose_server(drop_pos, drop_rot)
-			_message("Odłożono serwer  |  [E] otwórz pokrywę / weź serwer")
+			_message("[E] Weź serwer  |  Serwis tylko na stole roboczym")
 			return
 		var srv_new: Node3D = DeviceFactory.make(held_device)
 		add_child(srv_new)
 		held_device = ""
 		_update_held()
 		srv_new.drop_loose_server(drop_pos, drop_rot)
-		_message("Odłożono serwer  |  [E] otwórz pokrywę / weź serwer")
+		_message("[E] Weź serwer  |  Serwis tylko na stole roboczym")
 		return
 	if type in COMPONENT_TYPES and is_instance_valid(_service_bench) and player.ray != null and player.ray.is_colliding() and player.ray.get_collider() == _service_bench:
 		if spawn_bench_part(type, _service_bench):
@@ -4124,7 +4128,11 @@ func _debug_server_build_flow() -> void:
 		return
 	server.part_interact(server._lid_body, player)
 	await get_tree().create_timer(0.5).timeout
-	print("[SERVERTEST] lid_open=", server._lid_open)
+	print("[SERVERTEST] rack_lid_blocked=", not server.is_lid_open())
+	if not request_remove(rack) or not place_server_on_bench(_service_bench) or not server.service_detach_lid():
+		print("[SERVERTEST] bench transfer failed")
+		return
+	print("[SERVERTEST] lid_open=", server.is_lid_open())
 	var seq := [["motherboard", "motherboard"], ["cpu", "cpu"], ["cpu", "paste"], ["cooler", "cooler"], ["ram0", "ram"], ["ram1", "ram"], ["nic", "nic"], ["pcie", "gpu"], ["psu0", "psu"], ["psu1", "psu"], ["fan0", "fan"], ["fan1", "fan"], ["ssd0", "ssd"], ["hddbay0", "hdd_sled"], ["hddbay0", "hdd"]]
 	for step in seq:
 		held_device = step[1]
@@ -4153,7 +4161,7 @@ func _debug_server_build_flow() -> void:
 	print("[SERVERTEST] cpu_removed held=", held_device, " cpu_comp=", server._slots["cpu"].comp)
 	held_device = ""
 	_update_held()
-	# park the camera above the slid-out server for the debug screenshot
+	# park the camera above the bench for the debug screenshot
 	var sc: Vector3 = server.global_position
 	var eye: Vector3 = sc + Vector3(0.55, 0.30, 0.80)
 	var feet: Vector3 = eye + Vector3(0.0, -1.58, 0.0)
@@ -4182,7 +4190,7 @@ func _debug_bench_flow() -> void:
 		return
 	server.part_interact(server._lid_body, player)
 	await get_tree().create_timer(0.5).timeout
-	print("[BENCHTEST] lid_open=", server._lid_open)
+	print("[BENCHTEST] lid_open=", server.is_lid_open())
 	print("[BENCHTEST] service_active_after_lid_click=", service_active)
 	exit_service_mode()
 	await get_tree().create_timer(0.6).timeout
@@ -4196,14 +4204,15 @@ func _debug_bench_flow() -> void:
 		server.part_interact(server._parts["motherboard"], player)
 		await get_tree().process_frame
 	print("[BENCHTEST] motherboard_screw=", server._slots["motherboard"].get("screw", 0.0))
+	has_screwdriver = false
 	held_device = "psu"
 	_update_held()
 	server.part_interact(server._parts["psu0"], player)
-	await get_tree().process_frame
-	for si in range(4):
-		server.part_interact(server._parts["psu0"], player)
-		await get_tree().process_frame
-	print("[BENCHTEST] psu_screw=", server._slots["psu0"].get("screw", 0.0))
+	print("[BENCHTEST] psu_inserted=", held_device == "" and server._secured("psu0"))
+	server.part_interact(server._parts["psu0"], player)
+	print("[BENCHTEST] psu_released=", held_device == "psu" and not server._occupied("psu0"))
+	server.part_interact(server._parts["psu0"], player)
+	has_screwdriver = true
 	print("[BENCHTEST] take=", take_bench_server(bench), " held=", held_device, " same_node=", _held_server_node == server)
 	_drop_held()
 	await get_tree().process_frame

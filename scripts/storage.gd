@@ -15,10 +15,12 @@ var items: Array[String] = [
 	"motherboard", "cpu", "cpu_v48", "ram", "ram5_64", "ram5_128", "psu1600", "psu2400",
 	"motherboard_o4", "cpu_o24", "cpu_o32", "cooler_ox", "cooler_ofan", "cooler", "cooler_vfan", "nvme1",
 	"motherboard_amd", "cpu_amd", "cpu_o96", "gpu", "gpu_p", "gpu_x", "gpu_px", "nvme4",
+	"gpu_v50", "gpu_v60", "gpu_v80", "gpu_v100", "gpu_i20", "gpu_i60", "gpu_i100", "gpu_i120",
 ]
 # A stack contains identical, interchangeable parts. Assembled servers always get a separate cell.
 const STOCK := {"ram": 16, "cpu": 2, "fan": 6, "hdd_sled": 6, "hdd": 6, "ssd": 6,
 	"nvme": 5, "gpu": 6, "psu": 4, "cooler": 2, "paste": 4, "lan_socket": 2, "rails": 5}
+const ROW_STEP := 0.28
 var counts: Array[int] = []
 var _tags: Array[Label3D] = []
 var _stored_servers := {}
@@ -38,7 +40,7 @@ func _ready() -> void:
 		var type := items[i]
 		counts.append(STOCK.get(Hardware.kind(type), 0 if type == "" else 1))
 		_refresh_cell(i)
-	_build_decor()
+
 
 func _mat(color: Color, metallic := 0.0, roughness := 0.5) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -63,13 +65,15 @@ func _build_frame() -> void:
 	var shelf := Color(0.42, 0.43, 0.46)
 	var yellow := Color(0.78, 0.62, 0.18)
 	var half := length * 0.5
+	var rows := ceili(float(items.size()) / COLUMNS)
+	var height := 0.24 + rows * ROW_STEP
 	for sx in [-1.0, 1.0]:
-		_add(Vector3(0.055, 2.18, 0.56), Vector3(sx * (half - 0.03), 1.09, 0), steel, 0.5, 0.4)
+		_add(Vector3(0.055, height - 0.02, 0.56), Vector3(sx * (half - 0.03), (height - 0.02) * 0.5, 0), steel, 0.5, 0.4)
 		_add(Vector3(0.070, 0.06, 0.60), Vector3(sx * (half - 0.03), 0.03, 0), dark, 0.4, 0.5)
-		for i in range(8):
+		for i in range(rows + 1):
 			_add(Vector3(0.012, 0.012, 0.012), Vector3(sx * (half - 0.002), 0.35 + i * 0.22, 0.28), yellow)
-	for row in range(7):
-		var y := 0.16 + row * 0.28
+	for row in range(rows):
+		var y := 0.16 + row * ROW_STEP
 		_add(Vector3(length, 0.035, 0.56), Vector3(0, y, 0), shelf, 0.45, 0.4)
 		_add(Vector3(length - 0.04, 0.055, 0.02), Vector3(0, y + 0.030, 0.282), dark, 0.3, 0.5)
 		_add(Vector3(length - 0.10, 0.006, 0.50), Vector3(0, y + 0.022, -0.01), Color(0.20, 0.21, 0.23), 0.2, 0.65)
@@ -77,35 +81,34 @@ func _build_frame() -> void:
 	for i in range(9):
 		_add(Vector3(0.46, 0.010, 0.006), Vector3(-1.8 + i * 0.45, 1.15, -0.276), Color(0.10, 0.11, 0.13), 0.2, 0.6)
 	# top shelf lip and label plate
-	_add(Vector3(length, 0.045, 0.60), Vector3(0, 2.19, 0), steel, 0.5, 0.4)
-	var plate := _add(Vector3(0.92, 0.09, 0.022), Vector3(0, 2.16, 0.30), Color(0.12, 0.13, 0.15), 0.2, 0.5)
+	_add(Vector3(length, 0.045, 0.60), Vector3(0, height - 0.01, 0), steel, 0.5, 0.4)
+	var plate := _add(Vector3(0.92, 0.09, 0.022), Vector3(0, height - 0.04, 0.30), Color(0.12, 0.13, 0.15), 0.2, 0.5)
 	var lb := Label3D.new()
 	lb.text = "INWENTARZ   " + shelf_id
 	lb.font_size = 46
 	lb.pixel_size = 0.0019
-	lb.position = Vector3(0, 2.16, 0.316)
+	lb.position = Vector3(0, height - 0.04, 0.316)
 	lb.modulate = Color(1.0, 0.82, 0.38)
 	add_child(lb)
 
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(length, 2.2, 0.64)
+	bs.size = Vector3(length, height, 0.64)
 	col.shape = bs
-	col.position = Vector3(0, 1.1, 0)
+	col.position = Vector3(0, height * 0.5, 0)
 	add_child(col)
 
-func _build_decor() -> void:
 	# dark backing makes the open shelving read as a storage unit
-	_add(Vector3(4.28, 2.06, 0.018), Vector3(0, 1.10, -0.282), Color(0.18, 0.20, 0.23), 0.1, 0.8)
+	_add(Vector3(4.28, height - 0.14, 0.018), Vector3(0, height * 0.5, -0.282), Color(0.18, 0.20, 0.23), 0.1, 0.8)
 
 # Fit the tilted model above the shelf lip using its actual mesh bounds.
 func _display_part(type: String, pos: Vector3) -> Node3D:
 	var stand := Node3D.new()
-	stand.position = pos + Vector3(0, 0.095, 0.025)
+	stand.position = pos + Vector3(0, 0.095, 0.091 if Hardware.kind(type) == "gpu" else 0.025)
 	_item_root.add_child(stand)
 	var comp := DeviceFactory.make_component(type)
 	stand.add_child(comp)
-	comp.rotation_degrees.x = 57.0
+	comp.rotation_degrees.x = 102.0 if Hardware.kind(type) == "gpu" else 57.0
 	if Hardware.kind(type) in ["ram", "nvme", "nic", "gpu", "nvme_card"]:
 		comp.rotate_object_local(Vector3.UP, PI * 0.5)
 	if Hardware.kind(type) == "ram":
@@ -130,7 +133,7 @@ func _display_part(type: String, pos: Vector3) -> Node3D:
 
 
 func _cell_position(i: int) -> Vector3:
-	return Vector3((i % COLUMNS - 3.5) * 0.525, 0.215 + (i / COLUMNS) * 0.28, 0.09)
+	return Vector3((i % COLUMNS - 3.5) * 0.525, 0.215 + (i / COLUMNS) * ROW_STEP, 0.09)
 
 
 func _refresh_cell(i: int, highlight := false) -> void:
