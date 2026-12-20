@@ -1,0 +1,185 @@
+extends "res://scripts/server_unit.gd"
+## Shares the bench, part handling, paste, lid and screw lifecycle with rack units.
+const PC := Hardware.PC
+const NAMES := {"motherboard":"Płyta główna","cpu":"Procesor","cooler":"Chłodzenie CPU",
+	"graphics":"PCIe ×16","psu0":"Zasilacz","sata":"SSD 2,5″",
+	"nvme":"M.2 NVMe","nic":"PCIe · LAN"}
+var spec: Dictionary
+
+func build(type := "pc_mesh") -> void:
+	case_id = type
+	spec = PC.CASES[type]
+	height = 0.19
+	PcModel.chassis(self, type)
+	_build_chassis_pickup()
+	_chassis_body.position = Vector3(0, 0.065, 0)
+	_chassis_body.get_child(0).shape.size = Vector3(0.40, 0.19, 0.40)
+	_build_lid()
+	_define_slots()
+	for slot in spec.build:
+		_slots[slot].comp = spec.build[slot]
+	_slots.cpu.paste = _occupied("cooler")
+	_rebuild_all()
+
+func _build_lid() -> void:
+	_lid_pivot = Node3D.new()
+	_lid_pivot.position.y = 0.16
+	add_child(_lid_pivot)
+	_lid_body = PartScript.new()
+	_lid_body.slot_id = "lid"
+	_lid_body.server = self
+	_lid_pivot.add_child(_lid_body)
+	_lid_body.position = _closed_lid_position()
+	PcModel.panel(_lid_body, case_id)
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.4, 0.01, 0.39)
+	col.shape = shape
+	_lid_body.add_child(col)
+	_all_parts.append(_lid_body)
+
+func _closed_lid_position() -> Vector3:
+	return Vector3(0, 0.002, 0)
+
+func drop_loose_server(world_pos: Vector3, rot_y: float) -> void:
+	super.drop_loose_server(world_pos, rot_y)
+	rotate_object_local(Vector3.BACK, -PI / 2)
+	global_position.y = 0.208
+
+func _define_slots() -> void:
+	_add_slot("motherboard", Vector3(-0.058, -0.016, -0.062), Vector3.UP * 0.002, Vector3(0.244, 0.004, 0.244),"motherboard")
+	_add_slot("cpu", Vector3(-0.108, -0.009, -0.074), Vector3.UP * 0.003, Vector3(0.052, 0.006, 0.052),"cpu")
+	_add_slot("cooler", Vector3(-0.108, -0.003, -0.074), Vector3.UP * 0.03, Vector3(0.08, 0.06, 0.08),"cooler")
+	for i in (4 if spec.line == "ATX" else 2):
+		_add_slot("ram%d" % i, Vector3(-0.055 + i * 0.011, -0.008, -0.062), Vector3.UP * 0.017, Vector3(0.009, 0.034, 0.132),"ram")
+	_add_slot("psu0", Vector3(0.146, -0.025, -0.121), Vector3.UP * 0.062, Vector3(0.09, 0.124, 0.145),"psu")
+	_add_slot("nvme", Vector3(-0.007, -0.009, -0.085), Vector3.UP * 0.003, Vector3(0.022, 0.006, 0.08),"nvme")
+	_add_slot("sata", Vector3(0.144, -0.003, 0.093), Vector3.UP * 0.005, Vector3(0.07, 0.01, 0.10),"sata")
+	_add_slot("graphics", Vector3(0.023, -0.005, -0.191), Vector3.UP * 0.057, Vector3(0.043, 0.114, 0.185),"gpu")
+	for i in (2 if spec.line == "ATX" else 1):
+		_add_slot("fan%d" % i, Vector3(-0.063 + i * 0.128, 0.005, 0.169), Vector3.UP * 0.06, Vector3(0.12, 0.12, 0.026),"fan")
+	if spec.line == "ATX":
+		_add_slot("nic", Vector3(0.056, 0.038, -0.113), Vector3.RIGHT * 0.012, Vector3(0.025, 0.09, 0.146),"nic")
+
+func component_rotation(id: String) -> float:
+	return -PI / 2 if id == "nic" else 0.0
+
+func component_offset(id: String, type: String) -> Vector3:
+	if id == "graphics" and type in PC.PARTS:
+		return Vector3(0, 0, PC.PARTS[type].length_mm * 0.0005)
+	return Vector3.ZERO
+
+func _rebuild_slot(id: String) -> void:
+	super._rebuild_slot(id)
+	var slot: Dictionary = _slots[id]
+	if id == "graphics":
+		var length_m: float = PC.PARTS[slot.comp].length_mm * 0.001 if _occupied(id) else 0.10
+		slot.collision.position = Vector3(0, 0.057 if _occupied(id) else 0.002, length_m / 2)
+		slot.collision.shape.size = Vector3(0.04, 0.114, length_m) if _occupied(id) else Vector3(0.012, 0.006, length_m)
+	elif id == "nic" and not _occupied(id):
+		slot.collision.position = Vector3(0, -0.04, 0)
+		slot.collision.shape.size = Vector3(0.012, 0.006, 0.1)
+	elif id == "nic":
+		slot.collision.position = slot.hit_off
+		slot.collision.shape.size = slot.hit_size
+
+func _empty_visual(id: String, vr: Node3D) -> void:
+	if id not in ["motherboard","psu0","sata","fan0","fan1"]:
+		return
+	var tag := Label3D.new()
+	tag.text = target_label(id).to_upper()
+	tag.font_size = 40
+	tag.pixel_size = 0.00026
+	tag.rotation.x = -PI / 2
+	tag.modulate = Color("7cbed4")
+	vr.add_child(tag)
+
+func needs_screws(id: String) -> bool:
+	return id.begins_with("fan") or id in ["motherboard","cooler","psu0","sata"]
+
+func screw_points(id: String) -> Array:
+	var pattern := {"motherboard": Vector3(0.113, 0.003, 0.113),"cooler": Vector3(0.036, 0.048, 0.036),
+		"fan0": Vector3(0.054, 0.12, 0.005),"psu0": Vector3(0.036, 0.125, 0.066),"sata": Vector3(0.030, 0.009, 0.045)}
+	if id.begins_with("fan"):
+		id = "fan0"
+	if id not in pattern:
+		return []
+	var p: Vector3 = pattern[id]
+	return [Vector3(-p.x, p.y, -p.z), Vector3(p.x, p.y, -p.z), Vector3(-p.x, p.y, p.z), p]
+
+func gpu_count() -> int:
+	return int(_occupied("graphics"))
+
+func network_ports() -> Dictionary:
+	var counts := {}
+	if _occupied("motherboard"):
+		counts.RJ45 = 1
+	if _slots.has("nic") and _occupied("nic"):
+		var card: Dictionary = Hardware.PARTS[_slots.nic.comp]
+		counts[card.connector] = counts.get(card.connector, 0) + card.ports
+	return counts
+
+func _board_part(id: String) -> bool:
+	return id == "graphics" or super._board_part(id)
+
+func _platform_matches(t: String) -> bool:
+	if t == "paste":
+		return true
+	if t not in PC.PARTS:
+		return spec.line == "ATX" and Hardware.kind(t) == "nic"
+	var part: Dictionary = PC.PARTS[t]
+	return part.line == spec.line and (not spec.ddr or part.get("ddr", spec.ddr) == spec.ddr)
+
+func _accepts(slot_id: String, t: String) -> bool:
+	if not _platform_matches(t) or _slots[slot_id].accept != Hardware.kind(t):
+		return false
+	var part := Hardware.part(t)
+	match slot_id:
+		"cpu":
+			return part.socket == _board().get("socket")
+		"cooler":
+			return part.brand == _cooler_brand(slot_id)
+	if slot_id.begins_with("ram"):
+		return part.ddr == _board().get("ddr")
+	return true
+
+func install_block_reason(t: String) -> String:
+	if not _platform_matches(t):
+		if spec.line == "ATX":
+			return "Wybierz standardową część PC z regału B"
+		return "%s przyjmuje wyłącznie części %s zgodne z DDR%d" % [spec.label, spec.line, spec.ddr]
+	var kind := Hardware.kind(t)
+	if kind in ["cpu","ram","cooler","nvme","gpu","nic","paste"] and not _secured("motherboard"):
+		return "Najpierw zamontuj i przykręć płytę główną"
+	if kind == "cpu" and not _accepts("cpu", t):
+		return "Płyta wymaga procesora z podstawką " + str(_board().socket)
+	if kind == "ram" and not _accepts("ram0", t):
+		return "Płyta wymaga pamięci DDR%d" % _board().ddr
+	if kind in ["paste","cooler"]:
+		if not _occupied("cpu"):
+			return "Najpierw włóż procesor"
+		if kind == "paste":
+			return "Pasta jest już nałożona"
+		if not _accepts("cooler", t):
+			return "Potrzebne chłodzenie " + _cooler_brand("cooler")
+		if not _slots.cpu.paste:
+			return "Najpierw nałóż pastę na procesor"
+	return "Brak wolnego miejsca na " + label_of(t)
+
+func target_label(id: String) -> String:
+	if id.begins_with("fan"):
+		return "Wentylator %d" % (id.to_int() + 1)
+	return "RAM %d" % (id.to_int() + 1) if id.begins_with("ram") else NAMES.get(id, id)
+
+func part_prompt(part: Node) -> String:
+	if _loose_context:
+		return "[E] Weź " + spec.label if _held_type()=="" else "Najpierw odłóż sprzęt [Q]"
+	if _held_type() != "" and _on_service_bench():
+		return get_parent().get_prompt()
+	return "[E] Serwisuj komputer    |    [R] Zabierz komputer"
+
+func part_interact(part: Node, actor: Node) -> void:
+	if _on_service_bench():
+		get_parent().interact(actor)
+	else:
+		super.part_interact(part, actor)

@@ -141,6 +141,7 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 		for child in list.get_children():
 			list.remove_child(child)
 			child.queue_free()
+	var desktop: bool = server.case_id in server.Hardware.PC.CASES
 	var holding := held != ""
 	var opened: bool = server.is_lid_open()
 	_tools.visible = not bench.tools.taken and server.missing_tool("motherboard")
@@ -150,9 +151,16 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 	var groups := PackedStringArray()
 	for connector in ports:
 		groups.append("%d× %s" % [ports[connector], connector])
-	_ports.text = "W SERWERZE   ·   LAN ×%d" % server.lan_port_count()
-	_ports.text += "\n" + "  ·  ".join(groups)
+	_ports.text = ("W KOMPUTERZE" if desktop else "W SERWERZE") + "   ·   LAN ×%d" % server.lan_port_count()
+	if not groups.is_empty():
+		_ports.text += "\n" + "  ·  ".join(groups)
 	_summary.text = "%d rdzeni  ·  %d GB RAM\nZasilacze  ·  %d W łącznie" % [server.installed_total("cores"), server.installed_total("gb"), server.installed_total("watts")]
+	if desktop:
+		var board: Dictionary = server._board()
+		var platform: String = server.spec.line
+		if not board.is_empty():
+			platform += "   ·   %s   ·   DDR%d" % [board.socket,board.ddr]
+		_summary.text = platform + "\n%d rdzeni   ·   %d GB RAM\nZasilacz   ·   %d W" % [server.installed_total("cores"),server.installed_total("gb"),server.installed_total("watts")]
 	var vram: int = server.installed_total("gb", "gpu")
 	if server.case_id == "server_gpu":
 		var capacity: int = server.Hardware.CASES[server.case_id].gpus
@@ -160,9 +168,9 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 		_summary.text += "\nGPU  ·  %d / %d  ·  %d GB VRAM" % [used, capacity, vram]
 	elif vram > 0:
 		_summary.text += "\nGPU  ·  %d GB VRAM" % vram
-	_view.text = "[F]  Wnętrze serwera" if front else "[F]  Przód i dyski"
+	_view.text = "[F]  Wnętrze" if front else ("[F]  Panel przedni" if desktop else "[F]  Przód i dyski")
 	_view.disabled = busy
-	_help.text = "LPM  montuj / wyjmij      PPM  anuluj      Kółko  zoom      F  wróć do wnętrza" if front else "LPM  montuj / wyjmij      PPM  anuluj / obracaj      Kółko  zoom      A / D  obróć serwer"
+	_help.text = "LPM  montuj / wyjmij      PPM  anuluj      Kółko  zoom      F  wróć do wnętrza" if front else "LPM  montuj / wyjmij      PPM  anuluj / obracaj      Kółko  zoom      A / D  obróć obudowę"
 	_action.disabled = not holding or busy
 	_cover.disabled = holding or busy
 	_cover.text = "Załóż pokrywę" if opened else "Zdejmij pokrywę"
@@ -178,7 +186,7 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 	if not _stock.get_child_count():
 		_label(_stock, "Brak wolnych części", Color("90a5b8"), 14)
 	# GPU cards can hide the low PCIe deck. Keep its sockets directly selectable.
-	if holding and server.Hardware.kind(held) in ["nic", "nvme_card", "nvme"]:
+	if holding and (desktop or server.Hardware.kind(held) in ["nic", "nvme_card", "nvme"]):
 		for slot in server.candidate_slots(held):
 			var name_text: String = "Gniazdo LAN" if slot == "nic" else server.target_label(slot)
 			var target := _button(_installed, "Zamontuj  ·  " + name_text, MINT)
@@ -189,7 +197,11 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 		if kind == "":
 			continue
 		var label: String = server.label_of(kind)
-		if id.begins_with("cpu") or id.begins_with("cooler"):
+		if desktop and id == "cooler":
+			label = "Chłodzenie · " + label
+		elif desktop and id == "cpu":
+			label = "CPU · " + label
+		elif id.begins_with("cpu") or id.begins_with("cooler"):
 			label = ("CPU 2" if id.ends_with("2") else "CPU 1") + "   ·   " + label.trim_prefix("CPU ")
 		elif id.begins_with("ram"):
 			label = "RAM %d · %s" % [id.to_int() + 1, label]
@@ -217,11 +229,15 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 		b.pressed.connect(remove_requested.emit.bind(id))
 	if not _installed.get_child_count():
 		_label(_installed, "Pusta obudowa", Color("90a5b8"), 14)
+	if desktop:
+		_cover.text = "Załóż panel boczny" if opened else "Zdejmij panel boczny"
 	if not opened:
 		status.text = "Zdejmij pokrywę, aby rozpocząć pracę."
 	elif holding:
 		status.text = "%s   ·   [Q] odłóż na stół lub kliknij gniazdo" % server.label_of(held)
+	elif front and desktop:
+		status.text = "Panel przedni PC   ·   [F] wróć do wnętrza"
 	elif front:
 		status.text = "HDD 3,5″ wymaga sanek. SSD 2,5″ wymaga adaptera. Wybierz mocowanie po lewej."
 	else:
-		status.text = "Wybierz część z listy lub kliknij ją w serwerze."
+		status.text = "Wybierz część z listy lub kliknij ją w obudowie."

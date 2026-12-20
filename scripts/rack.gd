@@ -500,7 +500,7 @@ func _attach_slide_rails(dev: Node3D) -> void:
 		rails.add_child(tab)
 
 func install_device(type: String, slot: int) -> Node3D:
-	if type in DeviceFactory.COMPONENT_TYPES:
+	if Hardware.is_part(type):
 		return null
 	if not fits(type, slot):
 		return null
@@ -619,8 +619,10 @@ func get_prompt() -> String:
 		if wall_mounted:
 			return "Szafa wisząca ma stałe panele boczne"
 		return "[E] Przykręć panel boczny do %s" % rack_name
-	if held and g.held_device in DeviceFactory.COMPONENT_TYPES:
-		return "Komponent montuje się w serwerze, nie bezpośrednio w szafie"
+	if held and g.held_device in Hardware.PC.CASES:
+		return "Komputer PC połóż na stole roboczym"
+	if held and Hardware.is_part(g.held_device):
+		return "Części montuje się na stole roboczym"
 	if _door and not _door.is_open:
 		if held:
 			return "[E] Otworz drzwi %s, aby zamontowac" % rack_name

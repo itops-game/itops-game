@@ -14,7 +14,6 @@ const PickupScript := preload("res://scripts/pickup.gd")
 const DeviceFactory := preload("res://scripts/device_factory.gd")
 const ServiceBenchScript := preload("res://scripts/service_bench.gd")
 
-const COMPONENT_TYPES := DeviceFactory.COMPONENT_TYPES
 
 const MODEL_LAMP := preload("res://assets/models/desk_lamp.glb")
 const MODEL_MOUSE := preload("res://assets/models/mouse.glb")
@@ -2266,9 +2265,9 @@ func place_server_on_bench(bench: Node) -> bool:
 	if bench == null or not is_instance_valid(bench):
 		return false
 	if is_instance_valid(bench.get("placed_server")):
-		_message("Na stole roboczym już stoi serwer")
+		_message("Stół roboczy jest już zajęty")
 		return false
-	if held_device not in Hardware.CASES:
+	if not Hardware.is_unit(held_device):
 		return false
 	var srv: Node3D = null
 	if is_instance_valid(_held_server_node):
@@ -2312,7 +2311,7 @@ func take_bench_server(bench: Node) -> bool:
 			return false
 	bench.placed_server = null
 	_carry_server(srv)
-	_message("Wziąłeś serwer ze stołu roboczego")
+	_message("Zabrano sprzęt ze stołu roboczego")
 	return true
 
 func _carry_server(srv: Node3D) -> void:
@@ -2346,7 +2345,7 @@ func spawn_bench_part(t: String, bench: Node) -> bool:
 	return true
 
 func place_component_on_bench(bench: Node) -> bool:
-	if held_device not in COMPONENT_TYPES:
+	if not Hardware.is_part(held_device):
 		return false
 	if not spawn_bench_part(held_device, bench):
 		return false
@@ -2376,8 +2375,8 @@ func enter_service_mode(server: Node3D) -> bool:
 	_svc_cam_fov = 50.0
 	_svc_cam_fov_target = 50.0
 	_svc_orbit_yaw = 0.0
-	_svc_orbit_pitch = deg_to_rad(74.0 if server.case_id == "server_gpu" else 58.0)
-	_svc_orbit_dist = 0.95
+	_svc_orbit_pitch = deg_to_rad(74.0 if server.case_id == "server_gpu" or server.case_id in Hardware.PC.CASES else 58.0)
+	_svc_orbit_dist = 0.76 if server.case_id in Hardware.PC.CASES else 0.95
 	_svc_rmb_active = false
 	_svc_rmb_moved = 0.0
 	player.input_locked = true
@@ -2468,7 +2467,7 @@ func _service_apply_camera() -> void:
 		# Frame the handles between the two inventory columns, including on narrow screens.
 		var screen := get_viewport().get_visible_rect().size
 		var distance := 0.54 * screen.y / maxf(180.0, screen.x - 560.0) / (2.0 * tan(deg_to_rad(25.0)))
-		target = service_server.to_global(Vector3(0, service_server.height * 0.5 + service_server.R2_CENTER_Y, 0.318))
+		target = service_server.to_global(Vector3(0, service_server.height * 0.5 + service_server.R2_CENTER_Y, 0.195 if service_server.case_id in Hardware.PC.CASES else 0.318))
 		eye = target + Vector3(0, 0.045, maxf(0.39, distance))
 	# Keep the orbit in front of the tool wall and the bins.
 	eye.z = maxf(eye.z, _service_bench.global_position.z - 0.30)
@@ -2554,7 +2553,7 @@ func _service_pickup_ghost_from_bench(pickup: Node) -> bool:
 	if not service_active or _service_to_bench or not is_instance_valid(pickup):
 		return false
 	if not service_server.is_lid_open():
-		_message("Zdejmij pokrywę serwera")
+		_message("Zdejmij pokrywę obudowy")
 		return false
 	if service_held_type != "":
 		_message("Najpierw umieść trzymaną część (klik) lub odłóż ją ([PPM])")
@@ -2582,7 +2581,7 @@ func _service_pickup_ghost_from_bench(pickup: Node) -> bool:
 		_message(service_server.install_block_reason(service_held_type))
 	else:
 		if kind in ["nic", "nvme_card", "nvme"]:
-			_message("Wybierz gniazdo w serwerze lub na liście po prawej.")
+			_message("Wybierz gniazdo w obudowie lub na liście po prawej.")
 		elif Hardware.is_drive_part(service_held_type):
 			_message("Kliknij zatokę na przednim panelu  ·  " + device_label(service_held_type))
 		else:
@@ -2716,7 +2715,7 @@ func _service_place_ghost(screen_pos: Vector2) -> bool:
 		return false
 	_service_ghost_update(screen_pos)
 	if not service_server.is_lid_open():
-		_message("Najpierw zdejmij pokrywę serwera")
+		_message("Najpierw zdejmij pokrywę obudowy")
 		return false
 	if service_ghost_slot == "":
 		var hovered := _service_hover_slot(screen_pos)
@@ -2996,7 +2995,7 @@ func _service_click(screen_pos: Vector2 = Vector2(-1, -1)) -> void:
 		if sid == "chassis" or sid == "lid":
 			return
 		if not server.is_lid_open():
-			_message("Otwórz pokrywę serwera")
+			_message("Otwórz pokrywę obudowy")
 			return
 		if sid.begins_with("bay") and not server._occupied(sid):
 			_message(server.bay_hint(sid))
@@ -3024,7 +3023,7 @@ func _service_click(screen_pos: Vector2 = Vector2(-1, -1)) -> void:
 			return
 		_service_take_out_to_ghost(sid)
 		return
-	_message("Klikaj części z menu po lewej lub komponenty w serwerze")
+	_message("Klikaj części z menu po lewej lub komponenty w obudowie")
 
 func _on_rack_interacted(rack: Node) -> void:
 	if held_device == "":
@@ -3108,12 +3107,46 @@ func _spawn_held_visual(type: String) -> void:
 			_hold_box(root, Vector3(0.028, 0.48, 0.008), Vector3(rx, 0.03, 0.017), Color(0.20, 0.21, 0.24))
 		_hold_box(root, Vector3(0.16, 0.030, 0.030), Vector3(0.0, -0.16, 0.022), Color(0.40, 0.41, 0.44))
 		_hold_box(root, Vector3(0.045, 0.045, 0.020), Vector3(0.13, -0.05, 0.020), Color(0.52, 0.53, 0.56))
-	elif type in COMPONENT_TYPES:
+	elif type in Hardware.PC.CASES:
+		var tower := DeviceFactory.PcUnit.PcModel.shell(type)
+		if is_instance_valid(_held_server_node):
+			for id in ["fan0", "fan1"]:
+				if _held_server_node._slots.has(id) and _held_server_node._occupied(id):
+					var slot: Dictionary = _held_server_node._slots[id]
+					var fan := DeviceFactory.make_component(slot.comp)
+					fan.position = slot.pos
+					tower.add_child(fan)
+		tower.rotation.z = -PI/2
+		tower.scale = Vector3.ONE * 0.72
+		tower.position = Vector3(-0.047,0.038,-0.025)
+		root.add_child(tower)
+		grip = Node3D.new()
+		grip.position = Vector3(0,-0.106,0.036)
+		edge = 0.069
+		root.add_child(grip)
+	elif Hardware.is_part(type):
 		var comp: Node3D = DeviceFactory.make_component(type)
-		var cs := 0.55 if type.begins_with("motherboard") else 0.7
+		var cs := 0.55 if Hardware.kind(type) == "motherboard" else 0.7
 		comp.scale = Vector3(cs, cs, cs)
 		comp.rotation_degrees = Vector3(8.0, -6.0, 0.0)
-		if Hardware.kind(type) == "nic":
+		if type in Hardware.PC.PARTS:
+			# Support the board or casing from underneath, even for small modules.
+			var kind := Hardware.kind(type)
+			var width: float = {"cpu":0.044, "motherboard":0.244, "cooler":0.080,
+				"ram":0.132, "fan":0.120, "nvme":0.080, "sata":0.070, "psu":0.090,
+				"gpu":Hardware.part(type).get("length_mm", 0) * 0.001}[kind]
+			var factor := minf(1.0, 0.206 / width)
+			comp.scale = Vector3.ONE * factor
+			comp.position.y = 0.043
+			comp.rotation_degrees = Vector3(30, 0, 0)
+			grip = Node3D.new()
+			grip.quaternion = comp.quaternion
+			grip.position = comp.position + comp.quaternion * Vector3(0, 0, 0.048 if kind == "motherboard" else 0.0)
+			root.add_child(grip)
+			if kind in ["ram", "nvme", "gpu"]:
+				comp.rotate_object_local(Vector3.UP, -PI/2 if kind == "gpu" else PI/2)
+			edge = width * factor * 0.5
+		elif Hardware.kind(type) == "nic":
 			comp.scale = Vector3.ONE
 			comp.position.y = 0.05
 			comp.rotation_degrees = Vector3(46, 0, 0)
@@ -3244,7 +3277,7 @@ func _drop_held() -> void:
 	fwd = fwd.normalized()
 	var p := player.global_position + fwd * 0.55
 	p.y = 0.02
-	if type in Hardware.CASES:
+	if Hardware.is_unit(type):
 		var drop_pos: Vector3 = player.global_position + fwd * 0.85
 		var drop_rot: float = player.global_rotation.y
 		if is_instance_valid(_held_server_node):
@@ -3253,16 +3286,16 @@ func _drop_held() -> void:
 			_held_server_node = null
 			_update_held()
 			srv.drop_loose_server(drop_pos, drop_rot)
-			_message("[E] Weź serwer  |  Serwis tylko na stole roboczym")
+			_message("[E] Podnieś  |  Serwis tylko na stole roboczym")
 			return
 		var srv_new: Node3D = DeviceFactory.make(held_device)
 		add_child(srv_new)
 		held_device = ""
 		_update_held()
 		srv_new.drop_loose_server(drop_pos, drop_rot)
-		_message("[E] Weź serwer  |  Serwis tylko na stole roboczym")
+		_message("[E] Podnieś  |  Serwis tylko na stole roboczym")
 		return
-	if type in COMPONENT_TYPES and is_instance_valid(_service_bench) and player.ray != null and player.ray.is_colliding() and player.ray.get_collider() == _service_bench:
+	if Hardware.is_part(type) and is_instance_valid(_service_bench) and player.ray != null and player.ray.is_colliding() and player.ray.get_collider() == _service_bench:
 		if spawn_bench_part(type, _service_bench):
 			held_device = ""
 			_update_held()
@@ -3424,8 +3457,11 @@ func _start_mount_mode(rack: Node) -> void:
 		return
 	if not is_instance_valid(rack):
 		return
-	if held_device in COMPONENT_TYPES:
-		_message("Komponent montuje się w serwerze, nie bezpośrednio w szafie")
+	if Hardware.is_part(held_device):
+		_message("Części montuje się na stole roboczym")
+		return
+	if held_device in Hardware.PC.CASES:
+		_message("Komputer PC połóż na stole roboczym")
 		return
 	if held_device in Hardware.ACCESS_POINTS:
 		_message("Zamocuj AP w uchwycie na ścianie lub suficie")

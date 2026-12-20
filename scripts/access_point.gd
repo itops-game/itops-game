@@ -109,7 +109,7 @@ func get_prompt() -> String:
 		return "[R] Zdejmij " + Hardware.label_of(device_type) if g.held_device == "" else "Najpierw odłóż sprzęt [Q]"
 	if g.held_device in Hardware.ACCESS_POINTS:
 		return "[E] Zamocuj " + Hardware.label_of(g.held_device)
-	return "Uchwyt AP · weź punkt dostępowy z regału A lub B"
+	return "Uchwyt AP · weź punkt dostępowy z górnej półki regału A"
 
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")

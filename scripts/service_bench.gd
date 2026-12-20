@@ -7,7 +7,6 @@ var placed_server: Node3D = null
 var part_pickups: Array = []
 
 const Hardware := preload("res://scripts/hardware.gd")
-const COMPONENT_TYPES := preload("res://scripts/device_factory.gd").COMPONENT_TYPES
 # The origin is at the centre of the server mat, 35 cm right of the bench centre.
 const GRID := Vector2(0.126, 0.116)
 const BOARD_SPOT := Vector3(-1.639, 0.002, -0.290)
@@ -41,7 +40,7 @@ func next_part_spot(type: String) -> Vector3:
 		if is_instance_valid(p):
 			used[p.position] = true
 	var board := to_global(BOARD_SPOT)
-	if type.begins_with("motherboard") and not used.has(board):
+	if Hardware.kind(type) == "motherboard" and not used.has(board):
 		return board
 	for row in range(6, -1, -1):
 		for col in range(9, -1, -1):
@@ -55,29 +54,29 @@ func next_part_spot(type: String) -> Vector3:
 func get_prompt() -> String:
 	var g = get_tree().get_first_node_in_group("game")
 	var held := str(g.get("held_device")) if g != null else ""
-	if held in COMPONENT_TYPES:
+	if Hardware.is_part(held):
 		return "[E] Połóż %s na stole roboczym" % g.device_label(held)
 	if is_instance_valid(placed_server):
 		if held != "":
-			return "Odłóż trzymane (Q), aby wziąć serwer ze stołu"
-		return "[E] Serwisuj serwer   |   [R] Zabierz serwer"
-	if held in Hardware.CASES:
-		return "[E] Połóż serwer na stole roboczym"
-	return "Stół roboczy — połóż tu serwer lub części, aby je serwisować"
+			return "Odłóż trzymane (Q), aby wziąć sprzęt ze stołu"
+		return "[E] Serwisuj %s   |   [R] Zabierz ze stołu" % Hardware.label_of(placed_server.case_id)
+	if Hardware.is_unit(held):
+		return "[E] Połóż %s na stole roboczym" % Hardware.label_of(held)
+	return "Stół roboczy — połóż tu komputer, serwer lub części"
 
 func interact(_actor: Node) -> void:
 	var g = get_tree().get_first_node_in_group("game")
 	if g == null:
 		return
 	var held := str(g.get("held_device"))
-	if held in COMPONENT_TYPES:
+	if Hardware.is_part(held):
 		if g.has_method("place_component_on_bench"):
 			g.place_component_on_bench(self)
 		return
 	if is_instance_valid(placed_server):
 		if held == "":
 			g.enter_service_mode(placed_server)
-	elif held in Hardware.CASES:
+	elif Hardware.is_unit(held):
 		if g.has_method("place_server_on_bench"):
 			g.place_server_on_bench(self)
 

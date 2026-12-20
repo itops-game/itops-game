@@ -28,7 +28,7 @@ func _ready() -> void:
 	elif device_type == "lan_socket":
 		bs.size = Vector3(0.24, 0.06, 0.20)
 		col.position = Vector3(0, 0.03, 0)
-	elif device_type in DeviceFactory.COMPONENT_TYPES:
+	elif DeviceFactory.Hardware.is_part(device_type):
 		bs.size = Vector3(0.34, 0.10, 0.34)
 		col.position = Vector3(0, 0.05, 0)
 	else:
@@ -48,7 +48,7 @@ func _build() -> void:
 	elif device_type == "lan_socket":
 		_build_lan_socket()
 		_label = "Gniazdo LAN 2×RJ45"
-	elif device_type in DeviceFactory.COMPONENT_TYPES:
+	elif DeviceFactory.Hardware.is_part(device_type):
 		var comp: Node3D = DeviceFactory.make_component(device_type)
 		add_child(comp)
 		if bench_area != Vector2.ZERO:

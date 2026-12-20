@@ -1,10 +1,46 @@
-# Składanie serwera
+# Komputery PC i serwis sprzętu
 
-W magazynie szafki **A** i **B** mieszczą części serwerowe i punkty dostępowe Wi-Fi, a regał **C** zawiera sprzęt sieciowy i UPS-y. Szafki A i B mają niezależne zapasy, w tym po sześć sztuk każdej karty graficznej i po dwie sztuki każdego chłodzenia.
+![Od lewej Deltor Office 510, Havron Desk 440, Aeris Mesh i Aeris Frost w grze](docs/pc/pc-towers.jpg)
 
-Wybierz obudowę i przenieś ją na stół roboczy. Klawisz **E** służy do podnoszenia i odkładania. Na półkach liczba po znaku × oznacza liczbę dostępnych sztuk. Pokrywę zdejmiesz tylko na stole roboczym. Jeśli serwer jest w szafie, wysuń go klawiszem **E**, zdejmij klawiszem **R** i połóż na stole. Na podłodze **E** podnosi cały serwer.
+W magazynie wybierz **regał A** z gotowymi komputerami OEM i częściami zamiennymi lub **regał B** z pustymi obudowami ATX i standardowymi częściami PC. Obudowy stoją na dole. Dwa kolejne rzędy zawierają platformy DDR4 i DDR5. Na regale **C** znajdziesz sprzęt sieciowy i UPS-y.
 
-Śrubokręt leży na pomarańczowej tacce przy prawej przedniej krawędzi stołu roboczego w magazynie. Wyceluj w niego i naciśnij **E** lub wybierz **Weź śrubokręt z blatu** w panelu serwisowym. Przyda się do przykręcania płyty głównej, chłodzeń CPU, szyn i uchwytów urządzeń. Zasilacze wsuwasz i wyjmujesz bez narzędzi we wszystkich obudowach.
+## Gotowe komputery OEM
+
+| Model | Płyta i podstawka | CPU | RAM | Zasilacz | Dyski i grafika |
+|---|---|---|---|---|---|
+| Deltor Office 410 | DV4 | V460, 4 rdzenie | 2 × 8 GB DDR4 | Deltor 410, 350 W | M.2 512 GB |
+| Deltor Office 510 | DV5 | V580, 8 rdzeni | 2 × 16 GB DDR5 | Deltor 510, 500 W | M.2 512 GB, SSD 1 TB, D6 6 GB |
+| Havron Desk 440 | HO4 | O460, 4 rdzenie | 2 × 8 GB DDR4 | Havron 440, 350 W | M.2 512 GB |
+| Havron Desk 540 | HO5 | O580, 8 rdzeni | 2 × 16 GB DDR5 | Havron 540, 500 W | M.2 512 GB, SSD 1 TB, H8 8 GB |
+
+Każdy komputer OEM przyjmuje wyłącznie części swojej marki. Płyta, zasilacz, procesor i pamięć muszą pasować również do generacji komputera. Chłodzenie, wentylator, dyski i kartę graficzną można wymieniać między generacjami jednej marki. Pasta termoprzewodząca jest uniwersalna.
+
+## Własny komputer ATX
+
+Obudowy **Aeris Mesh** i **Aeris Frost** mają po cztery gniazda RAM, miejsce na kartę graficzną, kartę sieciową, dysk M.2, SSD 2,5″, zasilacz ATX oraz dwa przednie wentylatory 120 mm. Obie przyjmują każdą z czterech standardowych płyt. Chłodzenie Cool 120 dobierz do marki procesora.
+
+| Płyta i podstawka | Procesory | Pamięć na moduł |
+|---|---|---|
+| Velqiron VL4 | 4 lub 6 rdzeni | DDR4 8 lub 16 GB |
+| Velqiron VL5 | 8 lub 12 rdzeni | DDR5 16 lub 32 GB |
+| Orvexa OM4 | 4 lub 6 rdzeni | DDR4 8 lub 16 GB |
+| Orvexa OM5 | 8 lub 12 rdzeni | DDR5 16 lub 32 GB |
+
+Do wyboru są karty Nova 6, 12 i 16 GB, zasilacze Volt 450, 650 i 850 W oraz dyski M.2 i SSD o pojemności 1 lub 2 TB. ATX przyjmuje wszystkie sześć rodzajów kart sieciowych z magazynu.
+
+## Montaż i demontaż na stole
+
+![Aeris Frost w trybie serwisowym z kartą graficzną i kartą sieciową](docs/pc/pc-service.jpg)
+
+1. Weź komputer klawiszem **E** i połóż go na stole roboczym. Przynieś części na blat. Śrubokręt leży na pomarańczowej tacce po prawej stronie stołu. Możesz go też wziąć w panelu serwisowym.
+2. Naciśnij **E** przy komputerze. Po zdjęciu boku wybierz część z lewej listy. Kliknij miejsce w obudowie lub odpowiedni przycisk po prawej. Pomarańczowy opis oznacza, że w tej chwili nie da się zamontować części. Najedź na nią, żeby sprawdzić powód.
+3. Przykręć płytę, włóż zgodny CPU, nałóż pastę i przykręć chłodzenie. Włóż RAM, M.2 i karty rozszerzeń. Zasilacz PC, wentylatory oraz SSD 2,5″ wymagają śrubokręta. Przytrzymaj **E** lub lewy przycisk myszy, by dokręcić śruby.
+4. Aby zdjąć część, najedź na nią i naciśnij **R** lub kliknij jej nazwę na prawej liście. Przytrzymaj **E** albo lewy przycisk myszy, jeśli trzeba ją odkręcić. Przed wyjęciem CPU zdejmij chłodzenie. Przed wyjęciem płyty zdejmij wszystkie podłączone do niej części.
+5. Klawisz **F** przełącza między wnętrzem a frontem. Załóż panel boczny, wyjdź klawiszem **Esc** i zabierz komputer klawiszem **R**. Po zwrocie na półkę gra zachowuje konfigurację tego egzemplarza w bieżącej sesji.
+
+## Serwery rack
+
+Regały A i B są obecnie przeznaczone na komputery PC. Poniższe informacje dotyczą modeli serwerowych zachowanych w projekcie. Zasilacze serwerowe wsuwasz i wyjmujesz bez śrubokręta.
 
 ## Płyty, procesory i pamięć
 
@@ -42,7 +78,7 @@ Do demontażu użyj **R** nad częścią lub kliknij jej nazwę na liście po pr
 | 4U R4 Vault | 4 | 12 | 1 × 182 mm |
 | 4U G4 GPU | 4 | 4 | 6 × 182 lub 262 mm |
 
-Wszystkie karty mają pełną wysokość. Znajdziesz je na dwóch półkach pod punktami dostępowymi w szafkach A i B. Panel serwisowy podaje sumę VRAM zamontowanych kart.
+Wszystkie karty mają pełną wysokość. Panel serwisowy podaje sumę VRAM zamontowanych kart.
 
 | Długość | Vela z wentylatorami | Ion z chłodzeniem pasywnym |
 |---|---|---|
@@ -84,7 +120,7 @@ Dyski M.2 NVMe montuje się bez sanek i adapterów 2,5″.
 
 ## Punkty dostępowe Wi-Fi
 
-Na najwyższej półce szafek **A** i **B** znajdziesz cztery modele z wejściem PoE.
+Na najwyższej półce regału **A** znajdziesz cztery modele z wejściem PoE.
 
 | Model | Wi-Fi | Port RJ45 |
 |---|---|---|

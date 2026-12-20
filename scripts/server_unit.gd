@@ -1,6 +1,7 @@
 extends Node3D
 ## Rack server with a common service interface for modular 1U to 4U chassis.
 const Hardware := preload("res://scripts/hardware.gd")
+const PcModel := preload("res://scripts/pc_model.gd")
 const PartScript := preload("res://scripts/server_part.gd")
 const ModelLib := preload("res://scripts/model_library.gd")
 const R2_CENTER_Y := -0.03
@@ -86,6 +87,8 @@ static func _attach_glb_component(root: Node3D, t: String) -> bool:
 
 # ------------------------------------------------------------------ components (loose visuals, origin = bottom centre)
 static func make_component_visual(t: String) -> Node3D:
+	if t in Hardware.PC.PARTS:
+		return PcModel.component(t)
 	var root := Node3D.new()
 	root.name = t
 	if _attach_glb_component(root, t):
@@ -439,6 +442,10 @@ func _build_chassis_pickup() -> void:
 	_all_parts.append(_chassis_body)
 
 
+func _closed_lid_position() -> Vector3:
+	return Vector3(0, 0.0015, 0.314)
+
+
 func _build_lid() -> void:
 	_lid_pivot = Node3D.new()
 	_lid_pivot.name = "LidPivot"
@@ -447,7 +454,7 @@ func _build_lid() -> void:
 	_lid_body = PartScript.new()
 	_lid_body.slot_id = "lid"
 	_lid_body.server = self
-	_lid_body.position = Vector3(0, 0.0015, 0.314)
+	_lid_body.position = _closed_lid_position()
 	_lid_pivot.add_child(_lid_body)
 	var model := ModelLib.make("lid_" + case_id)
 	if model != null:
@@ -750,7 +757,7 @@ func gpu_count() -> int:
 
 
 func gpu_blocks(id: String) -> bool:
-	return (id in CPU_COOLERS or id.begins_with("cooler") or id.begins_with("ram")) and gpu_count() > 0
+	return case_id == "server_gpu" and (id in CPU_COOLERS or id.begins_with("cooler") or id.begins_with("ram")) and gpu_count() > 0
 
 
 func _board_part(id: String) -> bool:
@@ -759,11 +766,11 @@ func _board_part(id: String) -> bool:
 
 func _cooler_brand(id: String) -> String:
 	var cpu: String = CPU_COOLERS.find_key(id)
-	return Hardware.PARTS.get(_slots[cpu].comp, {}).get("brand", "")
+	return Hardware.part(_slots[cpu].comp).get("brand", "")
 
 
 func _board() -> Dictionary:
-	return Hardware.PARTS.get(_slots.motherboard.comp, {})
+	return Hardware.part(_slots.motherboard.comp)
 
 
 func installed_total(field: String, kind := "") -> int:
@@ -771,7 +778,7 @@ func installed_total(field: String, kind := "") -> int:
 	if field == "gb" and kind == "":
 		kind = "ram"
 	for slot in _slots.values():
-		var part: Dictionary = Hardware.PARTS.get(slot.comp, {})
+		var part: Dictionary = Hardware.part(slot.comp)
 		if kind != "" and part.get("kind") != kind:
 			continue
 		total += int(part.get(field, 0))
@@ -833,7 +840,7 @@ func _accepts(slot_id: String, t: String) -> bool:
 func candidate_slots(t: String) -> Array:
 	var out: Array = []
 	var kind := Hardware.kind(t)
-	if kind in ["cpu", "ram", "cooler", "paste"] and gpu_count() > 0:
+	if case_id == "server_gpu" and kind in ["cpu", "ram", "cooler", "paste"] and gpu_count() > 0:
 		return out
 	if kind == "gpu" and case_id == "server_gpu" and loose_part_hint() != "":
 		return out
@@ -857,8 +864,10 @@ func find_install_slot(t: String) -> String:
 
 
 func install_block_reason(t: String) -> String:
+	if t in Hardware.PC.PARTS:
+		return "Ta część jest przeznaczona do komputera PC"
 	var kind := Hardware.kind(t)
-	if kind in ["cpu", "ram", "cooler", "paste"] and gpu_count() > 0:
+	if case_id == "server_gpu" and kind in ["cpu", "ram", "cooler", "paste"] and gpu_count() > 0:
 		return GPU_HINT
 	if kind in ["paste", "cooler"]:
 		if not _occupied("cpu") and not _occupied("cpu2"):
@@ -1082,7 +1091,7 @@ func service_attach_lid() -> bool:
 		if old_parent != null:
 			old_parent.remove_child(_lid_body)
 		_lid_pivot.add_child(_lid_body)
-	_lid_body.position = Vector3(0, 0.0015, 0.314)
+	_lid_body.position = _closed_lid_position()
 	_lid_body.rotation = Vector3.ZERO
 	_lid_body.visible = true
 	_lid_body.collision_layer = 1 if _interactive else 0

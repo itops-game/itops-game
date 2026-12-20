@@ -1,4 +1,16 @@
 extends RefCounted
+
+const PC := preload("res://scripts/pc_catalog.gd")
+
+static func is_unit(id: String) -> bool:
+	return id in CASES or id in PC.CASES
+
+static func is_part(id: String) -> bool:
+	return id in PARTS or id in PC.PARTS
+
+static func part(id: String) -> Dictionary:
+	return PC.PARTS[id] if id in PC.PARTS else PARTS.get(id,{})
+
 ## Model identifiers stay unchanged as parts move between the shelf, workbench and slots.
 
 # The display has two banks of four brands. Models within a column run bottom to top.
@@ -167,7 +179,7 @@ const PARTS := {
 
 
 static func kind(id: String) -> String:
-	return PARTS[id].kind if PARTS.has(id) else id
+	return part(id).get("kind", id)
 
 
 static func is_drive_part(id: String) -> bool:
@@ -183,7 +195,9 @@ static func label_of(id: String) -> String:
 		return "%s %s · %s" % [NET_NAMES[spec.kind], spec.model, network_specs(id)]
 	if CASES.has(id):
 		return CASES[id].label
-	return PARTS[id].label if PARTS.has(id) else id
+	if id in PC.CASES:
+		return PC.CASES[id].label
+	return part(id).get("label",id)
 
 
 static func needs_tray(id: String) -> bool:

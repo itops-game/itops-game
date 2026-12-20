@@ -18,15 +18,9 @@ func _check(condition: bool, description: String) -> void:
 		push_error(description)
 
 func _run() -> void:
-	var shelf := Storage.new()
-	_check("toolbox" not in shelf.items, "Tools belong on the workbench")
-	for id in Hardware.ACCESS_POINTS:
-		_check(id in shelf.items, "AP missing from inventory: " + id)
-		var ap := Factory.make(id)
-		_check(ap.has_node("Console") == (Hardware.ACCESS_POINTS[id].tier == 3), "AP console: " + id)
-		ap.free()
+	_desktop_inventory()
+	_desktop_assembly()
 	for id in Hardware.PARTS:
-		_check(id in shelf.items, "Missing from inventory: " + id)
 		var model := Factory.make_component(id)
 		_check(model.get_child_count() > 0, "Missing model: " + id)
 		if Hardware.kind(id) in ["motherboard", "cpu", "cooler", "gpu"]:
@@ -47,9 +41,7 @@ func _run() -> void:
 						_check(size.y > 0.035, "Cooler geometry: " + id)
 		model.free()
 	for id in Hardware.CASES:
-		_check(id in shelf.items, "Missing chassis: " + id)
 		_case(id)
-	shelf.free()
 	for id in Hardware.PARTS:
 		if Hardware.kind(id) == "motherboard":
 			_platform(id)
@@ -398,4 +390,96 @@ func _network_expansion() -> void:
 	_check(server.install_into("pcie", "nic_sfp10"), "Second NIC")
 	_check(server.network_ports() == {"RJ45": 5, "SFP+": 4}, "Mixed port types")
 	_check(server.lan_port_count() == 9, "Mixed port count")
+	bench.free()
+
+func _desktop_inventory() -> void:
+	var a := Storage.new()
+	var b := Storage.new()
+	b.shelf_id = "B"
+	root.add_child(a)
+	root.add_child(b)
+	var stock := a.items + b.items
+	_check("toolbox" not in stock, "Tools belong on the workbench")
+	for id in Hardware.CASES:
+		_check(id not in stock, "Server on PC shelf: " + id)
+	for id in Hardware.PARTS:
+		if id != "paste" and Hardware.kind(id) != "nic":
+			_check(id not in stock, "Server part on PC shelf: " + id)
+	for id in Hardware.ACCESS_POINTS:
+		_check(id in stock, "AP missing from inventory: " + id)
+		var ap := Factory.make(id)
+		_check(ap.has_node("Console") == (Hardware.ACCESS_POINTS[id].tier == 3), "AP console: " + id)
+		ap.free()
+	for catalog in [Hardware.PC.PARTS, Hardware.PC.CASES]:
+		for id in catalog:
+			var shelf := b if catalog[id].line == "ATX" else a
+			_check(id in shelf.items, "Missing desktop stock: " + id)
+			_check(shelf._item_nodes[shelf.items.find(id)].get_child_count() > 0, "Desktop model: " + id)
+	a.free()
+	b.free()
+
+func _desktop_assembly() -> void:
+	var bench := Bench.new()
+	root.add_child(bench)
+	for id in Hardware.PC.CASES:
+		var pc := Factory.PcUnit.new()
+		pc.build(id)
+		bench.add_child(pc)
+		bench.placed_server = pc
+		_check(pc.service_detach_lid(), "Desktop lid: " + id)
+		var build: Dictionary = pc.spec.build
+		for slot in build:
+			_check(pc._slots[slot].comp == build[slot] and pc._secured(slot), "Factory fit: " + id + slot)
+		if pc.spec.line != "ATX":
+			_check(pc._slots.cpu.paste and pc._removal_blocker("cpu") != "", "Cooler lock")
+			_check(pc._removal_blocker("motherboard") != "", "Board lock")
+			for slot in ["cooler","cpu","graphics","ram0","ram1","nvme","sata","psu0","fan0","motherboard"]:
+				if slot not in build:
+					continue
+				if pc.needs_screws(slot):
+					_check(pc.take_out(slot) == "", "Screws must hold " + slot)
+					pc.set_slot_screw(slot, 0.0)
+				_check(pc.take_out(slot) == build[slot], "OEM removal: " + id + slot)
+			for slot in build:
+				_check(pc.install_into(slot, build[slot]), "OEM rebuild: " + id + slot)
+				if pc.needs_screws(slot):
+					_check(not pc.service_attach_lid(), "Loose screw: " + slot)
+					pc.set_slot_screw(slot, 1.0)
+				if slot == "cpu":
+					_check(not pc.install_into("cooler", build.cooler), "Paste missing")
+					_check(pc.apply_paste(), "OEM paste")
+			for part in Hardware.PC.PARTS:
+				var spec: Dictionary = Hardware.PC.PARTS[part]
+				if spec.line != pc.spec.line or spec.get("ddr", pc.spec.ddr) != pc.spec.ddr:
+					for slot in pc._slots:
+						_check(not pc._accepts(slot, part), id + " accepts foreign part: " + part)
+			for part in Hardware.PARTS:
+				if part != "paste":
+					for slot in pc._slots:
+						_check(not pc._accepts(slot, part), "Server part accepted by OEM: " + part)
+		else:
+			_check(pc.installed_total("watts") == 0 and pc.network_ports().is_empty(), "Empty tower")
+			_check(not pc.install_into("motherboard","dt_board5"), "OEM board in ATX")
+			_check(not pc.install_into("psu0","hv_power4"), "OEM PSU in ATX")
+			for board in ["pc_v4","pc_v5","pc_o4","pc_o5"]:
+				_check(pc.install_into("motherboard", board), "Desktop board " + board)
+				_check(pc.candidate_slots("pc_v4_4").is_empty(), "Board not secured")
+				pc.set_slot_screw("motherboard", 1.0)
+				var spec: Dictionary = Hardware.PC.PARTS[board]
+				for part in Hardware.PC.PARTS:
+					var item: Dictionary = Hardware.PC.PARTS[part]
+					if item.kind == "ram":
+						var slots := 4 if item.line == "ATX" and spec.ddr == item.ddr else 0
+						_check(pc.candidate_slots(part).size() == slots, board + " RAM " + part)
+					if item.kind == "cpu":
+						var fits: bool = spec.socket == item.socket
+						_check(pc.install_into("cpu", part) == fits, board + " CPU " + part)
+						if fits:
+							_check(pc.apply_paste(), "ATX paste")
+							_check(pc.candidate_slots("pc_ocool").has("cooler") == (spec.brand == "Orvexa"), "Cooler platform")
+							_check(pc.take_out("cpu") == part, "CPU removal")
+				pc.set_slot_screw("motherboard", 0.0)
+				_check(pc.take_out("motherboard") == board, "ATX teardown")
+		_check(pc.service_attach_lid(), "Close side panel")
+		pc.free()
 	bench.free()

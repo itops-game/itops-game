@@ -9,22 +9,10 @@ const BANK_ROWS := 5
 const BANK_GAP := 0.095
 const Hardware := DeviceFactory.Hardware
 var shelf_id := "A"
-var items: Array[String] = [
-	"server1", "server", "server3", "server4", "router", "server_gpu", "rails", "ssd_adapter",
-	"switch", "patch", "lan_socket", "nic", "nvme_card", "fan", "hdd_sled", "nic25",
-	"hdd4", "hdd", "hdd22", "ssd1", "ssd", "ssd8", "paste", "nvme",
-	"motherboard_v4", "cpu_v16", "cpu_v24", "ram4_16", "ram4_32", "ram4_64", "psu", "psu1200",
-	"motherboard", "cpu", "cpu_v48", "ram", "ram5_64", "ram5_128", "psu1600", "psu2400",
-	"motherboard_o4", "cpu_o24", "cpu_o32", "cooler_ox", "cooler_ofan", "cooler", "cooler_vfan", "nvme1",
-	"motherboard_amd", "cpu_amd", "cpu_o96", "gpu", "gpu_p", "gpu_x", "gpu_px", "nvme4",
-	"gpu_v50", "gpu_v60", "gpu_v80", "gpu_v100", "gpu_i20", "gpu_i60", "gpu_i100", "gpu_i120",
-	"ap_nuvio", "ap_klynt", "ap_lunera", "ap_straton", "nic10", "nic_sfp", "nic_sfp10", "nic_sfp25",
-]
-# A stack contains identical, interchangeable parts. Assembled servers always get a separate cell.
-const STOCK := {"ram": 16, "cpu": 2, "nic": 2, "fan": 12,
-	"hdd_sled": 12, "ssd_adapter": 12, "hdd": 12, "ssd": 12,
-	"nvme": 5, "gpu": 6, "psu": 4, "cooler": 2, "paste": 4, "lan_socket": 2, "rails": 5}
-var row_step := 0.265
+var items: Array[String] = []
+const STOCK := {"ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
+	"sata": 3, "gpu": 2, "psu": 2, "cooler": 2, "paste": 12, "lan_socket": 2}
+var row_step := 0.39
 var counts: Array[int] = []
 var _tags: Array[Label3D] = []
 var _stored_servers := {}
@@ -43,6 +31,8 @@ func _ready() -> void:
 				for col in columns:
 					_catalog.append(Hardware.NETWORK_LINES[brands[first + col]][row])
 		items.assign(_catalog)
+	else:
+		items.assign(Hardware.PC.ATX_SHELF if shelf_id == "B" else Hardware.PC.OEM_SHELF)
 	collision_layer = 1
 	collision_mask = 0
 	_build_frame()
@@ -102,7 +92,7 @@ func _build_frame() -> void:
 	else:
 		_add(Vector3(0.92, 0.09, 0.022), Vector3(0, height - 0.04, 0.30), Color(0.12, 0.13, 0.15), 0.2, 0.5)
 		var lb := Label3D.new()
-		lb.text = "INWENTARZ   " + shelf_id
+		lb.text = "A   /   PC OEM" if shelf_id == "A" else "B   /   PC ATX"
 		lb.font_size = 46
 		lb.pixel_size = 0.0019
 		lb.position = Vector3(0, height - 0.04, 0.316)
@@ -170,12 +160,22 @@ func _display_network(type: String, pos: Vector3) -> Node3D:
 # Fit the tilted model above the shelf lip using its actual mesh bounds.
 func _display_part(type: String, pos: Vector3) -> Node3D:
 	var stand := Node3D.new()
-	stand.position = pos + Vector3(0, 0.095, 0.091 if Hardware.kind(type) in ["gpu", "nic"] else 0.025)
+	stand.position = pos + Vector3(0, 0.095, 0.091 if Hardware.kind(type) in ["gpu", "nic"] or type in Hardware.PC.PARTS else 0.025)
 	_item_root.add_child(stand)
 	var comp := DeviceFactory.make_component(type)
 	stand.add_child(comp)
 	comp.rotation_degrees.x = 102.0 if Hardware.kind(type) == "gpu" else 57.0
-	if Hardware.kind(type) == "nic":
+	if type in Hardware.PC.PARTS:
+		match Hardware.kind(type):
+			"gpu":
+				comp.rotation_degrees = Vector3(0,-90,0)
+			"fan":
+				comp.rotation_degrees = Vector3.ZERO
+			"ram":
+				comp.rotation_degrees = Vector3(45,90,0)
+			_:
+				comp.rotation_degrees.x = 72
+	elif Hardware.kind(type) == "nic":
 		comp.rotation_degrees.x = 97
 	elif Hardware.kind(type) in ["ram", "nvme", "gpu", "nvme_card"]:
 		comp.rotate_object_local(Vector3.UP, PI * 0.5)
@@ -245,7 +245,7 @@ func _refresh_cell(i: int, highlight := false) -> void:
 		node = pl
 	elif type in Hardware.NETWORK:
 		node = _display_network(type, pos)
-	elif type in DeviceFactory.COMPONENT_TYPES:
+	elif Hardware.is_part(type):
 		node = _display_part(type, Vector3(x, y, z))
 	else:
 		var d: Node3D = _stored_servers.get(i)
@@ -253,10 +253,13 @@ func _refresh_cell(i: int, highlight := false) -> void:
 			d.reparent(_item_root, false)
 			d.visible = true
 		else:
-			d = DeviceFactory.make(type)
+			d = DeviceFactory.PcUnit.PcModel.shell(type) if type in Hardware.PC.CASES else DeviceFactory.make(type)
 			_item_root.add_child(d)
 		d.scale = Vector3.ONE * 0.76
 		d.position = Vector3(x, y + 0.055, 0.025)
+		if type in Hardware.PC.CASES:
+			d.rotation.z = -PI/2
+			d.position = Vector3(x-0.049, y+0.183, 0.062)
 		if d.has_method("set_interactive"):
 			d.set_interactive(false)
 		node = d
@@ -287,8 +290,11 @@ func _refresh_cell(i: int, highlight := false) -> void:
 			tag.text = "— %s —" % Hardware.NETWORK[_catalog[i]].model
 			tag.pixel_size = minf(0.00113, label_width / tag.text.length())
 		tag.modulate = Color(0.52, 0.62, 0.68)
+	elif type in Hardware.PC.CASES or type in Hardware.PC.PARTS:
+		var spec: Dictionary = Hardware.PC.CASES.get(type,Hardware.part(type))
+		tag.modulate = DeviceFactory.PcUnit.PcModel.ACCENTS[spec.line]
 	elif Hardware.kind(type) in ["cpu", "motherboard", "cooler"]:
-		tag.modulate = Color(1.0, 0.63, 0.32) if Hardware.PARTS[type].brand == "Orvexa" else Color(0.35, 0.84, 1.0)
+		tag.modulate = Color(1.0, 0.63, 0.32) if Hardware.part(type).brand == "Orvexa" else Color(0.35, 0.84, 1.0)
 	_item_root.add_child(tag)
 
 	_tags[i] = tag
@@ -325,7 +331,7 @@ func _aimed_index(returning := false) -> int:
 	var best := -1
 	var best_dot := -1.0 if returning else 0.972
 	for i in items.size():
-		if returning and items[i] != "" and (items[i] != g.held_device or items[i] in Hardware.CASES):
+		if returning and items[i] != "" and (items[i] != g.held_device or Hardware.is_unit(items[i])):
 			continue
 		var d := to_global(_cell_position(i) + Vector3.UP * 0.095) - origin
 		var dot := fwd.dot(d.normalized())
@@ -356,6 +362,13 @@ func get_prompt() -> String:
 	var idx := _aimed_index()
 	if idx < 0 or items[idx] == "":
 		return "Wyceluj w przedmiot i naciśnij [E], aby go wziąć"
+	if items[idx] in Hardware.PC.CASES:
+		var pc: Dictionary = Hardware.PC.CASES[items[idx]]
+		var info := "ATX · do własnej konfiguracji" if pc.line == "ATX" else "OEM · DDR%d" % pc.ddr
+		if _stored_servers.has(idx):
+			var unit = _stored_servers[idx]
+			info += " · %d GB RAM · %d W" % [unit.installed_total("gb"),unit.installed_total("watts")]
+		return "[E] Weź %s · %s" % [pc.label,info]
 	if items[idx] in Hardware.ACCESS_POINTS:
 		return "[E] Weź %s · %s" % [_label(items[idx]), Hardware.SEGMENTS[Hardware.ACCESS_POINTS[items[idx]].tier]]
 	if items[idx] in Hardware.NETWORK:
@@ -378,7 +391,7 @@ func interact(_actor: Node) -> void:
 			return
 		items[free_idx] = t
 		counts[free_idx] += 1
-		if t in Hardware.CASES and is_instance_valid(g._held_server_node):
+		if Hardware.is_unit(t) and is_instance_valid(g._held_server_node):
 			_stored_servers[free_idx] = g._held_server_node
 			g._held_server_node = null
 		_refresh_cell(free_idx, true)
@@ -397,7 +410,7 @@ func interact(_actor: Node) -> void:
 	counts[idx] -= 1
 	if counts[idx] == 0:
 		items[idx] = ""
-	if type in Hardware.CASES:
+	if Hardware.is_unit(type):
 		g._held_server_node = _stored_servers.get(idx)
 		_stored_servers.erase(idx)
 		if is_instance_valid(g._held_server_node):
