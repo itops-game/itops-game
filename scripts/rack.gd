@@ -52,6 +52,8 @@ var _wheel_tween: Tween
 var _home_z := 0.0
 var _brake_meshes: Array[MeshInstance3D] = []
 var _side_skin := {}
+var _uprights := {}
+var _unit_labels := {}
 
 func _ready() -> void:
 	slots.resize(units)
@@ -165,11 +167,42 @@ func _build_uprights(z: float, face: String) -> void:
 				tag.pixel_size = 0.00036
 				tag.position = Vector3(x, cy, z - 0.0024)
 				tag.modulate = Color("ccdeee")
+				if not _unit_labels.has(i):
+					_unit_labels[i] = []
+				_unit_labels[i].append(tag)
 				add_child(tag)
-	_mm(Vector3(0.014, 0.010, 0.003), cages, Color("8995a2"))
+	var rims := _mm(Vector3(0.014, 0.010, 0.003), cages, Color("8995a2"))
 	var bores := _mm(Vector3(0.008, 0.008, 0.001), holes, Color("090e15"))
 	bores.name = face + "MountHoles"
+	rims.name = face + "MountRims"
+	_uprights[face] = {"bores": bores.multimesh, "rims": rims.multimesh, "holes": holes, "cages": cages}
 	_mm(Vector3(0.009, 0.001, 0.001), ticks, accent)
+
+
+# Draw only the holes that are still exposed. Keep the original transforms
+# so removal restores exactly the same squares and rims on both posts.
+func refresh_mounts(preview_slot := -1, preview_type := "") -> void:
+	for face in _uprights:
+		var front: bool = face == "Front"
+		var marks: Dictionary = _uprights[face]
+		var count := 0
+		for i in units:
+			var covered := rail_slots.has(i) or (front and slots[i] != null)
+			if preview_slot >= 0 and (front or preview_type == "rails"):
+				covered = covered or (i >= preview_slot and i < preview_slot + Hardware.units(preview_type))
+			if front:
+				for label in _unit_labels.get(i, []):
+					label.visible = not covered
+			if covered:
+				continue
+			for side in 2:
+				for dy in 2:
+					var src := 2 * (side * units + i) + dy
+					marks.bores.set_instance_transform(count, marks.holes[src])
+					marks.rims.set_instance_transform(count, marks.cages[src])
+					count += 1
+		marks.bores.visible_instance_count = count
+		marks.rims.visible_instance_count = count
 
 
 func _build_casters() -> void:
@@ -379,6 +412,7 @@ func install_rails(slot: int) -> bool:
 	rail_slots[slot] = rails
 	last_rail_slot = slot
 	RailsFactory.add_screws(rails)
+	refresh_mounts()
 	print("[ITOps] rack ", rack_name, ": szyny na U", slot + 1)
 	return true
 
@@ -390,6 +424,7 @@ func remove_rails(slot: int) -> bool:
 		return false
 	var r = rail_slots[slot]
 	rail_slots.erase(slot)
+	refresh_mounts()
 	if is_instance_valid(r):
 		r.queue_free()
 	if last_rail_slot == slot:
@@ -415,6 +450,7 @@ func register_device(dev: Node3D, type: String, slot: int) -> void:
 		dev.set_loose_context(false)
 	for i in range(slot, slot + Hardware.units(type)):
 		slots[i] = dev
+	refresh_mounts()
 	last_device = dev
 	last_slot = slot
 	last_type = type
@@ -508,6 +544,7 @@ func detach_device() -> Node3D:
 	for i in slots.size():
 		if slots[i] == dev:
 			slots[i] = null
+	refresh_mounts()
 	var rails := dev.get_node_or_null("SlideRails")
 	if rails:
 		dev.remove_child(rails)

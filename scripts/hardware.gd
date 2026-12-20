@@ -1,7 +1,25 @@
 extends RefCounted
 ## Model identifiers stay unchanged as parts move between the shelf, workbench and slots.
 
-# Network shelf order is bottom to top. Envelopes in mm include aerials.
+# The display has two banks of four brands. Models within a column run bottom to top.
+const NETWORK_LINES := {
+	"Voltera": ["ups_core", "ups", "ups_office", "v10", "ups_home"],
+	"Keystone": ["patch_core", "patch", "k16", "patch_office", "patch_home"],
+	"Cindral": ["f24", "firewall_core", "firewall", "firewall_office", "firewall_home"],
+	"Straton": ["switch_core", "x24", "x16f", "g12", "router_core"],
+	"Nuvio": ["router_home", "mesh", "safe", "s8", "switch_home"],
+	"Klynt": ["s16", "s10", "r10", "router_office", "r4"],
+	"Tevora": ["p48", "p24", "p16", "switch_office", "rv8"],
+	"Lunera": ["switch", "s12", "g8", "router", "r4s"],
+}
+const BRAND_COLORS := {
+	"Voltera": Color("ffbf64"), "Keystone": Color("93c7ff"),
+	"Cindral": Color("ff7770"), "Straton": Color("72b9ff"),
+	"Nuvio": Color("78e6bb"), "Klynt": Color("ff9473"),
+	"Tevora": Color("55e4eb"), "Lunera": Color("c6afff"),
+}
+
+# Envelopes in mm include aerials.
 const SEGMENTS := ["Dom", "Mała firma", "Średnia firma", "Duża firma"]
 const NETWORK := {
 	"ups_home": {"kind": "ups", "model": "Voltera V700", "tier": 0, "mm": Vector3(120, 155, 251), "ports": 0, "sfp": 0, "va": 700},
@@ -24,17 +42,41 @@ const NETWORK := {
 	"router_office": {"kind": "router", "model": "Klynt R6", "tier": 1, "mm": Vector3(204, 35, 135), "ports": 6, "sfp": 1, "va": 0},
 	"router": {"kind": "router", "model": "Lunera R8", "tier": 2, "mm": Vector3(438, 42, 232), "ports": 8, "sfp": 2, "va": 0},
 	"router_core": {"kind": "router", "model": "Straton R12", "tier": 3, "mm": Vector3(438, 42, 330), "ports": 12, "sfp": 8, "va": 0},
+	"v10": {"kind": "ups", "model": "Voltera V10", "tier": 1, "mm": Vector3(438, 42, 328), "ports": 0, "sfp": 0, "va": 1000},
+	"k16": {"kind": "patch", "model": "Keystone K16", "tier": 1, "mm": Vector3(338, 36, 99), "ports": 16, "sfp": 0, "va": 0},
+	"f24": {"kind": "firewall", "model": "Cindral F24", "tier": 3, "mm": Vector3(438, 42, 362), "ports": 24, "sfp": 4, "va": 0},
+	"x24": {"kind": "switch", "model": "Straton X24", "tier": 2, "mm": Vector3(438, 42, 347), "ports": 24, "sfp": 8, "va": 0},
+	"x16f": {"kind": "switch", "model": "Straton X16F", "tier": 3, "mm": Vector3(438, 42, 331), "ports": 4, "sfp": 16, "va": 0},
+	"g12": {"kind": "firewall", "model": "Straton G12", "tier": 3, "mm": Vector3(438, 42, 361), "ports": 12, "sfp": 6, "va": 0},
+	"mesh": {"kind": "router", "model": "Nuvio Mesh", "tier": 0, "mm": Vector3(114, 124, 111), "ports": 3, "sfp": 0, "va": 0},
+	"s8": {"kind": "switch", "model": "Nuvio S8", "tier": 0, "mm": Vector3(208, 29, 115), "ports": 8, "sfp": 0, "va": 0},
+	"safe": {"kind": "firewall", "model": "Nuvio Safe", "tier": 0, "mm": Vector3(158, 31, 104), "ports": 3, "sfp": 0, "va": 0},
+	"r4": {"kind": "router", "model": "Klynt R4", "tier": 0, "mm": Vector3(167, 29, 107), "ports": 4, "sfp": 0, "va": 0},
+	"r10": {"kind": "router", "model": "Klynt R10", "tier": 2, "mm": Vector3(438, 42, 208), "ports": 10, "sfp": 2, "va": 0},
+	"s10": {"kind": "switch", "model": "Klynt S10", "tier": 1, "mm": Vector3(266, 36, 149), "ports": 10, "sfp": 1, "va": 0},
+	"s16": {"kind": "switch", "model": "Klynt S16", "tier": 2, "mm": Vector3(438, 42, 210), "ports": 16, "sfp": 2, "va": 0},
+	"rv8": {"kind": "router", "model": "Tevora RV8", "tier": 1, "mm": Vector3(266, 36, 168), "ports": 8, "sfp": 2, "va": 0},
+	"p16": {"kind": "switch", "model": "Tevora P16", "tier": 1, "mm": Vector3(438, 42, 246), "ports": 16, "sfp": 2, "va": 0},
+	"p24": {"kind": "switch", "model": "Tevora P24", "tier": 2, "mm": Vector3(438, 42, 288), "ports": 24, "sfp": 4, "va": 0},
+	"p48": {"kind": "switch", "model": "Tevora P48", "tier": 3, "mm": Vector3(438, 86, 370), "ports": 48, "sfp": 4, "va": 0},
+	"r4s": {"kind": "router", "model": "Lunera R4s", "tier": 1, "mm": Vector3(198, 36, 133), "ports": 4, "sfp": 1, "va": 0},
+	"s12": {"kind": "switch", "model": "Lunera S12", "tier": 1, "mm": Vector3(303, 36, 184), "ports": 12, "sfp": 2, "va": 0},
+	"g8": {"kind": "firewall", "model": "Lunera G8", "tier": 2, "mm": Vector3(438, 42, 275), "ports": 8, "sfp": 2, "va": 0},
 }
 const NET_NAMES := {"ups": "UPS", "patch": "Patch panel", "firewall": "Firewall", "switch": "Switch", "router": "Router"}
+
+static func network_brand(id: String) -> String:
+	return NETWORK[id].model.get_slice(" ", 0)
+
 
 static func network_specs(id: String) -> String:
 	var spec: Dictionary = NETWORK[id]
 	var suffix := "%d VA" % spec.va if spec.va else "%d×RJ45" % spec.ports
 	if spec.sfp:
 		suffix += " + %d×SFP%s" % [spec.sfp, "+" if spec.tier >= 2 else ""]
-	if id in ["switch_office", "switch"]:
+	if id in ["switch_office", "switch", "p16", "p24", "p48", "s12"]:
 		suffix += " PoE"
-	if id == "router_home":
+	if id in ["router_home", "mesh"]:
 		suffix += " Wi-Fi 6"
 	return suffix
 

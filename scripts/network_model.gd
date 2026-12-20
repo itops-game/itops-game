@@ -49,14 +49,17 @@ func build(id: String, mounted: bool) -> Node3D:
 			if upper > Rails.U_HEIGHT:
 				for side in [-1, 1]:
 					var centre_y := upper * 500 - body.position.y * 1000
-					var z := d * 0.5 - body.position.z * 1000 - 2
-					_box(side * 238, centre_y, z, 39, upper * 1000, 4, STEEL)
-	match spec.kind:
-		"router": _router()
-		"switch": _switch()
-		"firewall": _firewall()
-		"patch": _patch()
-		"ups": _ups()
+					var z := d * 0.5 - body.position.z * 1000 + 2
+					_box(side * 238, centre_y, z, 41, upper * 1000 - 43, 4, STEEL)
+	match id:
+		"mesh": _mesh_router()
+		"v10": _slim_ups()
+		"router_home", "router_office", "router", "router_core": _router()
+		"switch_home", "switch_office", "switch", "switch_core": _switch()
+		"firewall_home", "firewall_office", "firewall", "firewall_core": _firewall()
+		"patch_home", "patch_office", "patch", "patch_core", "k16": _patch()
+		"ups_home", "ups_office", "ups", "ups_core": _ups()
+		_: _appliance(id)
 	_flush()
 	return root
 
@@ -159,7 +162,7 @@ func _fiber(right: float, y: float) -> void:
 		_box(x, cy, 1, 15.5, 10.5, 4, STEEL, 0, "metal")
 		_box(x, cy, 3.1, 13.8, 8.0, 1, INK)
 		_box(x, cy - 2.5, 3.7, 11, 1, 0.5, ICE if tier >= 2 else GOLD)
-	_text("SFP+" if tier >= 2 else "SFP", right - (columns - 1) * 8.5, y + (15 if spec.sfp > 1 else 10), 1, 4.4, BLACK if spec.sfp == 1 else WHITE)
+	_text("SFP+" if tier >= 2 else "SFP", right - (columns - 1) * 8.5, y + (15 if spec.sfp > 1 else 10), 2.3, 4.4, BLACK if spec.model == "Klynt R6" else WHITE)
 
 func _display(x: float, y: float, width: float, title: String, accent: Color) -> void:
 	_box(x, y, 1, width, 26, 3, BLACK)
@@ -167,6 +170,122 @@ func _display(x: float, y: float, width: float, title: String, accent: Color) ->
 	_text(title, x, y + 4, 3.4, 7, accent)
 	for i in 9:
 		_lamp(x + (i - 4) * (width - 10) / 9, y - 5, 3.3, accent if i < 7 else STEEL, (width - 13) / 9, 3.0)
+
+func _mesh_router() -> void:
+	# Stacked inset panels leave an air gap beneath the wireless access point.
+	_box(0, 7, -55, 102, 14, 100, BLACK)
+	_box(0, 67, -55, 106, 109, 105, WHITE)
+	for side in [-1, 1]:
+		_box(side * 54, 68, -55, 6, 105, 97, Color("c2d6d7"))
+	for i in 12:
+		_box(-44 + i * 8, 122, -55, 4, 2, 78, STEEL)
+	_box(0, 31, -1.5, 76, 24, 4, INK)
+	_lamp(0, 94, -2.0, GREEN, 47, 2.5)
+	_text("NUVIO", 0, 79, -1.5, 13, BLACK)
+	_text("MESH     /     Wi-Fi 6", 0, 65, -1.5, 7, BLACK)
+	for i in 3:
+		_rj((i - 1) * 20, 32, BLUE if i == 0 else STEEL)
+	_text("WAN", -20, 22, 1, 4, ICE)
+
+func _slim_ups() -> void:
+	_shell(BLACK, INK, h)
+	for side in [-1, 1]:
+		for i in 22:
+			_box(side * (77 + i * 6), 21, 2, 3.2, 32, 4, STEEL, side * 12)
+		_box(side * 65, 21, 1.5, 3, 32, 3, ORANGE)
+	_display(-31, 21, 49, "230 V", GREEN)
+	_text("Voltera V10", 27, 26, 1, 8)
+	_text("1000 VA", 27, 15, 1, 7, GOLD)
+	for i in 4:
+		var x := -184 + 40 * i
+		_box(x, 21, -d, 32, 24, 4, INK)
+		for pin in [-1, 0, 1]:
+			_box(x + pin * 7, 21 + (5 if pin == 0 else -3), -d - 2, 3, 6, 1, STEEL)
+
+func _appliance(id: String) -> void:
+	var brand := Hardware.network_brand(id)
+	var accent: Color = Hardware.BRAND_COLORS[brand]
+	var pale := brand in ["Lunera", "Klynt", "Nuvio"]
+	var paint: Color = {
+		"Nuvio": Color("dcece6"), "Klynt": WHITE, "Tevora": Color("135569"),
+		"Lunera": Color("d0dbe8"), "Straton": Color("153955"), "Cindral": BLACK,
+	}[brand]
+	_shell(paint, paint, h)
+	var cy := h * 0.5
+	var ink := INK if pale else WHITE
+	var ports: int = spec.ports
+	var rows := 2 if ports >= 16 else 1
+	var cols := ports / rows
+	var fiber_cols := ceili(spec.sfp / 2.0)
+	var end := w * 0.5 - 19.0
+	if spec.sfp:
+		end -= 17 * fiber_cols + 9
+	var start := end - (cols - 1) * 16.0 - 4.0 * ((cols - 1) / 8)
+	var left := -w / 2
+	var label_width := start - left - 23
+	var title_x := left + 10 + label_width / 2
+	var tall := h > 44
+	if tall:
+		title_x = -113
+		label_width = 115
+		start = -199
+		end = 177
+		cy = 23
+		_box(0, 63, 0.6, 421, 37, 2, BLACK)
+		_display(-186, 63, 41, "PoE+", accent)
+		for i in 29:
+			_box(-37 + i * 7, 63, 2, 3, 24, 3, STEEL, -15.0)
+	if brand == "Cindral":
+		_box(0, h - 2, 0.6, w, 4, 1.3, RED)
+		_box(left + 8, cy, 1, 9, h, 2, RED)
+	elif brand == "Klynt":
+		for i in 3:
+			_box(left + 12 + i * 5, cy, 0.6, 2.8, h - 12, 1.5, RED, -12.0)
+	elif brand == "Nuvio":
+		_lamp(0, h - 3, 0.5, GREEN, w - 24, 1.5)
+	elif brand == "Lunera":
+		_box(left + 7, cy, 1, 5, h - 5, 2, STEEL)
+	elif brand == "Tevora" and spec.kind == "switch":
+		_lamp((start + end) / 2, cy + (17 if rows == 2 else 11), 0.8, ORANGE, end - start + 13, 1.7)
+	else:
+		_box(left + 9, cy, 0.6, 4, h - 8, 1.5, accent)
+	if brand == "Klynt" and w < 438:
+		title_x += 9
+		label_width -= 12
+	var title_y := 63.0 if tall else cy
+	if label_width > 147:
+		_display(left + 54, cy, 62, "PoE+" if "PoE" in Hardware.network_specs(id) else "LINK", accent)
+		title_x += 46
+		label_width -= 92
+	var size := minf(12.0, (label_width - 12) / (spec.model.length() * 0.58))
+	_text(spec.model, title_x + 3, title_y + 4, 2.2, size, ink)
+	for i in 4:
+		_lamp(title_x + (i - 1.5) * 6, title_y - 6, 2, GREEN if i < 2 else STEEL, 3)
+	for i in ports:
+		var col := i % cols
+		var x := start + col * 16.0 + (col / 8) * 4.0
+		var y := cy
+		if rows == 2:
+			y += 7.4 if i < cols else -7.4
+		var trim := STEEL
+		if spec.kind == "router" and i == 0:
+			trim = BLUE
+		if spec.kind == "firewall" and i < 2:
+			trim = RED if i == 0 else BLUE
+		_rj(x, y, trim)
+		if rows == 1 and i == 0 and spec.kind != "switch":
+			_text("WAN", x, y - 10, 1, 4.2, ink)
+		if col % 8 == 0 and spec.kind == "switch" and (i >= ports - cols or brand != "Tevora"):
+			var group := mini(8, cols - col)
+			_text("%02d – %02d" % [i + 1, i + group], x + (group - 1) * 8, y + (10.5 if i < ports - cols else -10.5), 1, 4.3, ink)
+	if spec.sfp:
+		# The 2U PoE chassis carries its uplinks in the upper control strip.
+		var fx := w * 0.5 - 19.0
+		var fy := 62.0 if tall else cy
+		var width := 17 * fiber_cols + 4
+		if not tall:
+			_box(fx - (fiber_cols - 1) * 8.5, fy, 0.5, width, 34, 1.3, BLACK)
+		_fiber(fx, fy)
 
 func _router() -> void:
 	if tier == 0:
@@ -269,6 +388,8 @@ func _patch() -> void:
 	for side in [-1, 1]:
 		_box(side * (w / 2 - 5), 10, -d / 2, 5, 18, d, BLACK)
 	_box(0, 4, -d + 6, w - 8, 4, 12, STEEL)
+	if spec.ports == 16:
+		_box(0, 2, 1, w - 10, 3, 2, BLUE)
 	var cols: int = mini(24, spec.ports)
 	var pitch := 17.4 if tier >= 2 else 19.0
 	for i in spec.ports:

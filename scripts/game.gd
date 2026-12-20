@@ -858,7 +858,7 @@ func _build_storage() -> void:
 	network.position = Vector3(-3.82, 0.0, 5.84)
 	network.rotation.y = -PI * 0.5
 	add_child(network)
-	_add_room_sign("C   /   SIEĆ I UPS", Vector3(-3.49, 2.26, 5.84), -90.0, 1.65)
+	_add_room_sign("C   /   SIEĆ I UPS", Vector3(-4.10, 2.86, 5.84), -90.0, 1.42)
 	_add_room_sign("MAGAZYN", Vector3(-8.72, 2.62, 5.15), 90.0, 1.25)
 	_add_storage_details()
 	# modular storage cabinet against the partition (Poly Haven CC0)
@@ -3714,10 +3714,13 @@ func _finish_ears() -> void:
 
 func _build_preview_screws() -> void:
 	_clear_preview_screws()
+	if not mount_removing:
+		mount_rack.refresh_mounts(mount_slot, mount_type)
 	_screw_sides = [[], []]
 	for pivot in RailsFactory.add_screws(mount_visual):
 		_screw_sides[0 if pivot.position.x < 0 else 1].append(pivot)
 		pivot.visible = mount_removing
+		pivot.get_meta("bore").visible = not mount_removing
 		pivot.position.z = pivot.get_meta("z1" if mount_removing else "z0")
 
 
@@ -3729,6 +3732,9 @@ func _clear_preview_screws() -> void:
 				pivot.rotation.z = 0.0
 				pivot.scale = Vector3.ONE
 				pivot.visible = true
+				pivot.get_meta("bore").visible = false
+	if not _screw_sides.is_empty() and is_instance_valid(mount_rack):
+		mount_rack.refresh_mounts()
 	_screw_sides.clear()
 
 
@@ -3798,6 +3804,8 @@ func _tighten_screw(amount: float) -> void:
 				var z_to: float = float(p.get_meta("z0")) if mount_removing else float(p.get_meta("z1"))
 				p.rotation.z = spin_dir * screw_progress * TAU * 4.0
 				p.position.z = lerpf(z_from, z_to, screw_progress)
+				p.get_meta("bore").visible = p.position.z > float(p.get_meta("z1")) + 0.0001
+				p.visible = not (mount_removing and screw_progress >= 1.0)
 	var pct := int(round(screw_progress * 100.0))
 	if pct != _last_screw_pct:
 		_last_screw_pct = pct

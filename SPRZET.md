@@ -71,19 +71,24 @@ Dyski M.2 NVMe montuje się bez sanek i adapterów 2,5″.
 
 ## Regał C · sprzęt sieciowy i UPS-y
 
-Regał C stoi przy ścianie obok drzwi magazynu. Kolumny odpowiadają wielkości instalacji, a wiersze poniżej są w tej samej kolejności co półki od góry.
+Regał C stoi obok drzwi magazynu. Każda połowa regału ma cztery kolumny oznaczone nazwami producentów. W tabeli modele są wymienione w kolejności od górnej półki do dolnej w każdej kolumnie.
 
-| Sprzęt | Dom | Mała firma | Średnia firma | Duża firma |
-|---|---|---|---|---|
-| Router | Nuvio Air · 5 RJ45, Wi-Fi 6 | Klynt R6 · 6 RJ45, 1 SFP | Lunera R8 · 8 RJ45, 2 SFP+ | Straton R12 · 12 RJ45, 8 SFP+ |
-| Switch | Nuvio S5 · 5 RJ45 | Tevora P8 · 8 RJ45 PoE, 2 SFP | Lunera S24 · 24 RJ45 PoE, 4 SFP+ | Straton X48 · 48 RJ45, 6 SFP+ |
-| Firewall | Cindral F4 · 4 RJ45 | Cindral F6 · 6 RJ45 | Cindral F10 · 10 RJ45, 2 SFP+ | Cindral F16 · 16 RJ45, 4 SFP+ |
-| Patch panel | Keystone K8 · 8 portów | Keystone K12 · 12 portów | Keystone K24 · 24 porty | Keystone K48 · 48 portów |
-| UPS | Voltera V700 · 700 VA | Voltera V15 · 1500 VA | Voltera V30 · 3000 VA | Voltera V60 · 6000 VA |
+| Część regału | Producent | Modele | Sprzęt |
+|---|---|---|---|
+| Górna, 1 | Nuvio | S5, S8, Safe, Mesh, Air | Dwa switche, firewall i dwa routery Wi-Fi 6 |
+| Górna, 2 | Klynt | R4, R6, R10, S10, S16 | Trzy routery i dwa switche |
+| Górna, 3 | Tevora | RV8, P8, P16, P24, P48 | Router i cztery switche PoE |
+| Górna, 4 | Lunera | R4s, R8, G8, S12, S24 | Dwa routery, firewall i dwa switche PoE |
+| Dolna, 1 | Voltera | V700, V10, V15, V30, V60 | UPS-y 700, 1000, 1500, 3000 i 6000 VA |
+| Dolna, 2 | Keystone | K8, K12, K16, K24, K48 | Patch panele na 8, 12, 16, 24 i 48 portów |
+| Dolna, 3 | Cindral | F4, F6, F10, F16, F24 | Firewalle z 4–24 portami RJ45 |
+| Dolna, 4 | Straton | R12, G12, X16F, X24, X48 | Router, firewall i trzy switche, w tym X16F z 16 gniazdami SFP+ |
 
-Wyceluj w model, żeby zobaczyć jego parametry i wymagane miejsce w szafie. Gra dodaje półkę montażową do modeli biurkowych. Wybierz wolne miejsca bez szyn i przykręć uchwyty śrubokrętem. Klawisz **R** rozpoczyna demontaż.
+Wyceluj w model, żeby zobaczyć jego parametry, sugerowaną wielkość instalacji i wymagane miejsce w szafie. Żeby zwrócić urządzenie, wyceluj w dowolne miejsce na regale C i naciśnij **E** lub **Q**. Sprzęt wraca pod swoją etykietę.
 
-Większość urządzeń zajmuje 1U. Patch panel K48 oraz UPS-y V15 i V30 zajmują 2U, a V60 zajmuje 3U. Anteny routera Nuvio Air i pionowa obudowa UPS-a V700 wymagają po 4U. W szafach 4U i 6U mieszczą się wszystkie modele poza głębokimi V30 i V60.
+Gra dodaje półkę montażową do modeli biurkowych. Wybierz wolne miejsca bez szyn i przykręć uchwyty śrubokrętem. Klawisz **R** rozpoczyna demontaż.
+
+Większość urządzeń zajmuje 1U. Patch panel K48, switch P48 i UPS-y V15 oraz V30 zajmują 2U. Router Mesh i UPS V60 wymagają 3U. Anteny routera Nuvio Air i pionowa obudowa UPS-a V700 wymagają po 4U. W szafach 4U i 6U mieszczą się wszystkie modele poza głębokimi V30 i V60.
 
 Diody, ekrany i oznaczenia portów są elementami modeli 3D. Gra nie symuluje przepływu danych, filtrowania ruchu ani pracy baterii.
 
@@ -93,10 +98,12 @@ Diody, ekrany i oznaczenia portów są elementami modeli 3D. Gra nie symuluje pr
 |---|---|---|
 | Na podłodze | A1 42U, A2 36U, B1 24U, B2 18U | Serwery na szynach, sprzęt sieciowy i UPS-y |
 | Na przeciwległej ścianie | W1 12U, W2 9U | Serwery na szynach, sprzęt sieciowy i UPS-y |
-| Na tej samej ścianie, z pomarańczowym oznaczeniem LAN | W3 6U, W4 4U | Sprzęt sieciowy, UPS V700 i V15 |
+| Na tej samej ścianie, z pomarańczowym oznaczeniem LAN | W3 6U, W4 4U | Sprzęt sieciowy, UPS V700, V10 i V15 |
 
 Wózek z szynami stoi przy prawej ścianie. Tylko szafy stojące można wysuwać na kółkach klawiszem **F**.
 
 Otwórz drzwi i weź śrubokręt ze skrzynki. Wysokość montażu wybierzesz kółkiem myszy lub klawiszami **W** i **S**. Zatwierdź pozycję klawiszem **E**. Przytrzymaj **E** lub lewy przycisk myszy, żeby dokręcić śruby po lewej, a potem po prawej stronie.
 
 Poziom szyn wyznacza dolną krawędź serwera. Dla 4U na szynach U12 zostaw wolne U12–U15. Przy wyborze pozycji gra pomija miejsca, w których obudowa kolidowałaby z innym sprzętem lub szynami.
+
+Uchwyty zasłaniają otwory na całej wysokości zamontowanego sprzętu. Po wyjęciu serwera dolny poziom pozostaje zasłonięty do chwili odkręcenia szyn.

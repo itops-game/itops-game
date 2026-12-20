@@ -88,6 +88,8 @@ static func add_screws(root: Node3D) -> Array:
 			continue
 		var pivot := Node3D.new()
 		pivot.position = hole.position + Vector3.BACK * HEAD_HEIGHT * 0.5
+		pivot.set_meta("bore", hole)
+		hole.visible = false
 		pivot.set_meta("z1", pivot.position.z)
 		pivot.set_meta("z0", pivot.position.z + TRAVEL)
 		root.add_child(pivot)

@@ -50,6 +50,7 @@ func _run() -> void:
 	_rack()
 	_rack_sizes()
 	_network_devices()
+	_occupied_holes()
 	print("[HARDWARE] failures = ", failures)
 	quit(1 if failures else 0)
 
@@ -262,6 +263,7 @@ func _check_mounts(rack: TestRack, part: Node3D, slot: int, expected: int) -> vo
 		if not pivot.has_meta("z1"):
 			continue
 		count += 1
+		_check(not pivot.get_meta("bore").visible, "Exposed screw bore")
 		var screw := rack.to_local(pivot.global_position)
 		var face := "Front" if screw.z > 0 else "Rear"
 		var holes := rack.get_node(face + "MountHoles")
@@ -287,7 +289,11 @@ func _network_devices() -> void:
 	for id in Hardware.NETWORK:
 		var spec: Dictionary = Hardware.NETWORK[id]
 		var cell := shelf.items.find(id)
-		_check(cell >= 0 and cell % shelf.columns == spec.tier, "Shelf C column: " + id)
+		var brand := Hardware.network_brand(id)
+		var bank: int = cell / (shelf.columns * Storage.BANK_ROWS)
+		var group: int = bank * shelf.columns + cell % shelf.columns
+		_check(cell >= 0 and Hardware.NETWORK_LINES.keys()[group] == brand, "Shelf C brand: " + id)
+		_check(shelf.items.count(id) == 1, "Duplicate catalogue entry: " + id)
 		_check(Hardware.label_of(id).contains(spec.model), "Device label: " + id)
 		tiers[spec.kind] = tiers.get(spec.kind, 0) | (1 << spec.tier)
 		var loose := Factory.make(id)
@@ -300,6 +306,7 @@ func _network_devices() -> void:
 		_check(shallow.fits(id, 0) == (id not in ["ups", "ups_core"]), "Cabinet depth: " + id)
 		var device := rack.install_device(id, slot)
 		_check(device != null and rack.slots.count(device) == span, "U reservation: " + id)
+		_check_holes(rack, "Front", rack.units - span)
 		var heads := 0
 		for pivot in device.get_children():
 			if pivot.has_meta("z1"):
@@ -319,4 +326,39 @@ func _network_devices() -> void:
 	_check(not rack.fits("lan_socket", 0), "Non-rack device")
 	shelf.free()
 	shallow.free()
+	rack.free()
+
+func _check_holes(rack: Rack, face: String, exposed: int) -> void:
+	for part in ["MountHoles", "MountRims"]:
+		var mesh: MultiMesh = rack.get_node(face + part).multimesh
+		_check(mesh.visible_instance_count == exposed * 4, "%s%s exposed U: %d" % [face, part, exposed])
+
+func _occupied_holes() -> void:
+	var rack := Rack.new()
+	rack.units = 9
+	rack.wall_mounted = true
+	root.add_child(rack)
+	rack.refresh_mounts(1, "rails")
+	_check_holes(rack, "Front", 8)
+	_check_holes(rack, "Rear", 8)
+	rack.refresh_mounts()
+	_check_holes(rack, "Front", 9)
+	_check_holes(rack, "Rear", 9)
+	rack.install_device("server_gpu", 1)
+	_check_holes(rack, "Front", 5)
+	_check_holes(rack, "Rear", 8)
+	rack.install_device("ups_core", 5)
+	_check_holes(rack, "Front", 2)
+	for i in rack.units:
+		for label in rack._unit_labels[i]:
+			_check(label.visible == (i in [0, 8]), "Front label U%d" % (i + 1))
+	rack.detach_device().free()
+	_check_holes(rack, "Front", 5)
+	rack.detach_device().free()
+	_check_holes(rack, "Front", 8)
+	_check(not rack._unit_labels[1][0].visible, "Rail still covers U2")
+	rack.remove_rails(1)
+	_check_holes(rack, "Front", 9)
+	_check_holes(rack, "Rear", 9)
+	_check(rack._unit_labels[1][0].visible, "U2 restored")
 	rack.free()

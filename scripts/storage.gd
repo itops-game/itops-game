@@ -5,7 +5,9 @@ const ToolScript := preload("res://scripts/toolbox.gd")
 const RailsFactory := preload("res://scripts/rails_factory.gd")
 
 var columns := 8
-const COLORS := [Color("78e6bb"), Color("59ceff"), Color("c6afff"), Color("ffbf64")]
+var _catalog: Array[String] = []
+const BANK_ROWS := 5
+const BANK_GAP := 0.095
 const Hardware := DeviceFactory.Hardware
 var shelf_id := "A"
 var items: Array[String] = [
@@ -22,7 +24,7 @@ var items: Array[String] = [
 const STOCK := {"ram": 16, "cpu": 2, "nic": 2, "fan": 12,
 	"hdd_sled": 12, "ssd_adapter": 12, "hdd": 12, "ssd": 12,
 	"nvme": 5, "gpu": 6, "psu": 4, "cooler": 2, "paste": 4, "lan_socket": 2, "rails": 5}
-const ROW_STEP := 0.28
+var row_step := 0.28
 var counts: Array[int] = []
 var _tags: Array[Label3D] = []
 var _stored_servers := {}
@@ -34,7 +36,13 @@ func _ready() -> void:
 	if shelf_id == "C":
 		columns = 4
 		length = 2.26
-		items.assign(Hardware.NETWORK.keys())
+		row_step = 0.235
+		var brands := Hardware.NETWORK_LINES.keys()
+		for first in range(0, brands.size(), columns):
+			for row in BANK_ROWS:
+				for col in columns:
+					_catalog.append(Hardware.NETWORK_LINES[brands[first + col]][row])
+		items.assign(_catalog)
 	collision_layer = 1
 	collision_mask = 0
 	_build_frame()
@@ -72,14 +80,14 @@ func _build_frame() -> void:
 	var yellow := Color(0.78, 0.62, 0.18)
 	var half := length * 0.5
 	var rows := ceili(float(items.size()) / columns)
-	var height := 0.24 + rows * ROW_STEP
+	var height := _row_y(rows) + 0.08
 	for sx in [-1.0, 1.0]:
 		_add(Vector3(0.055, height - 0.02, 0.56), Vector3(sx * (half - 0.03), (height - 0.02) * 0.5, 0), steel, 0.5, 0.4)
 		_add(Vector3(0.070, 0.06, 0.60), Vector3(sx * (half - 0.03), 0.03, 0), dark, 0.4, 0.5)
 		for i in range(rows + 1):
 			_add(Vector3(0.012, 0.012, 0.012), Vector3(sx * (half - 0.002), 0.35 + i * 0.22, 0.28), yellow)
 	for row in range(rows):
-		var y := 0.16 + row * ROW_STEP
+		var y := _row_y(row)
 		_add(Vector3(length, 0.035, 0.56), Vector3(0, y, 0), shelf, 0.45, 0.4)
 		_add(Vector3(length - 0.04, 0.055, 0.02), Vector3(0, y + 0.030, 0.282), dark, 0.3, 0.5)
 		_add(Vector3(length - 0.10, 0.006, 0.50), Vector3(0, y + 0.022, -0.01), Color(0.20, 0.21, 0.23), 0.2, 0.65)
@@ -89,7 +97,8 @@ func _build_frame() -> void:
 	# top shelf lip and label plate
 	_add(Vector3(length, 0.045, 0.60), Vector3(0, height - 0.01, 0), steel, 0.5, 0.4)
 	if shelf_id == "C":
-		_segment_labels(height)
+		_brand_labels(height, 1)
+		_brand_labels(_row_y(BANK_ROWS) - 0.031, 0)
 	else:
 		_add(Vector3(0.92, 0.09, 0.022), Vector3(0, height - 0.04, 0.30), Color(0.12, 0.13, 0.15), 0.2, 0.5)
 		var lb := Label3D.new()
@@ -110,14 +119,20 @@ func _build_frame() -> void:
 	# dark backing makes the open shelving read as a storage unit
 	_add(Vector3(length - 0.12, height - 0.14, 0.018), Vector3(0, height * 0.5, -0.282), Color(0.18, 0.20, 0.23), 0.1, 0.8)
 
-func _segment_labels(height: float) -> void:
+func _row_y(row: int) -> float:
+	var gap := BANK_GAP if shelf_id == "C" and row >= BANK_ROWS else 0.0
+	return 0.16 + row * row_step + gap
+
+func _brand_labels(height: float, bank: int) -> void:
 	for i in columns:
+		var brand: String = Hardware.NETWORK_LINES.keys()[bank * columns + i]
+		var accent: Color = Hardware.BRAND_COLORS[brand]
 		var x := _cell_position(i).x
 		_add(Vector3(0.515, 0.087, 0.021), Vector3(x, height - 0.04, 0.3), Color("172232"))
-		_add(Vector3(0.515, 0.007, 0.022), Vector3(x, height, 0.3), COLORS[i])
+		_add(Vector3(0.515, 0.007, 0.022), Vector3(x, height, 0.3), accent)
 		var title := Label3D.new()
-		title.text = Hardware.SEGMENTS[i].to_upper()
-		title.modulate = COLORS[i]
+		title.text = brand.to_upper()
+		title.modulate = accent
 		title.font_size = 44
 		title.pixel_size = 0.00125
 		title.position = Vector3(x, height - 0.04, 0.315)
@@ -188,7 +203,7 @@ func _cell_position(i: int) -> Vector3:
 	# Keep both low rows on A clear of the bench and the perpendicular cabinet.
 	if shelf_id == "A" and i < columns * 2:
 		x = -1.76 + (i % columns) * 0.42
-	return Vector3(x, 0.215 + (i / columns) * ROW_STEP, 0.235 if shelf_id == "C" else 0.09)
+	return Vector3(x, _row_y(i / columns) + 0.055, 0.235 if shelf_id == "C" else 0.09)
 
 
 func _refresh_cell(i: int, highlight := false) -> void:
@@ -249,7 +264,7 @@ func _refresh_cell(i: int, highlight := false) -> void:
 		tag.text = "%s %s" % [Hardware.NET_NAMES[spec.kind], spec.model]
 		if counts[i] > 1:
 			tag.text += " ×%d" % counts[i]
-		tag.modulate = COLORS[spec.tier]
+		tag.modulate = Hardware.BRAND_COLORS[Hardware.network_brand(type)]
 	tag.font_size = 30
 	var label_width := 0.022 if shelf_id == "A" and i < columns * 2 else 0.026
 	tag.pixel_size = minf(0.00113, label_width / tag.text.length())
@@ -258,6 +273,9 @@ func _refresh_cell(i: int, highlight := false) -> void:
 	if type not in Hardware.NETWORK:
 		tag.modulate = Color(0.77, 0.91, 1.0)
 	if type == "":
+		if shelf_id == "C":
+			tag.text = "— %s —" % Hardware.NETWORK[_catalog[i]].model
+			tag.pixel_size = minf(0.00113, label_width / tag.text.length())
 		tag.modulate = Color(0.52, 0.62, 0.68)
 	elif Hardware.kind(type) in ["cpu", "motherboard", "cooler"]:
 		tag.modulate = Color(1.0, 0.63, 0.32) if Hardware.PARTS[type].brand == "Orvexa" else Color(0.35, 0.84, 1.0)
@@ -301,6 +319,9 @@ func _aimed_index(returning := false) -> int:
 		return -1
 	var origin: Vector3 = cam.global_position
 	var fwd: Vector3 = -cam.global_transform.basis.z
+	# Returns on C go back to the product label, even with multiple gaps.
+	if returning and shelf_id == "C":
+		return _catalog.find(g.held_device)
 	var best := -1
 	var best_dot := -1.0 if returning else 0.972
 	for i in items.size():
@@ -328,7 +349,7 @@ func get_prompt() -> String:
 	if g.held_device != "":
 		var target := _aimed_index(true)
 		if target < 0:
-			return "Brak wolnych miejsc na półkach"
+			return "Sprzęt serwerowy odłóż na A lub B" if shelf_id == "C" else "Brak wolnych miejsc na półkach"
 		return "[E / Q] Odłóż %s  ·  %s" % [g.device_label(g.held_device), _address(target)]
 	if not _any_items():
 		return "Półki magazynowe (puste)"
@@ -353,7 +374,7 @@ func interact(_actor: Node) -> void:
 		var t: String = g.held_device
 		var free_idx := _aimed_index(true)
 		if free_idx < 0:
-			g._message("Brak miejsca na półce")
+			g._message("Sprzęt serwerowy odłóż na A lub B" if shelf_id == "C" else "Brak miejsca na półce")
 			return
 		items[free_idx] = t
 		counts[free_idx] += 1
