@@ -69,6 +69,16 @@ Dyski M.2 NVMe montuje się bez sanek i adapterów 2,5″.
 | Vault · czerwona | 12 TB SAS | 3,84 TB SAS | 2 TB PCIe 4.0 |
 | Apex · złota | 22 TB SAS | 7,68 TB SAS | 4 TB PCIe 5.0 |
 
-## Montaż w szafie 42U
+## Szafy rack 19″ w serwerowni
+
+| Położenie | Modele | Co można zamontować |
+|---|---|---|
+| Na podłodze | A1 42U, A2 36U, B1 24U, B2 18U | Serwery na szynach i sprzęt sieciowy |
+| Na przeciwległej ścianie | W1 12U, W2 9U | Serwery na szynach i sprzęt sieciowy |
+| Na tej samej ścianie, z pomarańczowym oznaczeniem LAN | W3 6U, W4 4U | Switch, router i panel krosowy |
+
+Wózek z szynami stoi przy prawej ścianie. Tylko szafy stojące można wysuwać na kółkach klawiszem **F**.
+
+Otwórz drzwi i weź śrubokręt ze skrzynki. Wysokość montażu wybierzesz kółkiem myszy lub klawiszami **W** i **S**. Zatwierdź pozycję klawiszem **E**. Przytrzymaj **E** lub lewy przycisk myszy, żeby dokręcić śruby po lewej, a potem po prawej stronie.
 
 Poziom szyn wyznacza dolną krawędź serwera. Dla 4U na szynach U12 zostaw wolne U12–U15. Przy wyborze pozycji gra pomija miejsca, w których obudowa kolidowałaby z innym sprzętem lub szynami.

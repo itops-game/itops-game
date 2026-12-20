@@ -1,5 +1,7 @@
 extends StaticBody3D
 
+var panel_height := 2.08
+var panel_depth := 0.82
 var side := 1.0
 var removed := false
 var rack_side_parts: Array = []
@@ -39,8 +41,8 @@ func _add(size: Vector3, pos: Vector3, color: Color, metallic := 0.0, parent: No
 	return m
 
 func _build() -> void:
-	var h := 2.08
-	var d := 0.82
+	var h := panel_height
+	var d := panel_depth
 	var metal := Color(0.13, 0.14, 0.16)
 	var edge := Color(0.20, 0.21, 0.24)
 
@@ -51,7 +53,7 @@ func _build() -> void:
 	_add(Vector3(0.006, h - 0.04, d - 0.04), Vector3(side * 0.012, 0, 0), Color(0.10, 0.11, 0.13), 0.2)
 	# perforated vent field
 	for i in range(9):
-		_add(Vector3(0.005, 0.012, d * 0.40), Vector3(side * 0.018, 0.52 + i * 0.065, 0), Color(0.035, 0.04, 0.05), 0.1)
+		_add(Vector3(0.005, 0.012, d * 0.40), Vector3(side * 0.018, h * (0.12 + i * 0.032), 0), Color(0.035, 0.04, 0.05), 0.1)
 	# bottom + top trim
 	_add(Vector3(0.026, 0.038, d), Vector3(side * 0.004, -h * 0.5 + 0.038, 0), edge, 0.5)
 	_add(Vector3(0.026, 0.038, d), Vector3(side * 0.004, h * 0.5 - 0.038, 0), edge, 0.5)
@@ -65,10 +67,10 @@ func _build() -> void:
 	_add(Vector3(0.016, 0.020, 0.060), Vector3(side * 0.036, -0.22, 0.20), Color(0.40, 0.41, 0.44), 0.7)
 	# side label
 	var lb := Label3D.new()
-	lb.text = "650mm"
+	lb.text = "%dU" % _rack.units
 	lb.font_size = 13
 	lb.pixel_size = 0.0011
-	lb.position = Vector3(side * 0.034, 0.50, 0.18)
+	lb.position = Vector3(side * 0.034, h * 0.22, 0.18)
 	lb.rotation.y = deg_to_rad(90.0 * side)
 	lb.modulate = Color(0.66, 0.68, 0.72)
 	_parts.add_child(lb)
@@ -176,7 +178,7 @@ func drop_loose(world_pos: Vector3, rot_y: float) -> void:
 	_parts.rotation = Vector3.ZERO
 	_parts.visible = true
 	_latch.visible = false
-	_box_shape.size = Vector3(0.035, 2.08, 0.82)
+	_box_shape.size = Vector3(0.035, panel_height, panel_depth)
 	_col.position = Vector3.ZERO
 	global_position = Vector3(world_pos.x, 0.04, world_pos.z)
 	rotation = Vector3(0.0, rot_y, deg_to_rad(90.0 * side))
@@ -191,7 +193,7 @@ func reinstall() -> void:
 	_loose = false
 	removed = false
 	_latch.visible = false
-	_box_shape.size = Vector3(0.035, 2.08, 0.82)
+	_box_shape.size = Vector3(0.035, panel_height, panel_depth)
 	_col.position = Vector3.ZERO
 	_set_rack_side_visible(true)
 	_parts.visible = true

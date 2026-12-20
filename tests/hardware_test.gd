@@ -48,6 +48,7 @@ func _run() -> void:
 		if Hardware.kind(id) == "motherboard":
 			_platform(id)
 	_rack()
+	_rack_sizes()
 	print("[HARDWARE] failures = ", failures)
 	quit(1 if failures else 0)
 
@@ -202,7 +203,7 @@ func _case(id: String) -> void:
 func _rack() -> void:
 	var rack := Rack.new()
 	root.add_child(rack)
-	_check(not rack.fits("server4", rack.SLOT_COUNT - 3), "Beyond top of rack")
+	_check(not rack.fits("server4", rack.slot_count() - 3), "Beyond top of rack")
 	var first := rack.install_device("server_gpu", 1)
 	_check(first != null and rack.slots.count(first) == 4, "4U reservation")
 	for extended in [false, true]:
@@ -217,3 +218,54 @@ func _rack() -> void:
 	_check(rack.detach_device() == second and rack.fits("server3", 5), "Release 3U")
 	_check(rack.last_device == first and not rack.remove_rails(1), "Restore 4U")
 	rack.free()
+
+# The headless renderer discards MultiMesh transforms. Keep the actual inputs
+# so the alignment test checks the same holes on both rendering backends.
+class TestRack extends Rack:
+	var instances := {}
+
+	func _mm(size: Vector3, xforms: Array[Transform3D], color: Color) -> MultiMeshInstance3D:
+		var mesh := super._mm(size, xforms, color)
+		instances[mesh] = xforms
+		return mesh
+
+func _rack_sizes() -> void:
+	for n in [42, 36, 24, 18, 12, 9, 6, 4]:
+		var rack := TestRack.new()
+		rack.units = n
+		rack.wall_mounted = n <= 12
+		if rack.wall_mounted:
+			rack.rotation.y = PI
+			rack.position = Vector3(-8.5, 2.0 - rack.height, -2.725 - rack.front_z)
+		root.add_child(rack)
+		_check(rack.free_slots() == n and not rack.is_slot_free(n), "Capacity %dU" % n)
+		_check(is_equal_approx(rack.slot_y(n - 1) - rack.slot_y(0), (n - 1) * 0.04445), "U pitch")
+		_check(not rack.fits("server4", n - 3), "Chassis exceeds height")
+		var switch := rack.install_device("switch", n - 1)
+		_check_mounts(rack, switch, n - 1, 4)
+		if rack.wall_mounted:
+			rack._door.toggle_wheels()
+			_check(not rack.wheels_unlocked, "Wall bracket must stay fixed")
+		if n <= 6:
+			_check(not rack.install_rails(0) and not rack.fits("server1", 0), "Shallow cabinet")
+		else:
+			_check(rack.install_rails(0), "Rails in U1")
+			_check_mounts(rack, rack.rail_slots[0], 0, 8)
+			_check(rack.install_rails(1) and rack.remove_rails(1) and rack.last_rail_slot == 0, "Previous rails")
+			_check(rack.install_device("server_gpu", 0) != null, "4U in deep cabinet")
+		rack.free()
+
+func _check_mounts(rack: TestRack, part: Node3D, slot: int, expected: int) -> void:
+	var count := 0
+	for pivot in part.get_children():
+		if not pivot.has_meta("z1"):
+			continue
+		count += 1
+		var screw := rack.to_local(pivot.global_position)
+		var face := "Front" if screw.z > 0 else "Rear"
+		var holes := rack.get_node(face + "MountHoles")
+		var index := 2 * (slot + (rack.units if screw.x > 0 else 0)) + int(pivot.position.y > 0)
+		var centre: Vector3 = rack.instances[holes][index].origin
+		var seated := centre + Vector3.BACK * (0.0005 + Rack.RailsFactory.PLATE + Rack.RailsFactory.HEAD_HEIGHT * 0.5)
+		_check(screw.distance_to(seated) < 0.00001, "%dU %s screw %s vs %s" % [rack.units, face, screw, seated])
+	_check(count == expected, "Screw count")

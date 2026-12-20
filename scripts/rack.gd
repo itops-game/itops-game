@@ -9,12 +9,32 @@ const SidePanelScript := preload("res://scripts/side_panel.gd")
 
 const Hardware := DeviceFactory.Hardware
 const W := 0.6
-const D := 0.9
-const H := 2.2
-const SLOT_COUNT := 42
-const SLOT_H := 0.04445
-const SLOT_BASE := 0.14
-const DEVICE_Z := 0.1
+const SLOT_H := RailsFactory.U_HEIGHT
+const SHALLOW_HINT := "Płytka szafa sieciowa — zamontuj switch, router lub panel krosowy"
+
+# Height, collision and U positions are derived from the same unscaled 19-inch grid.
+var units := 42
+var wall_mounted := false
+var slot_base: float:
+	get: return 0.055 if wall_mounted else 0.14
+var height: float:
+	get: return slot_base + units * SLOT_H + (0.09 if wall_mounted else 0.13)
+var depth: float:
+	get: return (0.44 if units <= 6 else 0.76) if wall_mounted else RailsFactory.FULL_DEPTH
+var front_z: float:
+	get: return depth * 0.5
+var network_only: bool:
+	get: return depth < 0.70
+var accent: Color:
+	get:
+		if wall_mounted:
+			return Color("ffae51") if network_only else Color("69c6ff")
+		return Color("46dcc4") if units >= 36 else Color("a6abff")
+
+
+func device_z(type: String) -> float:
+	return front_z - (0.294 if type in Hardware.CASES else DeviceFactory.S.z * 0.5)
+
 
 var slots: Array = []
 var rack_name := "RACK"
@@ -34,8 +54,8 @@ var _brake_meshes: Array[MeshInstance3D] = []
 var _side_skin := {}
 
 func _ready() -> void:
-	slots.resize(SLOT_COUNT)
-	for i in range(SLOT_COUNT):
+	slots.resize(units)
+	for i in range(units):
 		slots[i] = null
 	_home_z = position.z
 	_build_cabinet()
@@ -44,14 +64,115 @@ func _ready() -> void:
 func _build_cabinet() -> void:
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(W, H, D)
+	bs.size = Vector3(W, height, depth)
 	col.shape = bs
-	col.position.y = H * 0.5
+	col.position.y = height * 0.5
 	add_child(col)
 
 	var dark := Color(0.07, 0.07, 0.08)
 	var metal := Color(0.14, 0.15, 0.17)
 
+	if wall_mounted:
+		# Wall rails and anchor tabs stay attached to the wall, behind the enclosure.
+		for y in [0.038, height - 0.038]:
+			_part(Vector3(W + 0.085, 0.054, 0.025), Vector3(0, y, -front_z - 0.012), metal)
+			for sx in [-1, 1]:
+				_part(Vector3(0.018, 0.018, 0.010), Vector3(sx * 0.32, y, -front_z + 0.005), Color("97a4b1"))
+	else:
+		_build_casters()
+	var base_y := 0.0 if wall_mounted else 0.075
+	var body_h := height - base_y
+	var centre := base_y + body_h * 0.5
+	var recess := 0.08 if wall_mounted else 0.115
+	var body_d := depth + recess
+	var mid_z := recess * 0.5
+	_part(Vector3(W, 0.05, body_d), Vector3(0, base_y + 0.025, mid_z), dark)
+	_part(Vector3(W, 0.062, body_d), Vector3(0, height - 0.031, mid_z), metal)
+	_part(Vector3(W - 0.02, body_h, 0.018), Vector3(0, centre, -front_z + 0.009), Color("171f28"))
+	for sx in [-1.0, 1.0]:
+		var x: float = sx * (W * 0.5 - 0.016)
+		_part(Vector3(0.032, body_h, recess), Vector3(x, centre, front_z + mid_z), metal)
+		_part(Vector3(0.032, body_h, 0.025), Vector3(x, centre, -front_z + 0.013), metal)
+		var skin := _part(Vector3(0.018, body_h, depth), Vector3(sx * 0.291, centre, 0), metal)
+		_side_skin[sx] = [skin]
+		if wall_mounted:
+			for i in 4:
+				_part(Vector3(0.004, 0.008, depth * 0.45), Vector3(sx * 0.301, height - 0.09 - 0.018 * i, 0), dark)
+		else:
+			var panel = SidePanelScript.new()
+			panel.side = sx
+			panel.panel_height = body_h - 0.085
+			panel.panel_depth = depth - 0.08
+			panel.position = Vector3(sx * 0.314, centre, 0.0)
+			panel.rack_side_parts = _side_skin[sx]
+			add_child(panel)
+
+	_build_uprights(front_z, "Front")
+	if not network_only:
+		_build_uprights(-front_z + 2.0 * RailsFactory.RAIL_OFFSET, "Rear")
+	var door = DoorScript.new()
+	door.width = W - 0.046
+	door.height = body_h - 0.112
+	door.thickness = 0.014
+	door.is_rack = true
+	door.open_deg = -94.0
+	door.is_glass = true
+	door.position = Vector3(-door.width * 0.5, base_y + 0.05, front_z + recess + 0.009)
+	add_child(door)
+	_door = door
+
+	# Vented roof, status bar and recessed interior lighting.
+	var vents: Array[Transform3D] = []
+	for i in 14:
+		vents.append(Transform3D(Basis(), Vector3(0, height + 0.0004, (i - 6.5) * depth * 0.045)))
+	_mm(Vector3(0.37, 0.001, depth * 0.021), vents, dark)
+	_part(Vector3(0.55, 0.046, 0.004), Vector3(0, height - 0.031, front_z + recess), Color("111923"))
+	for i in 4:
+		_part(Vector3(0.009, 0.010, 0.004), Vector3(0.19 + i * 0.017, height - 0.031, front_z + recess + 0.003), accent if i < 2 else Color("344459"))
+	var inner := OmniLight3D.new()
+	inner.position = Vector3(0, centre, front_z + 0.14)
+	inner.light_color = Color("c4e3ff")
+	inner.light_energy = 0.38
+	inner.omni_range = minf(1.7, body_h + 0.35)
+	add_child(inner)
+	var strip := StandardMaterial3D.new()
+	strip.albedo_color = accent
+	strip.emission_enabled = true
+	strip.emission = accent
+	strip.emission_energy_multiplier = 0.48
+	for sx in [-1, 1]:
+		var lamp := _part(Vector3(0.005, units * SLOT_H, 0.007), Vector3(sx * 0.265, slot_base + units * SLOT_H * 0.5, front_z + 0.008), accent)
+		lamp.material_override = strip
+
+
+func _build_uprights(z: float, face: String) -> void:
+	var cages: Array[Transform3D] = []
+	var holes: Array[Transform3D] = []
+	var ticks: Array[Transform3D] = []
+	var span := units * SLOT_H
+	for x in [-RailsFactory.EAR_X, RailsFactory.EAR_X]:
+		_part(Vector3(0.039, span, 0.018), Vector3(x, slot_base + span * 0.5, z - 0.012), Color("414d5c"))
+		for i in units:
+			var cy := slot_y(i)
+			for dy in [-RailsFactory.SCREW_DY, RailsFactory.SCREW_DY]:
+				cages.append(Transform3D(Basis(), Vector3(x, cy + dy, z - 0.002)))
+				holes.append(Transform3D(Basis(), Vector3(x, cy + dy, z - 0.0005)))
+			ticks.append(Transform3D(Basis(), Vector3(x + signf(x) * 0.013, cy - SLOT_H * 0.5, z - 0.0026)))
+			if face == "Front" and (units <= 12 or i == 0 or (i + 1) % 3 == 0):
+				var tag := Label3D.new()
+				tag.text = "%02d" % (i + 1)
+				tag.font_size = 34
+				tag.pixel_size = 0.00036
+				tag.position = Vector3(x, cy, z - 0.0024)
+				tag.modulate = Color("ccdeee")
+				add_child(tag)
+	_mm(Vector3(0.014, 0.010, 0.003), cages, Color("8995a2"))
+	var bores := _mm(Vector3(0.008, 0.008, 0.001), holes, Color("090e15"))
+	bores.name = face + "MountHoles"
+	_mm(Vector3(0.009, 0.001, 0.001), ticks, accent)
+
+
+func _build_casters() -> void:
 	# heavy-duty swivel casters with visible forks and brake pedals
 	for fx in [-0.235, 0.235]:
 		for fz in [-0.395, 0.395]:
@@ -97,157 +218,13 @@ func _build_cabinet() -> void:
 			_brake_meshes.append(brake)
 			var pedal := _part(Vector3(0.016, 0.010, 0.055), Vector3(fx + (0.046 if fx > 0 else -0.046), 0.070, fz + 0.045), Color(0.62, 0.14, 0.11))
 			_brake_meshes.append(pedal)
-	# plinth + top
-	_part(Vector3(W, 0.05, D), Vector3(0, 0.10, 0), dark)
-	_part(Vector3(W, 0.06, D), Vector3(0, H - 0.03, 0), metal)
-	# deep front door frame: the door sits ~15 cm ahead of the front uprights
-	var frame_z0 := D * 0.5
-	var frame_z1 := D * 0.5 + 0.15
-	var frame_zc := (frame_z0 + frame_z1) * 0.5
-	var frame_d := frame_z1 - frame_z0
-	for sx in [-1.0, 1.0]:
-		_part(Vector3(0.04, H, frame_d), Vector3(sx * (W * 0.5 - 0.02), H * 0.5, frame_zc), metal)
-	_part(Vector3(W, 0.06, frame_d), Vector3(0, H - 0.03, frame_zc), metal)
-	_part(Vector3(W, 0.05, frame_d), Vector3(0, 0.10, frame_zc), dark)
-	# back + inner back liner (structural, stays)
-	_part(Vector3(W - 0.02, H - 0.1, 0.02), Vector3(0, H * 0.5, -D * 0.5 + 0.01), Color(0.06, 0.06, 0.07))
-	_part(Vector3(W - 0.08, H - 0.16, 0.02), Vector3(0, H * 0.5, -D * 0.5 + 0.015), Color(0.11, 0.12, 0.14))
-	# vertical corner posts (frame) so the rack keeps its shape when a side is open
-	for sx in [-1.0, 1.0]:
-		for dz in [-1.0, 1.0]:
-			_part(Vector3(0.022, H, 0.022), Vector3(sx * (W * 0.5 - 0.011), H * 0.5, dz * (D * 0.5 - 0.011)), metal)
-	# the side skin is part of the removable panel -> hidden while the panel is off
-	# (so taking the panel off reveals the open interior instead of a bare wall)
-	_side_skin = {}
-	for sx in [-1.0, 1.0]:
-		var wall := _part(Vector3(0.02, H, D), Vector3(sx * (W * 0.5 - 0.01), H * 0.5, 0), metal)
-		var liner := _part(Vector3(0.014, H - 0.2, D - 0.12), Vector3(sx * (W * 0.5 - 0.03), H * 0.5, 0.0), Color(0.10, 0.11, 0.13))
-		_side_skin[sx] = [wall, liner]
-
-	# front mounting rails
-	for sx in [-0.24, 0.24]:
-		_part(Vector3(0.035, H - 0.14, 0.03), Vector3(sx, H * 0.5, D * 0.5 - 0.02), Color(0.21, 0.21, 0.23))
-	# U tick marks on the rails (every 2U)
-	var tick_z := D * 0.5 - 0.038
-	var tick_xf: Array[Transform3D] = []
-	for i in range(0, SLOT_COUNT, 2):
-		var y := SLOT_BASE + SLOT_H * (i + 0.5)
-		tick_xf.append(Transform3D(Basis(), Vector3(-0.24, y, tick_z)))
-		tick_xf.append(Transform3D(Basis(), Vector3(0.24, y, tick_z)))
-	_mm(Vector3(0.02, 0.008, 0.012), tick_xf, Color(0.5, 0.5, 0.52))
-
-	# cage-nut mounting points, aligned with the ear screws (slot centre +/-0.016):
-	# an installed ear plate fully covers its pair, empty slots show the holes
-	var cage_xf: Array[Transform3D] = []
-	var hole_xf: Array[Transform3D] = []
-	for sx in [-0.24, 0.24]:
-		for i in range(SLOT_COUNT):
-			var cy := SLOT_BASE + SLOT_H * (i + 0.5)
-			for dy in [-0.016, 0.016]:
-				cage_xf.append(Transform3D(Basis(), Vector3(sx, cy + dy, D * 0.5 - 0.003)))
-				hole_xf.append(Transform3D(Basis(), Vector3(sx, cy + dy, D * 0.5 - 0.0005)))
-	_mm(Vector3(0.019, 0.020, 0.004), cage_xf, Color(0.30, 0.31, 0.34))
-	_mm(Vector3(0.008, 0.007, 0.007), hole_xf, Color(0.035, 0.035, 0.045))
-
-	# rear mounting frame - the same stelaz as at the front, mirrored at the back:
-	# uprights, U tick marks and cage-nut strips/holes on the accessible inner face.
-	for sx in [-0.24, 0.24]:
-		_part(Vector3(0.035, H - 0.14, 0.03), Vector3(sx, H * 0.5, -D * 0.5 + 0.02), Color(0.21, 0.21, 0.23))
-	var rtick_xf: Array[Transform3D] = []
-	for i in range(0, SLOT_COUNT, 2):
-		var ry := SLOT_BASE + SLOT_H * (i + 0.5)
-		rtick_xf.append(Transform3D(Basis(), Vector3(-0.24, ry, -D * 0.5 + 0.038)))
-		rtick_xf.append(Transform3D(Basis(), Vector3(0.24, ry, -D * 0.5 + 0.038)))
-	_mm(Vector3(0.02, 0.008, 0.012), rtick_xf, Color(0.5, 0.5, 0.52))
-	var rcage_xf: Array[Transform3D] = []
-	var rhole_xf: Array[Transform3D] = []
-	for sx in [-0.24, 0.24]:
-		for i in range(SLOT_COUNT):
-			var rcy := SLOT_BASE + SLOT_H * (i + 0.5)
-			for dy in [-0.016, 0.016]:
-				rcage_xf.append(Transform3D(Basis(), Vector3(sx, rcy + dy, -D * 0.5 + 0.037)))
-				rhole_xf.append(Transform3D(Basis(), Vector3(sx, rcy + dy, -D * 0.5 + 0.0405)))
-	_mm(Vector3(0.019, 0.020, 0.004), rcage_xf, Color(0.30, 0.31, 0.34))
-	_mm(Vector3(0.008, 0.007, 0.007), rhole_xf, Color(0.035, 0.035, 0.045))
-
-	# top ventilation grille
-	var grille_xf: Array[Transform3D] = []
-	for i in range(6):
-		grille_xf.append(Transform3D(Basis(), Vector3(0, H - 0.14 - i * 0.022, D * 0.5 - 0.02)))
-	_mm(Vector3(0.4, 0.012, 0.012), grille_xf, Color(0.03, 0.03, 0.04))
-
-
-	# front glass door
-	var door = DoorScript.new()
-	door.width = W - 0.05
-	door.height = H - 0.12
-	door.thickness = 0.018
-	door.closed_deg = 0.0
-	door.open_deg = -88.0
-	door.is_glass = true
-	door.position = Vector3(-W * 0.5 + 0.03, 0.06, D * 0.5 + 0.16)
-	add_child(door)
-	_door = door
-
-	# power LED strip on top front
-	var led := MeshInstance3D.new()
-	var lb := BoxMesh.new()
-	lb.size = Vector3(W - 0.12, 0.02, 0.02)
-	led.mesh = lb
-	led.position = Vector3(0, H - 0.075, D * 0.5 - 0.01)
-	var lmat := StandardMaterial3D.new()
-	lmat.albedo_color = Color(0.2, 0.8, 0.4)
-	lmat.emission_enabled = true
-	lmat.emission = Color(0.2, 1.0, 0.5)
-	lmat.emission_energy_multiplier = 2.5
-	led.material_override = lmat
-	add_child(led)
-
-	var glow := OmniLight3D.new()
-	glow.position = Vector3(0, H - 0.2, D * 0.5 + 0.25)
-	glow.light_color = Color(0.3, 1.0, 0.5)
-	glow.light_energy = 0.35
-	glow.omni_range = 1.6
-	add_child(glow)
-
-	var inner := OmniLight3D.new()
-	inner.position = Vector3(0, H - 0.4, 0.1)
-	inner.light_color = Color(0.72, 0.82, 0.98)
-	inner.light_energy = 0.75
-	inner.omni_range = 2.3
-	inner.shadow_enabled = false
-	add_child(inner)
-
-	var ilmat := StandardMaterial3D.new()
-	ilmat.albedo_color = Color(0.85, 0.92, 1.0)
-	ilmat.emission_enabled = true
-	ilmat.emission = Color(0.7, 0.85, 1.0)
-	ilmat.emission_energy_multiplier = 0.7
-	for lx in [-W * 0.5 + 0.032, W * 0.5 - 0.032]:
-		var ilamp := MeshInstance3D.new()
-		var ib := BoxMesh.new()
-		ib.size = Vector3(0.012, H - 0.8, 0.012)
-		ilamp.mesh = ib
-		ilamp.position = Vector3(lx, H * 0.5, 0.27)
-		ilamp.material_override = ilmat
-		add_child(ilamp)
-
-	# removable lockable side panels
-	for sx in [-1.0, 1.0]:
-		var panel = SidePanelScript.new()
-		panel.side = sx
-		panel.position = Vector3(sx * (W * 0.5 + 0.014), H * 0.5, 0.0)
-		panel.rack_side_parts = _side_skin[sx]
-		add_child(panel)
-
 func _build_label() -> void:
 	var lb := Label3D.new()
-	lb.text = rack_name
-	lb.font_size = 56
-	lb.pixel_size = 0.0022
-	lb.position = Vector3(0, H + 0.05, D * 0.5)
-	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lb.modulate = Color(0.85, 1.0, 0.9)
+	lb.text = "%s   /   %02dU   ·   %s" % [rack_name, units, "LAN" if network_only else "19″"]
+	lb.font_size = 44
+	lb.pixel_size = 0.00063
+	lb.position = Vector3(-0.049, height - 0.031, front_z + (0.08 if wall_mounted else 0.115) + 0.004)
+	lb.modulate = accent
 	add_child(lb)
 
 func _part(size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
@@ -273,7 +250,7 @@ func _rmat(color: Color) -> StandardMaterial3D:
 	_mats[key] = mat
 	return mat
 
-func _mm(size: Vector3, xforms: Array[Transform3D], color: Color) -> void:
+func _mm(size: Vector3, xforms: Array[Transform3D], color: Color) -> MultiMeshInstance3D:
 	var b := BoxMesh.new()
 	b.size = size
 	var mm := MultiMesh.new()
@@ -287,8 +264,11 @@ func _mm(size: Vector3, xforms: Array[Transform3D], color: Color) -> void:
 	mmi.material_override = _rmat(color)
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
+	return mmi
 
 func toggle_wheels() -> void:
+	if wall_mounted:
+		return
 	wheels_unlocked = not wheels_unlocked
 	if _wheel_tween and _wheel_tween.is_valid():
 		_wheel_tween.kill()
@@ -311,7 +291,7 @@ func toggle_door() -> void:
 		_door.interact(null)
 
 func slot_count() -> int:
-	return SLOT_COUNT
+	return units
 
 func free_slots() -> int:
 	var n := 0
@@ -321,20 +301,20 @@ func free_slots() -> int:
 	return n
 
 func slot_y(i: int) -> float:
-	return SLOT_BASE + SLOT_H * (i + 0.5)
+	return slot_base + SLOT_H * (i + 0.5)
 
 func is_slot_free(i: int) -> bool:
-	return i >= 0 and i < SLOT_COUNT and slots[i] == null
+	return i >= 0 and i < units and slots[i] == null
 
 func first_free_from_top() -> int:
-	for i in range(SLOT_COUNT - 1, -1, -1):
+	for i in range(units - 1, -1, -1):
 		if slots[i] == null:
 			return i
 	return -1
 
 func first_free_no_rails() -> int:
 	# slota z szynami nie wolno zajmowac urzadzeniem na uszach (router/switch/patch)
-	for i in range(SLOT_COUNT - 1, -1, -1):
+	for i in range(units - 1, -1, -1):
 		if slots[i] == null and not rail_slots.has(i):
 			return i
 	return -1
@@ -353,6 +333,8 @@ func has_rails(slot: int) -> bool:
 	return rail_slots.has(slot)
 
 func fits(type: String, slot: int) -> bool:
+	if network_only and type in Hardware.CASES:
+		return false
 	var span := Hardware.units(type)
 	for i in range(slot, slot + span):
 		if not is_slot_free(i) or (rail_slots.has(i) and (i != slot or type not in Hardware.CASES)):
@@ -361,12 +343,14 @@ func fits(type: String, slot: int) -> bool:
 
 func device_y(type: String, slot: int) -> float:
 	# The server origin sits 30 mm above its base. Rails mark the bottom U.
-	return SLOT_BASE + SLOT_H * slot + 0.030 if type in Hardware.CASES else slot_y(slot)
+	return slot_base + SLOT_H * slot + 0.030 if type in Hardware.CASES else slot_y(slot)
 
 func first_install_slot() -> int:
+	if network_only:
+		return -1
 	# Suggest a position with headroom for the largest available chassis.
 	for span in [4, 3, 2, 1]:
-		for i in range(SLOT_COUNT - span, -1, -1):
+		for i in range(units - span, -1, -1):
 			var clear := true
 			for j in range(i, i + span):
 				if not is_slot_free(j) or rail_slots.has(j):
@@ -377,7 +361,7 @@ func first_install_slot() -> int:
 	return -1
 
 func best_rail_slot(type := "server") -> int:
-	for i in range(SLOT_COUNT - 1, -1, -1):
+	for i in range(units - 1, -1, -1):
 		if rail_slots.has(i) and fits(type, i):
 			return i
 	return -1
@@ -390,10 +374,10 @@ func free_rail_count(type := "server") -> int:
 	return n
 
 func install_rails(slot: int) -> bool:
-	if slot < 0 or slot >= SLOT_COUNT or slots[slot] != null or rail_slots.has(slot):
+	if network_only or slot < 0 or slot >= units or slots[slot] != null or rail_slots.has(slot):
 		return false
-	var rails: Node3D = RailsFactory.make()
-	rails.position = Vector3(0.0, slot_y(slot), 0.02)
+	var rails: Node3D = RailsFactory.make(depth)
+	rails.position = Vector3(0.0, slot_y(slot), RailsFactory.RAIL_OFFSET)
 	add_child(rails)
 	rail_slots[slot] = rails
 	last_rail_slot = slot
@@ -412,7 +396,7 @@ func remove_rails(slot: int) -> bool:
 	if is_instance_valid(r):
 		r.queue_free()
 	if last_rail_slot == slot:
-		last_rail_slot = -1
+		last_rail_slot = -1 if rail_slots.is_empty() else rail_slots.keys().back()
 	var g := get_tree().get_first_node_in_group("game")
 	if g != null:
 		g._message("Zdjęto szyny montażowe z U%d" % (slot + 1))
@@ -424,8 +408,9 @@ func register_device(dev: Node3D, type: String, slot: int) -> void:
 		return
 	if dev.get_parent() != self:
 		dev.reparent(self)
-	var z := DEVICE_Z if type in Hardware.CASES else D * 0.5 - 0.30
-	dev.position = Vector3(0, device_y(type, slot), z)
+	dev.position = Vector3(0, device_y(type, slot), device_z(type))
+	if type not in Hardware.CASES:
+		RailsFactory.add_screws(dev)
 	dev.set_meta("device_type", type)
 	if dev.has_method("set_interactive"):
 		dev.set_interactive(true)
@@ -501,7 +486,7 @@ func mount(type: String) -> bool:
 	if type in Hardware.CASES:
 		slot = best_rail_slot(type)
 		if slot < 0:
-			for i in range(SLOT_COUNT - Hardware.units(type), -1, -1):
+			for i in range(units - Hardware.units(type), -1, -1):
 				if fits(type, i):
 					slot = i
 					break
@@ -577,10 +562,10 @@ func toggle_slide() -> String:
 		return ""
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
-	var target_z := DEVICE_Z
+	var target_z := device_z(last_type)
 	var state := "in"
 	if not sliding:
-		target_z = DEVICE_Z + 0.62
+		target_z = device_z(last_type) + 0.62
 		state = "out"
 	sliding = state == "out"
 	refresh_door_block()
@@ -591,14 +576,19 @@ func toggle_slide() -> String:
 func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
 	var held: bool = g != null and g.held_device != ""
+	var wheel_hint := "" if wall_mounted else "  |  [F] kółka"
+	if held and network_only and (g.held_device == "rails" or g.held_device in Hardware.CASES):
+		return SHALLOW_HINT
 	if held and g.held_device == "side_panel":
+		if wall_mounted:
+			return "Szafa wisząca ma stałe panele boczne"
 		return "[E] Przykręć panel boczny do %s" % rack_name
 	if held and g.held_device in DeviceFactory.COMPONENT_TYPES:
 		return "Komponent montuje się w serwerze, nie bezpośrednio w szafie"
 	if _door and not _door.is_open:
 		if held:
 			return "[E] Otworz drzwi %s, aby zamontowac" % rack_name
-		return "[E] Otworz drzwi %s  |  [F] kółka" % rack_name
+		return "[E] Otwórz drzwi %s" % rack_name + wheel_hint
 	if held:
 		if g != null and g.held_device == "rails":
 			if not g.has_screwdriver:
@@ -626,8 +616,8 @@ func get_prompt() -> String:
 	if has_any_rails():
 		return "[R] Odkręć i zdejmij szyny montażowe z %s" % rack_name
 	if _door:
-		return "[E] Zamknij drzwi %s | wolne sloty: %d/%d  |  [F] kółka" % [rack_name, free_slots(), SLOT_COUNT]
-	return "%s - wolne sloty: %d/%d  |  [F] kółka" % [rack_name, free_slots(), SLOT_COUNT]
+		return "[E] Zamknij drzwi %s | wolne sloty: %d/%d" % [rack_name, free_slots(), units] + wheel_hint
+	return "%s - wolne sloty: %d/%d" % [rack_name, free_slots(), units] + wheel_hint
 
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")

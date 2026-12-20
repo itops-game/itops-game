@@ -5,6 +5,7 @@ var height := 2.05
 var thickness := 0.06
 var closed_deg := 0.0
 var open_deg := -75.0
+var is_rack := false
 var is_glass := true
 var is_open := false
 var close_blocked := false
@@ -28,20 +29,25 @@ func _build_leaf() -> void:
 	add_child(mesh)
 
 	var frame := Color(0.14, 0.15, 0.17)
-	_strip(Vector3(width, 0.09, thickness + 0.012), Vector3(width * 0.5, 0.055, 0.0), frame)
-	_strip(Vector3(width, 0.11, thickness + 0.012), Vector3(width * 0.5, height - 0.055, 0.0), frame)
-	_strip(Vector3(0.09, height, thickness + 0.012), Vector3(0.045, height * 0.5, 0.0), frame)
-	_strip(Vector3(0.09, height, thickness + 0.012), Vector3(width - 0.045, height * 0.5, 0.0), frame)
-
+	if is_rack:
+		for y in [0.012, height - 0.012]:
+			_strip(Vector3(width, 0.024, thickness + 0.012), Vector3(width * 0.5, y, 0.0), frame)
+		for x in [0.012, width - 0.012]:
+			_strip(Vector3(0.024, height, thickness + 0.012), Vector3(x, height * 0.5, 0.0), frame)
+	else:
+		_strip(Vector3(width, 0.09, thickness + 0.012), Vector3(width * 0.5, 0.055, 0.0), frame)
+		_strip(Vector3(width, 0.11, thickness + 0.012), Vector3(width * 0.5, height - 0.055, 0.0), frame)
+		_strip(Vector3(0.09, height, thickness + 0.012), Vector3(0.045, height * 0.5, 0.0), frame)
+		_strip(Vector3(0.09, height, thickness + 0.012), Vector3(width - 0.045, height * 0.5, 0.0), frame)
 	var hmat := StandardMaterial3D.new()
 	hmat.albedo_color = Color(0.80, 0.73, 0.46)
 	hmat.metallic = 0.9
 	hmat.roughness = 0.28
 	var handle := MeshInstance3D.new()
 	var hb := BoxMesh.new()
-	hb.size = Vector3(0.035, 0.17, 0.035)
+	hb.size = Vector3(0.019, minf(0.14, height * 0.44), 0.027) if is_rack else Vector3(0.035, 0.17, 0.035)
 	handle.mesh = hb
-	handle.position = Vector3(width - 0.15, height * 0.5, thickness * 0.5 + 0.02)
+	handle.position = Vector3(width - (0.021 if is_rack else 0.15), height * 0.5, thickness * 0.5 + 0.02)
 	handle.material_override = hmat
 	add_child(handle)
 
@@ -79,7 +85,13 @@ func _strip(size: Vector3, pos: Vector3, color: Color) -> void:
 	m.material_override = mat
 	add_child(m)
 
+func toggle_wheels() -> void:
+	if is_rack:
+		get_parent().toggle_wheels()
+
 func get_prompt() -> String:
+	if is_rack and not is_open:
+		return get_parent().get_prompt()
 	if is_open and close_blocked:
 		return close_blocked_text + " [E]"
 	return "Zamknij drzwi [E]" if is_open else "Otworz drzwi [E]"

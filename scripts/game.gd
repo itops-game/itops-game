@@ -112,12 +112,6 @@ var _screw_spin := 0.0
 var _last_screw_pct := -1
 var _screwdriver: Node3D
 var _screw_sides: Array = []
-var _screw_holes: Array = []
-var _screw_focus_x := 0.238
-var _screw_focus_dy := 0.020
-var _screw_focus_wz := 0.470
-var _screw_z0 := 0.4475
-var _screw_z1 := 0.4435
 var _screw_tween: Tween
 var _ghost_mat: StandardMaterial3D
 var _saved_pos := Vector3.ZERO
@@ -737,15 +731,13 @@ func _build_server_room() -> void:
 	# distribution board
 	_add_power_box(Vector3(-3.28, 1.65, -6.2), -90.0, 1.0)
 
+	# Opposing rows leave a clear aisle for sliding and removing equipment.
 	var names := ["RACK A1", "RACK A2", "RACK B1", "RACK B2"]
-	var xs := [-8.5, -7.6, -6.7, -5.8]
 	for i in names.size():
-		var rack = RackScript.new()
-		rack.rack_name = names[i]
-		rack.position = Vector3(xs[i], 0.0, -7.4)
-		add_child(rack)
-		rack.interacted.connect(_on_rack_interacted)
-		_racks.append(rack)
+		var x := -8.5 + 0.9 * i
+		_add_rack(names[i], [42, 36, 24, 18][i], x, false)
+	for i in 4:
+		_add_rack("RACK W%d" % (i + 1), [12, 9, 6, 4][i], -8.5 + 0.9 * i, true)
 
 	var toolbox = ToolScript.new()
 	toolbox.position = Vector3(-6.95, 0.0, -3.15)
@@ -753,11 +745,26 @@ func _build_server_room() -> void:
 	add_child(toolbox)
 
 	var rails_supply = RailsSupplyScript.new()
-	rails_supply.position = Vector3(-5.45, 0.0, -4.05)
-	rails_supply.rotation.y = deg_to_rad(12.0)
+	rails_supply.position = Vector3(-4.01, 0.0, -5.38)
+	rails_supply.rotation.y = deg_to_rad(-90.0)
 	add_child(rails_supply)
 	rails_supply.interacted.connect(_on_rails_supply_interacted)
 	_rails_supply = rails_supply
+
+func _add_rack(label: String, units: int, x: float, wall: bool) -> void:
+	var rack := RackScript.new()
+	rack.units = units
+	rack.rack_name = label
+	rack.wall_mounted = wall
+	if wall:
+		rack.position = Vector3(x, 2.0 - rack.height, -2.725 - rack.front_z)
+		rack.rotation.y = PI
+	else:
+		rack.position = Vector3(x, 0.035, -7.4)
+	add_child(rack)
+	rack.interacted.connect(_on_rack_interacted)
+	_racks.append(rack)
+
 
 # ------------------------------------------------------------------- offices
 func _build_offices() -> void:
@@ -3338,18 +3345,11 @@ func _begin_service(rack: Node, kind: String, type: String, slot: int, visual: N
 		player.ray.enabled = false
 	if is_instance_valid(hud_prompt):
 		hud_prompt.text = ""
-	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(player, "position", Vector3(rack.position.x, 0.1, rack.position.z + 2.2), 0.45)
-	tw.parallel().tween_property(player, "rotation:y", 0.0, 0.45)
-	tw.parallel().tween_property(player.cam, "rotation:x", deg_to_rad(-6.0), 0.45)
-	tw.parallel().tween_property(player.cam, "fov", 64.0, 0.45)
 	mount_visual = visual
-	if kind == "rails":
-		_build_preview_screws()
-	else:
-		_build_ear_screws()
+	_build_preview_screws()
 	_spawn_screwdriver()
 	_focus_screw(0)
+	mount_panel.visible = true
 	_update_mount_hud()
 	_message("Odkręcanie — trzymaj [E] (lub LPM), aby wykręcić śruby")
 
@@ -3381,6 +3381,15 @@ func _finish_remove() -> void:
 	_restore_player_view(0.5)
 	_message("Odkręcono i zdjęto: %s" % device_label(type))
 
+func _nearest_yaw(target: float) -> float:
+	return player.rotation.y + angle_difference(player.rotation.y, target)
+
+
+func _mount_distance() -> float:
+	# Leave room for the open doors opposite a rolled-out cabinet.
+	return 1.05 if mount_rack.wheels_unlocked else maxf(1.05, mount_rack.height)
+
+
 func _start_mount_mode(rack: Node) -> void:
 	if mount_active or held_device == "" or rack == null:
 		return
@@ -3388,6 +3397,9 @@ func _start_mount_mode(rack: Node) -> void:
 		return
 	if held_device in COMPONENT_TYPES:
 		_message("Komponent montuje się w serwerze, nie bezpośrednio w szafie")
+		return
+	if rack.network_only and (held_device == "rails" or held_device in Hardware.CASES):
+		_message(rack.SHALLOW_HINT)
 		return
 	var kind := "rails"
 	if held_device != "rails":
@@ -3434,17 +3446,16 @@ func _start_mount_mode(rack: Node) -> void:
 	if is_instance_valid(hud_prompt):
 		hud_prompt.text = ""
 
+	var eye: Vector3 = rack.to_global(Vector3(0, rack.height * 0.5, rack.front_z + _mount_distance()))
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(player, "position", Vector3(rack.position.x, 0.1, rack.position.z + 2.2), 0.45)
-	tw.parallel().tween_property(player, "rotation:y", 0.0, 0.45)
-	tw.parallel().tween_property(player.cam, "rotation:x", deg_to_rad(-6.0), 0.45)
+	tw.tween_property(player, "position", eye - Vector3.UP * player.cam.position.y, 0.45)
+	tw.parallel().tween_property(player, "rotation:y", _nearest_yaw(rack.global_rotation.y), 0.45)
+	var pitch := atan2(rack.slot_y(slot) - rack.height * 0.5, _mount_distance())
+	tw.parallel().tween_property(player.cam, "rotation:x", pitch, 0.45)
 	tw.parallel().tween_property(player.cam, "fov", 64.0, 0.45)
 
 	if kind == "rails":
-		mount_visual = Node3D.new()
-		mount_visual.position = Vector3(0.0, 1.35, 0.92)
-		mount_visual.rotation_degrees = Vector3(0.0, 26.0, 0.0)
-		mount_visual.add_child(RailsFactory.make())
+		mount_visual = RailsFactory.make(rack.depth)
 	else:
 		if mount_type in Hardware.CASES and is_instance_valid(_held_server_node):
 			# reuse the server built on the bench (components stay inside)
@@ -3458,8 +3469,8 @@ func _start_mount_mode(rack: Node) -> void:
 				mount_visual.reparent(rack, false)
 		else:
 			mount_visual = DeviceFactory.make(mount_type)
-		mount_visual.rotation_degrees = Vector3(5.0, 14.0, 0.0)
-		mount_visual.position = Vector3(0.0, 1.42, 0.92)
+	# Do not obscure the selected U with the loose preview.
+	mount_visual.visible = false
 	if mount_visual.get_parent() != rack:
 		rack.add_child(mount_visual)
 
@@ -3468,11 +3479,11 @@ func _start_mount_mode(rack: Node) -> void:
 	mount_panel.visible = true
 	_update_mount_hud()
 	if kind == "rails":
-		_message("Tryb montazu szyn: wybierz wysokosc")
+		_message("Wybierz wysokość szyn")
 	elif kind == "ears":
-		_message("Montaz na uszach: wybierz wysokosc")
+		_message("Wybierz wysokość urządzenia")
 	else:
-		_message("Tryb montazu: wybierz wolne szyny")
+		_message("Wybierz wolne szyny")
 
 func _build_mount_ghost() -> void:
 	mount_ghost = Node3D.new()
@@ -3511,7 +3522,7 @@ func _build_mount_ghost() -> void:
 func _update_mount_ghost() -> void:
 	if not is_instance_valid(mount_ghost) or not is_instance_valid(mount_rack):
 		return
-	mount_ghost.position = Vector3(0.0, mount_rack.slot_y(mount_slot), 0.0)
+	mount_ghost.position = Vector3(0.0, mount_rack.slot_y(mount_slot), mount_rack.front_z - 0.45)
 	var lbl := mount_ghost.get_node_or_null("GhostLabel")
 	if lbl != null:
 		var span := Hardware.units(mount_type)
@@ -3525,14 +3536,14 @@ func _update_mount_hud() -> void:
 	var lines: Array[String] = []
 	if mount_kind == "rails" or mount_kind == "ears":
 		if mount_removing:
-			lines.append(("ODKRĘCANIE SZYN  |  " if mount_kind == "rails" else "ODKRĘCANIE USZU  |  ") + str(mount_rack.rack_name))
+			lines.append(("ODKRĘCANIE SZYN  |  " if mount_kind == "rails" else "ODKRĘCANIE USZU  |  ") + ("%s  ·  %dU" % [mount_rack.rack_name, mount_rack.slot_count()]))
 		else:
-			lines.append(("MONTAZ SZYN  |  " if mount_kind == "rails" else "MONTAZ NA USZACH  |  ") + str(mount_rack.rack_name))
+			lines.append(("MONTAŻ SZYN  |  " if mount_kind == "rails" else "MONTAŻ NA USZACH  |  ") + ("%s  ·  %dU" % [mount_rack.rack_name, mount_rack.slot_count()]))
 		lines.append("Szyny montażowe (przód + tył)" if mount_kind == "rails" else device_label(mount_type))
 		lines.append("")
 		match mount_step:
 			0:
-				lines.append("1 / 3   Wybierz wysokość szyn")
+				lines.append("1 / 3   Wybierz wysokość montażu")
 				lines.append("Kółko myszy / W,S   ->   U%d" % u)
 				lines.append("[E] zatwierdź wysokość")
 			1:
@@ -3546,7 +3557,7 @@ func _update_mount_hud() -> void:
 				lines.append("Wysokość: U%d   |   prawa: %d%%" % [u, int(round(screw_progress * 100.0))])
 				lines.append("Trzymaj [E] / LPM lub kręć myszką")
 	else:
-		lines.append("MONTAZ URZĄDZENIA  |  " + str(mount_rack.rack_name))
+		lines.append("MONTAŻ URZĄDZENIA  |  " + ("%s  ·  %dU" % [mount_rack.rack_name, mount_rack.slot_count()]))
 		lines.append(device_label(mount_type))
 		lines.append("")
 		match mount_step:
@@ -3588,9 +3599,8 @@ func _move_mount_slot(dir: int) -> void:
 func _aim_camera_at_slot() -> void:
 	if not is_instance_valid(player) or not is_instance_valid(player.cam) or not is_instance_valid(mount_rack):
 		return
-	var eye_y: float = player.position.y + 1.6
-	var dy: float = mount_rack.slot_y(mount_slot) - eye_y
-	var pitch: float = clamp(atan2(dy, 1.28), deg_to_rad(-36.0), deg_to_rad(8.0))
+	var dy: float = mount_rack.slot_y(mount_slot) - mount_rack.height * 0.5
+	var pitch := atan2(dy, _mount_distance())
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(player.cam, "rotation:x", pitch, 0.18)
 
@@ -3634,8 +3644,10 @@ func _begin_rail_screw() -> void:
 		mount_ghost.visible = false
 	if is_instance_valid(mount_visual) and is_instance_valid(mount_rack):
 		var slot_y: float = mount_rack.slot_y(mount_slot)
+		mount_visual.position = Vector3(0.0, slot_y, mount_rack.front_z + 0.12)
+		mount_visual.visible = true
 		var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		tw.tween_property(mount_visual, "position", Vector3(0.0, slot_y, 0.02), 0.35)
+		tw.tween_property(mount_visual, "position", Vector3(0.0, slot_y, RailsFactory.RAIL_OFFSET), 0.35)
 		tw.parallel().tween_property(mount_visual, "rotation", Vector3.ZERO, 0.35)
 		_build_preview_screws()
 	_spawn_screwdriver()
@@ -3652,60 +3664,15 @@ func _begin_ear_screw() -> void:
 		mount_ghost.visible = false
 	if is_instance_valid(mount_visual) and is_instance_valid(mount_rack):
 		var slot_y: float = mount_rack.slot_y(mount_slot)
+		mount_visual.position = Vector3(0.0, slot_y, mount_rack.front_z + 0.12)
+		mount_visual.visible = true
 		var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		tw.tween_property(mount_visual, "position", Vector3(0.0, slot_y, 0.15), 0.35)
+		tw.tween_property(mount_visual, "position", Vector3(0.0, slot_y, mount_rack.device_z(mount_type)), 0.35)
 		tw.parallel().tween_property(mount_visual, "rotation", Vector3.ZERO, 0.35)
-		_build_ear_screws()
+		_build_preview_screws()
 	_spawn_screwdriver()
 	_focus_screw(0)
 	_update_mount_hud()
-
-func _make_screw(parent: Node3D, pos: Vector3, z1: float, metal: StandardMaterial3D, dark: StandardMaterial3D) -> Node3D:
-	var pivot := Node3D.new()
-	pivot.position = pos
-	pivot.set_meta("z0", pos.z)
-	pivot.set_meta("z1", z1)
-	pivot.visible = false
-	parent.add_child(pivot)
-	var head := MeshInstance3D.new()
-	var hm := CylinderMesh.new()
-	hm.top_radius = 0.0105
-	hm.bottom_radius = 0.0105
-	hm.height = 0.006
-	hm.radial_segments = 6
-	head.mesh = hm
-	head.rotation.x = deg_to_rad(90.0)
-	head.material_override = metal
-	pivot.add_child(head)
-	var sl := MeshInstance3D.new()
-	var sb := BoxMesh.new()
-	sb.size = Vector3(0.014, 0.0032, 0.0026)
-	sl.mesh = sb
-	sl.position = Vector3(0, 0, 0.0034)
-	sl.material_override = dark
-	pivot.add_child(sl)
-	return pivot
-
-func _build_ear_screws() -> void:
-	_clear_preview_screws()
-	if not is_instance_valid(mount_visual):
-		return
-	_screw_focus_x = 0.245
-	_screw_focus_dy = 0.012
-	_screw_focus_wz = 0.469
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color(0.72, 0.73, 0.77)
-	metal.metallic = 0.8
-	metal.roughness = 0.28
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.20, 0.20, 0.23)
-	dark.metallic = 0.6
-	dark.roughness = 0.4
-	_screw_sides = [[], []]
-	for sx in [-0.245, 0.245]:
-		for dy in [-0.012, 0.012]:
-			var p := _make_screw(mount_visual, Vector3(sx, dy, 0.320), 0.314, metal, dark)
-			_screw_sides[0 if sx < 0.0 else 1].append(p)
 
 func _finish_ears() -> void:
 	var rack := mount_rack
@@ -3735,61 +3702,48 @@ func _finish_ears() -> void:
 
 func _build_preview_screws() -> void:
 	_clear_preview_screws()
-	if not is_instance_valid(mount_visual):
-		return
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color(0.72, 0.73, 0.77)
-	metal.metallic = 0.8
-	metal.roughness = 0.28
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.20, 0.20, 0.23)
-	dark.metallic = 0.6
-	dark.roughness = 0.4
-	_screw_focus_x = 0.238
-	_screw_focus_dy = RailsFactory.SCREW_DY
-	_screw_focus_wz = 0.455
 	_screw_sides = [[], []]
-	for si in range(2):
-		var sx := -0.238 if si == 0 else 0.238
-		for dy in [-RailsFactory.SCREW_DY, RailsFactory.SCREW_DY]:
-			# przednie śruby
-			_screw_sides[si].append(_make_screw(mount_visual, Vector3(sx, dy, RailsFactory.SCREW_Z0), RailsFactory.SCREW_Z1, metal, dark))
-			# tylne śruby (szyna dochodzi do końca i tam też jest przykręcana)
-			_screw_sides[si].append(_make_screw(mount_visual, Vector3(sx, dy, -RailsFactory.REAR_SCREW_Z0), -RailsFactory.REAR_SCREW_Z1, metal, dark))
+	for pivot in RailsFactory.add_screws(mount_visual):
+		_screw_sides[0 if pivot.position.x < 0 else 1].append(pivot)
+		pivot.visible = mount_removing
+		pivot.position.z = pivot.get_meta("z1" if mount_removing else "z0")
+
 
 func _clear_preview_screws() -> void:
 	for side in _screw_sides:
-		for s in side:
-			if is_instance_valid(s):
-				s.queue_free()
+		for pivot in side:
+			if is_instance_valid(pivot):
+				pivot.position.z = pivot.get_meta("z1")
+				pivot.rotation.z = 0.0
+				pivot.scale = Vector3.ONE
+				pivot.visible = true
 	_screw_sides.clear()
-	for h in _screw_holes:
-		if is_instance_valid(h):
-			h.queue_free()
-	_screw_holes.clear()
+
+
+func _screw_target(side: int) -> Vector3:
+	var z: float = mount_rack.front_z + RailsFactory.PLATE + RailsFactory.HEAD_HEIGHT
+	z += RailsFactory.TRAVEL * (screw_progress if mount_removing else 1.0 - screw_progress)
+	var x := -RailsFactory.EAR_X if side == 0 else RailsFactory.EAR_X
+	return Vector3(x, mount_rack.slot_y(mount_slot) + RailsFactory.SCREW_DY, z)
+
 
 func _focus_screw(side: int) -> void:
 	if not is_instance_valid(player) or not is_instance_valid(mount_rack) or not is_instance_valid(player.cam):
 		return
 	_screwing = false
-	var sx := -_screw_focus_x if side == 0 else _screw_focus_x
-	var focus_front := 0.95
-	var eye_x: float = mount_rack.position.x + sx * 0.72
-	var dx: float = sx * 0.28
-	var dz: float = _screw_focus_wz - focus_front
-	var horiz := sqrt(dx * dx + dz * dz)
-	var yaw := atan2(-dx, -dz)
-	var focus_y: float = mount_rack.slot_y(mount_slot) + _screw_focus_dy
-	var eye_y: float = focus_y + 0.10
-	var pitch: float = atan2(focus_y - eye_y, horiz)
-	pitch = clamp(pitch, deg_to_rad(-55.0), deg_to_rad(35.0))
+	var target := _screw_target(side)
+	var offset := Vector3(-signf(target.x) * 0.095, 0.036, 0.31)
+	var eye: Vector3 = mount_rack.to_global(target + offset)
+	var yaw: float = mount_rack.global_rotation.y + atan2(offset.x, offset.z)
+	var pitch := -atan2(offset.y, Vector2(offset.x, offset.z).length())
 	_place_screwdriver(side)
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(player, "position", Vector3(eye_x, focus_y - 1.58, mount_rack.position.z + focus_front), 0.5)
-	tw.parallel().tween_property(player, "rotation:y", yaw, 0.5)
+	tw.tween_property(player, "position", eye - Vector3.UP * player.cam.position.y, 0.5)
+	tw.parallel().tween_property(player, "rotation:y", _nearest_yaw(yaw), 0.5)
 	tw.parallel().tween_property(player.cam, "rotation:x", pitch, 0.5)
-	tw.parallel().tween_property(player.cam, "fov", 45.0, 0.5)
+	tw.parallel().tween_property(player.cam, "fov", 35.0, 0.5)
 	tw.tween_callback(_start_rail_side.bind(side))
+
 
 func _start_rail_side(side: int) -> void:
 	if not mount_active or (mount_kind != "rails" and mount_kind != "ears"):
@@ -3797,7 +3751,7 @@ func _start_rail_side(side: int) -> void:
 	_reveal_side_screws(side)
 	_screwing = true
 	_last_screw_pct = -1
-	_message("Przytrzymaj [E] lub LPM (albo kręć myszką), aby wykręcić śruby" if mount_removing else "Przytrzymaj [E] lub LPM (albo kręć myszką), aby wkręcić śruby")
+	_message("Odkręć śruby [E] lub LPM" if mount_removing else "Dokręć śruby [E] lub LPM")
 	_update_mount_hud()
 
 func _reveal_side_screws(side: int) -> void:
@@ -3806,6 +3760,8 @@ func _reveal_side_screws(side: int) -> void:
 	for p in _screw_sides[side]:
 		if is_instance_valid(p):
 			p.visible = true
+			if mount_removing:
+				continue
 			p.scale = Vector3(0.2, 0.2, 0.2)
 			var tw := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			tw.tween_property(p, "scale", Vector3.ONE, 0.18)
@@ -3819,6 +3775,7 @@ func _tighten_screw(amount: float) -> void:
 	var spin_dir := -1.0 if mount_removing else 1.0
 	_screw_spin += amount * TAU * 5.0 * spin_dir
 	if is_instance_valid(_screwdriver):
+		_place_screwdriver(mount_screw)
 		var spin: Node3D = _screwdriver.get_node_or_null("Spin")
 		if spin:
 			spin.rotation.z = _screw_spin
@@ -3903,10 +3860,9 @@ func _spawn_screwdriver() -> void:
 func _place_screwdriver(side: int) -> void:
 	if not is_instance_valid(_screwdriver) or not is_instance_valid(mount_rack):
 		return
-	var sx := -_screw_focus_x if side == 0 else _screw_focus_x
-	var target := Vector3(sx, mount_rack.slot_y(mount_slot) + _screw_focus_dy, _screw_focus_wz)
-	var dir := Vector3(0.86, 0.32, 0.40).normalized()
-	_screwdriver.position = target + dir * 0.118
+	var target := _screw_target(side)
+	var dir := Vector3(0.30 * signf(target.x), -0.37, 1.0).normalized()
+	_screwdriver.position = target + dir * 0.121
 	if _screwdriver.is_inside_tree():
 		_screwdriver.look_at(mount_rack.to_global(target))
 
@@ -3957,7 +3913,9 @@ func _finish_device() -> void:
 	_update_held()
 	_hide_mount_hud()
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(dev, "position", Vector3(0.0, rack.device_y(type, slot), 0.1), 0.5)
+	dev.position = Vector3(0.0, rack.device_y(type, slot), rack.device_z(type) + 0.62)
+	dev.visible = true
+	tw.tween_property(dev, "position", Vector3(0.0, rack.device_y(type, slot), rack.device_z(type)), 0.5)
 	tw.parallel().tween_property(dev, "rotation", Vector3.ZERO, 0.5)
 	_restore_player_view(0.55)
 	await tw.finished
@@ -3970,7 +3928,7 @@ func _restore_player_view(dur: float) -> void:
 		return
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(player, "position", _saved_pos, dur)
-	tw.parallel().tween_property(player, "rotation:y", _saved_rot, dur)
+	tw.parallel().tween_property(player, "rotation:y", _nearest_yaw(_saved_rot), dur)
 	tw.parallel().tween_property(player.cam, "rotation:x", _saved_pitch, dur)
 	tw.parallel().tween_property(player.cam, "fov", _saved_fov, dur)
 	tw.tween_callback(_end_mount_mode)
