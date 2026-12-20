@@ -2,12 +2,15 @@ extends RefCounted
 ## Model identifiers stay unchanged as parts move between the shelf, workbench and slots.
 
 const CASES := {
-	"server1": {"label": "Serwer 1U R1 EDGE", "units": 1, "psus": 1, "ssds": 2, "hdds": 2},
-	"server": {"label": "Serwer 2U R2", "units": 2, "psus": 2, "ssds": 2, "hdds": 2},
-	"server3": {"label": "Serwer 3U R3 CORE", "units": 3, "psus": 2, "ssds": 6, "hdds": 2},
-	"server4": {"label": "Serwer 4U R4 VAULT", "units": 4, "psus": 4, "ssds": 6, "hdds": 6},
-	"server_gpu": {"label": "Serwer 4U G4 GPU", "units": 4, "gpus": 6, "psus": 4, "ssds": 2, "hdds": 2},
+	"server1": {"label": "Serwer 1U R1 EDGE", "units": 1, "psus": 1, "bays": 4},
+	"server": {"label": "Serwer 2U R2", "units": 2, "psus": 2, "bays": 4},
+	"server3": {"label": "Serwer 3U R3 CORE", "units": 3, "psus": 2, "bays": 8},
+	"server4": {"label": "Serwer 4U R4 VAULT", "units": 4, "psus": 4, "bays": 12},
+	"server_gpu": {"label": "Serwer 4U G4 GPU", "units": 4, "gpus": 6, "psus": 4, "bays": 4},
 }
+
+# Keys are drive kinds, values are the removable 3.5-inch carriers.
+const CARRIERS := {"hdd": "hdd_sled", "ssd": "ssd_adapter"}
 
 const PARTS := {
 	"motherboard": {"kind": "motherboard", "label": "Płyta Velqiron VQ-2D · VQ5 DDR5", "socket": "VQ5", "ddr": 5, "brand": "Velqiron"},
@@ -32,14 +35,14 @@ const PARTS := {
 	"psu1200": {"kind": "psu", "label": "Zasilacz 1200 W · Platinum", "watts": 1200},
 	"psu1600": {"kind": "psu", "label": "Zasilacz 1600 W · Platinum", "watts": 1600},
 	"psu2400": {"kind": "psu", "label": "Zasilacz 2400 W · Platinum", "watts": 2400},
-	"hdd4": {"kind": "hdd", "label": "HDD Core · 4 TB SATA", "series": "Core", "capacity": "4 TB", "interface": "SATA"},
-	"ssd1": {"kind": "ssd", "label": "SSD Core · 960 GB SATA", "series": "Core", "capacity": "960 GB", "interface": "SATA"},
+	"hdd4": {"kind": "hdd", "label": "HDD 3,5″ Core · 4 TB SATA", "series": "Core", "capacity": "4 TB", "interface": "SATA"},
+	"ssd1": {"kind": "ssd", "label": "SSD 2,5″ Core · 960 GB SATA", "series": "Core", "capacity": "960 GB", "interface": "SATA"},
 	"nvme1": {"kind": "nvme", "label": "NVMe Core · 1 TB PCIe 4.0", "series": "Core", "capacity": "1 TB", "interface": "PCIe 4.0"},
-	"hdd": {"kind": "hdd", "label": "HDD Vault · 12 TB SAS", "series": "Vault", "capacity": "12 TB", "interface": "SAS"},
-	"ssd": {"kind": "ssd", "label": "SSD Vault · 3.84 TB SAS", "series": "Vault", "capacity": "3.84 TB", "interface": "SAS"},
+	"hdd": {"kind": "hdd", "label": "HDD 3,5″ Vault · 12 TB SAS", "series": "Vault", "capacity": "12 TB", "interface": "SAS"},
+	"ssd": {"kind": "ssd", "label": "SSD 2,5″ Vault · 3.84 TB SAS", "series": "Vault", "capacity": "3.84 TB", "interface": "SAS"},
 	"nvme": {"kind": "nvme", "label": "NVMe Vault · 2 TB PCIe 4.0", "series": "Vault", "capacity": "2 TB", "interface": "PCIe 4.0"},
-	"hdd22": {"kind": "hdd", "label": "HDD Apex · 22 TB SAS", "series": "Apex", "capacity": "22 TB", "interface": "SAS"},
-	"ssd8": {"kind": "ssd", "label": "SSD Apex · 7.68 TB SAS", "series": "Apex", "capacity": "7.68 TB", "interface": "SAS"},
+	"hdd22": {"kind": "hdd", "label": "HDD 3,5″ Apex · 22 TB SAS", "series": "Apex", "capacity": "22 TB", "interface": "SAS"},
+	"ssd8": {"kind": "ssd", "label": "SSD 2,5″ Apex · 7.68 TB SAS", "series": "Apex", "capacity": "7.68 TB", "interface": "SAS"},
 	"nvme4": {"kind": "nvme", "label": "NVMe Apex · 4 TB PCIe 5.0", "series": "Apex", "capacity": "4 TB", "interface": "PCIe 5.0"},
 	"gpu": {"kind": "gpu", "label": "Vela 70 · 16 GB aktywna · 182 mm", "gb": 16, "length_mm": 182, "passive": false},
 	"gpu_p": {"kind": "gpu", "label": "Ion P40 · 24 GB pasywna · 182 mm", "gb": 24, "length_mm": 182, "passive": true},
@@ -59,6 +62,7 @@ const PARTS := {
 	"cooler_vfan": {"kind": "cooler", "brand": "Velqiron", "label": "Velqiron Flow V · wentylator"},
 	"cooler_ox": {"kind": "cooler", "brand": "Orvexa", "label": "Orvexa Fin O · pasywne"},
 	"cooler_ofan": {"kind": "cooler", "brand": "Orvexa", "label": "Orvexa Flow O · wentylator"},
+	"ssd_adapter": {"kind": "ssd_adapter", "label": "Adapter SSD 2,5″ → 3,5″"},
 	"hdd_sled": {"kind": "hdd_sled", "label": "Sanki HDD 3,5″"},
 	"paste": {"kind": "paste", "label": "Pasta termoprzewodząca"},
 	"nvme_card": {"kind": "nvme_card", "label": "Karta PCIe 4× NVMe"},
@@ -67,6 +71,10 @@ const PARTS := {
 
 static func kind(id: String) -> String:
 	return PARTS[id].kind if PARTS.has(id) else id
+
+
+static func is_drive_part(id: String) -> bool:
+	return kind(id) in CARRIERS or id in CARRIERS.values()
 
 
 static func label_of(id: String) -> String:

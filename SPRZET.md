@@ -27,20 +27,20 @@ Do każdego procesora dobierz chłodzenie tej samej marki. W obu gniazdach możn
 1. Przykręć płytę, przytrzymując **E** lub lewy przycisk myszy.
 2. Osadź zgodny procesor, nałóż pastę i przykręć chłodzenie.
 3. Zamontuj pamięć i karty rozszerzeń. Pomarańczowy opis części na liście po lewej oznacza, że w tej chwili nie ma dla niej odpowiedniego miejsca. Najedź na nią, aby sprawdzić przyczynę.
-4. Wsuń dyski i zasilacze. Do dysku HDD potrzebujesz najpierw sanek 3,5″.
+4. Wsuń dyski i zasilacze. HDD wymaga sanek, a SSD adaptera.
 5. Załóż pokrywę. Po wyjściu z serwisu użyj **R**, żeby zabrać serwer ze stołu.
 
 Do demontażu użyj **R** nad częścią lub kliknij jej nazwę na liście po prawej. Przy przykręconych częściach przytrzymaj **E** lub lewy przycisk myszy, aby odkręcić śruby.
 
 ## Obudowy i karty
 
-| Obudowa | Zasilacze | SSD | HDD | Grafika |
-|---|---:|---:|---:|---|
-| 1U R1 Edge | 1 | 2 | 2 | Brak miejsca na pełnowymiarową kartę |
-| 2U R2 | 2 | 2 | 2 | 1 × 182 mm |
-| 3U R3 Core | 2 | 6 | 2 | 1 × 182 mm |
-| 4U R4 Vault | 4 | 6 | 6 | 1 × 182 mm |
-| 4U G4 GPU | 4 | 2 | 2 | 6 × 182 lub 262 mm |
+| Obudowa | Zasilacze | Wspólne zatoki 3,5″ | Grafika |
+|---|---:|---:|---|
+| 1U R1 Edge | 1 | 4 | Brak miejsca na pełnowymiarową kartę |
+| 2U R2 | 2 | 4 | 1 × 182 mm |
+| 3U R3 Core | 2 | 8 | 1 × 182 mm |
+| 4U R4 Vault | 4 | 12 | 1 × 182 mm |
+| 4U G4 GPU | 4 | 4 | 6 × 182 lub 262 mm |
 
 Wszystkie karty mają pełną wysokość. Znajdziesz je na dwóch najwyższych półkach każdej szafki. Panel serwisowy podaje sumę VRAM zamontowanych kart.
 
@@ -49,13 +49,19 @@ Wszystkie karty mają pełną wysokość. Znajdziesz je na dwóch najwyższych p
 | 182 mm | 50 (8 GB), 60 Duo (12 GB), 70 (16 GB) | P20 (12 GB), P40 (24 GB), P60 (48 GB) |
 | 262 mm | 80 Pro (20 GB), X90 (24 GB), X100 (32 GB) | P80 (80 GB), P100 (96 GB), P120 (128 GB) |
 
-W G4 po zdjęciu pokrywy widać cztery zatoki w jednym rzędzie. Z lewej są dwa miejsca na SSD, a z prawej dwa na sanki HDD. Sześć wentylatorów znajduje się w osobnym rzędzie między zatokami a płytą główną.
+G4 ma sześć fabrycznie zamontowanych wentylatorów pod czterema zatokami oraz sześć miejsc na wentylatory wewnątrz. Przed założeniem GPU zamontuj procesory, nałóż pastę, przykręć chłodzenia i włóż RAM. Żeby zmienić te części, wyjmij wszystkie karty graficzne z G4.
 
-W R2, R3 i R4 gniazdo PCIe mieści kartę graficzną albo adapter na cztery dyski NVMe. G4 ma sześć pionowych miejsc GPU 01–06. Można mieszać karty obu długości i zamontować jednocześnie sześć kart graficznych oraz pięć dysków NVMe. Dla łatwiejszego dostępu do płyty załóż karty graficzne na końcu. W R1 gniazdo PCIe służy do montażu adaptera NVMe.
+Każdy serwer ma jeden wbudowany port LAN i osobne miejsce na kartę sieciową z dwoma portami. W dodatkowym gnieździe PCIe można zamontować drugą kartę sieciową (łącznie pięć portów LAN) albo kartę na cztery dyski NVMe. W R2, R3 i R4 gniazdo PCIe przyjmuje również krótką kartę graficzną. G4 ma osobne miejsca na sześć GPU. Po wybraniu karty LAN, karty NVMe lub dysku M.2 możesz kliknąć gniazdo w panelu po prawej.
 
 Zasilacze mają 800, 1200, 1600 lub 2400 W. Panel pokazuje sumę mocy znamionowych. Gra nie oblicza poboru prądu ani rezerwy mocy.
 
 ## Dyski
+
+1. Wybierz na stole **sanki 3,5″ do HDD** albo **adapter 2,5″ → 3,5″ do SSD**. Kamera pokaże przód serwera. Klawisz **F** przełącza między przodem a wnętrzem.
+2. Kliknij dowolną wolną zatokę. Wybierz pasujący dysk i kliknij tę samą zatokę. Numeracja biegnie od lewej do prawej, od najwyższego rzędu.
+3. Aby wymienić dysk, wskaż jego uchwyt i naciśnij **R**. Mocowanie pozostanie na miejscu. Naciśnij **R** ponownie, żeby wyjąć je przed zmianą rodzaju dysku.
+
+Dyski M.2 NVMe montuje się bez sanek i adapterów 2,5″.
 
 | Seria | HDD | SSD | M.2 NVMe |
 |---|---|---|---|

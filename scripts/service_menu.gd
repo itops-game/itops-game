@@ -5,6 +5,8 @@ signal pick_requested(pickup: Node)
 signal remove_requested(slot: String)
 signal put_requested
 signal lid_requested
+signal view_requested
+signal slot_requested(slot: String)
 
 const MINT := Color("71e3d2")
 const AMBER := Color("ffbf70")
@@ -17,6 +19,8 @@ var _header: Label
 var _summary: Label
 var _action: Button
 var _cover: Button
+var _view: Button
+var _help: Label
 var status: Label
 
 func _ready() -> void:
@@ -33,6 +37,8 @@ func _ready() -> void:
 	_ports = _label(right, "", AMBER, 17)
 	_summary = _label(right, "", TEXT, 13)
 	_installed = _scroll(right)
+	_view = _button(right, "", MINT)
+	_view.pressed.connect(func(): view_requested.emit())
 	_cover = _button(right, "", AMBER)
 	_cover.pressed.connect(func(): lid_requested.emit())
 
@@ -58,11 +64,11 @@ func _ready() -> void:
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var help := _label(self, "LPM  montuj / wyjmij      PPM  anuluj / obracaj      Kółko  zoom      A / D  obróć serwer", TEXT, 14)
-	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	help.offset_top = -41
-	help.offset_bottom = -10
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_help = _label(self, "", TEXT, 14)
+	_help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_help.offset_top = -41
+	_help.offset_bottom = -10
+	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _column(right: bool) -> VBoxContainer:
 	var panel := Panel.new()
@@ -125,7 +131,7 @@ func _button(parent: Control, text: String, color: Color) -> Button:
 	parent.add_child(button)
 	return button
 
-func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool) -> void:
+func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, front := false) -> void:
 	for list in [_stock, _installed]:
 		for child in list.get_children():
 			list.remove_child(child)
@@ -139,13 +145,13 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool) 
 	var vram: int = server.installed_total("gb", "gpu")
 	if server.case_id == "server_gpu":
 		var capacity: int = server.Hardware.CASES[server.case_id].gpus
-		var used := 0
-		for i in capacity:
-			if server._occupied("gpu%d" % i):
-				used += 1
+		var used: int = server.gpu_count()
 		_summary.text += "\nGPU  ·  %d / %d  ·  %d GB VRAM" % [used, capacity, vram]
 	elif vram > 0:
 		_summary.text += "\nGPU  ·  %d GB VRAM" % vram
+	_view.text = "[F]  Wnętrze serwera" if front else "[F]  Przód i dyski"
+	_view.disabled = busy
+	_help.text = "LPM  montuj / wyjmij      PPM  anuluj      Kółko  zoom      F  wróć do wnętrza" if front else "LPM  montuj / wyjmij      PPM  anuluj / obracaj      Kółko  zoom      A / D  obróć serwer"
 	_action.disabled = not holding or busy
 	_cover.disabled = holding or busy
 	_cover.text = "Załóż pokrywę" if opened else "Zdejmij pokrywę"
@@ -160,6 +166,13 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool) 
 		b.pressed.connect(pick_requested.emit.bind(part))
 	if not _stock.get_child_count():
 		_label(_stock, "Brak wolnych części", Color("90a5b8"), 14)
+	# GPU cards can hide the low PCIe deck. Keep its sockets directly selectable.
+	if holding and server.Hardware.kind(held) in ["nic", "nvme_card", "nvme"]:
+		for slot in server.candidate_slots(held):
+			var name_text: String = "Gniazdo LAN" if slot == "nic" else server.target_label(slot)
+			var target := _button(_installed, "Zamontuj  ·  " + name_text, MINT)
+			target.disabled = busy or not opened
+			target.pressed.connect(slot_requested.emit.bind(slot))
 	for id in server._slots:
 		var kind: String = server._slots[id].comp
 		if kind == "":
@@ -171,7 +184,13 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool) 
 			label = "RAM %d · %s" % [id.to_int() + 1, label]
 		elif id.begins_with("gpu"):
 			label = "GPU %02d · %s" % [id.to_int() + 1, label]
-		elif id.begins_with("psu") or id.begins_with("fan") or id.begins_with("ssd") or id.begins_with("hddbay"):
+		elif id.begins_with("bay"):
+			label = "%s · %s" % [server.target_label(id), label]
+		elif id.begins_with("intake"):
+			label = server.target_label(id)
+		elif id in ["nic", "pcie"]:
+			label = ("PCIe" if id == "pcie" else "LAN") + " · " + label
+		elif id.begins_with("psu") or id.begins_with("fan"):
 			label = "%02d · %s" % [id.to_int() + 1, label]
 		elif id in server.M2_SLOTS:
 			label = "M.2 %d · %s" % [server.M2_SLOTS.find(id) + 1, label]
@@ -180,15 +199,18 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool) 
 		if server.needs_screws(id) and not server._secured(id):
 			label = "%d%%   ·   %s" % [int(server._slots[id].screw * 100), label]
 		var b := _button(_installed, label, TEXT)
+		if server.gpu_blocks(id):
+			b.tooltip_text = server.GPU_HINT
+			b.add_theme_color_override("font_color", AMBER)
 		b.disabled = holding or busy or not opened
 		b.pressed.connect(remove_requested.emit.bind(id))
 	if not _installed.get_child_count():
 		_label(_installed, "Pusta obudowa", Color("90a5b8"), 14)
-	if server.missing_tool("motherboard"):
-		status.text = server.TOOL_HINT
-	elif not opened:
+	if not opened:
 		status.text = "Zdejmij pokrywę, aby rozpocząć pracę."
 	elif holding:
 		status.text = "%s   ·   [Q] odłóż na stół lub kliknij gniazdo" % server.label_of(held)
+	elif front:
+		status.text = "HDD 3,5″ wymaga sanek. SSD 2,5″ wymaga adaptera. Wybierz mocowanie po lewej."
 	else:
 		status.text = "Wybierz część z listy lub kliknij ją w serwerze."

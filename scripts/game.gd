@@ -75,6 +75,8 @@ var _svc_cam_fov_target := 50.0
 var _svc_orbit_yaw := 0.0
 var _svc_orbit_pitch := 1.0
 var _svc_orbit_dist := 0.95
+var _svc_front := false
+var _svc_interior_rot := 0.0
 var _svc_rmb_active := false
 var _svc_rmb_moved := 0.0
 var service_held_type := ""
@@ -2358,6 +2360,7 @@ func enter_service_mode(server: Node3D) -> bool:
 	_svc_saved_cam_rot = player.cam.rotation
 	_svc_saved_fov = player.cam.fov
 	_svc_saved_server_rot = server.rotation.y
+	_svc_front = false
 	_svc_cam_fov = 50.0
 	_svc_cam_fov_target = 50.0
 	_svc_orbit_yaw = 0.0
@@ -2385,6 +2388,8 @@ func enter_service_mode(server: Node3D) -> bool:
 		service_panel.remove_requested.connect(_service_remove_to_bench)
 		service_panel.put_requested.connect(_service_put_held_on_bench)
 		service_panel.lid_requested.connect(_service_toggle_lid)
+		service_panel.view_requested.connect(_service_toggle_view)
+		service_panel.slot_requested.connect(_service_place_ghost_at)
 	service_panel.show()
 	_update_service_hud()
 	return true
@@ -2416,6 +2421,28 @@ func exit_service_mode() -> void:
 	tw.parallel().tween_property(player.cam, "fov", _svc_saved_fov, 0.45)
 	tw.tween_callback(_end_service_mode)
 
+func _service_toggle_view() -> void:
+	if not service_active or _service_to_bench:
+		return
+	_service_set_front(not _svc_front)
+	_update_service_hud()
+
+
+func _service_set_front(front: bool) -> void:
+	if front == _svc_front:
+		return
+	_svc_front = front
+	if front:
+		_svc_interior_rot = service_server.rotation.y
+		service_server.rotation.y = 0.0
+	else:
+		service_server.rotation.y = _svc_interior_rot
+	_svc_cam_fov = 50.0
+	_svc_cam_fov_target = 50.0
+	player.cam.fov = _svc_cam_fov
+	_service_apply_camera()
+
+
 func _service_apply_camera() -> void:
 	if not is_instance_valid(service_server) or not is_instance_valid(player) or not is_instance_valid(player.cam):
 		return
@@ -2424,6 +2451,12 @@ func _service_apply_camera() -> void:
 	var yaw: float = _svc_orbit_yaw
 	var dir := Vector3(cos(pitch) * sin(yaw), sin(pitch), cos(pitch) * cos(yaw))
 	var eye: Vector3 = target + dir * _svc_orbit_dist
+	if _svc_front:
+		# Frame the handles between the two inventory columns, including on narrow screens.
+		var screen := get_viewport().get_visible_rect().size
+		var distance := 0.54 * screen.y / maxf(180.0, screen.x - 560.0) / (2.0 * tan(deg_to_rad(25.0)))
+		target = service_server.to_global(Vector3(0, service_server.height * 0.5 + service_server.R2_CENTER_Y, 0.318))
+		eye = target + Vector3(0, 0.045, maxf(0.39, distance))
 	# Keep the orbit in front of the tool wall and the bins.
 	eye.z = maxf(eye.z, _service_bench.global_position.z - 0.30)
 	var cam_local_y: float = player.cam.position.y
@@ -2521,12 +2554,26 @@ func _service_pickup_ghost_from_bench(pickup: Node) -> bool:
 	service_held_from_slot = ""
 	pickup.visible = false
 	pickup.collision_layer = 0
+	var kind := Hardware.kind(service_held_type)
+	if Hardware.is_drive_part(service_held_type):
+		_service_set_front(true)
+	elif kind == "fan" and service_server.case_id == "server_gpu":
+		var slots: Array = service_server.candidate_slots("fan")
+		if not slots.is_empty() and not slots.any(func(slot): return slot.begins_with("intake") == _svc_front):
+			_service_set_front(not _svc_front)
+	else:
+		_service_set_front(false)
 	_service_spawn_ghost(service_held_type)
 	_update_service_hud()
 	if service_server.candidate_slots(service_held_type).is_empty():
 		_message(service_server.install_block_reason(service_held_type))
 	else:
-		_message("W ręku: %s — umieść nad właściwym gniazdem i kliknij" % device_label(service_held_type))
+		if kind in ["nic", "nvme_card", "nvme"]:
+			_message("Wybierz gniazdo w serwerze lub na liście po prawej.")
+		elif Hardware.is_drive_part(service_held_type):
+			_message("Kliknij zatokę na przednim panelu  ·  " + device_label(service_held_type))
+		else:
+			_message("W ręku: %s — umieść nad właściwym gniazdem i kliknij" % device_label(service_held_type))
 	return true
 
 func _service_ray_collider(screen_pos: Vector2):
@@ -2559,11 +2606,10 @@ func _service_plane_point(screen_pos: Vector2) -> Vector3:
 func _service_ghost_origin(slot_id: String) -> Vector3:
 	var local_pos: Vector3 = service_server._slots[slot_id].pos
 	local_pos += service_server.component_offset(slot_id, service_held_type)
-	if service_server.case_id != "server_gpu" and (slot_id.begins_with("ssd") or slot_id.begins_with("hddbay")):
-		local_pos += Vector3(0.0, 0.032, 0.0)
 	var pos: Vector3 = service_server.to_global(local_pos)
-	if Hardware.kind(service_held_type) == "hdd":
-		pos += Vector3(0.0, 0.004, 0.0).rotated(Vector3.UP, service_server.rotation.y)
+	if slot_id.begins_with("bay"):
+		# Preview the carrier just outside its handle, along the insertion axis.
+		pos += service_server.global_basis.z * 0.048
 	elif service_held_type == "paste":
 		pos += Vector3(0.0, 0.008, 0.0)
 	return pos
@@ -2583,6 +2629,9 @@ func _service_position_ghost_at_slot(slot_id: String) -> void:
 	_svc_highlight.global_position = hc
 	var margin := 0.001 if slot_id.begins_with("ram") or slot_id in service_server.M2_SLOTS else 0.02
 	_svc_highlight.scale = s.hit_size + Vector3(margin, 0.004, 0.02)
+	if slot_id.begins_with("bay"):
+		_svc_highlight.scale = Vector3(0.105, 0.039, 0.018)
+		_svc_highlight.global_position += service_server.global_basis.z * 0.052
 	if slot_id.begins_with("gpu"):
 		_svc_highlight.scale = Vector3(0.048, 0.114, Hardware.PARTS[service_held_type].length_mm * 0.001)
 	var hm: StandardMaterial3D = _svc_highlight.material_override
@@ -2598,13 +2647,28 @@ func _service_ghost_update(screen_pos := Vector2(-1, -1)) -> void:
 	if Hardware.kind(service_held_type) == "cooler" and hover in service_server.CPU_COOLERS:
 		hover = service_server.CPU_COOLERS[hover]
 	var snapped := ""
+	var drive_part := Hardware.is_drive_part(service_held_type)
+	# Stacked bays require an exact hit. Never redirect a click to a different tray.
 	if hover != "" and hover in candidates:
 		snapped = hover
+	elif drive_part or (_svc_front and service_held_type == "fan"):
+		service_ghost_slot = ""
+		service_ghost.visible = false
+		_svc_highlight.visible = false
+		if hover.begins_with("bay"):
+			_message(service_server.bay_hint(hover))
+		elif candidates.is_empty():
+			_message(service_server.install_block_reason(service_held_type))
+		else:
+			_message("Kliknij pasującą zatokę na przednim panelu" if drive_part else "Wskaż wolne miejsce wentylatora")
+		return
 	else:
 		var origin: Vector3 = player.cam.project_ray_origin(mp)
 		var direction: Vector3 = player.cam.project_ray_normal(mp)
 		var bestd := 1e9
 		for sid in candidates:
+			if sid.begins_with("intake"):
+				continue
 			var sp: Vector3 = service_server.to_global(service_server._slots[sid].pos + service_server._slots[sid].hit_off)
 			var d := (sp - origin).cross(direction).length()
 			var thr := 0.17 if sid == "motherboard" or sid.begins_with("gpu") else 0.10
@@ -2642,7 +2706,10 @@ func _service_place_ghost(screen_pos: Vector2) -> bool:
 		_message("Najpierw zdejmij pokrywę serwera")
 		return false
 	if service_ghost_slot == "":
-		if service_server.candidate_slots(service_held_type).is_empty():
+		var hovered := _service_hover_slot(screen_pos)
+		if hovered.begins_with("bay"):
+			_message(service_server.bay_hint(hovered))
+		elif service_server.candidate_slots(service_held_type).is_empty():
 			_message(service_server.install_block_reason(service_held_type))
 		else:
 			_message("Umieść część nad właściwym gniazdem")
@@ -2650,7 +2717,7 @@ func _service_place_ghost(screen_pos: Vector2) -> bool:
 	return _service_place_ghost_at(service_ghost_slot)
 
 func _service_place_ghost_at(slot_id: String) -> bool:
-	if service_held_type == "":
+	if not service_active or service_held_type == "" or not service_server.is_lid_open():
 		return false
 	var server = service_server
 	var bench = _service_bench
@@ -2673,6 +2740,10 @@ func _service_place_ghost_at(slot_id: String) -> bool:
 	if not server.install_into(slot_id, t):
 		_message(server.install_block_reason(t))
 		return false
+	if slot_id.begins_with("bay"):
+		var tray: Node3D = server._slots[slot_id].visual
+		tray.position.z = 0.048
+		tray.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(tray, "position:z", 0.0, 0.19)
 	if from_slot == slot_id:
 		server.set_slot_screw(slot_id, service_held_from_screw)
 	if is_instance_valid(pickup):
@@ -2793,7 +2864,7 @@ func _service_screw_tick(delta: float) -> void:
 func _service_process(delta: float) -> void:
 	if not service_active:
 		return
-	if is_instance_valid(service_server):
+	if is_instance_valid(service_server) and not _svc_front:
 		var rot_speed := 1.8
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 			service_server.rotate_y(rot_speed * delta)
@@ -2814,7 +2885,7 @@ func _service_process(delta: float) -> void:
 
 func _update_service_hud() -> void:
 	if service_active and is_instance_valid(service_panel):
-		service_panel.refresh(_service_bench, service_server, service_held_type, service_held_pickup, _service_to_bench)
+		service_panel.refresh(_service_bench, service_server, service_held_type, service_held_pickup, _service_to_bench, _svc_front)
 
 func _service_put_held_on_bench() -> bool:
 	if service_held_type == "" or not is_instance_valid(_service_bench):
@@ -2911,8 +2982,10 @@ func _service_click(screen_pos: Vector2 = Vector2(-1, -1)) -> void:
 		if not server.is_lid_open():
 			_message("Otwórz pokrywę serwera")
 			return
-		var occupied: bool = str(server._slots[sid].get("comp", "")) != "" or str(server._slots[sid].get("state", "empty")) != "empty"
-		if not occupied:
+		if sid.begins_with("bay") and not server._occupied(sid):
+			_message(server.bay_hint(sid))
+			return
+		if not server._occupied(sid):
 			_message("Wybierz część z menu po lewej lub kliknij ją na stole")
 			return
 		var blocker: String = server._removal_blocker(sid)
@@ -4133,7 +4206,7 @@ func _debug_server_build_flow() -> void:
 		print("[SERVERTEST] bench transfer failed")
 		return
 	print("[SERVERTEST] lid_open=", server.is_lid_open())
-	var seq := [["motherboard", "motherboard"], ["cpu", "cpu"], ["cpu", "paste"], ["cooler", "cooler"], ["ram0", "ram"], ["ram1", "ram"], ["nic", "nic"], ["pcie", "gpu"], ["psu0", "psu"], ["psu1", "psu"], ["fan0", "fan"], ["fan1", "fan"], ["ssd0", "ssd"], ["hddbay0", "hdd_sled"], ["hddbay0", "hdd"]]
+	var seq := [["motherboard", "motherboard"], ["cpu", "cpu"], ["cpu", "paste"], ["cooler", "cooler"], ["ram0", "ram"], ["ram1", "ram"], ["nic", "nic"], ["pcie", "gpu"], ["psu0", "psu"], ["psu1", "psu"], ["fan0", "fan"], ["fan1", "fan"], ["bay0", "ssd_adapter"], ["bay0", "ssd"], ["bay1", "hdd_sled"], ["bay1", "hdd"]]
 	for step in seq:
 		held_device = step[1]
 		_update_held()
@@ -4301,6 +4374,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if service_active:
 		if event is InputEventKey and event.pressed and not event.echo:
 			match event.keycode:
+				KEY_F:
+					_service_toggle_view()
 				KEY_ESCAPE:
 					exit_service_mode()
 				KEY_Q:
@@ -4319,6 +4394,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event is InputEventMouseMotion and _svc_rmb_active:
 			_svc_rmb_moved += absf(event.relative.x) + absf(event.relative.y)
+			if _svc_front:
+				return
 			_svc_orbit_yaw -= event.relative.x * 0.009
 			_svc_orbit_pitch = clampf(_svc_orbit_pitch - event.relative.y * 0.007, deg_to_rad(10.0), deg_to_rad(84.0))
 			get_viewport().set_input_as_handled()

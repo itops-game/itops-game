@@ -9,6 +9,7 @@ var height := 0.0875
 var deck_scale := 1.0
 
 const BENCH_HINT := "Pokrywę można zdjąć tylko na stole roboczym"
+const GPU_HINT := "Najpierw wyjmij wszystkie karty graficzne z G4"
 const TOOL_HINT := "Najpierw weź śrubokręt z czerwonej skrzynki w magazynie"
 const DIMM_OFFSETS := [-0.072, -0.064, -0.056, -0.048, 0.048, 0.056, 0.064, 0.072]
 const M2_SLOTS := ["m2_0", "m2_1", "m2_2", "m2_3"]
@@ -467,33 +468,22 @@ func _define_slots() -> void:
 			# The G4 fan bank sits at the height of the vertical GPU cards.
 			pos.y = R2_CENTER_Y + 0.078
 		_add_slot("fan%d" % i, pos, Vector3(0, 0.032, 0.001), Vector3(0.068, 0.064, 0.064), "fan")
-	var drive_x := [-0.1605, -0.0535, 0.0535, 0.1605]
-	for i in spec.ssds:
-		var col: int = i if i < 2 else i - 2
-		_drive_slot("ssd%d" % i, "ssd", drive_x[col], 0 if i < 2 else 2)
-	for i in spec.hdds:
-		var col: int = i + 2 if i < 2 else i - 2
-		var row := 0 if case_id == "server1" else (1 if i < 2 else 3)
-		_drive_slot("hddbay%d" % i, "hdd_sled", drive_x[col], row)
-
-
-func _drive_slot(id: String, kind: String, x: float, row: int) -> void:
-	var y := 0.148 if case_id == "server_gpu" else 0.022 + 0.042 * row
-	var pos := Vector3(x, R2_CENTER_Y + y, 0.235)
-	var layers := 1
-	if case_id == "server4":
-		layers = 3
-	elif case_id == "server3":
-		layers = 2
-	var band := 0.162 / layers
-	var strip: float = 0.081 - band * (maxi(0, row - 1) + 0.5)
-	_add_slot(id, pos, Vector3(0, 0.009, strip), Vector3(0.102, 0.010, band), kind)
+		if case_id == "server_gpu":
+			# The six lower front intakes ship fitted, separate from the internal fan bank.
+			var intake := "intake%d" % i
+			_add_slot(intake, Vector3(fan_x[i], R2_CENTER_Y + 0.029, 0.282), Vector3(0, 0.032, 0.028), Vector3(0.068, 0.064, 0.018), "fan")
+			_slots[intake].comp = "fan"
+	# Number bays from the upper left, matching the front view. Only the handle is selectable.
+	for i in spec.bays:
+		var row: int = spec.units - 1 - int(i / 4)
+		var pos := Vector3((i % 4 - 1.5) * 0.107, R2_CENTER_Y + 0.022 + 0.042 * row, 0.235)
+		_add_slot("bay%d" % i, pos, Vector3(0, 0, 0.083), Vector3(0.104, 0.037, 0.014), "bay")
 
 
 func is_deck_slot(id: String) -> bool:
 	if id.begins_with("fan") and case_id == "server_gpu":
 		return false
-	return not (id.begins_with("psu") or id.begins_with("ssd") or id.begins_with("hddbay") or id.begins_with("gpu"))
+	return not (id.begins_with("psu") or id.begins_with("bay") or id.begins_with("intake") or id.begins_with("gpu"))
 
 
 func component_rotation(id: String) -> float:
@@ -501,6 +491,10 @@ func component_rotation(id: String) -> float:
 
 
 func component_offset(id: String, type: String) -> Vector3:
+	if id == "pcie" and type == "nic":
+		return Vector3(0, 0, -0.022)
+	if id.begins_with("bay") and Hardware.kind(type) == "ssd":
+		return Vector3(0, 0, -0.023)
 	if id.begins_with("gpu") and Hardware.kind(type) == "gpu" and Hardware.PARTS[type].length_mm == 182:
 		return Vector3(0, 0, -0.04)
 	return Vector3.ZERO
@@ -525,7 +519,7 @@ func _add_slot(id: String, pos: Vector3, hit_off: Vector3, hit_size: Vector3, ac
 	vr.name = "visual"
 	body.add_child(vr)
 	_parts[id] = body
-	_slots[id] = {"visual": vr, "collision": col, "accept": accept, "comp": "", "state": "empty", "pos": pos, "hit_off": hit_off, "hit_size": hit_size, "screw": 1.0, "paste": false}
+	_slots[id] = {"visual": vr, "collision": col, "accept": accept, "comp": "", "pos": pos, "hit_off": hit_off, "hit_size": hit_size, "screw": 1.0, "paste": false}
 	_all_parts.append(body)
 
 
@@ -590,14 +584,8 @@ func _rebuild_slot(id: String) -> void:
 	# Empty cooler hitboxes must not intercept clicks on a processor.
 	if id.begins_with("cooler"):
 		s.collision.disabled = not _occupied(id)
-	if id.begins_with("hddbay"):
-		if s.state == "sled":
-			vr.add_child(make_component_visual("hdd_sled"))
-		elif s.state == "hdd":
-			vr.add_child(make_component_visual("hdd_sled"))
-			vr.add_child(make_component_visual(s.comp))
-		else:
-			_empty_bay(vr, id)
+	if id.begins_with("bay"):
+		_build_bay(vr, id, s.comp)
 		return
 	if s.comp != "":
 		var component := make_component_visual(s.comp)
@@ -615,9 +603,7 @@ func _rebuild_slot(id: String) -> void:
 
 
 func _empty_visual(id: String, vr: Node3D) -> void:
-	if id.begins_with("ssd"):
-		_empty_bay(vr, id)
-	elif id == "motherboard":
+	if id == "motherboard":
 		for sx in [-0.12, 0.12]:
 			_box(vr, Vector3(0.010, 0.008, 0.34), Vector3(sx, 0.004, 0), Color(0.30, 0.31, 0.34), 0.6, 0.4)
 		for px in [-0.08, 0.0, 0.08]:
@@ -633,11 +619,55 @@ func _empty_visual(id: String, vr: Node3D) -> void:
 				_cyl(vr, 0.0025, 0.003, Vector3(cx, cy, -0.008), Color(0.30, 0.31, 0.34), Vector3(90, 0, 0), 8, 0.6, 0.4)
 
 
-func _empty_bay(vr: Node3D, _id: String) -> void:
-	var blank := ModelLib.make("blank")
-	if blank:
-		blank.position.z = 0.079
-		vr.add_child(blank)
+func _build_bay(vr: Node3D, id: String, part: String) -> void:
+	var kind := Hardware.kind(part)
+	var text := "%02d" % (id.to_int() + 1)
+	var color := Color("bdcbd9")
+	if part == "":
+		var blank := ModelLib.make("blank")
+		if blank:
+			blank.position.z = 0.079
+			vr.add_child(blank)
+		text += "   WOLNA"
+	else:
+		var carrier: String = Hardware.CARRIERS.get(kind, part)
+		vr.add_child(make_component_visual(carrier))
+		color = Color("4aeddf") if carrier == "hdd_sled" else Color("ffc06c")
+		if kind in Hardware.CARRIERS:
+			var drive := make_component_visual(part)
+			drive.position = component_offset(id, part)
+			vr.add_child(drive)
+			text += "  %s  %s" % [kind.to_upper(), Hardware.PARTS[part].capacity]
+		else:
+			text += "  SANKI HDD" if carrier == "hdd_sled" else "  ADAPTER SSD"
+	var z := 0.084 if part == "" else 0.0875
+	_box(vr, Vector3(0.077, 0.014, 0.001), Vector3(-0.009, 0, z), Color("101921"))
+	var tag := Label3D.new()
+	tag.text = text
+	tag.font_size = 46
+	tag.pixel_size = 0.00018
+	tag.modulate = color
+	tag.position = Vector3(-0.009, 0, z + 0.0007)
+	vr.add_child(tag)
+
+
+func _bay_accepts(current: String, part: String) -> bool:
+	if current == "":
+		return part in Hardware.CARRIERS.values()
+	return current == Hardware.CARRIERS.get(Hardware.kind(part), "")
+
+
+func bay_hint(id: String) -> String:
+	var current: String = _slots[id].comp
+	var hint := "Wyjmij dysk, aby zmienić mocowanie"
+	match current:
+		"":
+			hint = "Włóż sanki HDD 3,5″ lub adapter SSD 2,5″"
+		"hdd_sled":
+			hint = "Włóż HDD 3,5″"
+		"ssd_adapter":
+			hint = "Włóż SSD 2,5″"
+	return target_label(id) + "  ·  " + hint
 
 
 # ------------------------------------------------------------------ logic
@@ -663,7 +693,19 @@ func _secured(id: String) -> bool:
 
 
 func lan_port_count() -> int:
-	return 1 + (2 if _occupied("nic") else 0)
+	return 1 + (2 if _occupied("nic") else 0) + (2 if _slots.pcie.comp == "nic" else 0)
+
+
+func gpu_count() -> int:
+	var count := 0
+	for i in Hardware.CASES[case_id].get("gpus", 0):
+		if _occupied("gpu%d" % i):
+			count += 1
+	return count
+
+
+func gpu_blocks(id: String) -> bool:
+	return (id in CPU_COOLERS or id.begins_with("cooler") or id.begins_with("ram")) and gpu_count() > 0
 
 
 func _board_part(id: String) -> bool:
@@ -720,10 +762,10 @@ func _required(id: String) -> String:
 	if id == "motherboard":
 		return "Płyta Velqiron lub Orvexa"
 	if id == "pcie":
-		return "Karta NVMe" if case_id in ["server1", "server_gpu"] else "GPU 182 mm lub karta NVMe"
+		return "Karta LAN lub NVMe" if case_id in ["server1", "server_gpu"] else "GPU 182 mm, karta LAN lub NVMe"
 	if id.begins_with("gpu"):
 		return "Karta graficzna"
-	return str(_slots[id].accept).to_upper() if _slots[id].accept in ["ssd", "nvme", "psu"] else label_of(_slots[id].accept)
+	return str(_slots[id].accept).to_upper() if _slots[id].accept in ["nvme", "psu"] else label_of(_slots[id].accept)
 
 
 func _accepts(slot_id: String, t: String) -> bool:
@@ -737,18 +779,20 @@ func _accepts(slot_id: String, t: String) -> bool:
 	if slot_id.begins_with("ram"):
 		return part.kind == "ram" and part.ddr == _board().get("ddr")
 	if slot_id == "pcie":
-		return t == "nvme_card" or (part.kind == "gpu" and part.length_mm == 182 and case_id not in ["server1", "server_gpu"])
+		return t in ["nic", "nvme_card"] or (part.kind == "gpu" and part.length_mm == 182 and case_id not in ["server1", "server_gpu"])
 	return part.kind == _slots[slot_id].accept
 
 
 func candidate_slots(t: String) -> Array:
 	var out: Array = []
-	for id in _slots.keys():
-		if id.begins_with("hddbay"):
-			var st: String = str(_slots[id].state)
-			if t == "hdd_sled" and st == "empty":
-				out.append(id)
-			elif Hardware.kind(t) == "hdd" and st == "sled":
+	var kind := Hardware.kind(t)
+	if kind in ["cpu", "ram", "cooler", "paste"] and gpu_count() > 0:
+		return out
+	if kind == "gpu" and case_id == "server_gpu" and loose_part_hint() != "":
+		return out
+	for id in _slots:
+		if id.begins_with("bay"):
+			if _bay_accepts(_slots[id].comp, t):
 				out.append(id)
 			continue
 		if t == "paste":
@@ -767,6 +811,8 @@ func find_install_slot(t: String) -> String:
 
 func install_block_reason(t: String) -> String:
 	var kind := Hardware.kind(t)
+	if kind in ["cpu", "ram", "cooler", "paste"] and gpu_count() > 0:
+		return GPU_HINT
 	if kind in ["paste", "cooler"]:
 		if not _occupied("cpu") and not _occupied("cpu2"):
 			return "Najpierw zamontuj procesor"
@@ -779,10 +825,10 @@ func install_block_reason(t: String) -> String:
 				return ""
 		if not candidate_slots("paste").is_empty():
 			return "Najpierw nałóż pastę termoprzewodzącą na CPU"
-	if Hardware.kind(t) == "hdd":
-		return "Najpierw włóż sanki HDD do wnęki"
-	if t == "hdd_sled":
-		return "Brak wolnej wnęki HDD"
+	if kind in Hardware.CARRIERS:
+		return "Najpierw włóż do zatoki %s" % label_of(Hardware.CARRIERS[kind]).to_lower()
+	if t in Hardware.CARRIERS.values():
+		return "Brak wolnej zatoki 3,5″"
 	if kind in ["cpu", "ram", "nic", "gpu", "nvme_card", "nvme"]:
 		if not _occupied("motherboard"):
 			return "Najpierw zamontuj płytę główną"
@@ -798,8 +844,10 @@ func install_block_reason(t: String) -> String:
 			if case_id != "server_gpu" and Hardware.PARTS[t].length_mm > 182:
 				return "Karta 262 mm wymaga obudowy G4 GPU"
 			if case_id == "server_gpu":
+				if loose_part_hint() != "":
+					return "Przed montażem GPU przykręć chłodzenie CPU"
 				return "Wszystkie miejsca GPU są zajęte"
-		if kind in ["gpu", "nvme_card"] and _occupied("pcie"):
+		if kind in ["nic", "gpu", "nvme_card"] and _occupied("pcie"):
 			return "Gniazdo PCIe jest zajęte przez %s" % label_of(_slots.pcie.comp)
 		if kind == "nvme" and _occupied("nvme") and _slots.pcie.comp != "nvme_card":
 			return "Gniazdo M.2 jest zajęte. Zamontuj kartę PCIe 4× NVMe."
@@ -810,21 +858,11 @@ func install_into(slot_id: String, t: String) -> bool:
 	if missing_tool(slot_id) or t == "paste" or not candidate_slots(t).has(slot_id):
 		return false
 	var s: Dictionary = _slots[slot_id]
-	if slot_id.begins_with("hddbay"):
-		if t == "hdd_sled":
-			s.state = "sled"
-			s.comp = "hdd_sled"
-		elif Hardware.kind(t) == "hdd":
-			s.state = "hdd"
-			s.comp = t
-		else:
-			return false
-	else:
-		s.comp = t
-		s.unscrewing = false
-		s.screw = 0.0 if needs_screws(slot_id) else 1.0
-		if slot_id in CPU_COOLERS:
-			s.paste = false
+	s.comp = t
+	s.unscrewing = false
+	s.screw = 0.0 if needs_screws(slot_id) else 1.0
+	if slot_id in CPU_COOLERS:
+		s.paste = false
 	_rebuild_slot(slot_id)
 	return true
 
@@ -833,19 +871,6 @@ func take_out(slot_id: String) -> String:
 	if not _slots.has(slot_id) or missing_tool(slot_id):
 		return ""
 	var s: Dictionary = _slots[slot_id]
-	if slot_id.begins_with("hddbay"):
-		if s.state == "hdd":
-			var drive: String = s.comp
-			s.state = "sled"
-			s.comp = "hdd_sled"
-			_rebuild_slot(slot_id)
-			return drive
-		if s.state == "sled":
-			s.state = "empty"
-			s.comp = ""
-			_rebuild_slot(slot_id)
-			return "hdd_sled"
-		return ""
 	if s.comp == "":
 		return ""
 	if needs_screws(slot_id) and float(s.get("screw", 1.0)) > 0.0:
@@ -853,7 +878,8 @@ func take_out(slot_id: String) -> String:
 	if _removal_blocker(slot_id) != "":
 		return ""
 	var t: String = s.comp
-	s.comp = ""
+	# Removing a drive leaves its reusable carrier installed.
+	s.comp = Hardware.CARRIERS.get(Hardware.kind(t), "") if slot_id.begins_with("bay") else ""
 	s.screw = 1.0
 	if slot_id in CPU_COOLERS:
 		s.paste = false
@@ -870,7 +896,7 @@ func apply_paste(slot_id: String = "cpu") -> bool:
 
 
 func set_slot_screw(slot_id: String, v: float) -> bool:
-	if not needs_screws(slot_id) or not _slots.has(slot_id) or missing_tool(slot_id):
+	if not needs_screws(slot_id) or not _slots.has(slot_id) or missing_tool(slot_id) or gpu_blocks(slot_id):
 		return false
 	var s: Dictionary = _slots[slot_id]
 	var prev_n := int(round(float(s.get("screw", 1.0)) * 4.0))
@@ -884,6 +910,8 @@ func set_slot_screw(slot_id: String, v: float) -> bool:
 
 
 func _removal_blocker(id: String) -> String:
+	if gpu_blocks(id):
+		return "wszystkie karty graficzne z G4"
 	if id == "motherboard":
 		for slot in _slots:
 			if _board_part(slot) and _occupied(slot):
@@ -904,7 +932,7 @@ func target_label(id: String) -> String:
 		return "Płyta główna"
 	if id == "nvme":
 		return "M.2 na płycie"
-	for prefix in ["fan", "ssd", "hddbay", "psu"]:
+	for prefix in ["fan", "psu"]:
 		if id.begins_with(prefix):
 			return "%s %d" % [_slot_label(id), id.to_int() + 1]
 	return _slot_label(id)
@@ -917,10 +945,10 @@ func _slot_label(id: String) -> String:
 		return "RAM %d" % (id.to_int() + 1)
 	if id.begins_with("fan"):
 		return "Wentylator"
-	if id.begins_with("ssd"):
-		return "SSD"
-	if id.begins_with("hddbay"):
-		return "HDD"
+	if id.begins_with("bay"):
+		return "Zatoka %02d" % (id.to_int() + 1)
+	if id.begins_with("intake"):
+		return "Wentylator przedni %02d" % (id.to_int() + 1)
 	if id.begins_with("psu"):
 		return "PSU"
 	if id in CPU_COOLERS or id.begins_with("cooler"):
@@ -1053,21 +1081,17 @@ func part_prompt(part: Node) -> String:
 		return ""
 	if not is_lid_open():
 		return "Otwórz pokrywę serwera"
+	if gpu_blocks(id):
+		return GPU_HINT
 	if missing_tool(id) and (_occupied(id) or _accepts(id, held)):
 		return TOOL_HINT
 	var s: Dictionary = _slots[id]
-	if id.begins_with("hddbay"):
-		if s.state == "hdd":
-			return "[E] Wyjmij " + label_of(s.comp) if held == "" else "Odłóż trzymane (Q), aby wyjąć HDD"
-		if s.state == "sled":
-			if Hardware.kind(held) == "hdd":
-				return "[E] Zainstaluj HDD w sankach"
-			if held == "":
-				return "[E] Wyjmij puste sanki HDD"
-			return "W ręku: %s — potrzebny HDD" % _label_of(held)
-		if held == "hdd_sled":
-			return "[E] Zainstaluj sanki HDD"
-		return "Pusta wnęka HDD — włóż najpierw sanki"
+	if id.begins_with("bay"):
+		if held != "" and _bay_accepts(s.comp, held):
+			return "[E] %s  ·  %s" % [target_label(id), label_of(held)]
+		if held == "" and s.comp != "":
+			return "[E] Wyjmij " + label_of(s.comp)
+		return bay_hint(id)
 	if held == "paste":
 		if id in CPU_COOLERS and _occupied(id):
 			if _occupied(CPU_COOLERS[id]):
@@ -1158,6 +1182,9 @@ func part_interact(part: Node, _actor: Node) -> void:
 		if g != null:
 			g._message("Otwórz pokrywę serwera")
 		return
+	if gpu_blocks(id):
+		g._message(GPU_HINT)
+		return
 	if missing_tool(id) and (_occupied(id) or _accepts(id, held)):
 		g._message(TOOL_HINT)
 		return
@@ -1172,31 +1199,14 @@ func part_interact(part: Node, _actor: Node) -> void:
 		else:
 			g._message(install_block_reason("paste"))
 		return
-	if id.begins_with("hddbay"):
-		if s.state == "hdd":
-			if held != "":
-				g._message("Najpierw odłóż trzymane (Q)")
-				return
+	if id.begins_with("bay"):
+		if held == "" and _occupied(id):
 			_give_to_hand(take_out(id))
-			return
-		if s.state == "sled":
-			if Hardware.kind(held) == "hdd":
-				install_into(id, held)
-				_clear_hand()
-				g._message("Zainstalowano HDD w sankach")
-			elif held == "":
-				_give_to_hand(take_out(id))
-			else:
-				g._message("W ręku: %s — potrzebny HDD" % _label_of(held))
-			return
-		if held == "hdd_sled":
-			install_into(id, held)
+		elif held != "" and install_into(id, held):
 			_clear_hand()
-			g._message("Zainstalowano sanki HDD")
-		elif Hardware.kind(held) == "hdd":
-			g._message("Najpierw włóż sanki HDD do wnęki")
+			g._message("Zamontowano %s  ·  %s" % [label_of(held), target_label(id)])
 		else:
-			g._message("Wnęka HDD jest pusta — włóż sanki HDD")
+			g._message(bay_hint(id))
 		return
 	if s.comp != "":
 		var blocker := _removal_blocker(id)
@@ -1235,7 +1245,9 @@ func part_interact(part: Node, _actor: Node) -> void:
 			g._message("W ręku: %s — potrzebny: %s" % [_label_of(held), _required(id)])
 		return
 	var t2: String = held
-	install_into(id, t2)
+	if not install_into(id, t2):
+		g._message(install_block_reason(t2))
+		return
 	_clear_hand()
 	if needs_screws(id):
 		g._message("Położono %s — przykręć śruby ([E] na komponencie)" % label_of(t2))

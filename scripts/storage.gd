@@ -8,7 +8,7 @@ const COLUMNS := 8
 const Hardware := DeviceFactory.Hardware
 var shelf_id := "A"
 var items: Array[String] = [
-	"server1", "server", "server3", "server4", "router", "server_gpu", "rails", "",
+	"server1", "server", "server3", "server4", "router", "server_gpu", "rails", "ssd_adapter",
 	"switch", "patch", "lan_socket", "nic", "nvme_card", "fan", "hdd_sled", "toolbox",
 	"hdd4", "hdd", "hdd22", "ssd1", "ssd", "ssd8", "paste", "nvme",
 	"motherboard_v4", "cpu_v16", "cpu_v24", "ram4_16", "ram4_32", "ram4_64", "psu", "psu1200",
@@ -18,7 +18,8 @@ var items: Array[String] = [
 	"gpu_v50", "gpu_v60", "gpu_v80", "gpu_v100", "gpu_i20", "gpu_i60", "gpu_i100", "gpu_i120",
 ]
 # A stack contains identical, interchangeable parts. Assembled servers always get a separate cell.
-const STOCK := {"ram": 16, "cpu": 2, "fan": 6, "hdd_sled": 6, "hdd": 6, "ssd": 6,
+const STOCK := {"ram": 16, "cpu": 2, "nic": 2, "fan": 12,
+	"hdd_sled": 12, "ssd_adapter": 12, "hdd": 12, "ssd": 12,
 	"nvme": 5, "gpu": 6, "psu": 4, "cooler": 2, "paste": 4, "lan_socket": 2, "rails": 5}
 const ROW_STEP := 0.28
 var counts: Array[int] = []
@@ -133,7 +134,11 @@ func _display_part(type: String, pos: Vector3) -> Node3D:
 
 
 func _cell_position(i: int) -> Vector3:
-	return Vector3((i % COLUMNS - 3.5) * 0.525, 0.215 + (i / COLUMNS) * ROW_STEP, 0.09)
+	var x := (i % COLUMNS - 3.5) * 0.525
+	# Keep both low rows on A clear of the bench and the perpendicular cabinet.
+	if shelf_id == "A" and i < COLUMNS * 2:
+		x = -1.76 + (i % COLUMNS) * 0.42
+	return Vector3(x, 0.215 + (i / COLUMNS) * ROW_STEP, 0.09)
 
 
 func _refresh_cell(i: int, highlight := false) -> void:
@@ -188,7 +193,8 @@ func _refresh_cell(i: int, highlight := false) -> void:
 	var tag := Label3D.new()
 	tag.text = _label(type) + (" ×%d" % counts[i] if counts[i] > 1 else "")
 	tag.font_size = 30
-	tag.pixel_size = minf(0.00113, 0.026 / tag.text.length())
+	var label_width := 0.022 if shelf_id == "A" and i < COLUMNS * 2 else 0.026
+	tag.pixel_size = minf(0.00113, label_width / tag.text.length())
 	tag.outline_size = 4
 	tag.position = Vector3(x, y - 0.025, 0.295)
 	tag.modulate = Color(0.77, 0.91, 1.0)

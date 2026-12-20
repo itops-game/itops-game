@@ -116,8 +116,20 @@ func _case(id: String) -> void:
 	_check(server.service_detach_lid() and server.is_lid_open(), "Bench lid: " + id)
 	var spec: Dictionary = Hardware.CASES[id]
 	_check(server.candidate_slots("psu").size() == spec.psus, id + " PSU bays")
-	_check(server.candidate_slots("ssd").size() == spec.ssds, id + " SSD bays")
-	_check(server.candidate_slots("hdd_sled").size() == spec.hdds, id + " HDD bays")
+	_check(server.candidate_slots("hdd_sled").size() == spec.bays, id + " HDD slots")
+	_check(server.candidate_slots("ssd_adapter").size() == spec.bays, id + " SSD slots")
+	for i in spec.bays:
+		var bay := "bay%d" % i
+		for drive in ["hdd22", "ssd8"]:
+			var carrier: String = Hardware.CARRIERS[Hardware.kind(drive)]
+			var wrong := "ssd8" if drive == "hdd22" else "hdd22"
+			_check(not server.install_into(bay, drive), "Bare drive: " + id + bay)
+			_check(server.install_into(bay, carrier), "Carrier: " + id + bay)
+			_check(not server.install_into(bay, wrong), "Wrong carrier: " + id + bay)
+			_check(server.install_into(bay, drive), "Insert: " + drive)
+			_check(not server.install_into(bay, drive), "Occupied: " + bay)
+			_check(server.take_out(bay) == drive, "Drive lost: " + bay)
+			_check(server.take_out(bay) == carrier, "Carrier lost: " + bay)
 	server.install_into("motherboard", "motherboard")
 	server.set_slot_screw("motherboard", 1.0)
 	for i in 16:
@@ -139,25 +151,35 @@ func _case(id: String) -> void:
 					_check(server.candidate_slots(part).is_empty(), id + " clearance " + part)
 					continue
 				slot = "gpu0" if id == "server_gpu" else "pcie"
-			"hdd":
-				slot = "hddbay0"
-				_check(not server.install_into(slot, part), "Missing sled")
-				server.install_into(slot, "hdd_sled")
-			"ssd":
-				slot = "ssd0"
+			"hdd", "ssd":
+				slot = "bay0"
+				server.install_into(slot, Hardware.CARRIERS[kind])
 			"nvme":
 				slot = "nvme"
 			_:
 				continue
 		_check(server.install_into(slot, part) and server.take_out(slot) == part, id + " / " + part)
-		if kind == "hdd":
-			_check(server.take_out(slot) == "hdd_sled", "Sled lost")
+		if kind in Hardware.CARRIERS:
+			_check(server.take_out(slot) == Hardware.CARRIERS[kind], "Carrier lost")
 	if id == "server_gpu":
-		for bay in ["ssd0", "ssd1", "hddbay0", "hddbay1"]:
-			var drive: Dictionary = server._slots[bay]
-			var fan: Dictionary = server._slots.fan0
-			_check(drive.pos.z - drive.hit_size.z / 2 > fan.pos.z + fan.hit_size.z / 2, "Drive crosses fans: " + bay)
-			_check(is_equal_approx(drive.pos.y, server._slots.ssd0.pos.y), "G4 drive row: " + bay)
+		for i in 6:
+			var intake := "intake%d" % i
+			_check(server.take_out(intake) == "fan", "Front fan: " + intake)
+			_check(not server.install_into(intake, "hdd_sled"), "Drive in fan opening")
+			_check(server.install_into(intake, "fan"), "Return fan")
+		_check(server.install_into("cpu", "cpu") and server.apply_paste(), "CPU before GPU")
+		_check(server.install_into("cooler", "cooler"), "Cooler before GPU")
+		_check(not server.install_into("gpu0", "gpu"), "GPU over loose cooler")
+		server.set_slot_screw("cooler", 1.0)
+		_check(server.take_out("ram0") == "ram5_128", "Prepare free DIMM")
+		_check(server.install_into("gpu5", "gpu_px"), "Last GPU slot")
+		for part in ["ram", "cpu", "paste", "cooler"]:
+			_check(server.candidate_slots(part).is_empty() and server.install_block_reason(part) == server.GPU_HINT, "Blocked: " + part)
+		_check(server.take_out("ram1") == "" and server.take_out("cpu") == "", "Hardware under GPU")
+		server.set_slot_screw("cooler", 0.0)
+		_check(server._secured("cooler"), "Unscrewed cooler under GPU")
+		_check(server.take_out("gpu5") == "gpu_px", "Release access")
+		_check(server.install_into("ram0", "ram5_128") and server.install_into("cpu2", "cpu"), "Access restored")
 		_check(server.candidate_slots("gpu_px").size() == 6, "G4 GPU capacity")
 		for i in 6:
 			_check(server.install_into("gpu%d" % i, "gpu_px"), "GPU %d" % i)
@@ -167,6 +189,9 @@ func _case(id: String) -> void:
 		_check(server.install_into("gpu3", "gpu"), "Short GPU replacement")
 		_check(server.installed_total("gb") == 2048, "VRAM counted as RAM")
 		_check(server.installed_total("gb", "gpu") == 416, "GPU VRAM after replacement")
+	_check(server.install_into("nic", "nic") and server.install_into("pcie", "nic"), "Additional NIC")
+	_check(server.lan_port_count() == 5 and not server.install_into("pcie", "nvme_card"), "Shared PCIe slot")
+	_check(server.take_out("pcie") == "nic" and server.lan_port_count() == 3, "Remove extra NIC")
 	_check(server.install_into("pcie", "nvme_card"), "NVMe adapter")
 	for bay in server.M2_SLOTS:
 		_check(server.install_into(bay, "nvme4"), bay)
