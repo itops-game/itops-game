@@ -21,6 +21,12 @@ const BRAND_COLORS := {
 
 # Envelopes in mm include aerials.
 const SEGMENTS := ["Dom", "Mała firma", "Średnia firma", "Duża firma"]
+const ACCESS_POINTS := {
+	"ap_nuvio": {"model": "Nuvio Halo", "wifi": "Wi-Fi 6", "speed": "1", "tier": 0, "diameter": 0.154},
+	"ap_klynt": {"model": "Klynt Wall", "wifi": "Wi-Fi 6", "speed": "2,5", "tier": 1, "diameter": 0.158},
+	"ap_lunera": {"model": "Lunera Arc", "wifi": "Wi-Fi 6E", "speed": "2,5", "tier": 2, "diameter": 0.188},
+	"ap_straton": {"model": "Straton AX7", "wifi": "Wi-Fi 7", "speed": "10", "tier": 3, "diameter": 0.220},
+}
 const NETWORK := {
 	"ups_home": {"kind": "ups", "model": "Voltera V700", "tier": 0, "mm": Vector3(120, 155, 251), "ports": 0, "sfp": 0, "va": 700},
 	"ups_office": {"kind": "ups", "model": "Voltera V15", "tier": 1, "mm": Vector3(438, 85, 365), "ports": 0, "sfp": 0, "va": 1500},
@@ -69,6 +75,12 @@ static func network_brand(id: String) -> String:
 	return NETWORK[id].model.get_slice(" ", 0)
 
 
+static func has_console(id: String) -> bool:
+	if id in ACCESS_POINTS:
+		return ACCESS_POINTS[id].tier == 3
+	return id in NETWORK and (NETWORK[id].tier == 3 or NETWORK[id].kind == "firewall")
+
+
 static func network_specs(id: String) -> String:
 	var spec: Dictionary = NETWORK[id]
 	var suffix := "%d VA" % spec.va if spec.va else "%d×RJ45" % spec.ports
@@ -78,7 +90,7 @@ static func network_specs(id: String) -> String:
 		suffix += " PoE"
 	if id in ["router_home", "mesh"]:
 		suffix += " Wi-Fi 6"
-	return suffix
+	return suffix + (" · CONSOLE" if has_console(id) else "")
 
 
 const CASES := {
@@ -136,7 +148,12 @@ const PARTS := {
 	"gpu_i60": {"kind": "gpu", "label": "Ion P60 · 48 GB pasywna · 182 mm", "gb": 48, "length_mm": 182, "passive": true},
 	"gpu_i100": {"kind": "gpu", "label": "Ion P100 · 96 GB pasywna · 262 mm", "gb": 96, "length_mm": 262, "passive": true},
 	"gpu_i120": {"kind": "gpu", "label": "Ion P120 · 128 GB pasywna · 262 mm", "gb": 128, "length_mm": 262, "passive": true},
-	"nic": {"kind": "nic", "label": "Karta sieciowa · 2× LAN"},
+	"nic": {"kind": "nic", "label": "2× RJ45 · 1 Gb/s", "ports": 2, "connector": "RJ45", "speed": "1"},
+	"nic25": {"kind": "nic", "label": "4× RJ45 · 2,5 Gb/s", "ports": 4, "connector": "RJ45", "speed": "2,5"},
+	"nic10": {"kind": "nic", "label": "2× RJ45 · 10 Gb/s", "ports": 2, "connector": "RJ45", "speed": "10"},
+	"nic_sfp": {"kind": "nic", "label": "2× SFP · 1 Gb/s", "ports": 2, "connector": "SFP", "speed": "1"},
+	"nic_sfp10": {"kind": "nic", "label": "4× SFP+ · 10 Gb/s", "ports": 4, "connector": "SFP+", "speed": "10"},
+	"nic_sfp25": {"kind": "nic", "label": "2× SFP28 · 25 Gb/s", "ports": 2, "connector": "SFP28", "speed": "25"},
 	"fan": {"kind": "fan", "label": "Wentylator"},
 	"cooler": {"kind": "cooler", "brand": "Velqiron", "label": "Velqiron Fin V · pasywne"},
 	"cooler_vfan": {"kind": "cooler", "brand": "Velqiron", "label": "Velqiron Flow V · wentylator"},
@@ -158,6 +175,9 @@ static func is_drive_part(id: String) -> bool:
 
 
 static func label_of(id: String) -> String:
+	if id in ACCESS_POINTS:
+		var ap: Dictionary = ACCESS_POINTS[id]
+		return "AP %s · %s · %s Gb/s PoE" % [ap.model, ap.wifi, ap.speed] + (" · CONSOLE" if has_console(id) else "")
 	if id in NETWORK:
 		var spec: Dictionary = NETWORK[id]
 		return "%s %s · %s" % [NET_NAMES[spec.kind], spec.model, network_specs(id)]

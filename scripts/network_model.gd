@@ -60,6 +60,8 @@ func build(id: String, mounted: bool) -> Node3D:
 		"patch_home", "patch_office", "patch", "patch_core", "k16": _patch()
 		"ups_home", "ups_office", "ups", "ups_core": _ups()
 		_: _appliance(id)
+	if Hardware.has_console(id):
+		_console(id)
 	_flush()
 	return root
 
@@ -153,6 +155,40 @@ func _rj(x: float, y: float, trim: Color, passive := false) -> void:
 	if not passive:
 		_lamp(x - 5.3, y - 5, 2.8, GREEN if port_index % 3 else BLACK, 2.1, 1.1)
 		_lamp(x + 5.3, y - 5, 2.8, ORANGE if port_index % 4 == 1 else BLACK, 2.1, 1.1)
+
+# Serial management jacks are independent of the Ethernet port banks.
+# The shallowest faceplates use a USB-C console.
+func _console(id: String) -> void:
+	var centres := {
+		"router_core": Vector2(-150, 21), "firewall": Vector2(-69, 20),
+		"firewall_core": Vector2(-131, 20), "x16f": Vector2(-20, 21),
+		"ups_core": Vector2(0, 108), "p48": Vector2(-67, 63),
+		"g8": Vector2(39, 20), "g12": Vector2(-61, 20), "f24": Vector2(-44, 20),
+		"firewall_office": Vector2(-26, 16), "safe": Vector2(7, 14),
+		"firewall_home": Vector2(-50, 26), "switch_core": Vector2(-202, 4),
+		"patch_core": Vector2(112, 40),
+	}
+	var pos: Vector2 = centres[id]
+	var x := pos.x
+	var y := pos.y
+	var slim := id in ["firewall_home", "switch_core", "patch_core"]
+	var usb := slim or id in ["safe", "firewall_office"]
+	var depth := 3.0 if id == "p48" else 1.0
+	if usb:
+		_box(x, y, depth, 13, 6, 2, BLUE)
+		_box(x, y, depth + 1, 10, 4, 1, INK)
+		_box(x, y, depth + 1.5, 7, 0.9, 0.5, STEEL)
+	else:
+		_box(x, y, depth, 17, 15, 2.5, BLUE)
+		_box(x, y + 1, depth + 1.5, 13, 9, 1, INK)
+		_box(x, y - 4.5, depth + 1.5, 6, 3, 1, INK)
+		for pin in 8:
+			_box(x - 3.5 + pin, y + 4, depth + 2, 0.55, 2.2, 0.4, GOLD)
+	var label_y := y if slim else y - (6 if usb else 11)
+	var label_x := x + 17 if slim else x
+	_box(label_x, label_y, depth, 19, 5.3, 1.2, INK)
+	_text("CONSOLE", label_x, label_y, depth + 1, 3.65, ICE)
+	body.get_child(-1).name = "Console"
 
 func _fiber(right: float, y: float) -> void:
 	var columns := ceili(spec.sfp / 2.0)
@@ -257,6 +293,10 @@ func _appliance(id: String) -> void:
 		_display(left + 54, cy, 62, "PoE+" if "PoE" in Hardware.network_specs(id) else "LINK", accent)
 		title_x += 46
 		label_width -= 92
+	if id in ["g12", "f24", "x16f", "safe"]:
+		# Reserve space between the model name and the first data port.
+		title_x -= 17
+		label_width = 70
 	var size := minf(12.0, (label_width - 12) / (spec.model.length() * 0.58))
 	_text(spec.model, title_x + 3, title_y + 4, 2.2, size, ink)
 	for i in 4:
@@ -309,8 +349,9 @@ func _router() -> void:
 	else:
 		_shell(WHITE if tier == 2 else STEEL, Color("cdd5de") if tier == 2 else Color("174968"), h)
 		_display(-184, 21, 44, "10G" if tier == 2 else "100G", ICE)
-		_box(-150, 21, 1, 6, 17, 3, BLACK)
-		_box(-150, 21, 2.7, 3, 12, 1, BLUE)
+		if tier == 2:
+			_box(-150, 21, 1, 6, 17, 3, BLACK)
+			_box(-150, 21, 2.7, 3, 12, 1, BLUE)
 	var start: float = [-10, -32, -40, -74][tier]
 	var cy: float = [14, 16, 19, 19][tier]
 	for i in spec.ports:
@@ -354,7 +395,7 @@ func _switch() -> void:
 			y += 7 if i < cols else -7
 		_rj(x, y, STEEL if tier != 1 else GOLD)
 		if tier >= 2 and col % 6 == 0:
-			_text("%02d   —   %02d" % [i + 1, i + 6], x + 37, 38 if i < cols else 4, 1.5, 4.5, BLACK if tier == 2 else WHITE)
+			_text("%02d   —   %02d" % [i + 1, i + 6], x + (55 if tier == 3 and i == cols else 37), 38 if i < cols else 4, 1.5, 4.5, BLACK if tier == 2 else WHITE)
 	if spec.sfp:
 		_fiber(w / 2 - 20, 22 if tier == 3 else h / 2)
 
@@ -364,8 +405,8 @@ func _firewall() -> void:
 	_box(-w / 2 + 8, h / 2, 0.6, 9, h - 1, 1.5, RED)
 	var x0: float = [-6, -7, -37, -108][tier]
 	var cy := h * 0.47
-	var brand_x := (x0 - w / 2) / 2
-	_text(spec.model, brand_x, cy + 5, 1.2, [7, 9, 12, 11][tier], BLACK if tier < 3 else WHITE)
+	var brand_x := (x0 - w / 2) / 2 - (10 if tier == 3 else 0)
+	_text(spec.model, brand_x, cy + (2 if tier == 0 else 5), 1.2, [7, 9, 12, 11][tier], BLACK if tier < 3 else WHITE)
 	for i in 4:
 		_lamp(brand_x + i * 7 - 11, cy - 6, 1, GREEN if i < 2 else RED, 4, 2.5)
 	for i in spec.ports:

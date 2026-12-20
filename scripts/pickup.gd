@@ -18,6 +18,10 @@ func _ready() -> void:
 	if bench_area != Vector2.ZERO:
 		bs.size = Vector3(bench_area.x, 0.045, bench_area.y)
 		col.position.y = 0.0225
+	elif device_type in DeviceFactory.Hardware.ACCESS_POINTS:
+		var width: float = DeviceFactory.Hardware.ACCESS_POINTS[device_type].diameter
+		bs.size = Vector3(width, 0.046, width)
+		col.position.y = 0.023
 	elif device_type in DeviceFactory.Hardware.NETWORK:
 		bs.size = DeviceFactory.Hardware.NETWORK[device_type].mm * 0.001
 		col.position.y = bs.size.y * 0.5
@@ -56,7 +60,10 @@ func _build() -> void:
 		_label = _device_label(device_type)
 	else:
 		var d: Node3D = DeviceFactory.make(device_type)
-		if device_type in DeviceFactory.Hardware.NETWORK:
+		if device_type in DeviceFactory.Hardware.ACCESS_POINTS:
+			d.rotation.x = -PI / 2
+			d.position.y = 0.016
+		elif device_type in DeviceFactory.Hardware.NETWORK:
 			d.position.y = DeviceFactory.Hardware.NETWORK[device_type].mm.y * 0.0005
 		else:
 			d.position.y = 0.105

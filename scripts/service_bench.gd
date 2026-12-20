@@ -2,6 +2,7 @@ extends StaticBody3D
 ## Stół roboczy (strefa serwisowa): połóż tu serwer albo części, otwórz serwer
 ## w trybie serwisowym (widok od góry) i montuj komponenty z blatu.
 
+var tools := preload("res://scripts/toolbox.gd").new()
 var placed_server: Node3D = null
 var part_pickups: Array = []
 
@@ -21,6 +22,9 @@ func _ready() -> void:
 	col.shape = bs
 	col.position = Vector3(-0.35, -0.479, 0)
 	add_child(col)
+	# In front of the lid mat, outside the server and component grid.
+	tools.position = Vector3(0.77, 0.006, 0.411)
+	add_child(tools)
 
 func register_part(p: Node) -> void:
 	if not part_pickups.has(p):

@@ -3,6 +3,7 @@ extends Control
 
 signal pick_requested(pickup: Node)
 signal remove_requested(slot: String)
+signal tool_requested
 signal put_requested
 signal lid_requested
 signal view_requested
@@ -17,6 +18,7 @@ var _count: Label
 var _ports: Label
 var _header: Label
 var _summary: Label
+var _tools: Button
 var _action: Button
 var _cover: Button
 var _view: Button
@@ -29,12 +31,15 @@ func _ready() -> void:
 	var left := _column(false)
 	_count = _label(left, "", MINT, 17)
 	_label(left, "Wybierz część do montażu", TEXT, 13)
+	_tools = _button(left, "Weź śrubokręt z blatu", AMBER)
+	_tools.pressed.connect(func(): tool_requested.emit())
 	_stock = _scroll(left)
 	_action = _button(left, "[Q]  Odłóż na stół", MINT)
 	_action.pressed.connect(func(): put_requested.emit())
 
 	var right := _column(true)
-	_ports = _label(right, "", AMBER, 17)
+	_ports = _label(right, "", AMBER, 14)
+	_ports.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary = _label(right, "", TEXT, 13)
 	_installed = _scroll(right)
 	_view = _button(right, "", MINT)
@@ -138,9 +143,15 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 			child.queue_free()
 	var holding := held != ""
 	var opened: bool = server.is_lid_open()
+	_tools.visible = not bench.tools.taken and server.missing_tool("motherboard")
 	_count.text = "NA STOLE   ·   %d / %d" % [bench.part_pickups.size(), bench.CAPACITY]
 	_header.text = "%s     •     [R]  Demontuj pod kursorem      [Esc]  Wyjdź" % server.label_of(server.case_id).to_upper()
-	_ports.text = "W SERWERZE   ·   %d× LAN" % server.lan_port_count()
+	var ports: Dictionary = server.network_ports()
+	var groups := PackedStringArray()
+	for connector in ports:
+		groups.append("%d× %s" % [ports[connector], connector])
+	_ports.text = "W SERWERZE   ·   LAN ×%d" % server.lan_port_count()
+	_ports.text += "\n" + "  ·  ".join(groups)
 	_summary.text = "%d rdzeni  ·  %d GB RAM\nZasilacze  ·  %d W łącznie" % [server.installed_total("cores"), server.installed_total("gb"), server.installed_total("watts")]
 	var vram: int = server.installed_total("gb", "gpu")
 	if server.case_id == "server_gpu":
@@ -189,7 +200,7 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 		elif id.begins_with("intake"):
 			label = server.target_label(id)
 		elif id in ["nic", "pcie"]:
-			label = ("PCIe" if id == "pcie" else "LAN") + " · " + label
+			label = ("PCIe" if id == "pcie" else "NIC") + " · " + label
 		elif id.begins_with("psu") or id.begins_with("fan"):
 			label = "%02d · %s" % [id.to_int() + 1, label]
 		elif id in server.M2_SLOTS:

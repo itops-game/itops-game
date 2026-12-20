@@ -611,6 +611,8 @@ func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
 	var held: bool = g != null and g.held_device != ""
 	var wheel_hint := "" if wall_mounted else "  |  [F] kółka"
+	if held and g.held_device in Hardware.ACCESS_POINTS:
+		return "Zamocuj AP w uchwycie na ścianie lub suficie"
 	if held and too_deep(g.held_device):
 		return SHALLOW_HINT
 	if held and g.held_device == "side_panel":
@@ -626,7 +628,7 @@ func get_prompt() -> String:
 	if held:
 		if g != null and g.held_device == "rails":
 			if not g.has_screwdriver:
-				return "[E] Potrzebny srubokret do przykrecenia szyn"
+				return "Weź śrubokręt ze stołu roboczego w magazynie"
 			if first_install_slot() < 0:
 				return "%s - brak miejsca na szyny" % rack_name
 			return "[E] Przykreć szyny montażowe w %s" % rack_name
@@ -635,7 +637,7 @@ func get_prompt() -> String:
 				return "Potrzebne szyny i %dU wolnego miejsca od poziomu szyn" % Hardware.units(g.held_device)
 			return "[E] Zamontuj %s na szynach (%d wolne)" % [g.device_label(g.held_device), free_rail_count(g.held_device)]
 		if not g.has_screwdriver:
-			return "[E] Potrzebny srubokret do przykrecenia uszu"
+			return "Weź śrubokręt ze stołu roboczego w magazynie"
 		if first_free_no_rails(g.held_device) < 0:
 			return "Potrzebne %dU obok siebie bez szyn" % Hardware.units(g.held_device)
 		return "[E] Zamontuj %s · %dU" % [g.device_label(g.held_device), Hardware.units(g.held_device)]

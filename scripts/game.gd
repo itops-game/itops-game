@@ -8,7 +8,6 @@ const SocketScript := preload("res://scripts/socket.gd")
 const TrunkingScript := preload("res://scripts/trunking.gd")
 const Hardware := DeviceFactory.Hardware
 const StorageScript := preload("res://scripts/storage.gd")
-const ToolScript := preload("res://scripts/toolbox.gd")
 const RailsSupplyScript := preload("res://scripts/rails_supply.gd")
 const RailsFactory := preload("res://scripts/rails_factory.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
@@ -588,6 +587,17 @@ func _build_office() -> void:
 	_curtain_front(frame)
 	_skirting()
 	_add_ceiling_grid()
+	# Two plates on the outside of the rack room and storage partitions.
+	for z in [-2.49, 2.30]:
+		var plate := DeviceFactory.AccessPoint.new()
+		plate.position = Vector3(-5.4, 2.18, z)
+		plate.rotation.y = PI if z > 0 else 0.0
+		add_child(plate)
+	for pos in [Vector3(-2.2, ROOM_H, 0.9), Vector3(2.2, ROOM_H, -0.9)]:
+		var plate := DeviceFactory.AccessPoint.new()
+		plate.position = pos
+		plate.rotation.x = PI / 2
+		add_child(plate)
 	_add_window_dressing()
 
 	# player's executive office zone
@@ -739,11 +749,6 @@ func _build_server_room() -> void:
 	for i in 4:
 		_add_rack("RACK W%d" % (i + 1), [12, 9, 6, 4][i], -8.5 + 0.9 * i, true)
 
-	var toolbox = ToolScript.new()
-	toolbox.position = Vector3(-6.95, 0.0, -3.15)
-	toolbox.rotation.y = deg_to_rad(28.0)
-	add_child(toolbox)
-
 	var rails_supply = RailsSupplyScript.new()
 	rails_supply.position = Vector3(-4.01, 0.0, -5.38)
 	rails_supply.rotation.y = deg_to_rad(-90.0)
@@ -859,7 +864,7 @@ func _build_storage() -> void:
 	network.rotation.y = -PI * 0.5
 	add_child(network)
 	_add_room_sign("C   /   SIEĆ I UPS", Vector3(-4.10, 2.86, 5.84), -90.0, 1.42)
-	_add_room_sign("MAGAZYN", Vector3(-8.72, 2.62, 5.15), 90.0, 1.25)
+	_add_room_sign("MAGAZYN", Vector3(-8.72, 2.91, 5.15), 90.0, 1.25)
 	_add_storage_details()
 	# modular storage cabinet against the partition (Poly Haven CC0)
 	_add_outlets(Vector3(-8.65, 1.30, 2.52), 180.0, 1.0)
@@ -2391,6 +2396,7 @@ func enter_service_mode(server: Node3D) -> bool:
 	if not is_instance_valid(service_panel):
 		service_panel = ServiceMenu.new()
 		hud_hint.get_parent().add_child(service_panel)
+		service_panel.tool_requested.connect(_service_bench.tools.interact.bind(player))
 		service_panel.pick_requested.connect(_service_pickup_ghost_from_bench)
 		service_panel.remove_requested.connect(_service_remove_to_bench)
 		service_panel.put_requested.connect(_service_put_held_on_bench)
@@ -2976,6 +2982,9 @@ func _service_click(screen_pos: Vector2 = Vector2(-1, -1)) -> void:
 	var bench = _service_bench
 	if server == null or bench == null:
 		return
+	if col == bench.tools:
+		bench.tools.interact(player)
+		return
 	if col in bench.part_pickups:
 		_service_pickup_ghost_from_bench(col)
 		return
@@ -3074,6 +3083,7 @@ func _spawn_held_visual(type: String) -> void:
 	var root := Node3D.new()
 	var target := Vector3(0.03, -0.31, -0.58)
 	var grip: Node3D
+	var edge := 0.0
 	if type in Hardware.CASES:
 		target.y -= 0.025 * (Hardware.units(type) - 1)
 	if type == "rails":
@@ -3103,6 +3113,15 @@ func _spawn_held_visual(type: String) -> void:
 		var cs := 0.55 if type.begins_with("motherboard") else 0.7
 		comp.scale = Vector3(cs, cs, cs)
 		comp.rotation_degrees = Vector3(8.0, -6.0, 0.0)
+		if Hardware.kind(type) == "nic":
+			comp.scale = Vector3.ONE
+			comp.position.y = 0.05
+			comp.rotation_degrees = Vector3(46, 0, 0)
+			grip = Node3D.new()
+			grip.quaternion = comp.quaternion
+			grip.position = comp.position + comp.quaternion * Vector3(0, 0, 0.022)
+			edge = 0.044
+			root.add_child(grip)
 		root.add_child(comp)
 	elif type == "lan_socket":
 		var plate := MeshInstance3D.new()
@@ -3123,10 +3142,21 @@ func _spawn_held_visual(type: String) -> void:
 		var dev: Node3D = DeviceFactory.make(type)
 		dev.scale = Vector3(0.7, 0.7, 0.7)
 		dev.rotation_degrees = Vector3(8.0, -6.0, 0.0)
-		if type in Hardware.NETWORK:
+		if type in Hardware.ACCESS_POINTS:
+			dev.scale = Vector3.ONE
+			dev.rotation_degrees = Vector3(-25, 0, 0)
+			dev.position.y = 0.045
+			var radius: float = Hardware.ACCESS_POINTS[type].diameter * 0.5
+			edge = 0.0635 if type == "ap_klynt" else radius * 0.82
+			grip = Node3D.new()
+			grip.quaternion = dev.quaternion * Quaternion(Vector3.RIGHT, PI / 2)
+			grip.position = dev.position + dev.quaternion * Vector3(0, -radius * 0.56, 0)
+			root.add_child(grip)
+		elif type in Hardware.NETWORK:
 			# Keep the front at a fixed distance and support the actual chassis,
 			# including the small desktop models and the vertical UPS.
 			var size: Vector3 = Hardware.NETWORK[type].mm * 0.0007
+			edge = size.x * 0.5
 			dev.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
 			dev.position = Vector3(0, 0.056, 0.105) - dev.quaternion * Vector3(0, 0, size.z * 0.5)
 			grip = Node3D.new()
@@ -3150,7 +3180,6 @@ func _spawn_held_visual(type: String) -> void:
 	var sleeve := Color(0.17, 0.21, 0.29)
 	for s in [-1.0, 1.0]:
 		if grip:
-			var edge: float = Hardware.NETWORK[type].mm.x * 0.00035
 			_hold_box(grip, Vector3(0.029, 0.056, 0.087), Vector3(s * (edge + 0.014), -0.009, 0), skin)
 			_hold_box(grip, Vector3(0.021, 0.021, 0.059), Vector3(s * (edge + 0.011), 0.021, 0.012), skin_dark)
 			for f in 4:
@@ -3298,13 +3327,13 @@ func request_remove(rack: Node) -> bool:
 			_message("Zdjęto serwer z szafy. Połóż go na stole roboczym [E].")
 			return true
 		if not has_screwdriver:
-			_message("Potrzebny śrubokręt, aby odkręcić urządzenie")
+			_message("Weź śrubokręt ze stołu roboczego w magazynie")
 			return false
 		_begin_service(rack, "ears", rack.last_type, rack.last_slot, rack.last_device)
 		return true
 	if rack.has_any_rails():
 		if not has_screwdriver:
-			_message("Potrzebny śrubokręt, aby odkręcić szyny")
+			_message("Weź śrubokręt ze stołu roboczego w magazynie")
 			return false
 		var slot: int = rack.last_rail_slot
 		var r = rack.rail_slots.get(slot)
@@ -3398,6 +3427,9 @@ func _start_mount_mode(rack: Node) -> void:
 	if held_device in COMPONENT_TYPES:
 		_message("Komponent montuje się w serwerze, nie bezpośrednio w szafie")
 		return
+	if held_device in Hardware.ACCESS_POINTS:
+		_message("Zamocuj AP w uchwycie na ścianie lub suficie")
+		return
 	if held_device not in Hardware.NETWORK and held_device not in Hardware.CASES and held_device != "rails":
 		_message("Tego elementu nie montuje się w szafie")
 		return
@@ -3410,7 +3442,7 @@ func _start_mount_mode(rack: Node) -> void:
 	var slot := -1
 	if kind == "rails":
 		if not has_screwdriver:
-			_message("Potrzebny srubokret - wez go ze skrzynki narzedziowej")
+			_message("Weź śrubokręt ze stołu roboczego w magazynie")
 			return
 		slot = rack.first_install_slot()
 		if slot < 0:
@@ -3423,7 +3455,7 @@ func _start_mount_mode(rack: Node) -> void:
 			return
 	else:
 		if not has_screwdriver:
-			_message("Potrzebny śrubokręt do przykręcenia uchwytów")
+			_message("Weź śrubokręt ze stołu roboczego w magazynie")
 			return
 		slot = rack.first_free_no_rails(held_device)
 		if slot < 0:

@@ -1,85 +1,72 @@
 extends StaticBody3D
-
-const BODY := Color(0.58, 0.12, 0.12)
-const BODY_DARK := Color(0.36, 0.08, 0.08)
-const METAL := Color(0.55, 0.56, 0.59)
-const HANDLE := Color(0.12, 0.12, 0.13)
-
-var on_shelf := false
+## Single tool pickup shared by the 3D workbench and the service view.
 var taken := false
-var _driver: Node3D
+var _driver := Node3D.new()
+var _tag := Label3D.new()
 
 func _ready() -> void:
-	collision_layer = 0 if on_shelf else 1
+	collision_layer = 1
 	collision_mask = 0
-
 	var col := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = Vector3(0.44, 0.24, 0.28)
-	col.shape = bs
-	col.position = Vector3(0, 0.12, 0)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.39, 0.075, 0.14)
+	col.shape = shape
+	col.position.y = 0.036
 	add_child(col)
-
-	# body + lid
-	_part(Vector3(0.44, 0.20, 0.26), Vector3(0, 0.10, 0), BODY)
-	_part(Vector3(0.46, 0.05, 0.28), Vector3(0, 0.225, 0), BODY_DARK)
-	_part(Vector3(0.40, 0.012, 0.04), Vector3(0, 0.256, 0), METAL)
-	for sx in [-0.13, 0.13]:
-		_part(Vector3(0.03, 0.06, 0.30), Vector3(sx, 0.20, 0), METAL)
-	_part(Vector3(0.10, 0.05, 0.035), Vector3(0, 0.255, 0), HANDLE)
-
-	# screwdriver lying on the lid
-	_driver = Node3D.new()
-	_driver.position = Vector3(0.02, 0.295, 0.02)
-	_driver.rotation_degrees = Vector3(0, 24.0, 0)
+	_box(self, Vector3(0.39, 0.013, 0.14), Vector3(0, 0.007, 0), Color("d05222"))
+	_box(self, Vector3(0.38, 0.006, 0.13), Vector3(0, 0.016, 0), Color("202936"))
+	_driver.position = Vector3(-0.02, 0.039, -0.015)
 	add_child(_driver)
-	_part(Vector3(0.115, 0.032, 0.032), Vector3(-0.04, 0, 0), Color(0.85, 0.55, 0.10), _driver)
-	_part(Vector3(0.02, 0.022, 0.022), Vector3(0.022, 0, 0), METAL, _driver)
-	_part(Vector3(0.16, 0.009, 0.009), Vector3(0.11, 0, 0), Color(0.72, 0.73, 0.76), _driver)
-	_part(Vector3(0.03, 0.007, 0.007), Vector3(0.20, 0, 0), Color(0.35, 0.35, 0.38), _driver)
+	_shaft(-0.089, 0.14, 0.022, Color("f39426"))
+	for x in [-0.145, -0.119, -0.095, -0.071, -0.037]:
+		_shaft(x, 0.012, 0.023, Color("253141"))
+	_shaft(-0.014, 0.024, 0.014, Color("96a7b3"))
+	_shaft(0.087, 0.178, 0.005, Color("bdc9d4"))
+	_box(_driver, Vector3(0.019, 0.005, 0.005), Vector3(0.18, 0, 0), Color("475565"))
+	_tag.text = "[E]   ŚRUBOKRĘT"
+	_tag.font_size = 40
+	_tag.pixel_size = 0.00068
+	_tag.position = Vector3(0, 0.023, 0.042)
+	_tag.rotation.x = -PI * 0.4
+	_tag.modulate = Color("ffc362")
+	add_child(_tag)
 
-	if on_shelf:
-		_driver.position = Vector3(-0.055, 0.105, 0.166)
-		_driver.rotation_degrees = Vector3(0, 0, 12.0)
-		return
+func _shaft(x: float, length: float, radius: float, color: Color) -> void:
+	var shape := CylinderMesh.new()
+	shape.height = length
+	shape.top_radius = radius
+	shape.bottom_radius = radius
+	shape.radial_segments = 12
+	_part(_driver, shape, Vector3(x, 0, 0), color).rotation.z = PI / 2
 
-	var lb := Label3D.new()
-	lb.text = "NARZĘDZIA"
-	lb.font_size = 36
-	lb.pixel_size = 0.0018
-	lb.position = Vector3(0, 0.32, 0.20)
-	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lb.modulate = Color(1.0, 0.82, 0.4)
-	add_child(lb)
+func _box(parent: Node, size: Vector3, pos: Vector3, color: Color) -> void:
+	var shape := BoxMesh.new()
+	shape.size = size
+	_part(parent, shape, pos, color)
 
-func _part(size: Vector3, pos: Vector3, color: Color, parent: Node3D = null) -> void:
-	var m := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	m.mesh = b
-	m.position = pos
+func _part(parent: Node, shape: Mesh, pos: Vector3, color: Color) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = shape
+	mesh.position = pos
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.metallic = 0.45
-	mat.roughness = 0.45
-	m.material_override = mat
-	(parent if parent != null else self).add_child(m)
+	mesh.material_override = mat
+	parent.add_child(mesh)
+	return mesh
 
 func get_prompt() -> String:
-	if taken:
-		return "Skrzynka narzędziowa (pusta)"
-	return "[E] Weź śrubokręt"
+	return "Masz już śrubokręt" if taken else "[E] Weź śrubokręt z blatu"
 
 func interact(_actor: Node) -> void:
-	if taken:
+	var game := get_tree().get_first_node_in_group("game")
+	if taken or game == null or game.has_screwdriver:
 		return
 	taken = true
-	if is_instance_valid(_driver):
-		_driver.visible = false
-	var g := get_tree().get_first_node_in_group("game")
-	if g:
-		g.has_screwdriver = true
-		if g.has_method("_message"):
-			g._message("Masz śrubokręt")
-		if g.has_method("_update_held"):
-			g._update_held()
+	_driver.hide()
+	_tag.text = "NARZĘDZIA"
+	collision_layer = 0
+	game.has_screwdriver = true
+	game._update_held()
+	if game.service_active:
+		game._update_service_hud()
+	game._message("Masz śrubokręt")

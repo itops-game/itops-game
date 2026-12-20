@@ -10,7 +10,7 @@ var deck_scale := 1.0
 
 const BENCH_HINT := "Pokrywę można zdjąć tylko na stole roboczym"
 const GPU_HINT := "Najpierw wyjmij wszystkie karty graficzne z G4"
-const TOOL_HINT := "Najpierw weź śrubokręt z czerwonej skrzynki w magazynie"
+const TOOL_HINT := "Najpierw weź śrubokręt ze stołu roboczego w magazynie"
 const DIMM_OFFSETS := [-0.072, -0.064, -0.056, -0.048, 0.048, 0.056, 0.064, 0.072]
 const M2_SLOTS := ["m2_0", "m2_1", "m2_2", "m2_3"]
 const CPU_COOLERS := {"cpu": "cooler", "cpu2": "cooler2"}
@@ -113,7 +113,7 @@ static func make_component_visual(t: String) -> Node3D:
 		"ram":
 			_comp_ram(root)
 		"nic":
-			_comp_nic(root)
+			_comp_nic(root, t)
 		"psu", "psu1":
 			_comp_psu(root)
 		"fan":
@@ -242,20 +242,52 @@ static func _comp_psu(root: Node3D) -> void:
 			_cyl(root, 0.0035, 0.002, Vector3(cx, 0.0385, cz), Color(0.35, 0.36, 0.39), Vector3.ZERO, 8, 0.7, 0.35)
 
 
-static func _comp_nic(root: Node3D) -> void:
-	# riser posts + horizontal card + rear bracket
-	for px in [-0.04, 0.04]:
-		for pz in [-0.06, 0.06]:
-			_box(root, Vector3(0.008, 0.012, 0.008), Vector3(px, 0.006, pz), Color(0.45, 0.46, 0.48), 0.6, 0.4)
-	var pcb_col := Color(0.05, 0.16, 0.30)
-	_box(root, Vector3(0.11, 0.003, 0.16), Vector3(0, 0.014, 0), pcb_col, 0.2, 0.5)
-	_box(root, Vector3(0.11, 0.034, 0.003), Vector3(0, 0.017, -0.0815), Color(0.55, 0.56, 0.58), 0.7, 0.35)
-	for px in [-0.026, 0.026]:
-		_box(root, Vector3(0.016, 0.013, 0.006), Vector3(px, 0.018, -0.084), Color(0.05, 0.05, 0.06), 0.2, 0.5)
-		_box(root, Vector3(0.003, 0.003, 0.002), Vector3(px - 0.005, 0.026, -0.087), Color(0.15, 0.9, 0.35), 0.1, 0.5, Color(0.15, 0.9, 0.35))
-		_box(root, Vector3(0.003, 0.003, 0.002), Vector3(px + 0.005, 0.026, -0.087), Color(0.15, 0.9, 0.35), 0.1, 0.5, Color(1.0, 0.65, 0.15))
-	_box(root, Vector3(0.035, 0.008, 0.035), Vector3(-0.02, 0.020, 0.01), Color(0.08, 0.08, 0.10), 0.3, 0.5)
-
+static func _comp_nic(root: Node3D, id: String) -> void:
+	var spec: Dictionary = Hardware.PARTS[id]
+	var copper: bool = spec.connector == "RJ45"
+	var accent: Color = {"nic": Color("40da9a"), "nic25": Color("ffc348"), "nic10": Color("ff814b"),
+		"nic_sfp": Color("53cde9"), "nic_sfp10": Color("539bff"), "nic_sfp25": Color("b497ff")}[id]
+	var steel := Color("9ba9b7")
+	var dark := Color("101822")
+	_box(root, Vector3(0.088, 0.002, 0.145), Vector3(0, 0.004, -0.003), Color("10554c") if copper else Color("12395c"))
+	_box(root, Vector3(0.091, 0.025, 0.003), Vector3(0, 0.012, -0.0785), steel, 0.65)
+	_box(root, Vector3(0.003, 0.001, 0.060), Vector3(0.045, 0.004, 0.013), Color("d9a64a"))
+	for i in spec.ports:
+		var x: float = (i - (spec.ports - 1) * 0.5) * 0.020
+		var port := Node3D.new()
+		port.name = spec.connector + str(i + 1)
+		port.position = Vector3(x, 0.013, -0.081)
+		root.add_child(port)
+		if copper:
+			_box(port, Vector3(0.017, 0.015, 0.023), Vector3(0, 0, 0.009), Color("42515d"))
+			_box(port, Vector3(0.013, 0.009, 0.001), Vector3(0, 0.001, -0.003), dark)
+			_box(port, Vector3(0.006, 0.003, 0.001), Vector3(0, -0.004, -0.003), dark)
+			for pin in 8:
+				_box(port, Vector3(0.00055, 0.002, 0.0004), Vector3((pin - 3.5) * 0.0012, 0.004, -0.0035), Color("eeb958"))
+		else:
+			_box(port, Vector3(0.016, 0.011, 0.047), Vector3(0, -0.001, 0.019), steel, 0.6)
+			_box(port, Vector3(0.014, 0.008, 0.001), Vector3(0, -0.001, -0.005), dark)
+			_box(port, Vector3(0.012, 0.001, 0.001), Vector3(0, -0.004, -0.0055), accent)
+			for vent in 4:
+				_box(port, Vector3(0.009, 0.0005, 0.002), Vector3(0, 0.0045, 0.013 + vent * 0.006), dark)
+		_box(port, Vector3(0.006, 0.0017, 0.002), Vector3(0, 0.009, 0), accent, 0.1, 0.5, accent)
+	# Finned controller and printed speed strip face the service camera.
+	_box(root, Vector3(0.052, 0.004, 0.045), Vector3(-0.006, 0.008, -0.002), dark)
+	for fin in 10:
+		_box(root, Vector3(0.0022, 0.008, 0.043), Vector3(-0.029 + fin * 0.005, 0.013, -0.002), steel if copper else dark, 0.4)
+	for i in 3:
+		_box(root, Vector3(0.012, 0.003, 0.012), Vector3(0.032, 0.007, -0.017 + i * 0.017), dark)
+	_box(root, Vector3(0.079, 0.002, 0.024), Vector3(0, 0.006, 0.048), dark)
+	_box(root, Vector3(0.079, 0.002, 0.003), Vector3(0, 0.006, 0.061), accent)
+	var label := Label3D.new()
+	label.text = "%d× %s   %sG" % [spec.ports, spec.connector, spec.speed]
+	label.rotation.x = -PI / 2
+	label.position = Vector3(0, 0.0075, 0.048)
+	label.font_size = 44
+	label.pixel_size = 0.0002
+	label.outline_size = 0
+	label.modulate = accent
+	root.add_child(label)
 
 
 static func _comp_ssd(root: Node3D) -> void:
@@ -491,7 +523,7 @@ func component_rotation(id: String) -> float:
 
 
 func component_offset(id: String, type: String) -> Vector3:
-	if id == "pcie" and type == "nic":
+	if id == "pcie" and Hardware.kind(type) == "nic":
 		return Vector3(0, 0, -0.022)
 	if id.begins_with("bay") and Hardware.kind(type) == "ssd":
 		return Vector3(0, 0, -0.023)
@@ -693,7 +725,20 @@ func _secured(id: String) -> bool:
 
 
 func lan_port_count() -> int:
-	return 1 + (2 if _occupied("nic") else 0) + (2 if _slots.pcie.comp == "nic" else 0)
+	var total := 0
+	for count in network_ports().values():
+		total += count
+	return total
+
+
+func network_ports() -> Dictionary:
+	var counts := {"RJ45": 1}
+	for slot in ["nic", "pcie"]:
+		var id: String = _slots[slot].comp
+		if Hardware.kind(id) == "nic":
+			var spec: Dictionary = Hardware.PARTS[id]
+			counts[spec.connector] = counts.get(spec.connector, 0) + spec.ports
+	return counts
 
 
 func gpu_count() -> int:
@@ -761,6 +806,8 @@ func _required(id: String) -> String:
 		return "RAM DDR%d" % _board().get("ddr", 0)
 	if id == "motherboard":
 		return "Płyta Velqiron lub Orvexa"
+	if id == "nic":
+		return "Karta sieciowa"
 	if id == "pcie":
 		return "Karta LAN lub NVMe" if case_id in ["server1", "server_gpu"] else "GPU 182 mm, karta LAN lub NVMe"
 	if id.begins_with("gpu"):
@@ -779,7 +826,7 @@ func _accepts(slot_id: String, t: String) -> bool:
 	if slot_id.begins_with("ram"):
 		return part.kind == "ram" and part.ddr == _board().get("ddr")
 	if slot_id == "pcie":
-		return t in ["nic", "nvme_card"] or (part.kind == "gpu" and part.length_mm == 182 and case_id not in ["server1", "server_gpu"])
+		return part.kind in ["nic", "nvme_card"] or (part.kind == "gpu" and part.length_mm == 182 and case_id not in ["server1", "server_gpu"])
 	return part.kind == _slots[slot_id].accept
 
 
@@ -953,6 +1000,8 @@ func _slot_label(id: String) -> String:
 		return "PSU"
 	if id in CPU_COOLERS or id.begins_with("cooler"):
 		return target_label(id)
+	if id == "nic":
+		return "Karta sieciowa"
 	if id == "pcie":
 		return "PCIe"
 	if id.begins_with("gpu"):

@@ -1,7 +1,6 @@
 extends StaticBody3D
 
 const DeviceFactory := preload("res://scripts/device_factory.gd")
-const ToolScript := preload("res://scripts/toolbox.gd")
 const RailsFactory := preload("res://scripts/rails_factory.gd")
 
 var columns := 8
@@ -12,19 +11,20 @@ const Hardware := DeviceFactory.Hardware
 var shelf_id := "A"
 var items: Array[String] = [
 	"server1", "server", "server3", "server4", "router", "server_gpu", "rails", "ssd_adapter",
-	"switch", "patch", "lan_socket", "nic", "nvme_card", "fan", "hdd_sled", "toolbox",
+	"switch", "patch", "lan_socket", "nic", "nvme_card", "fan", "hdd_sled", "nic25",
 	"hdd4", "hdd", "hdd22", "ssd1", "ssd", "ssd8", "paste", "nvme",
 	"motherboard_v4", "cpu_v16", "cpu_v24", "ram4_16", "ram4_32", "ram4_64", "psu", "psu1200",
 	"motherboard", "cpu", "cpu_v48", "ram", "ram5_64", "ram5_128", "psu1600", "psu2400",
 	"motherboard_o4", "cpu_o24", "cpu_o32", "cooler_ox", "cooler_ofan", "cooler", "cooler_vfan", "nvme1",
 	"motherboard_amd", "cpu_amd", "cpu_o96", "gpu", "gpu_p", "gpu_x", "gpu_px", "nvme4",
 	"gpu_v50", "gpu_v60", "gpu_v80", "gpu_v100", "gpu_i20", "gpu_i60", "gpu_i100", "gpu_i120",
+	"ap_nuvio", "ap_klynt", "ap_lunera", "ap_straton", "nic10", "nic_sfp", "nic_sfp10", "nic_sfp25",
 ]
 # A stack contains identical, interchangeable parts. Assembled servers always get a separate cell.
 const STOCK := {"ram": 16, "cpu": 2, "nic": 2, "fan": 12,
 	"hdd_sled": 12, "ssd_adapter": 12, "hdd": 12, "ssd": 12,
 	"nvme": 5, "gpu": 6, "psu": 4, "cooler": 2, "paste": 4, "lan_socket": 2, "rails": 5}
-var row_step := 0.28
+var row_step := 0.265
 var counts: Array[int] = []
 var _tags: Array[Label3D] = []
 var _stored_servers := {}
@@ -170,12 +170,14 @@ func _display_network(type: String, pos: Vector3) -> Node3D:
 # Fit the tilted model above the shelf lip using its actual mesh bounds.
 func _display_part(type: String, pos: Vector3) -> Node3D:
 	var stand := Node3D.new()
-	stand.position = pos + Vector3(0, 0.095, 0.091 if Hardware.kind(type) == "gpu" else 0.025)
+	stand.position = pos + Vector3(0, 0.095, 0.091 if Hardware.kind(type) in ["gpu", "nic"] else 0.025)
 	_item_root.add_child(stand)
 	var comp := DeviceFactory.make_component(type)
 	stand.add_child(comp)
 	comp.rotation_degrees.x = 102.0 if Hardware.kind(type) == "gpu" else 57.0
-	if Hardware.kind(type) in ["ram", "nvme", "nic", "gpu", "nvme_card"]:
+	if Hardware.kind(type) == "nic":
+		comp.rotation_degrees.x = 97
+	elif Hardware.kind(type) in ["ram", "nvme", "gpu", "nvme_card"]:
 		comp.rotate_object_local(Vector3.UP, PI * 0.5)
 	if Hardware.kind(type) == "ram":
 		comp.rotate_object_local(Vector3.BACK, PI * 0.5)
@@ -221,9 +223,11 @@ func _refresh_cell(i: int, highlight := false) -> void:
 		node = Node3D.new()
 		node.position = pos + Vector3.UP * 0.095
 		_item_root.add_child(node)
-	elif type == "toolbox":
-		node = _build_toolbox(pos)
-		node.scale = Vector3.ONE * 0.80
+	elif type in Hardware.ACCESS_POINTS:
+		node = DeviceFactory.make(type)
+		node.position = pos + Vector3(0, 0.088, 0.106)
+		node.scale = Vector3.ONE * (0.18 / Hardware.ACCESS_POINTS[type].diameter)
+		_item_root.add_child(node)
 	elif type == "rails":
 		var r: Node3D = RailsFactory.make()
 		r.position = Vector3(x, y + 0.035, z)
@@ -265,6 +269,12 @@ func _refresh_cell(i: int, highlight := false) -> void:
 		if counts[i] > 1:
 			tag.text += " ×%d" % counts[i]
 		tag.modulate = Hardware.BRAND_COLORS[Hardware.network_brand(type)]
+	if type in Hardware.ACCESS_POINTS:
+		tag.text = "AP " + Hardware.ACCESS_POINTS[type].model
+		if counts[i] > 1:
+			tag.text += " ×%d" % counts[i]
+	elif Hardware.kind(type) == "nic":
+		tag.text = "NIC " + tag.text
 	tag.font_size = 30
 	var label_width := 0.022 if shelf_id == "A" and i < columns * 2 else 0.026
 	tag.pixel_size = minf(0.00113, label_width / tag.text.length())
@@ -290,22 +300,12 @@ func _refresh_cell(i: int, highlight := false) -> void:
 		pulse.tween_property(tag, "modulate", color, 0.45)
 
 
-func _build_toolbox(pos: Vector3) -> Node3D:
-	var box := ToolScript.new()
-	box.on_shelf = true
-	box.position = pos
-	_item_root.add_child(box)
-	return box
-
-
 func _label(t: String) -> String:
 	match t:
 		"":
 			return "— wolne —"
 		"rails":
 			return "Szyny montażowe"
-		"toolbox":
-			return "Śrubokręt"
 		"lan_socket":
 			return "Gniazdo LAN 2×RJ45"
 	return DeviceFactory.ServerUnitScript.label_of(t)
@@ -349,15 +349,15 @@ func get_prompt() -> String:
 	if g.held_device != "":
 		var target := _aimed_index(true)
 		if target < 0:
-			return "Sprzęt serwerowy odłóż na A lub B" if shelf_id == "C" else "Brak wolnych miejsc na półkach"
+			return "Części i punkty dostępowe odłóż na regał A lub B" if shelf_id == "C" else "Brak wolnych miejsc na półkach"
 		return "[E / Q] Odłóż %s  ·  %s" % [g.device_label(g.held_device), _address(target)]
 	if not _any_items():
 		return "Półki magazynowe (puste)"
 	var idx := _aimed_index()
 	if idx < 0 or items[idx] == "":
 		return "Wyceluj w przedmiot i naciśnij [E], aby go wziąć"
-	if items[idx] == "toolbox" and g.has_screwdriver:
-		return "Masz już śrubokręt"
+	if items[idx] in Hardware.ACCESS_POINTS:
+		return "[E] Weź %s · %s" % [_label(items[idx]), Hardware.SEGMENTS[Hardware.ACCESS_POINTS[items[idx]].tier]]
 	if items[idx] in Hardware.NETWORK:
 		var spec: Dictionary = Hardware.NETWORK[items[idx]]
 		return "[E] Weź %s · %s · %dU" % [_label(items[idx]), Hardware.SEGMENTS[spec.tier], Hardware.units(items[idx])]
@@ -374,7 +374,7 @@ func interact(_actor: Node) -> void:
 		var t: String = g.held_device
 		var free_idx := _aimed_index(true)
 		if free_idx < 0:
-			g._message("Sprzęt serwerowy odłóż na A lub B" if shelf_id == "C" else "Brak miejsca na półce")
+			g._message("Części i punkty dostępowe odłóż na regał A lub B" if shelf_id == "C" else "Brak miejsca na półce")
 			return
 		items[free_idx] = t
 		counts[free_idx] += 1
@@ -394,26 +394,18 @@ func interact(_actor: Node) -> void:
 		g._message("Nie celujesz w żaden przedmiot")
 		return
 	var type: String = items[idx]
-	if type == "toolbox" and g.has_screwdriver:
-		g._message("Masz już śrubokręt")
-		return
 	counts[idx] -= 1
 	if counts[idx] == 0:
 		items[idx] = ""
-	if type == "toolbox":
-		g.has_screwdriver = true
-		g._update_held()
-		g._message("Masz śrubokręt")
-	else:
-		if type in Hardware.CASES:
-			g._held_server_node = _stored_servers.get(idx)
-			_stored_servers.erase(idx)
-			if is_instance_valid(g._held_server_node):
-				g._held_server_node.scale = Vector3.ONE
-				g._carry_server(g._held_server_node)
-		g.held_device = type
-		g._update_held()
-		g._message("Wziąłeś z magazynu: %s" % _label(type))
+	if type in Hardware.CASES:
+		g._held_server_node = _stored_servers.get(idx)
+		_stored_servers.erase(idx)
+		if is_instance_valid(g._held_server_node):
+			g._held_server_node.scale = Vector3.ONE
+			g._carry_server(g._held_server_node)
+	g.held_device = type
+	g._update_held()
+	g._message("Wziąłeś z magazynu: %s" % _label(type))
 	_refresh_cell(idx)
 
 

@@ -19,6 +19,12 @@ func _check(condition: bool, description: String) -> void:
 
 func _run() -> void:
 	var shelf := Storage.new()
+	_check("toolbox" not in shelf.items, "Tools belong on the workbench")
+	for id in Hardware.ACCESS_POINTS:
+		_check(id in shelf.items, "AP missing from inventory: " + id)
+		var ap := Factory.make(id)
+		_check(ap.has_node("Console") == (Hardware.ACCESS_POINTS[id].tier == 3), "AP console: " + id)
+		ap.free()
 	for id in Hardware.PARTS:
 		_check(id in shelf.items, "Missing from inventory: " + id)
 		var model := Factory.make_component(id)
@@ -51,6 +57,7 @@ func _run() -> void:
 	_rack_sizes()
 	_network_devices()
 	_occupied_holes()
+	_network_expansion()
 	print("[HARDWARE] failures = ", failures)
 	quit(1 if failures else 0)
 
@@ -297,6 +304,8 @@ func _network_devices() -> void:
 		_check(Hardware.label_of(id).contains(spec.model), "Device label: " + id)
 		tiers[spec.kind] = tiers.get(spec.kind, 0) | (1 << spec.tier)
 		var loose := Factory.make(id)
+		var console: bool = spec.kind == "firewall" or spec.tier == 3
+		_check(loose.has_node("Chassis/Console") == console, "Console port: " + id)
 		_check(loose.has_node("Chassis/case") and loose.has_node("Chassis/metal"), "Geometry: " + id)
 		_check(loose.get_child_count() == 1, "Loose device with rack fittings: " + id)
 		loose.free()
@@ -362,3 +371,31 @@ func _occupied_holes() -> void:
 	_check_holes(rack, "Rear", 9)
 	_check(rack._unit_labels[1][0].visible, "U2 restored")
 	rack.free()
+
+func _network_expansion() -> void:
+	var bench := Bench.new()
+	root.add_child(bench)
+	var server = Factory.make("server_gpu")
+	bench.add_child(server)
+	bench.placed_server = server
+	server.service_detach_lid()
+	_check(server.install_into("motherboard", "motherboard"), "GPU server board")
+	server.set_slot_screw("motherboard", 1.0)
+	for id in Hardware.PARTS:
+		if Hardware.kind(id) != "nic":
+			continue
+		var spec: Dictionary = Hardware.PARTS[id]
+		var card := Factory.make_component(id)
+		var ports := card.find_children(spec.connector + "*", "Node3D", false, false)
+		_check(ports.size() == spec.ports, "Physical ports: " + id)
+		card.free()
+		for slot in ["nic", "pcie"]:
+			_check(server.install_into(slot, id), slot + " rejects " + id)
+			_check(server.lan_port_count() == 1 + spec.ports, "LAN count: " + id)
+			_check(server.take_out(slot) == id, "Cannot remove " + id)
+			_check(server.network_ports() == {"RJ45": 1}, "Stale port count: " + id)
+	_check(server.install_into("nic", "nic25"), "Copper NIC")
+	_check(server.install_into("pcie", "nic_sfp10"), "Second NIC")
+	_check(server.network_ports() == {"RJ45": 5, "SFP+": 4}, "Mixed port types")
+	_check(server.lan_port_count() == 9, "Mixed port count")
+	bench.free()

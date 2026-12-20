@@ -4,7 +4,6 @@ const R2_PATH := "res://assets/models/ITOPS-R2.glb"
 const KIT := "res://assets/models/Hardware.glb"
 const LEGACY := {
 	"fan": [R2_PATH, "Fan_1"],
-	"nic": [R2_PATH, "NIC"],
 	"hdd_sled": [R2_PATH, "Tray_1"],
 	"nvme_card": ["res://assets/models/NVMeCard.glb", "NVMeCard"],
 }

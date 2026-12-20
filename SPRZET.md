@@ -1,10 +1,10 @@
 # Składanie serwera
 
-W magazynie szafki **A** i **B** mieszczą części serwerowe, a regał **C** zawiera sprzęt sieciowy i UPS-y. Szafki A i B mają niezależne zapasy, w tym po sześć sztuk każdej karty graficznej i po dwie sztuki każdego chłodzenia.
+W magazynie szafki **A** i **B** mieszczą części serwerowe i punkty dostępowe Wi-Fi, a regał **C** zawiera sprzęt sieciowy i UPS-y. Szafki A i B mają niezależne zapasy, w tym po sześć sztuk każdej karty graficznej i po dwie sztuki każdego chłodzenia.
 
 Wybierz obudowę i przenieś ją na stół roboczy. Klawisz **E** służy do podnoszenia i odkładania. Na półkach liczba po znaku × oznacza liczbę dostępnych sztuk. Pokrywę zdejmiesz tylko na stole roboczym. Jeśli serwer jest w szafie, wysuń go klawiszem **E**, zdejmij klawiszem **R** i połóż na stole. Na podłodze **E** podnosi cały serwer.
 
-Do płyty głównej i chłodzeń CPU weź śrubokręt z czerwonej skrzynki. Zasilacze wsuwasz i wyjmujesz bez narzędzi we wszystkich obudowach.
+Śrubokręt leży na pomarańczowej tacce przy prawej przedniej krawędzi stołu roboczego w magazynie. Wyceluj w niego i naciśnij **E** lub wybierz **Weź śrubokręt z blatu** w panelu serwisowym. Przyda się do przykręcania płyty głównej, chłodzeń CPU, szyn i uchwytów urządzeń. Zasilacze wsuwasz i wyjmujesz bez narzędzi we wszystkich obudowach.
 
 ## Płyty, procesory i pamięć
 
@@ -42,7 +42,7 @@ Do demontażu użyj **R** nad częścią lub kliknij jej nazwę na liście po pr
 | 4U R4 Vault | 4 | 12 | 1 × 182 mm |
 | 4U G4 GPU | 4 | 4 | 6 × 182 lub 262 mm |
 
-Wszystkie karty mają pełną wysokość. Znajdziesz je na dwóch najwyższych półkach każdej szafki. Panel serwisowy podaje sumę VRAM zamontowanych kart.
+Wszystkie karty mają pełną wysokość. Znajdziesz je na dwóch półkach pod punktami dostępowymi w szafkach A i B. Panel serwisowy podaje sumę VRAM zamontowanych kart.
 
 | Długość | Vela z wentylatorami | Ion z chłodzeniem pasywnym |
 |---|---|---|
@@ -51,7 +51,20 @@ Wszystkie karty mają pełną wysokość. Znajdziesz je na dwóch najwyższych p
 
 G4 ma sześć fabrycznie zamontowanych wentylatorów pod czterema zatokami oraz sześć miejsc na wentylatory wewnątrz. Przed założeniem GPU zamontuj procesory, nałóż pastę, przykręć chłodzenia i włóż RAM. Żeby zmienić te części, wyjmij wszystkie karty graficzne z G4.
 
-Każdy serwer ma jeden wbudowany port LAN i osobne miejsce na kartę sieciową z dwoma portami. W dodatkowym gnieździe PCIe można zamontować drugą kartę sieciową (łącznie pięć portów LAN) albo kartę na cztery dyski NVMe. W R2, R3 i R4 gniazdo PCIe przyjmuje również krótką kartę graficzną. G4 ma osobne miejsca na sześć GPU. Po wybraniu karty LAN, karty NVMe lub dysku M.2 możesz kliknąć gniazdo w panelu po prawej.
+## Karty sieciowe i PCIe
+
+Każdy serwer ma jeden wbudowany port RJ45 i osobne miejsce na kartę sieciową. Panel serwisowy zlicza porty według rodzaju złącza. W szafkach A i B są po dwie sztuki każdego wariantu.
+
+| Złącze | Liczba portów | Prędkość jednego portu |
+|---|---|---|
+| RJ45 | 2 | 1 Gb/s |
+| RJ45 | 4 | 2,5 Gb/s |
+| RJ45 | 2 | 10 Gb/s |
+| SFP | 2 | 1 Gb/s |
+| SFP+ | 4 | 10 Gb/s |
+| SFP28 | 2 | 25 Gb/s |
+
+W dodatkowym gnieździe PCIe można zamontować drugą kartę sieciową (łącznie do dziewięciu portów) albo kartę na cztery dyski NVMe. W R2, R3 i R4 gniazdo PCIe przyjmuje również krótką kartę graficzną. G4 ma osobne miejsca na sześć GPU. Po wybraniu karty LAN, karty NVMe lub dysku M.2 możesz kliknąć gniazdo w panelu po prawej.
 
 Zasilacze mają 800, 1200, 1600 lub 2400 W. Panel pokazuje sumę mocy znamionowych. Gra nie oblicza poboru prądu ani rezerwy mocy.
 
@@ -68,6 +81,19 @@ Dyski M.2 NVMe montuje się bez sanek i adapterów 2,5″.
 | Core · niebieska | 4 TB SATA | 960 GB SATA | 1 TB PCIe 4.0 |
 | Vault · czerwona | 12 TB SAS | 3,84 TB SAS | 2 TB PCIe 4.0 |
 | Apex · złota | 22 TB SAS | 7,68 TB SAS | 4 TB PCIe 5.0 |
+
+## Punkty dostępowe Wi-Fi
+
+Na najwyższej półce szafek **A** i **B** znajdziesz cztery modele z wejściem PoE.
+
+| Model | Wi-Fi | Port RJ45 |
+|---|---|---|
+| Nuvio Halo | 6 | 1 Gb/s |
+| Klynt Wall | 6 | 2,5 Gb/s |
+| Lunera Arc | 6E | 2,5 Gb/s |
+| Straton AX7 | 7 | 10 Gb/s |
+
+Weź urządzenie i wyceluj w okrągły uchwyt z napisem **AP**. Dwa uchwyty są na zewnętrznych ścianach serwerowni i magazynu, a dwa na suficie biura. Naciśnij **E**, żeby zatrzasnąć urządzenie w uchwycie. Aby je zdjąć, zwolnij ręce i naciśnij **R**.
 
 ## Regał C · sprzęt sieciowy i UPS-y
 
@@ -90,7 +116,7 @@ Gra dodaje półkę montażową do modeli biurkowych. Wybierz wolne miejsca bez 
 
 Większość urządzeń zajmuje 1U. Patch panel K48, switch P48 i UPS-y V15 oraz V30 zajmują 2U. Router Mesh i UPS V60 wymagają 3U. Anteny routera Nuvio Air i pionowa obudowa UPS-a V700 wymagają po 4U. W szafach 4U i 6U mieszczą się wszystkie modele poza głębokimi V30 i V60.
 
-Diody, ekrany i oznaczenia portów są elementami modeli 3D. Gra nie symuluje przepływu danych, filtrowania ruchu ani pracy baterii.
+Wszystkie firewalle i modele sieciowe dla dużych firm, w tym AP Straton AX7, mają niebieskie złącze **CONSOLE**. W zależności od modelu jest to port szeregowy RJ45 lub USB-C. Port konsolowy nie zwiększa liczby portów LAN. Gra pokazuje złącza i oznaczenia na modelach 3D. Nie symuluje terminala, przepływu danych, zasięgu Wi-Fi, zasilania PoE ani pracy baterii.
 
 ## Szafy rack 19″ w serwerowni
 
@@ -102,7 +128,7 @@ Diody, ekrany i oznaczenia portów są elementami modeli 3D. Gra nie symuluje pr
 
 Wózek z szynami stoi przy prawej ścianie. Tylko szafy stojące można wysuwać na kółkach klawiszem **F**.
 
-Otwórz drzwi i weź śrubokręt ze skrzynki. Wysokość montażu wybierzesz kółkiem myszy lub klawiszami **W** i **S**. Zatwierdź pozycję klawiszem **E**. Przytrzymaj **E** lub lewy przycisk myszy, żeby dokręcić śruby po lewej, a potem po prawej stronie.
+Weź śrubokręt ze stołu roboczego w magazynie i otwórz drzwi szafy. Wysokość montażu wybierzesz kółkiem myszy lub klawiszami **W** i **S**. Zatwierdź pozycję klawiszem **E**. Przytrzymaj **E** lub lewy przycisk myszy, żeby dokręcić śruby po lewej, a potem po prawej stronie.
 
 Poziom szyn wyznacza dolną krawędź serwera. Dla 4U na szynach U12 zostaw wolne U12–U15. Przy wyborze pozycji gra pomija miejsca, w których obudowa kolidowałaby z innym sprzętem lub szynami.
 
