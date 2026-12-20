@@ -8,12 +8,16 @@ W magazynie wybierz **regał A** z gotowymi komputerami OEM i częściami zamien
 
 | Model | Płyta i podstawka | CPU | RAM | Zasilacz | Dyski i grafika |
 |---|---|---|---|---|---|
-| Deltor Office 410 | DV4 | V460, 4 rdzenie | 2 × 8 GB DDR4 | Deltor 410, 350 W | M.2 512 GB |
-| Deltor Office 510 | DV5 | V580, 8 rdzeni | 2 × 16 GB DDR5 | Deltor 510, 500 W | M.2 512 GB, SSD 1 TB, D6 6 GB |
-| Havron Desk 440 | HO4 | O460, 4 rdzenie | 2 × 8 GB DDR4 | Havron 440, 350 W | M.2 512 GB |
-| Havron Desk 540 | HO5 | O580, 8 rdzeni | 2 × 16 GB DDR5 | Havron 540, 500 W | M.2 512 GB, SSD 1 TB, H8 8 GB |
+| Deltor Office 410 | DV4 / VL4 | V460, 4 rdzenie | 2 × 8 GB DDR4 | Deltor 410, 350 W | M.2 512 GB |
+| Deltor Office 510 | DV5 / VL5 | V580, 8 rdzeni | 2 × 16 GB DDR5 | Deltor 510, 500 W | M.2 512 GB, SSD 1 TB, D6 6 GB |
+| Havron Desk 440 | HO4 / OM4 | O460, 4 rdzenie | 2 × 8 GB DDR4 | Havron 440, 350 W | M.2 512 GB |
+| Havron Desk 540 | HO5 / OM5 | O580, 8 rdzeni | 2 × 16 GB DDR5 | Havron 540, 500 W | M.2 512 GB, SSD 1 TB, H8 8 GB |
 
-Każdy komputer OEM przyjmuje wyłącznie części swojej marki. Płyta, zasilacz, procesor i pamięć muszą pasować również do generacji komputera. Chłodzenie, wentylator, dyski i kartę graficzną można wymieniać między generacjami jednej marki. Pasta termoprzewodząca jest uniwersalna.
+**Tylko płyta główna i zasilacz są przypisane do modelu OEM.** Nie zamontujesz ich w innym modelu ani w obudowie ATX. Obudowy OEM wymagają swojej fabrycznej płyty i zasilacza.
+
+Pozostałe części możesz przekładać między komputerami OEM i ATX. Procesor musi pasować do podstawki, a RAM do generacji DDR płyty. Deltor korzysta z podstawek Velqiron VL4 i VL5, a Havron z Orvexa OM4 i OM5. Chłodzenie dobierz do rodziny procesora. Dyski, wentylatory, karty graficzne i sieciowe pasują do wszystkich modeli PC.
+
+Przykładowo w Deltorze Office 510 możesz zamontować procesor Velqiron VL5 12C, pamięć DDR5 z Havrona Desk 540, kartę Nova 16 GB i kartę sieciową SFP+. Wyjęty procesor V580 pasuje też do standardowej płyty VL5.
 
 ## Własny komputer ATX
 

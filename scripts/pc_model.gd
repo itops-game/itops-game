@@ -281,7 +281,7 @@ static func _board(p: Node3D, s: Dictionary, accent: Color) -> void:
 		_box(p, x, 10, 0, 3, 1, 128, METAL)
 		for z in [-68, 68]:
 			_box(p, x, 10, z, 9, 10, 6, accent)
-	for x in [81, 114] if s.line=="ATX" else [81]:
+	for x in [81, 114]:
 		_box(p, x, 6, -49, 9, 9, 98, INK)
 		_box(p, x, 11, -49, 3, 1, 94, METAL)
 	_box(p, 51, 5, -63, 22, 6, 6, accent)

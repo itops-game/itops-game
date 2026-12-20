@@ -440,6 +440,7 @@ func _desktop_assembly() -> void:
 					_check(pc.take_out(slot) == "", "Screws must hold " + slot)
 					pc.set_slot_screw(slot, 0.0)
 				_check(pc.take_out(slot) == build[slot], "OEM removal: " + id + slot)
+			_desktop_swaps(pc, build.motherboard, build.psu0)
 			for slot in build:
 				_check(pc.install_into(slot, build[slot]), "OEM rebuild: " + id + slot)
 				if pc.needs_screws(slot):
@@ -448,17 +449,9 @@ func _desktop_assembly() -> void:
 				if slot == "cpu":
 					_check(not pc.install_into("cooler", build.cooler), "Paste missing")
 					_check(pc.apply_paste(), "OEM paste")
-			for part in Hardware.PC.PARTS:
-				var spec: Dictionary = Hardware.PC.PARTS[part]
-				if spec.line != pc.spec.line or spec.get("ddr", pc.spec.ddr) != pc.spec.ddr:
-					for slot in pc._slots:
-						_check(not pc._accepts(slot, part), id + " accepts foreign part: " + part)
-			for part in Hardware.PARTS:
-				if part != "paste":
-					for slot in pc._slots:
-						_check(not pc._accepts(slot, part), "Server part accepted by OEM: " + part)
 		else:
 			_check(pc.installed_total("watts") == 0 and pc.network_ports().is_empty(), "Empty tower")
+			_desktop_swaps(pc, "pc_v5" if id == "pc_mesh" else "pc_o4", "pc_power650")
 			_check(not pc.install_into("motherboard","dt_board5"), "OEM board in ATX")
 			_check(not pc.install_into("psu0","hv_power4"), "OEM PSU in ATX")
 			for board in ["pc_v4","pc_v5","pc_o4","pc_o5"]:
@@ -469,7 +462,7 @@ func _desktop_assembly() -> void:
 				for part in Hardware.PC.PARTS:
 					var item: Dictionary = Hardware.PC.PARTS[part]
 					if item.kind == "ram":
-						var slots := 4 if item.line == "ATX" and spec.ddr == item.ddr else 0
+						var slots := 4 if spec.ddr == item.ddr else 0
 						_check(pc.candidate_slots(part).size() == slots, board + " RAM " + part)
 					if item.kind == "cpu":
 						var fits: bool = spec.socket == item.socket
@@ -483,3 +476,53 @@ func _desktop_assembly() -> void:
 		_check(pc.service_attach_lid(), "Close side panel")
 		pc.free()
 	bench.free()
+
+# Exercise actual installation on an empty chassis, then leave it empty for the rebuild.
+func _desktop_swaps(pc: Factory.PcUnit, board: String, psu: String) -> void:
+	var platform: Dictionary = Hardware.PC.PARTS[board]
+	var standard: bool = pc.spec.line == "ATX"
+	for id in Hardware.PC.PARTS:
+		var part: Dictionary = Hardware.PC.PARTS[id]
+		if part.kind not in ["motherboard", "psu"]:
+			continue
+		var slot := "motherboard" if part.kind == "motherboard" else "psu0"
+		var expected: bool = part.line == "ATX" if standard else id in [board, psu]
+		var installed := pc.install_into(slot, id)
+		_check(installed == expected, pc.case_id + " proprietary fit: " + id)
+		if installed:
+			_check(pc.take_out(slot) == id, "Return " + id)
+	_check(pc.install_into("motherboard", board), "Swap board " + board)
+	pc.set_slot_screw("motherboard", 1.0)
+	var slots := {"fan": "fan0", "gpu": "graphics", "sata": "sata", "nvme": "nvme", "ram": "ram0", "cpu": "cpu"}
+	for id in Hardware.PC.PARTS:
+		var part: Dictionary = Hardware.PC.PARTS[id]
+		if part.kind not in slots:
+			continue
+		var slot: String = slots[part.kind]
+		var expected := true
+		if part.kind == "ram":
+			expected = part.ddr == platform.ddr
+		if part.kind == "cpu":
+			expected = part.socket == platform.socket
+		var installed := pc.install_into(slot, id)
+		_check(installed == expected, pc.case_id + " component fit: " + id)
+		if not installed:
+			continue
+		if part.kind == "cpu":
+			_check(pc.apply_paste(), "Swap paste " + id)
+			for cooler in ["dt_cooler", "hv_cooler", "pc_vcool", "pc_ocool"]:
+				var fits: bool = Hardware.PC.PARTS[cooler].brand == platform.brand
+				var mounted := pc.install_into("cooler", cooler)
+				_check(mounted == fits, id + " cooler fit: " + cooler)
+				if mounted:
+					_check(pc.take_out("cooler") == cooler, "Return cooler")
+		_check(pc.take_out(slot) == id, "Return component " + id)
+	for id in Hardware.PARTS:
+		if Hardware.kind(id) == "nic":
+			_check(pc.install_into("nic", id), pc.case_id + " NIC: " + id)
+			_check(pc.lan_port_count() == 1 + Hardware.PARTS[id].ports, "PC NIC count")
+			_check(pc.take_out("nic") == id, "Return PC NIC")
+		elif id != "paste":
+			_check(pc.candidate_slots(id).is_empty(), "Server-only part accepted: " + id)
+	pc.set_slot_screw("motherboard", 0.0)
+	_check(pc.take_out("motherboard") == board, "Return swap board")

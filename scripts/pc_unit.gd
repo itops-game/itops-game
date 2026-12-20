@@ -58,8 +58,7 @@ func _define_slots() -> void:
 	_add_slot("graphics", Vector3(0.023, -0.005, -0.191), Vector3.UP * 0.057, Vector3(0.043, 0.114, 0.185),"gpu")
 	for i in (2 if spec.line == "ATX" else 1):
 		_add_slot("fan%d" % i, Vector3(-0.063 + i * 0.128, 0.005, 0.169), Vector3.UP * 0.06, Vector3(0.12, 0.12, 0.026),"fan")
-	if spec.line == "ATX":
-		_add_slot("nic", Vector3(0.056, 0.038, -0.113), Vector3.RIGHT * 0.012, Vector3(0.025, 0.09, 0.146),"nic")
+	_add_slot("nic", Vector3(0.056, 0.038, -0.113), Vector3.RIGHT * 0.012, Vector3(0.025, 0.09, 0.146),"nic")
 
 func component_rotation(id: String) -> float:
 	return -PI / 2 if id == "nic" else 0.0
@@ -114,7 +113,7 @@ func network_ports() -> Dictionary:
 	var counts := {}
 	if _occupied("motherboard"):
 		counts.RJ45 = 1
-	if _slots.has("nic") and _occupied("nic"):
+	if _occupied("nic"):
 		var card: Dictionary = Hardware.PARTS[_slots.nic.comp]
 		counts[card.connector] = counts.get(card.connector, 0) + card.ports
 	return counts
@@ -123,12 +122,16 @@ func _board_part(id: String) -> bool:
 	return id == "graphics" or super._board_part(id)
 
 func _platform_matches(t: String) -> bool:
-	if t == "paste":
+	if t == "paste" or Hardware.kind(t) == "nic":
 		return true
 	if t not in PC.PARTS:
-		return spec.line == "ATX" and Hardware.kind(t) == "nic"
+		return false
 	var part: Dictionary = PC.PARTS[t]
-	return part.line == spec.line and (not spec.ddr or part.get("ddr", spec.ddr) == spec.ddr)
+	if part.kind not in ["motherboard", "psu"]:
+		return true
+	if spec.line == "ATX":
+		return part.line == "ATX"
+	return t == (spec.build.motherboard if part.kind == "motherboard" else spec.build.psu0)
 
 func _accepts(slot_id: String, t: String) -> bool:
 	if not _platform_matches(t) or _slots[slot_id].accept != Hardware.kind(t):
@@ -144,11 +147,14 @@ func _accepts(slot_id: String, t: String) -> bool:
 	return true
 
 func install_block_reason(t: String) -> String:
-	if not _platform_matches(t):
-		if spec.line == "ATX":
-			return "Wybierz standardową część PC z regału B"
-		return "%s przyjmuje wyłącznie części %s zgodne z DDR%d" % [spec.label, spec.line, spec.ddr]
 	var kind := Hardware.kind(t)
+	if not _platform_matches(t):
+		if t not in PC.PARTS:
+			return "Wybierz część do komputera PC"
+		if spec.line == "ATX":
+			return "Wybierz płytę ATX z regału B" if kind == "motherboard" else "Wybierz zasilacz ATX z regału B"
+		var required: String = spec.build.motherboard if kind == "motherboard" else spec.build.psu0
+		return "%s wymaga części %s" % [spec.label, label_of(required)]
 	if kind in ["cpu","ram","cooler","nvme","gpu","nic","paste"] and not _secured("motherboard"):
 		return "Najpierw zamontuj i przykręć płytę główną"
 	if kind == "cpu" and not _accepts("cpu", t):
