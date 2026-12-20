@@ -22,6 +22,18 @@ func _run() -> void:
 		_check(id in shelf.items, "Missing from inventory: " + id)
 		var model := Factory.make_component(id)
 		_check(model.get_child_count() > 0, "Missing model: " + id)
+		if Hardware.kind(id) in ["motherboard", "cpu", "cooler"]:
+			var mesh := model.get_child(0) as MeshInstance3D
+			_check(mesh != null and mesh.name == id, "Missing GLB model: " + id)
+			if mesh:
+				var size := mesh.get_aabb().size
+				match Hardware.kind(id):
+					"motherboard":
+						_check(size.x > 0.32 and size.z > 0.36 and size.y < 0.05, "Board geometry: " + id)
+					"cpu":
+						_check(size.x < 0.07 and size.z < 0.09 and size.y < 0.01, "CPU geometry: " + id)
+					"cooler":
+						_check(size.y > 0.035, "Cooler geometry: " + id)
 		model.free()
 	for id in Hardware.CASES:
 		_check(id in shelf.items, "Missing chassis: " + id)
@@ -40,6 +52,7 @@ func _platform(board: String) -> void:
 	_check(server.install_into("motherboard", board), board)
 	server.set_slot_screw("motherboard", 1.0)
 	var spec: Dictionary = Hardware.PARTS[board]
+	var cpu := ""
 	for id in Hardware.PARTS:
 		var part: Dictionary = Hardware.PARTS[id]
 		var slot := ""
@@ -55,9 +68,34 @@ func _platform(board: String) -> void:
 				continue
 		_check(server.install_into(slot, id) == fits, board + " / " + id)
 		if fits:
+			if part.kind == "cpu":
+				cpu = id
 			_check(server.take_out(slot) == id, "Part lost: " + id)
 		else:
 			_check(not server.install_block_reason(id).is_empty(), "Missing incompatibility hint")
+	for socket in server.CPU_COOLERS:
+		var mount: String = server.CPU_COOLERS[socket]
+		_check(server.install_into(socket, cpu), board + " / " + socket)
+		for id in Hardware.PARTS:
+			if Hardware.kind(id) == "cooler":
+				_check(not server.install_into(mount, id), "Missing paste: " + id)
+		_check(server.apply_paste(socket), "Paste: " + socket)
+		var compatible := 0
+		for id in Hardware.PARTS:
+			if Hardware.kind(id) != "cooler":
+				continue
+			var fits: bool = Hardware.PARTS[id].brand == spec.brand
+			_check(server.install_into(mount, id) == fits, board + " / " + id)
+			if not fits:
+				_check(spec.brand in server.install_block_reason(id), "Missing brand: " + id)
+				continue
+			compatible += 1
+			server.set_slot_screw(mount, 1.0)
+			_check(server.take_out(mount) == "", "Fastened cooler removed")
+			_check(server.take_out(socket) == "", "CPU removed under cooler")
+			server.set_slot_screw(mount, 0.0)
+			_check(server.take_out(mount) == id, "Cooler lost: " + id)
+		_check(compatible == 2, "Expected two coolers for " + board)
 	server.free()
 
 func _case(id: String) -> void:
@@ -101,8 +139,13 @@ func _case(id: String) -> void:
 		if kind == "hdd":
 			_check(server.take_out(slot) == "hdd_sled", "Sled lost")
 	if id == "server_gpu":
-		for i in 3:
+		_check(server.candidate_slots("gpu_px").size() == 6, "G4 GPU capacity")
+		for i in 6:
 			_check(server.install_into("gpu%d" % i, "gpu_px"), "GPU %d" % i)
+		_check(server.candidate_slots("gpu").is_empty(), "Seventh GPU")
+		_check(server.take_out("gpu3") == "gpu_px", "Remove middle GPU")
+		_check(server.candidate_slots("gpu") == ["gpu3"], "Only GPU 4 should be free")
+		_check(server.install_into("gpu3", "gpu"), "Short GPU replacement")
 		_check(server.installed_total("gb") == 2048, "VRAM counted as RAM")
 	_check(server.install_into("pcie", "nvme_card"), "NVMe adapter")
 	for bay in server.M2_SLOTS:

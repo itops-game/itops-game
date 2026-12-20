@@ -136,6 +136,13 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool) 
 	_header.text = "%s     •     [R]  Demontuj pod kursorem      [Esc]  Wyjdź" % server.label_of(server.case_id).to_upper()
 	_ports.text = "W SERWERZE   ·   %d× LAN" % server.lan_port_count()
 	_summary.text = "%d rdzeni  ·  %d GB RAM\nZasilacze  ·  %d W łącznie" % [server.installed_total("cores"), server.installed_total("gb"), server.installed_total("watts")]
+	if server.case_id == "server_gpu":
+		var capacity: int = server.Hardware.CASES[server.case_id].gpus
+		var used := 0
+		for i in capacity:
+			if server._occupied("gpu%d" % i):
+				used += 1
+		_summary.text += "\nGPU  ·  %d / %d" % [used, capacity]
 	_action.disabled = not holding or busy
 	_cover.disabled = holding or busy
 	_cover.text = "Załóż pokrywę" if opened else "Zdejmij pokrywę"
@@ -156,10 +163,12 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool) 
 			continue
 		var label: String = server.label_of(kind)
 		if id.begins_with("cpu") or id.begins_with("cooler"):
-			label = ("CPU 2" if id.ends_with("2") else "CPU 1") + "   ·   " + label.trim_suffix(" CPU")
+			label = ("CPU 2" if id.ends_with("2") else "CPU 1") + "   ·   " + label.trim_prefix("CPU ")
 		elif id.begins_with("ram"):
 			label = "RAM %d · %s" % [id.to_int() + 1, label]
-		elif id.begins_with("gpu") or id.begins_with("psu") or id.begins_with("fan") or id.begins_with("ssd") or id.begins_with("hddbay"):
+		elif id.begins_with("gpu"):
+			label = "GPU %02d · %s" % [id.to_int() + 1, label]
+		elif id.begins_with("psu") or id.begins_with("fan") or id.begins_with("ssd") or id.begins_with("hddbay"):
 			label = "%02d · %s" % [id.to_int() + 1, label]
 		elif id in server.M2_SLOTS:
 			label = "M.2 %d · %s" % [server.M2_SLOTS.find(id) + 1, label]

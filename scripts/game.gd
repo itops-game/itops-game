@@ -839,6 +839,11 @@ func _build_storage() -> void:
 	shelf.position = Vector3(-8.60, 0.0, 5.15)
 	shelf.rotation.y = deg_to_rad(90.0)
 	add_child(shelf)
+	var second := StorageScript.new()
+	second.shelf_id = "B"
+	second.position = Vector3(-5.90, 0.0, 7.59)
+	second.rotation.y = PI
+	add_child(second)
 	_add_room_sign("MAGAZYN", Vector3(-8.72, 2.62, 5.15), 90.0, 1.25)
 	_add_storage_details()
 	# modular storage cabinet against the partition (Poly Haven CC0)
@@ -2439,7 +2444,7 @@ func _end_service_mode() -> void:
 
 func _service_spawn_ghost(t: String) -> void:
 	_service_clear_ghost_visual()
-	service_ghost = DeviceFactory.make_component(service_server.visual_kind(t))
+	service_ghost = DeviceFactory.make_component(t)
 	add_child(service_ghost)
 	service_ghost.visible = false
 	for mi in service_ghost.find_children("*", "MeshInstance3D", true, false):
@@ -2565,14 +2570,17 @@ func _service_position_ghost_at_slot(slot_id: String) -> void:
 		return
 	service_ghost.visible = true
 	service_ghost.rotation = service_server.rotation
+	service_ghost.rotate_object_local(Vector3.BACK, service_server.component_rotation(slot_id))
 	service_ghost.scale.y = service_server.deck_scale if service_server.is_deck_slot(slot_id) else 1.0
 	service_ghost.global_position = _service_ghost_origin(slot_id)
 	var s: Dictionary = service_server._slots[slot_id]
-	var hc: Vector3 = service_server.to_global(s.pos + s.hit_off)
+	var hc: Vector3 = service_server.to_global(s.pos + s.hit_off + service_server.component_offset(slot_id, service_held_type))
 	_svc_highlight.visible = true
 	_svc_highlight.global_position = hc
 	var margin := 0.001 if slot_id.begins_with("ram") or slot_id in service_server.M2_SLOTS else 0.02
 	_svc_highlight.scale = s.hit_size + Vector3(margin, 0.004, 0.02)
+	if slot_id.begins_with("gpu"):
+		_svc_highlight.scale = Vector3(0.048, 0.114, Hardware.PARTS[service_held_type].length_mm * 0.001)
 	var hm: StandardMaterial3D = _svc_highlight.material_override
 	hm.albedo_color = Color(0.2, 1.0, 0.35, 0.35)
 	hm.emission = Color(0.2, 1.0, 0.35)
@@ -2583,7 +2591,7 @@ func _service_ghost_update(screen_pos := Vector2(-1, -1)) -> void:
 	var mp: Vector2 = get_viewport().get_mouse_position() if screen_pos.x < 0.0 else screen_pos
 	var candidates: Array = service_server.candidate_slots(service_held_type) if service_server.has_method("candidate_slots") else []
 	var hover := _service_hover_slot(mp)
-	if service_held_type == "cooler" and hover in service_server.CPU_COOLERS:
+	if Hardware.kind(service_held_type) == "cooler" and hover in service_server.CPU_COOLERS:
 		hover = service_server.CPU_COOLERS[hover]
 	var snapped := ""
 	if hover != "" and hover in candidates:

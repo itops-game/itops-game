@@ -6,18 +6,19 @@ const RailsFactory := preload("res://scripts/rails_factory.gd")
 
 const COLUMNS := 8
 const Hardware := DeviceFactory.Hardware
+var shelf_id := "A"
 var items: Array[String] = [
 	"server1", "server", "server3", "server4", "router", "server_gpu", "rails", "",
-	"switch", "patch", "lan_socket", "nic", "nvme_card", "fan", "hdd_sled", "",
-	"hdd4", "hdd", "hdd22", "ssd1", "ssd", "ssd8", "cooler", "paste",
+	"switch", "patch", "lan_socket", "nic", "nvme_card", "fan", "hdd_sled", "toolbox",
+	"hdd4", "hdd", "hdd22", "ssd1", "ssd", "ssd8", "paste", "nvme",
 	"motherboard_v4", "cpu_v16", "cpu_v24", "ram4_16", "ram4_32", "ram4_64", "psu", "psu1200",
 	"motherboard", "cpu", "cpu_v48", "ram", "ram5_64", "ram5_128", "psu1600", "psu2400",
-	"motherboard_o4", "cpu_o24", "cpu_o32", "nvme1", "nvme", "nvme4", "toolbox", "",
-	"motherboard_amd", "cpu_amd", "cpu_o96", "gpu", "gpu_p", "gpu_x", "gpu_px", "",
+	"motherboard_o4", "cpu_o24", "cpu_o32", "cooler_ox", "cooler_ofan", "cooler", "cooler_vfan", "nvme1",
+	"motherboard_amd", "cpu_amd", "cpu_o96", "gpu", "gpu_p", "gpu_x", "gpu_px", "nvme4",
 ]
 # A stack contains identical, interchangeable parts. Assembled servers always get a separate cell.
 const STOCK := {"ram": 16, "cpu": 2, "fan": 6, "hdd_sled": 6, "hdd": 6, "ssd": 6,
-	"nvme": 5, "gpu": 3, "psu": 4, "cooler": 2, "paste": 4, "lan_socket": 2, "rails": 5}
+	"nvme": 5, "gpu": 6, "psu": 4, "cooler": 2, "paste": 4, "lan_socket": 2, "rails": 5}
 var counts: Array[int] = []
 var _tags: Array[Label3D] = []
 var _stored_servers := {}
@@ -79,7 +80,7 @@ func _build_frame() -> void:
 	_add(Vector3(length, 0.045, 0.60), Vector3(0, 2.19, 0), steel, 0.5, 0.4)
 	var plate := _add(Vector3(0.92, 0.09, 0.022), Vector3(0, 2.16, 0.30), Color(0.12, 0.13, 0.15), 0.2, 0.5)
 	var lb := Label3D.new()
-	lb.text = "INWENTARZ"
+	lb.text = "INWENTARZ   " + shelf_id
 	lb.font_size = 46
 	lb.pixel_size = 0.0019
 	lb.position = Vector3(0, 2.16, 0.316)
@@ -190,8 +191,8 @@ func _refresh_cell(i: int, highlight := false) -> void:
 	tag.modulate = Color(0.77, 0.91, 1.0)
 	if type == "":
 		tag.modulate = Color(0.52, 0.62, 0.68)
-	elif type.begins_with("cpu") or type.begins_with("motherboard"):
-		tag.modulate = Color(1.0, 0.63, 0.32) if Hardware.PARTS[type].socket.begins_with("OX") else Color(0.35, 0.84, 1.0)
+	elif Hardware.kind(type) in ["cpu", "motherboard", "cooler"]:
+		tag.modulate = Color(1.0, 0.63, 0.32) if Hardware.PARTS[type].brand == "Orvexa" else Color(0.35, 0.84, 1.0)
 	_item_root.add_child(tag)
 
 	_tags[i] = tag
@@ -272,6 +273,8 @@ func get_prompt() -> String:
 	var idx := _aimed_index()
 	if idx < 0 or items[idx] == "":
 		return "Wyceluj w przedmiot i naciśnij [E], aby go wziąć"
+	if items[idx] == "toolbox" and g.has_screwdriver:
+		return "Masz już śrubokręt"
 	return "[E] Weź z półki: %s   ·   %d szt." % [_label(items[idx]), counts[idx]]
 
 func interact(_actor: Node) -> void:
@@ -305,6 +308,9 @@ func interact(_actor: Node) -> void:
 		g._message("Nie celujesz w żaden przedmiot")
 		return
 	var type: String = items[idx]
+	if type == "toolbox" and g.has_screwdriver:
+		g._message("Masz już śrubokręt")
+		return
 	counts[idx] -= 1
 	if counts[idx] == 0:
 		items[idx] = ""
@@ -326,4 +332,4 @@ func interact(_actor: Node) -> void:
 
 
 func _address(index: int) -> String:
-	return "półka %d od dołu, miejsce %d" % [index / COLUMNS + 1, index % COLUMNS + 1]
+	return "szafka %s, półka %d od dołu, miejsce %d" % [shelf_id, index / COLUMNS + 1, index % COLUMNS + 1]

@@ -1,6 +1,8 @@
 # Składanie serwera
 
-W magazynie wybierz obudowę i przenieś ją na stół roboczy. Klawisz **E** służy do podnoszenia i odkładania. Na półkach liczba po znaku × oznacza liczbę dostępnych sztuk. Przed montażem weź śrubokręt z czerwonej skrzynki.
+W magazynie są dwie szafki, **A** i **B**. Każda ma pełny zestaw modeli i własne zapasy, w tym po sześć sztuk każdej karty graficznej i po dwie sztuki każdego chłodzenia.
+
+Wybierz obudowę i przenieś ją na stół roboczy. Klawisz **E** służy do podnoszenia i odkładania. Na półkach liczba po znaku × oznacza liczbę dostępnych sztuk. Przed montażem weź śrubokręt z czerwonej skrzynki.
 
 ## Płyty, procesory i pamięć
 
@@ -12,6 +14,13 @@ W magazynie wybierz obudowę i przenieś ją na stół roboczy. Klawisz **E** s�
 | Orvexa OX-2D | OX8 | OX-64, OX-96 | DDR5 |
 
 Każda płyta ma dwa gniazda CPU, 16 gniazd RAM i jedno M.2. Moduły DDR4 mają 16, 32 lub 64 GB, a DDR5 mają 32, 64 lub 128 GB. Panel serwisowy sumuje pamięć systemową oddzielnie od pamięci kart graficznych.
+
+Do każdego procesora dobierz chłodzenie tej samej marki. W obu gniazdach można użyć różnych wersji chłodzenia. Każde wymaga pasty i przykręcenia.
+
+| Procesory | Pasywne | Z wentylatorem |
+|---|---|---|
+| Velqiron VQ4 i VQ5 | Fin V | Flow V |
+| Orvexa OX7 i OX8 | Fin O | Flow O |
 
 1. Przykręć płytę, przytrzymując **E** lub lewy przycisk myszy.
 2. Osadź zgodny procesor, nałóż pastę i przykręć chłodzenie.
@@ -29,11 +38,11 @@ Do demontażu użyj **R** nad częścią lub kliknij jej nazwę na liście po pr
 | 2U R2 | 2 | 2 | 2 | 1 × 182 mm |
 | 3U R3 Core | 2 | 6 | 2 | 1 × 182 mm |
 | 4U R4 Vault | 4 | 6 | 6 | 1 × 182 mm |
-| 4U G4 GPU | 4 | 2 | 2 | 3 × 182 lub 262 mm |
+| 4U G4 GPU | 4 | 2 | 2 | 6 × 182 lub 262 mm |
 
 Vela 70 i Vela X90 mają wentylatory. Ion P40 i Ion P80 mają chłodzenie pasywne. Krótsze karty to Vela 70 i Ion P40. Wszystkie cztery są pełnej wysokości.
 
-W R2, R3 i R4 gniazdo PCIe mieści kartę graficzną albo adapter na cztery dyski NVMe. G4 ma osobne miejsca na GPU, więc można zamontować trzy karty graficzne i pięć dysków NVMe jednocześnie. W R1 gniazdo PCIe służy do montażu adaptera NVMe.
+W R2, R3 i R4 gniazdo PCIe mieści kartę graficzną albo adapter na cztery dyski NVMe. G4 ma sześć pionowych miejsc GPU 01–06. Można mieszać karty obu długości i zamontować jednocześnie sześć kart graficznych oraz pięć dysków NVMe. Dla łatwiejszego dostępu do płyty załóż karty graficzne na końcu. W R1 gniazdo PCIe służy do montażu adaptera NVMe.
 
 Zasilacze mają 800, 1200, 1600 lub 2400 W. Panel pokazuje sumę mocy znamionowych. Gra nie oblicza poboru prądu ani rezerwy mocy.
 

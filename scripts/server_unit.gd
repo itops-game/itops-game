@@ -99,7 +99,7 @@ static func make_component_visual(t: String) -> Node3D:
 			_comp_cpu(root, false)
 		"cpu_amd":
 			_comp_cpu(root, true)
-		"cooler", "cooler_amd":
+		"cooler":
 			_comp_cooler(root)
 		"nvme_card":
 			_box(root, Vector3(0.106, 0.002, 0.176), Vector3.ZERO, Color("103f4a"))
@@ -304,7 +304,12 @@ static func _comp_paste(root: Node3D) -> void:
 func build(type := "server") -> void:
 	case_id = type
 	height = Hardware.units(type) * 0.04375
-	deck_scale = 0.49 if type == "server1" else 1.0
+	# G4 has a lower I/O deck under six full-height cards.
+	match type:
+		"server1":
+			deck_scale = 0.49
+		"server_gpu":
+			deck_scale = 0.70
 	_build_chassis()
 	_build_lid()
 	_define_slots()
@@ -450,10 +455,10 @@ func _define_slots() -> void:
 		var strip: float = 0.1 - depth * (i + 0.5)
 		var pos := Vector3(0.168, R2_CENTER_Y + 0.022 + 0.041 * i, -0.211)
 		_add_slot("psu%d" % i, pos, Vector3(0, 0, strip), Vector3(0.086, 0.036, depth), "psu")
-	if case_id == "server_gpu":
-		for i in 3:
-			var pos := Vector3(-0.159 + i * 0.112, R2_CENTER_Y + 0.111, -0.181)
-			_add_slot("gpu%d" % i, pos, Vector3(0, 0.02, 0), Vector3(0.110, 0.041, 0.262), "gpu")
+	# PCB centre at 115 mm, 55 mm pitch. The card extends to the left of the PCB.
+	for i in spec.get("gpus", 0):
+		var pos := Vector3(-0.165 + i * 0.055, R2_CENTER_Y + 0.115, -0.181)
+		_add_slot("gpu%d" % i, pos, Vector3(-0.019, 0, 0), Vector3(0.044, 0.111, 0.262), "gpu")
 	var fan_x := [-0.175, -0.105, -0.035, 0.035, 0.105, 0.175]
 	for i in range(6):
 		_add_slot("fan%d" % i, _mnt(Vector3(fan_x[i], 0.007, 0.107)), Vector3(0, 0.025, 0.001), Vector3(0.068, 0.052, 0.064), "fan")
@@ -482,6 +487,10 @@ func _drive_slot(id: String, kind: String, x: float, row: int) -> void:
 
 func is_deck_slot(id: String) -> bool:
 	return not (id.begins_with("psu") or id.begins_with("ssd") or id.begins_with("hddbay") or id.begins_with("gpu"))
+
+
+func component_rotation(id: String) -> float:
+	return PI * 0.5 if id.begins_with("gpu") else 0.0
 
 
 func component_offset(id: String, type: String) -> Vector3:
@@ -558,9 +567,14 @@ func _rebuild_slot(id: String) -> void:
 	var vr: Node3D = s.visual
 	_clear_visual(vr)
 	if id.begins_with("gpu"):
-		# With no card installed, only the front latch is interactive.
-		s.collision.position = s.hit_off if _occupied(id) else Vector3(0, 0, 0.13)
-		s.collision.shape.size = s.hit_size if _occupied(id) else Vector3(0.106, 0.008, 0.012)
+		# Empty slots expose only the numbered latch, so the deck remains accessible.
+		if _occupied(id):
+			var length_m: float = Hardware.PARTS[s.comp].length_mm * 0.001
+			s.collision.position = s.hit_off + component_offset(id, s.comp)
+			s.collision.shape.size = Vector3(s.hit_size.x, s.hit_size.y, length_m)
+		else:
+			s.collision.position = Vector3(-0.018, 0.052, 0.137)
+			s.collision.shape.size = Vector3(0.050, 0.008, 0.014)
 	if id == "pcie":
 		# The adapter sits below its four independently clickable drives.
 		var adapter: bool = s.comp == "nvme_card"
@@ -581,11 +595,11 @@ func _rebuild_slot(id: String) -> void:
 			_empty_bay(vr, id)
 		return
 	if s.comp != "":
-		var kind := visual_kind(s.comp)
-		var component := make_component_visual(kind)
+		var component := make_component_visual(s.comp)
 		if is_deck_slot(id):
 			component.scale.y = deck_scale
-		component.position = component_offset(id, kind)
+		component.rotation.z = component_rotation(id)
+		component.position = component_offset(id, s.comp)
 		vr.add_child(component)
 		if needs_screws(id):
 			_add_screw_heads(vr, id, float(s.get("screw", 1.0)))
@@ -651,10 +665,9 @@ func _board_part(id: String) -> bool:
 	return id in CPU_COOLERS or id in ["nic", "pcie", "nvme"] or id.begins_with("gpu") or id.begins_with("ram")
 
 
-func visual_kind(id: String) -> String:
-	if id == "cooler" and _occupied("motherboard"):
-		return "cooler_" + _board().socket
-	return id
+func _cooler_brand(id: String) -> String:
+	var cpu: String = CPU_COOLERS.find_key(id)
+	return Hardware.PARTS.get(_slots[cpu].comp, {}).get("brand", "")
 
 
 func _board() -> Dictionary:
@@ -691,6 +704,8 @@ func _dep_name(id: String) -> String:
 
 
 func _required(id: String) -> String:
+	if id.begins_with("cooler"):
+		return "Chłodzenie " + _cooler_brand(id)
 	if id in CPU_COOLERS:
 		return "CPU " + str(_board().get("socket", ""))
 	if id.begins_with("ram"):
@@ -708,6 +723,8 @@ func _accepts(slot_id: String, t: String) -> bool:
 	if not Hardware.PARTS.has(t):
 		return false
 	var part: Dictionary = Hardware.PARTS[t]
+	if slot_id.begins_with("cooler"):
+		return part.kind == "cooler" and part.brand == _cooler_brand(slot_id)
 	if slot_id in CPU_COOLERS:
 		return part.kind == "cpu" and part.socket == _board().get("socket") and part.ddr == _board().get("ddr")
 	if slot_id.begins_with("ram"):
@@ -742,18 +759,23 @@ func find_install_slot(t: String) -> String:
 
 
 func install_block_reason(t: String) -> String:
-	if t in ["paste", "cooler"]:
+	var kind := Hardware.kind(t)
+	if kind in ["paste", "cooler"]:
 		if not _occupied("cpu") and not _occupied("cpu2"):
 			return "Najpierw zamontuj procesor"
 		if t == "paste":
 			return "Pasta jest już nałożona"
+		if Hardware.PARTS[t].brand != _board().brand:
+			return "Ten procesor wymaga chłodzenia %s" % _board().brand
+		for cpu in CPU_COOLERS:
+			if _occupied(cpu) and _slots[cpu].paste and not _occupied(CPU_COOLERS[cpu]):
+				return ""
 		if not candidate_slots("paste").is_empty():
 			return "Najpierw nałóż pastę termoprzewodzącą na CPU"
 	if Hardware.kind(t) == "hdd":
 		return "Najpierw włóż sanki HDD do wnęki"
 	if t == "hdd_sled":
 		return "Brak wolnej wnęki HDD"
-	var kind := Hardware.kind(t)
 	if kind in ["cpu", "ram", "nic", "gpu", "nvme_card", "nvme"]:
 		if not _occupied("motherboard"):
 			return "Najpierw zamontuj płytę główną"
@@ -769,7 +791,7 @@ func install_block_reason(t: String) -> String:
 			if case_id != "server_gpu" and Hardware.PARTS[t].length_mm > 182:
 				return "Karta 262 mm wymaga obudowy G4 GPU"
 			if case_id == "server_gpu":
-				return "Wszystkie trzy miejsca GPU są zajęte"
+				return "Wszystkie miejsca GPU są zajęte"
 		if kind in ["gpu", "nvme_card"] and _occupied("pcie"):
 			return "Gniazdo PCIe jest zajęte przez %s" % label_of(_slots.pcie.comp)
 		if kind == "nvme" and _occupied("nvme") and _slots.pcie.comp != "nvme_card":
@@ -1017,7 +1039,7 @@ func part_prompt(part: Node) -> String:
 	var id: String = part.slot_id
 	var g = _game()
 	var held := _held_type()
-	if held == "cooler" and id in CPU_COOLERS:
+	if Hardware.kind(held) == "cooler" and id in CPU_COOLERS:
 		id = CPU_COOLERS[id]
 	if id == "lid":
 		if _on_service_bench() and (g == null or not bool(g.get("service_active"))):
@@ -1086,7 +1108,7 @@ func part_interact(part: Node, _actor: Node) -> void:
 	var g = _game()
 	var id: String = part.slot_id
 	var held := _held_type()
-	if held == "cooler" and id in CPU_COOLERS:
+	if Hardware.kind(held) == "cooler" and id in CPU_COOLERS:
 		id = CPU_COOLERS[id]
 	if id == "lid":
 		if _on_service_bench() and (g == null or not bool(g.get("service_active"))):

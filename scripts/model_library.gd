@@ -1,11 +1,8 @@
 extends RefCounted
 ## Load each kit once and share its meshes across shelves, previews and mounted parts.
 const R2_PATH := "res://assets/models/ITOPS-R2.glb"
-const OX_PATH := "res://assets/models/Orvexa.glb"
 const KIT := "res://assets/models/Hardware.glb"
 const LEGACY := {
-	"cooler": [R2_PATH, "Cooler_1"],
-	"cooler_amd": [OX_PATH, "Cooler"],
 	"fan": [R2_PATH, "Fan_1"],
 	"nic": [R2_PATH, "NIC"],
 	"hdd_sled": [R2_PATH, "Tray_1"],
