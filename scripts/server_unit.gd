@@ -87,6 +87,8 @@ static func _attach_glb_component(root: Node3D, t: String) -> bool:
 
 # ------------------------------------------------------------------ components (loose visuals, origin = bottom centre)
 static func make_component_visual(t: String) -> Node3D:
+	if t in Hardware.Kit.DEVICES:
+		return Hardware.Kit.model(t)
 	if t in Hardware.PC.PARTS:
 		return PcModel.component(t)
 	var root := Node3D.new()
@@ -864,7 +866,7 @@ func find_install_slot(t: String) -> String:
 
 
 func install_block_reason(t: String) -> String:
-	if t in Hardware.PC.PARTS:
+	if t in Hardware.PC.PARTS or t in Hardware.Kit.DEVICES:
 		return "Ta część jest przeznaczona do komputera PC"
 	var kind := Hardware.kind(t)
 	if case_id == "server_gpu" and kind in ["cpu", "ram", "cooler", "paste"] and gpu_count() > 0:

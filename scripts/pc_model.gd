@@ -34,7 +34,7 @@ static func _disc(p: Node3D, x: float, y: float, z: float, r: float, h: float, c
 	mesh.radial_segments = 36
 	return _mesh(p, mesh, Vector3(x, y, z), c)
 
-static func _tag(p: Node3D, text: String, x: float, y: float, z: float, size: float, c: Color, front := false) -> void:
+static func _tag(p: Node3D, text: String, x: float, y: float, z: float, size: float, c: Color, front := false) -> Label3D:
 	var tag := Label3D.new()
 	tag.text = text
 	tag.font_size = 48
@@ -45,6 +45,7 @@ static func _tag(p: Node3D, text: String, x: float, y: float, z: float, size: fl
 	if not front:
 		tag.rotation.x = -PI / 2
 	p.add_child(tag)
+	return tag
 
 static func _fan(p: Node3D, pos: Vector3, radius: float, accent: Color, front := false) -> void:
 	var rotor := Node3D.new()
@@ -254,12 +255,15 @@ static func _board(p: Node3D, s: Dictionary, accent: Color) -> void:
 	_box(p, 0, 1, 0, 244, 2, 244, pcb)
 	# Rear I/O, CPU socket, DIMM banks, PCIe, power headers and chipset.
 	_box(p, -45, 15, -117, 144, 26, 30, METAL)
-	for i in 6:
+	_video_outputs(p)
+	for i in range(2, 6):
 		var x := -102 + i * 23
 		_box(p, x, 15, -133, 19, 17, 4, BLACK)
 		if i<4:
-			for y in [11, 19]:
-				_box(p, x, y, -135, 14, 3, 1, accent)
+			_box(p, x, 19, -135, 16, 7, 1, METAL)
+			_box(p, x, 19, -136, 14, 5, 1, BLACK)
+			_box(p, x, 20, -137, 12, 1.5, 1, Color("398be6"))
+			_tag(p, "USB %d" % (i-1), x, 10, -135.5, 3.8, WHITE, true).rotation.y = PI
 		elif i == 4:
 			_box(p, x, 17, -135, 13, 8, 1, SLATE)
 			for pin in 8:
@@ -303,3 +307,29 @@ static func _board(p: Node3D, s: Dictionary, accent: Color) -> void:
 	_disc(p, 13, 6, 85, 11, 6, METAL)
 	for i in 4:
 		_box(p, -107 + i * 7, 3, 68, 3, 2, 44, accent)
+
+static func _video_outputs(p: Node3D) -> void:
+	# Facing the back of the motherboard, both VGA fasteners and the HDMI tongue are visible.
+	for vga in [true, false]:
+		var port := Node3D.new()
+		port.name = "VGA" if vga else "HDMI"
+		port.position = Vector3(-0.100 if vga else -0.074, 0.016, -0.133)
+		port.rotation.y = PI
+		p.add_child(port)
+		_box(port, 0, 0, 0, 29 if vga else 18, 19, 3, SLATE)
+		_tag(port, port.name, 0, -7, 1.7, 3.8, WHITE, true)
+		if vga:
+			_box(port, 0, 2, 2, 18, 11, 4, METAL)
+			_box(port, 0, 2, 4, 16, 9, 2, Color("1951ac"))
+			for side in [-1, 1]:
+				_disc(port, side*12, 2, 4, 2.4, 6, METAL).rotation.x = PI/2
+				_disc(port, side*12, 2, 7, 1.1, 1, BLACK).rotation.x = PI/2
+			for row in 3:
+				for col in 5:
+					_disc(port, -5.6+col*2.6+(row%2)*0.9, row*2.4-0.4, 5, 0.78, 0.5, BLACK).rotation.x = PI/2
+		else:
+			_box(port, 0, 2, 2, 16, 7, 3, METAL)
+			_box(port, 0, 2, 3.5, 14, 5, 1, BLACK)
+			for side in [-1, 1]:
+				_box(port, side*6.6, 0, 4, 2, 2, 1, METAL).rotation.z = PI/4
+			_box(port, 0, 2, 4, 11, 1.2, 0.5, GOLD)

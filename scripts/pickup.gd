@@ -25,9 +25,10 @@ func _ready() -> void:
 	elif device_type in DeviceFactory.Hardware.NETWORK:
 		bs.size = DeviceFactory.Hardware.NETWORK[device_type].mm * 0.001
 		col.position.y = bs.size.y * 0.5
-	elif device_type == "lan_socket":
-		bs.size = Vector3(0.24, 0.06, 0.20)
-		col.position = Vector3(0, 0.03, 0)
+	elif device_type in DeviceFactory.Hardware.Kit.ITEMS:
+		var size: Vector3 = get_child(0).get_meta("size")
+		bs.size = Vector3(maxf(size.x, 0.15), maxf(size.z, 0.06), maxf(size.y, 0.15))
+		col.position.y = bs.size.y * 0.5
 	elif DeviceFactory.Hardware.is_part(device_type):
 		bs.size = Vector3(0.34, 0.10, 0.34)
 		col.position = Vector3(0, 0.05, 0)
@@ -45,9 +46,12 @@ func _build() -> void:
 		r.rotation_degrees = Vector3(0, 12, 0)
 		add_child(r)
 		_label = "Szyny montażowe"
-	elif device_type == "lan_socket":
-		_build_lan_socket()
-		_label = "Gniazdo LAN 2×RJ45"
+	elif device_type in DeviceFactory.Hardware.Kit.ITEMS and bench_area == Vector2.ZERO:
+		var model := DeviceFactory.Hardware.Kit.display(device_type, 0.38 if device_type == "duct" else 0.20)
+		model.rotation.x = -PI/2
+		model.position.y = model.get_meta("size").z * 0.5
+		add_child(model)
+		_label = _device_label(device_type)
 	elif DeviceFactory.Hardware.is_part(device_type):
 		var comp: Node3D = DeviceFactory.make_component(device_type)
 		add_child(comp)
@@ -73,29 +77,6 @@ func _build() -> void:
 		if d.has_method("set_interactive"):
 			d.set_interactive(false)
 		_label = _device_label(device_type)
-
-func _mat(color: Color, metallic := 0.0, roughness := 0.5) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.metallic = metallic
-	m.roughness = roughness
-	return m
-
-func _add_box(size: Vector3, pos: Vector3, color: Color, rot := Vector3.ZERO) -> void:
-	var m := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	m.mesh = b
-	m.position = pos
-	m.rotation_degrees = rot
-	m.material_override = _mat(color, 0.1, 0.4)
-	add_child(m)
-
-func _build_lan_socket() -> void:
-	# faceplate lying flat on the floor
-	_add_box(Vector3(0.20, 0.022, 0.15), Vector3(0, 0.011, 0), Color(0.87, 0.88, 0.90))
-	for px in [-0.035, 0.035]:
-		_add_box(Vector3(0.045, 0.010, 0.038), Vector3(px, 0.024, 0.005), Color(0.10, 0.10, 0.12))
 
 func _fit_on_bench(comp: Node3D) -> void:
 	var bounds := AABB()

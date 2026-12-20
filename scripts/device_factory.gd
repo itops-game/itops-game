@@ -8,6 +8,8 @@ const AccessPoint := preload("res://scripts/access_point.gd")
 const Network := preload("res://scripts/network_model.gd")
 
 static func make(type: String, mounted := false) -> Node3D:
+	if type in Hardware.Kit.ITEMS:
+		return Hardware.Kit.model(type)
 	if type in Hardware.PC.CASES:
 		var pc := PcUnit.new()
 		pc.build(type)

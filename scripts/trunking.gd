@@ -130,15 +130,15 @@ func detach_socket(sock: Node3D) -> void:
 
 func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
-	if g and g.held_device == "lan_socket":
-		if port_total() + 2 <= 8:
-			return "[E] Domontuj gniazdo LAN (2×RJ45) na maskownicy"
+	if g and g.held_device in ["lan_socket", "power_socket"]:
+		if sockets.size() < 4:
+			return "[E] Zamontuj " + g.device_label(g.held_device)
 		return "Brak miejsca na maskownicy"
 	return "[E] Załóż maskownicę" if _open else "[E] Zdejmij maskownicę"
 
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")
-	if g and g.held_device == "lan_socket" and g.has_method("mount_socket_on"):
+	if g and g.held_device in ["lan_socket", "power_socket"] and g.has_method("mount_socket_on"):
 		g.mount_socket_on(self)
 		return
 	toggle()

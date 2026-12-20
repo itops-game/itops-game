@@ -3,7 +3,7 @@ extends "res://scripts/server_unit.gd"
 const PC := Hardware.PC
 const NAMES := {"motherboard":"Płyta główna","cpu":"Procesor","cooler":"Chłodzenie CPU",
 	"graphics":"PCIe ×16","psu0":"Zasilacz","sata":"SSD 2,5″",
-	"nvme":"M.2 NVMe","nic":"PCIe · LAN"}
+	"nvme":"M.2 NVMe","nic":"PCIe ×1 · LAN / Wi-Fi", "usb0":"USB-A 1", "usb1":"USB-A 2"}
 var spec: Dictionary
 
 func build(type := "pc_mesh") -> void:
@@ -60,6 +60,9 @@ func _define_slots() -> void:
 		_add_slot("fan%d" % i, Vector3(-0.063 + i * 0.128, 0.005, 0.169), Vector3.UP * 0.06, Vector3(0.12, 0.12, 0.026),"fan")
 	_add_slot("nic", Vector3(0.056, 0.038, -0.113), Vector3.RIGHT * 0.012, Vector3(0.025, 0.09, 0.146),"nic")
 
+	for i in 2:
+		_add_slot("usb%d" % i, Vector3(-0.114 + i * 0.023, 0.003, -0.197), Vector3(0, 0, -0.012), Vector3(0.018, 0.009, 0.032), "usb")
+
 func component_rotation(id: String) -> float:
 	return -PI / 2 if id == "nic" else 0.0
 
@@ -113,16 +116,16 @@ func network_ports() -> Dictionary:
 	var counts := {}
 	if _occupied("motherboard"):
 		counts.RJ45 = 1
-	if _occupied("nic"):
+	if _occupied("nic") and _slots.nic.comp != "wifi_pcie":
 		var card: Dictionary = Hardware.PARTS[_slots.nic.comp]
 		counts[card.connector] = counts.get(card.connector, 0) + card.ports
 	return counts
 
 func _board_part(id: String) -> bool:
-	return id == "graphics" or super._board_part(id)
+	return id in ["graphics", "usb0", "usb1"] or super._board_part(id)
 
 func _platform_matches(t: String) -> bool:
-	if t == "paste" or Hardware.kind(t) == "nic":
+	if t == "paste" or t in Hardware.Kit.DEVICES or Hardware.kind(t) == "nic":
 		return true
 	if t not in PC.PARTS:
 		return false
@@ -134,6 +137,8 @@ func _platform_matches(t: String) -> bool:
 	return t == (spec.build.motherboard if part.kind == "motherboard" else spec.build.psu0)
 
 func _accepts(slot_id: String, t: String) -> bool:
+	if t == "wifi_pcie":
+		return slot_id == "nic"
 	if not _platform_matches(t) or _slots[slot_id].accept != Hardware.kind(t):
 		return false
 	var part := Hardware.part(t)
@@ -155,8 +160,12 @@ func install_block_reason(t: String) -> String:
 			return "Wybierz płytę ATX z regału B" if kind == "motherboard" else "Wybierz zasilacz ATX z regału B"
 		var required: String = spec.build.motherboard if kind == "motherboard" else spec.build.psu0
 		return "%s wymaga części %s" % [spec.label, label_of(required)]
-	if kind in ["cpu","ram","cooler","nvme","gpu","nic","paste"] and not _secured("motherboard"):
+	if kind in ["cpu","ram","cooler","nvme","gpu","nic","wifi_pcie","usb","paste"] and not _secured("motherboard"):
 		return "Najpierw zamontuj i przykręć płytę główną"
+	if kind in ["nic", "wifi_pcie"] and _occupied("nic"):
+		return "Gniazdo PCIe ×1 zajmuje " + label_of(_slots.nic.comp)
+	if kind == "usb" and _occupied("usb0") and _occupied("usb1"):
+		return "Oba tylne porty USB-A są zajęte"
 	if kind == "cpu" and not _accepts("cpu", t):
 		return "Płyta wymaga procesora z podstawką " + str(_board().socket)
 	if kind == "ram" and not _accepts("ram0", t):

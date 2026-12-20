@@ -52,6 +52,7 @@ func build(id: String, mounted: bool) -> Node3D:
 					var z := d * 0.5 - body.position.z * 1000 + 2
 					_box(side * 238, centre_y, z, 41, upper * 1000 - 43, 4, STEEL)
 	match id:
+		"pdu_eu", "pdu_iec": _pdu()
 		"mesh": _mesh_router()
 		"v10": _slim_ups()
 		"router_home", "router_office", "router", "router_core": _router()
@@ -483,3 +484,43 @@ func _ups() -> void:
 		_box(x, cy, -d, 30, 24, 4, INK)
 		for pin in [-1, 0, 1]:
 			_box(x + pin * 7, cy + (5 if pin == 0 else -3), -d - 2, 3, 6, 1, STEEL)
+
+func _pdu() -> void:
+	_shell(INK, BLACK, h)
+	_box(-185, 21, 1, 50, 37, 2, INK)
+	_text(spec.model, -185, 35, 2.3, 6, WHITE)
+	_box(-185, 19, 3, 20, 20, 4, STEEL)
+	_box(-185, 19, 6, 16, 17, 3, RED)
+	_text("I", -185, 23, 8, 6, WHITE)
+	_text("O", -185, 15, 8, 5, WHITE)
+	var step: float = 370.0 / spec.outlets
+	for i in spec.outlets:
+		var x: float = -155.0 + step * (i + 0.5)
+		var port := Node3D.new()
+		port.name = "Outlet%d" % (i+1)
+		port.position = Vector3(x, 21, 1)
+		body.add_child(port)
+		if spec.socket == "Schuko":
+			for layer in 2:
+				var disk := MeshInstance3D.new()
+				var shape := CylinderMesh.new()
+				shape.top_radius = 18 - layer*3
+				shape.bottom_radius = shape.top_radius
+				shape.height = 2
+				disk.mesh = shape
+				disk.rotation.x = PI/2
+				disk.position.z = 2*layer
+				var mat := StandardMaterial3D.new()
+				mat.albedo_color = STEEL if layer == 0 else INK
+				disk.material_override = mat
+				port.add_child(disk)
+			for side in [-1, 1]:
+				_box(x+side*7, 21, 4.5, 5, 5, 1, BLACK, 45)
+				_box(x, 21+side*13, 5, 4, 5, 1, GOLD)
+		else:
+			_box(x, 23, 2, 29, 22, 3, STEEL)
+			_box(x, 23, 4, 26, 19, 2, INK)
+			for pin in [-1, 0, 1]:
+				_box(x+pin*7, 27 if pin == 0 else 21, 5, 3, 6, 1, BLACK)
+			_text("%02d" % (i+1), x, 6, 1, 5, WHITE)
+	_lamp(-157, 21, 2, GREEN, 3, 4)

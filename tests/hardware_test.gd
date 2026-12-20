@@ -276,6 +276,8 @@ func _network_devices() -> void:
 	var shelf := Storage.new()
 	shelf.shelf_id = "C"
 	root.add_child(shelf)
+	var extras := Storage.new()
+	root.add_child(extras)
 	var shallow := Rack.new()
 	shallow.units = 4
 	shallow.wall_mounted = true
@@ -287,15 +289,22 @@ func _network_devices() -> void:
 	var tiers := {}
 	for id in Hardware.NETWORK:
 		var spec: Dictionary = Hardware.NETWORK[id]
-		var cell := shelf.items.find(id)
-		var brand := Hardware.network_brand(id)
-		var bank: int = cell / (shelf.columns * Storage.BANK_ROWS)
-		var group: int = bank * shelf.columns + cell % shelf.columns
-		_check(cell >= 0 and Hardware.NETWORK_LINES.keys()[group] == brand, "Shelf C brand: " + id)
-		_check(shelf.items.count(id) == 1, "Duplicate catalogue entry: " + id)
+		if spec.kind == "pdu":
+			_check(extras.items.count(id) == 1 and Hardware.units(id) == 1, "Shelf A PDU: " + id)
+			_check(not Hardware.network_specs(id).contains("RJ45"), "PDU network ports")
+		else:
+			var cell := shelf.items.find(id)
+			var brand := Hardware.network_brand(id)
+			var bank: int = cell / (shelf.columns * Storage.BANK_ROWS)
+			var group: int = bank * shelf.columns + cell % shelf.columns
+			_check(cell >= 0 and Hardware.NETWORK_LINES.keys()[group] == brand, "Shelf C brand: " + id)
+			_check(shelf.items.count(id) == 1, "Duplicate catalogue entry: " + id)
 		_check(Hardware.label_of(id).contains(spec.model), "Device label: " + id)
 		tiers[spec.kind] = tiers.get(spec.kind, 0) | (1 << spec.tier)
 		var loose := Factory.make(id)
+		if spec.kind == "pdu":
+			var outlets := loose.get_node("Chassis").find_children("Outlet*", "Node3D", false, false)
+			_check(outlets.size() == spec.outlets, "PDU outlet count: " + id)
 		var console: bool = spec.kind == "firewall" or spec.tier == 3
 		_check(loose.has_node("Chassis/Console") == console, "Console port: " + id)
 		_check(loose.has_node("Chassis/case") and loose.has_node("Chassis/metal"), "Geometry: " + id)
@@ -320,12 +329,13 @@ func _network_devices() -> void:
 		_check(rack.detach_device() == device and rack.free_slots() == rack.units, "Unmount: " + id)
 		device.free()
 	for kind in Hardware.NET_NAMES:
-		_check(tiers.get(kind, 0) == 15, "Missing segment: " + kind)
+		_check(tiers.get(kind, 0) == (6 if kind == "pdu" else 15), "Missing segment: " + kind)
 	_check(Hardware.units("ups_core") == 3 and Hardware.units("patch_core") == 2, "Multi-U chassis")
 	_check(Hardware.units("router_home") == 4, "Antenna clearance")
 	_check(rack.install_rails(7) and rack.first_free_no_rails("ups_core") == 4, "Skip obstructed range")
 	_check(not rack.fits("lan_socket", 0), "Non-rack device")
 	shelf.free()
+	extras.free()
 	shallow.free()
 	rack.free()
 
@@ -399,6 +409,11 @@ func _desktop_inventory() -> void:
 	root.add_child(a)
 	root.add_child(b)
 	var stock := a.items + b.items
+	for id in Hardware.Kit.ITEMS:
+		_check((id in stock) == (id not in Hardware.Kit.TOOLS), "Installation stock: " + id)
+		var model := Hardware.Kit.display(id, 0.2)
+		_check(model.get_meta("size").length() >= 0.199, "Installation model: " + id)
+		model.free()
 	_check("toolbox" not in stock, "Tools belong on the workbench")
 	for id in Hardware.CASES:
 		_check(id not in stock, "Server on PC shelf: " + id)
@@ -470,6 +485,7 @@ func _desktop_assembly() -> void:
 				_check(pc.install_into("motherboard", board), "Desktop board " + board)
 				_check(pc.candidate_slots("pc_v4_4").is_empty(), "Board not secured")
 				pc.set_slot_screw("motherboard", 1.0)
+				_desktop_ports(pc)
 				var spec: Dictionary = Hardware.PC.PARTS[board]
 				for part in Hardware.PC.PARTS:
 					var item: Dictionary = Hardware.PC.PARTS[part]
@@ -505,6 +521,7 @@ func _desktop_swaps(pc: Factory.PcUnit, board: String, psu: String) -> void:
 			_check(pc.take_out(slot) == id, "Return " + id)
 	_check(pc.install_into("motherboard", board), "Swap board " + board)
 	pc.set_slot_screw("motherboard", 1.0)
+	_desktop_ports(pc)
 	var slots := {"fan": "fan0", "gpu": "graphics", "sata": "sata", "nvme": "nvme", "ram": "ram0", "cpu": "cpu"}
 	for id in Hardware.PC.PARTS:
 		var part: Dictionary = Hardware.PC.PARTS[id]
@@ -538,3 +555,15 @@ func _desktop_swaps(pc: Factory.PcUnit, board: String, psu: String) -> void:
 			_check(pc.candidate_slots(id).is_empty(), "Server-only part accepted: " + id)
 	pc.set_slot_screw("motherboard", 0.0)
 	_check(pc.take_out("motherboard") == board, "Return swap board")
+
+func _desktop_ports(pc: Factory.PcUnit) -> void:
+	var board: Node3D = pc._slots.motherboard.visual
+	for port in ["VGA", "HDMI"]:
+		_check(board.find_children(port, "Node3D", true, false).size() == 1, "Rear video output: " + port)
+	_check(pc.install_into("nic", "wifi_pcie"), "PCIe Wi-Fi")
+	_check(pc.lan_port_count() == 1 and pc.candidate_slots("nic").is_empty(), "Shared PCIe slot")
+	_check(pc.install_into("usb0", "wifi_usb") and pc.install_into("usb1", "flash"), "Two USB devices")
+	_check(pc.candidate_slots("flash").is_empty(), "Both USB ports occupied")
+	_check(pc.take_out("nic") == "wifi_pcie", "Return Wi-Fi card")
+	_check(pc._removal_blocker("motherboard") != "", "Unplug USB before removing board")
+	_check(pc.take_out("usb0") == "wifi_usb" and pc.take_out("usb1") == "flash", "Unplug USB devices")

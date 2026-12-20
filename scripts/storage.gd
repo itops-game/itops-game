@@ -10,7 +10,7 @@ const BANK_GAP := 0.095
 const Hardware := DeviceFactory.Hardware
 var shelf_id := "A"
 var items: Array[String] = []
-const STOCK := {"ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
+const STOCK := {"anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
 	"sata": 3, "gpu": 2, "psu": 2, "cooler": 2, "paste": 12, "lan_socket": 2}
 var row_step := 0.39
 var counts: Array[int] = []
@@ -92,7 +92,7 @@ func _build_frame() -> void:
 	else:
 		_add(Vector3(0.92, 0.09, 0.022), Vector3(0, height - 0.04, 0.30), Color(0.12, 0.13, 0.15), 0.2, 0.5)
 		var lb := Label3D.new()
-		lb.text = "A   /   PC OEM" if shelf_id == "A" else "B   /   PC ATX"
+		lb.text = "A   /   OEM + SIEĆ" if shelf_id == "A" else "B   /   PC ATX"
 		lb.font_size = 46
 		lb.pixel_size = 0.0019
 		lb.position = Vector3(0, height - 0.04, 0.316)
@@ -234,15 +234,13 @@ func _refresh_cell(i: int, highlight := false) -> void:
 		r.scale = Vector3.ONE * 0.57
 		_item_root.add_child(r)
 		node = r
-	elif type == "lan_socket":
-		var pl := MeshInstance3D.new()
-		var pb2 := BoxMesh.new()
-		pb2.size = Vector3(0.16, 0.12, 0.03)
-		pl.mesh = pb2
-		pl.position = Vector3(x, y + 0.07, z)
-		pl.material_override = _mat(Color(0.88, 0.89, 0.91), 0.1, 0.35)
-		_item_root.add_child(pl)
-		node = pl
+	elif type in Hardware.Kit.ITEMS:
+		var extent := 0.38 if type == "duct" else (0.12 if type in ["flash", "wifi_usb", "rj45"] else 0.22)
+		node = Hardware.Kit.display(type, extent)
+		var size: Vector3 = node.get_meta("size")
+		node.position = pos + Vector3(0, 0.105, 0.08)
+		Hardware.Kit._box(node, 0, -67.5 - size.y * 250, 0, maxf(150, size.x * 1000), 135 - size.y * 500, 198, Hardware.Kit.INK)
+		_item_root.add_child(node)
 	elif type in Hardware.NETWORK:
 		node = _display_network(type, pos)
 	elif Hardware.is_part(type):
@@ -350,6 +348,8 @@ func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
 	if g == null:
 		return ""
+	if g.held_device in Hardware.Kit.TOOLS:
+		return "Narzędzia odłóż na uchwyt przy stole roboczym"
 	if g.held_device == "side_panel":
 		return "Panel boczny odłóż przy szafie ([Q])"
 	if g.held_device != "":
@@ -379,6 +379,9 @@ func get_prompt() -> String:
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")
 	if g == null:
+		return
+	if g.held_device in Hardware.Kit.TOOLS:
+		g._message("Narzędzia odłóż na uchwyt przy stole roboczym")
 		return
 	if g.held_device == "side_panel":
 		g._message("Panelu bocznego nie odłożysz na półkę — odłóż go ([Q]) przy szafie")

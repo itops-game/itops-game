@@ -40,7 +40,41 @@ Do wyboru są karty Nova 6, 8, 12 i 16 GB, zasilacze Volt 450, 650 i 850 W, dysk
 2. Naciśnij **E** przy komputerze. Po zdjęciu boku wybierz część z lewej listy. Kliknij miejsce w obudowie lub odpowiedni przycisk po prawej. Pomarańczowy opis oznacza, że w tej chwili nie da się zamontować części. Najedź na nią, żeby sprawdzić powód.
 3. Przykręć płytę, włóż zgodny CPU, nałóż pastę i przykręć chłodzenie. Włóż RAM, M.2 i karty rozszerzeń. Zasilacz PC, wentylatory oraz SSD 2,5″ wymagają śrubokręta. Przytrzymaj **E** lub lewy przycisk myszy, by dokręcić śruby.
 4. Aby zdjąć część, najedź na nią i naciśnij **R** lub kliknij jej nazwę na prawej liście. Przytrzymaj **E** albo lewy przycisk myszy, jeśli trzeba ją odkręcić. Przed wyjęciem CPU zdejmij chłodzenie. Przed wyjęciem płyty zdejmij wszystkie podłączone do niej części.
-5. Klawisz **F** przełącza między wnętrzem a frontem. Załóż panel boczny, wyjdź klawiszem **Esc** i zabierz komputer klawiszem **R**. Po zwrocie na półkę gra zachowuje konfigurację tego egzemplarza w bieżącej sesji.
+5. Klawisz **F** przełącza kolejno widok wnętrza, przodu i tyłu komputera. Załóż panel boczny, wyjdź klawiszem **Esc** i zabierz komputer klawiszem **R**. Po zwrocie na półkę gra zachowuje konfigurację tego egzemplarza w bieżącej sesji.
+
+## Tylny panel PC i Wi-Fi
+
+Każda płyta OEM i ATX ma **VGA, HDMI i dwa porty USB-A**. Na stole roboczym naciśnij **F** dwa razy, aby obejrzeć tył komputera. Kółkiem myszy przybliżysz złącza.
+
+![Deltor Office 510 z antenami Wi-Fi, pendrivem i adapterem USB obok HDMI i VGA](docs/pc/pc-rear.jpg)
+
+* W gnieździe **PCIe ×1** zamontujesz kartę Wi-Fi 6E z dwiema antenami lub kartę przewodową. Karta Wi-Fi pozostawia wolne wbudowane gniazdo RJ45.
+* Po wybraniu **adaptera Wi-Fi 6 USB** albo **pendrive’a 64 GB** gra pokaże tył komputera. Kliknij jeden z dwóch portów lub wybierz go z listy. Możesz korzystać z obu portów jednocześnie, również z zamontowaną kartą PCIe.
+* Przed demontażem płyty wyjmij kartę i oba urządzenia USB.
+
+## Osprzęt instalacyjny i narzędzia
+
+Na **regale A** nad płytami i zasilaczami OEM znajdziesz trzy półki z osprzętem.
+
+![Regał A ze szpulami, przewodami, listwami i osprzętem](docs/pc/installation-stock.jpg)
+
+| Półka od dołu | Co na niej znajdziesz |
+|---|---|
+| 3 | Dwie listwy rackowe 1U, przewody zasilające PC (E/F–C13), serwera (C14–C13) i UPS-a (C20–C19), podwójne gniazda 230 V i RJ45 oraz maskownicę 1 m |
+| 4 | Szpule skrętki po 100 m i patchcordy. Niebieskie to kat. 5e U/UTP, zielone 6A F/UTP, pomarańczowe 7 S/FTP, fioletowe 8 S/FTP |
+| 5 | Kołki rozporowe 6×30 mm, wtyki RJ45, pendrive i obie karty Wi-Fi |
+
+**Gniazda ścienne** montujesz na istniejących kanałach kablowych w biurze. Trzymając gniazdo, wyceluj w wolny odcinek maskownicy i naciśnij **E**. Na jednym kanale mieszczą się cztery moduły. Wyceluj w gniazdo i naciśnij **R**, żeby je zabrać.
+
+**Listwy zasilające** Voltera P8 (8 gniazd Schuko) i P10 (10 gniazd IEC C13) przykręcisz bezpośrednio do szafy rack. Każda zajmuje 1U.
+
+![Voltera P10 i P8 przykręcone w szafie ściennej](docs/pc/rack-pdu.jpg)
+
+**Nad stołem roboczym** wiszą wiertarka akumulatorowa, zaciskarka RJ45, nóż Krone i tester okablowania. Użyj **E**, żeby wziąć narzędzie. Wyceluj w jego podpisany uchwyt i naciśnij **E** lub **Q**, żeby je zwrócić.
+
+![Uchwyty z narzędziami przy stole roboczym](docs/pc/installation-tools.jpg)
+
+Przewody, szpule, wtyki, kołki, luźna maskownica i nowe narzędzia są przenośnymi modelami 3D. Gra nie symuluje wiercenia, zarabiania przewodów, pomiarów, przesyłania sygnału ani zasilania.
 
 ## Serwery rack
 

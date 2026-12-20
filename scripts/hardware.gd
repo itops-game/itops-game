@@ -1,14 +1,17 @@
 extends RefCounted
 
+const Kit := preload("res://scripts/installation_kit.gd")
 const PC := preload("res://scripts/pc_catalog.gd")
 
 static func is_unit(id: String) -> bool:
 	return id in CASES or id in PC.CASES
 
 static func is_part(id: String) -> bool:
-	return id in PARTS or id in PC.PARTS
+	return id in PARTS or id in PC.PARTS or id in Kit.DEVICES
 
 static func part(id: String) -> Dictionary:
+	if id in Kit.DEVICES:
+		return {"kind": "wifi_pcie" if id == "wifi_pcie" else "usb", "label": Kit.ITEMS[id]}
 	return PC.PARTS[id] if id in PC.PARTS else PARTS.get(id,{})
 
 ## Model identifiers stay unchanged as parts move between the shelf, workbench and slots.
@@ -40,6 +43,8 @@ const ACCESS_POINTS := {
 	"ap_straton": {"model": "Straton AX7", "wifi": "Wi-Fi 7", "speed": "10", "tier": 3, "diameter": 0.220},
 }
 const NETWORK := {
+	"pdu_eu": {"kind": "pdu", "model": "Voltera P8", "tier": 1, "mm": Vector3(438, 43, 74), "ports": 0, "sfp": 0, "va": 0, "outlets": 8, "socket": "Schuko"},
+	"pdu_iec": {"kind": "pdu", "model": "Voltera P10", "tier": 2, "mm": Vector3(438, 43, 87), "ports": 0, "sfp": 0, "va": 0, "outlets": 10, "socket": "IEC C13"},
 	"ups_home": {"kind": "ups", "model": "Voltera V700", "tier": 0, "mm": Vector3(120, 155, 251), "ports": 0, "sfp": 0, "va": 700},
 	"ups_office": {"kind": "ups", "model": "Voltera V15", "tier": 1, "mm": Vector3(438, 85, 365), "ports": 0, "sfp": 0, "va": 1500},
 	"ups": {"kind": "ups", "model": "Voltera V30", "tier": 2, "mm": Vector3(438, 85, 485), "ports": 0, "sfp": 0, "va": 3000},
@@ -81,7 +86,7 @@ const NETWORK := {
 	"s12": {"kind": "switch", "model": "Lunera S12", "tier": 1, "mm": Vector3(303, 36, 184), "ports": 12, "sfp": 2, "va": 0},
 	"g8": {"kind": "firewall", "model": "Lunera G8", "tier": 2, "mm": Vector3(438, 42, 275), "ports": 8, "sfp": 2, "va": 0},
 }
-const NET_NAMES := {"ups": "UPS", "patch": "Patch panel", "firewall": "Firewall", "switch": "Switch", "router": "Router"}
+const NET_NAMES := {"pdu": "Listwa PDU", "ups": "UPS", "patch": "Patch panel", "firewall": "Firewall", "switch": "Switch", "router": "Router"}
 
 static func network_brand(id: String) -> String:
 	return NETWORK[id].model.get_slice(" ", 0)
@@ -95,6 +100,8 @@ static func has_console(id: String) -> bool:
 
 static func network_specs(id: String) -> String:
 	var spec: Dictionary = NETWORK[id]
+	if spec.kind == "pdu":
+		return "%d× %s · 230 V" % [spec.outlets, spec.socket]
 	var suffix := "%d VA" % spec.va if spec.va else "%d×RJ45" % spec.ports
 	if spec.sfp:
 		suffix += " + %d×SFP%s" % [spec.sfp, "+" if spec.tier >= 2 else ""]
@@ -187,6 +194,8 @@ static func is_drive_part(id: String) -> bool:
 
 
 static func label_of(id: String) -> String:
+	if id in Kit.ITEMS:
+		return Kit.ITEMS[id]
 	if id in ACCESS_POINTS:
 		var ap: Dictionary = ACCESS_POINTS[id]
 		return "AP %s · %s · %s Gb/s PoE" % [ap.model, ap.wifi, ap.speed] + (" · CONSOLE" if has_console(id) else "")

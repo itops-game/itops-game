@@ -74,6 +74,7 @@ var _svc_orbit_yaw := 0.0
 var _svc_orbit_pitch := 1.0
 var _svc_orbit_dist := 0.95
 var _svc_front := false
+var _svc_rear := false
 var _svc_interior_rot := 0.0
 var _svc_rmb_active := false
 var _svc_rmb_moved := 0.0
@@ -902,23 +903,24 @@ func _add_trunking(pos: Vector3, rot_y: float, length: float) -> Node:
 	add_child(t)
 	return t
 
-func _mount_socket(trunk: Node) -> Node:
+func _mount_socket(trunk: Node, type := "lan_socket") -> Node:
 	var s = SocketScript.new()
-	s.ports = 2
+	s.device_type = type
+	s.ports = 2 if type == "lan_socket" else 0
 	s.trunk = trunk
 	trunk.mount_socket(s)
 	return s
 
 func mount_socket_on(trunk: Node) -> void:
-	if held_device != "lan_socket":
+	if held_device not in ["lan_socket", "power_socket"]:
 		return
-	if trunk.port_total() + 2 > 8:
+	if trunk.sockets.size() >= 4:
 		_message("Brak miejsca na maskownicy")
 		return
-	_mount_socket(trunk)
+	var socket := _mount_socket(trunk, held_device)
 	held_device = ""
 	_update_held()
-	_message("Domontowano gniazdo 2×RJ45 na maskownicy")
+	_message("Zamontowano " + device_label(socket.device_type))
 
 func set_trunking_open(_node: Node, open: bool) -> void:
 	_open_trunkings = maxi(0, _open_trunkings + (1 if open else -1))
@@ -2372,6 +2374,7 @@ func enter_service_mode(server: Node3D) -> bool:
 	_svc_saved_fov = player.cam.fov
 	_svc_saved_server_rot = server.rotation.y
 	_svc_front = false
+	_svc_rear = false
 	_svc_cam_fov = 50.0
 	_svc_cam_fov_target = 50.0
 	_svc_orbit_yaw = 0.0
@@ -2436,17 +2439,22 @@ func exit_service_mode() -> void:
 func _service_toggle_view() -> void:
 	if not service_active or _service_to_bench:
 		return
-	_service_set_front(not _svc_front)
+	if _svc_front and not _svc_rear and service_server.case_id in Hardware.PC.CASES:
+		_service_set_front(true, true)
+	else:
+		_service_set_front(not _svc_front)
 	_update_service_hud()
 
 
-func _service_set_front(front: bool) -> void:
-	if front == _svc_front:
+func _service_set_front(front: bool, rear := false) -> void:
+	if front == _svc_front and rear == _svc_rear:
 		return
-	_svc_front = front
-	if front:
+	if not _svc_front:
 		_svc_interior_rot = service_server.rotation.y
-		service_server.rotation.y = 0.0
+	_svc_front = front
+	_svc_rear = rear
+	if front:
+		service_server.rotation.y = PI if rear else 0.0
 	else:
 		service_server.rotation.y = _svc_interior_rot
 	_svc_cam_fov = 50.0
@@ -2467,7 +2475,7 @@ func _service_apply_camera() -> void:
 		# Frame the handles between the two inventory columns, including on narrow screens.
 		var screen := get_viewport().get_visible_rect().size
 		var distance := 0.54 * screen.y / maxf(180.0, screen.x - 560.0) / (2.0 * tan(deg_to_rad(25.0)))
-		target = service_server.to_global(Vector3(0, service_server.height * 0.5 + service_server.R2_CENTER_Y, 0.195 if service_server.case_id in Hardware.PC.CASES else 0.318))
+		target = service_server.to_global(Vector3(0, service_server.height * 0.5 + service_server.R2_CENTER_Y, -0.195 if _svc_rear else (0.195 if service_server.case_id in Hardware.PC.CASES else 0.318)))
 		eye = target + Vector3(0, 0.045, maxf(0.39, distance))
 	# Keep the orbit in front of the tool wall and the bins.
 	eye.z = maxf(eye.z, _service_bench.global_position.z - 0.30)
@@ -2567,7 +2575,9 @@ func _service_pickup_ghost_from_bench(pickup: Node) -> bool:
 	pickup.visible = false
 	pickup.collision_layer = 0
 	var kind := Hardware.kind(service_held_type)
-	if Hardware.is_drive_part(service_held_type):
+	if kind == "usb" and service_server.case_id in Hardware.PC.CASES:
+		_service_set_front(true, true)
+	elif Hardware.is_drive_part(service_held_type):
 		_service_set_front(true)
 	elif kind == "fan" and service_server.case_id == "server_gpu":
 		var slots: Array = service_server.candidate_slots("fan")
@@ -2897,7 +2907,7 @@ func _service_process(delta: float) -> void:
 
 func _update_service_hud() -> void:
 	if service_active and is_instance_valid(service_panel):
-		service_panel.refresh(_service_bench, service_server, service_held_type, service_held_pickup, _service_to_bench, _svc_front)
+		service_panel.refresh(_service_bench, service_server, service_held_type, service_held_pickup, _service_to_bench, _svc_front, _svc_rear)
 
 func _service_put_held_on_bench() -> bool:
 	if service_held_type == "" or not is_instance_valid(_service_bench):
@@ -3124,6 +3134,17 @@ func _spawn_held_visual(type: String) -> void:
 		grip.position = Vector3(0,-0.106,0.036)
 		edge = 0.069
 		root.add_child(grip)
+	elif type in Hardware.Kit.ITEMS:
+		var item := Hardware.Kit.display(type, 0.245 if type not in ["rj45", "flash", "wifi_usb"] else 0.115)
+		root.add_child(item)
+		item.rotation.x = -0.32
+		item.position.y = 0.056
+		var size: Vector3 = item.get_meta("size")
+		grip = Node3D.new()
+		grip.quaternion = item.quaternion
+		grip.position = item.position + item.quaternion * Vector3(0, -size.y * 0.35, 0)
+		edge = size.x * 0.5
+		root.add_child(grip)
 	elif Hardware.is_part(type):
 		var comp: Node3D = DeviceFactory.make_component(type)
 		var cs := 0.55 if Hardware.kind(type) == "motherboard" else 0.7
@@ -3156,21 +3177,6 @@ func _spawn_held_visual(type: String) -> void:
 			edge = 0.044
 			root.add_child(grip)
 		root.add_child(comp)
-	elif type == "lan_socket":
-		var plate := MeshInstance3D.new()
-		var cb := BoxMesh.new()
-		cb.size = Vector3(0.16, 0.12, 0.03)
-		plate.mesh = cb
-		plate.material_override = _mat(Color(0.88, 0.89, 0.91), 0.1, 0.35)
-		root.add_child(plate)
-		for px in [-0.035, 0.035]:
-			var port := MeshInstance3D.new()
-			var qb := BoxMesh.new()
-			qb.size = Vector3(0.045, 0.038, 0.012)
-			port.mesh = qb
-			port.position = Vector3(px, 0.005, 0.02)
-			port.material_override = _mat(Color(0.05, 0.05, 0.06), 0.0, 0.5)
-			root.add_child(port)
 	else:
 		var dev: Node3D = DeviceFactory.make(type)
 		dev.scale = Vector3(0.7, 0.7, 0.7)
@@ -3269,7 +3275,7 @@ func _drop_held() -> void:
 	var type := held_device
 	if type != "" and type != "side_panel" and player.ray != null:
 		var target = player.ray.get_collider()
-		if target is StorageScript:
+		if target is StorageScript or (target is Node and target.is_in_group("tool_docks")):
 			target.interact(player)
 			return
 	var fwd := -player.global_transform.basis.z

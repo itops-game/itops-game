@@ -136,7 +136,7 @@ func _button(parent: Control, text: String, color: Color) -> Button:
 	parent.add_child(button)
 	return button
 
-func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, front := false) -> void:
+func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, front := false, rear := false) -> void:
 	for list in [_stock, _installed]:
 		for child in list.get_children():
 			list.remove_child(child)
@@ -160,6 +160,11 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 		var platform: String = server.spec.line
 		if not board.is_empty():
 			platform += "   ·   %s   ·   DDR%d" % [board.socket,board.ddr]
+			_ports.text += "\nVGA  ·  HDMI  ·  USB-A ×2"
+			if server._slots.nic.comp == "wifi_pcie":
+				_ports.text += "\nWi-Fi 6E · PCIe"
+			if server._slots.usb0.comp == "wifi_usb" or server._slots.usb1.comp == "wifi_usb":
+				_ports.text += "\nWi-Fi 6 · USB"
 		_summary.text = platform + "\n%d rdzeni   ·   %d GB RAM\nZasilacz   ·   %d W" % [server.installed_total("cores"),server.installed_total("gb"),server.installed_total("watts")]
 	var vram: int = server.installed_total("gb", "gpu")
 	if server.case_id == "server_gpu":
@@ -169,8 +174,12 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 	elif vram > 0:
 		_summary.text += "\nGPU  ·  %d GB VRAM" % vram
 	_view.text = "[F]  Wnętrze" if front else ("[F]  Panel przedni" if desktop else "[F]  Przód i dyski")
+	if desktop and front and not rear:
+		_view.text = "[F]  Tył · porty"
 	_view.disabled = busy
 	_help.text = "LPM  montuj / wyjmij      PPM  anuluj      Kółko  zoom      F  wróć do wnętrza" if front else "LPM  montuj / wyjmij      PPM  anuluj / obracaj      Kółko  zoom      A / D  obróć obudowę"
+	if desktop and front and not rear:
+		_help.text = "F  pokaż tylny panel i porty USB"
 	_action.disabled = not holding or busy
 	_cover.disabled = holding or busy
 	_cover.text = "Załóż pokrywę" if opened else "Zdejmij pokrywę"
@@ -188,7 +197,7 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 	# GPU cards can hide the low PCIe deck. Keep its sockets directly selectable.
 	if holding and (desktop or server.Hardware.kind(held) in ["nic", "nvme_card", "nvme"]):
 		for slot in server.candidate_slots(held):
-			var name_text: String = "Gniazdo LAN" if slot == "nic" else server.target_label(slot)
+			var name_text: String = "Gniazdo LAN" if slot == "nic" and not desktop else server.target_label(slot)
 			var target := _button(_installed, "Zamontuj  ·  " + name_text, MINT)
 			target.disabled = busy or not opened
 			target.pressed.connect(slot_requested.emit.bind(slot))
@@ -211,6 +220,8 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 			label = "%s · %s" % [server.target_label(id), label]
 		elif id.begins_with("intake"):
 			label = server.target_label(id)
+		elif id.begins_with("usb"):
+			label = server.target_label(id) + " · " + label
 		elif id in ["nic", "pcie"]:
 			label = ("PCIe" if id == "pcie" else "NIC") + " · " + label
 		elif id.begins_with("psu") or id.begins_with("fan"):
@@ -235,8 +246,10 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 		status.text = "Zdejmij pokrywę, aby rozpocząć pracę."
 	elif holding:
 		status.text = "%s   ·   [Q] odłóż na stół lub kliknij gniazdo" % server.label_of(held)
+	elif rear:
+		status.text = "Tylny panel PC   ·   [F] wróć do wnętrza"
 	elif front and desktop:
-		status.text = "Panel przedni PC   ·   [F] wróć do wnętrza"
+		status.text = "Panel przedni PC   ·   [F] pokaż tył"
 	elif front:
 		status.text = "HDD 3,5″ wymaga sanek. SSD 2,5″ wymaga adaptera. Wybierz mocowanie po lewej."
 	else:

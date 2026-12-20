@@ -24,6 +24,11 @@ func _ready() -> void:
 	# In front of the lid mat, outside the server and component grid.
 	tools.position = Vector3(0.77, 0.006, 0.411)
 	add_child(tools)
+	for i in Hardware.Kit.TOOLS.size():
+		var dock := preload("res://scripts/tool_dock.gd").new()
+		dock.device_type = Hardware.Kit.TOOLS[i]
+		dock.position = Vector3(-0.88 + i * 0.33, 0.62, -0.33)
+		add_child(dock)
 
 func register_part(p: Node) -> void:
 	if not part_pickups.has(p):
