@@ -18,7 +18,7 @@ const LABELS := {
 	"cpu_amd": "Orvexa OX-64 · 64 rdzenie · OX8",
 	"cooler": "Chłodzenie CPU",
 	"ram": "RAM",
-	"nic": "Karta sieciowa",
+	"nic": "Karta sieciowa · 2× LAN",
 	"gpu": "Karta graficzna",
 	"nvme": "Dysk M.2 NVMe",
 	"raid": "Kontroler RAID",
@@ -610,6 +610,10 @@ func _secured(id: String) -> bool:
 	return true
 
 
+func lan_port_count() -> int:
+	return 1 + (2 if _occupied("nic") else 0)
+
+
 func _board_part(id: String) -> bool:
 	return id in CPU_COOLERS or id in ["nic", "raid", "nvme"] or id.begins_with("ram")
 
@@ -740,7 +744,7 @@ func take_out(slot_id: String) -> String:
 		return ""
 	if s.comp == "":
 		return ""
-	if (slot_id == "motherboard" or slot_id.begins_with("psu")) and float(s.get("screw", 1.0)) >= 1.0:
+	if (slot_id == "motherboard" or slot_id.begins_with("psu")) and float(s.get("screw", 1.0)) > 0.0:
 		return ""
 	if _removal_blocker(slot_id) != "":
 		return ""
@@ -767,6 +771,8 @@ func set_slot_screw(slot_id: String, v: float) -> bool:
 	var s: Dictionary = _slots[slot_id]
 	var prev_n := int(round(float(s.get("screw", 1.0)) * 4.0))
 	s.screw = clampf(v, 0.0, 1.0)
+	if s.screw >= 1.0:
+		s.unscrewing = false
 	var new_n := int(round(float(s.screw) * 4.0))
 	if new_n != prev_n or float(s.screw) >= 1.0 or float(s.screw) <= 0.0:
 		_rebuild_slot(slot_id)
@@ -844,7 +850,7 @@ func service_detach_lid() -> bool:
 	var bench3d := bench_node as Node3D
 	# miejsce obok serwera na stole (w lokalnym ukladzie stolu, +X)
 	var srv_local: Vector3 = bench3d.to_local(global_position)
-	var target_local := Vector3(srv_local.x + 0.62, 0.035, srv_local.z)
+	var target_local := Vector3(srv_local.x + 0.79, 0.005, srv_local.z)
 	var target_world: Vector3 = bench3d.to_global(target_local)
 	if _lid_body.get_parent() != bench3d:
 		_lid_body.reparent(bench3d, false)
@@ -901,7 +907,7 @@ func part_prompt(part: Node) -> String:
 		id = CPU_COOLERS[id]
 	if id == "lid":
 		if _on_service_bench() and (g == null or not bool(g.get("service_active"))):
-			return "[E] Serwisuj serwer na stole roboczym"
+			return "[E] Serwisuj serwer   |   [R] Zabierz serwer"
 		if _in_rack_not_slid():
 			return "Wysuń serwer [E], aby otworzyć pokrywę"
 		if _lid_detached:

@@ -57,8 +57,12 @@ var _held_server_node: Node3D
 var _service_bench: Node3D
 var service_active := false
 var service_server: Node3D
-var service_panel: Panel
-var service_list: VBoxContainer
+const ServiceMenu := preload("res://scripts/service_menu.gd")
+var service_panel: ServiceMenu
+var _service_to_bench := false
+var _service_original_screw := 0.0
+var _service_original_paste := false
+var _crosshair: Label
 var _svc_saved_pos := Vector3.ZERO
 var _svc_saved_rot := 0.0
 var _svc_saved_pitch := 0.0
@@ -841,53 +845,27 @@ func _build_storage() -> void:
 	_panel_light(Vector3(-6.2, ROOM_H - 0.02, 5.0))
 
 func _add_storage_details() -> void:
-	var steel := Color(0.33, 0.35, 0.39)
-	var dark := Color(0.10, 0.11, 0.13)
 	var yellow := Color(0.80, 0.63, 0.16)
-	# dark tool wall + pegboard on the back wall
-	_mesh(self, Vector3(3.55, 1.65, 0.035), Vector3(-6.35, 1.52, 2.485), Color(0.16, 0.18, 0.21), 0.15, 0.72)
-	_mesh(self, Vector3(3.35, 1.45, 0.025), Vector3(-6.35, 1.50, 2.515), Color(0.25, 0.27, 0.30), 0.35, 0.55)
-	for i in range(12):
-		_mesh(self, Vector3(3.25, 0.012, 0.012), Vector3(-6.35, 0.86 + i * 0.108, 2.532), Color(0.12, 0.13, 0.15), 0.2, 0.65)
-	for i in range(16):
-		_mesh(self, Vector3(0.012, 1.36, 0.012), Vector3(-7.88 + i * 0.20, 1.50, 2.532), Color(0.12, 0.13, 0.15), 0.2, 0.65)
-	_add_room_sign("NARZĘDZIA", Vector3(-6.35, 2.44, 2.50), 0.0, 1.35)
-	# hanging tools
-	for i in range(4):
-		var x := -7.45 + i * 0.24
-		_cyl(self, 0.017, 0.10, Vector3(x, 1.58, 2.57), [Color(0.62, 0.12, 0.10), Color(0.13, 0.34, 0.62), Color(0.78, 0.60, 0.12), Color(0.14, 0.48, 0.24)][i])
-		_cyl(self, 0.004, 0.13, Vector3(x, 1.465, 2.57), Color(0.72, 0.73, 0.76))
-		_cyl(self, 0.009, 0.012, Vector3(x, 1.398, 2.57), Color(0.10, 0.10, 0.12), PI * 0.5)
-	# wrench and hammer silhouettes
-	_mesh(self, Vector3(0.030, 0.30, 0.018), Vector3(-6.55, 1.52, 2.57), Color(0.55, 0.57, 0.60), 0.75, 0.3)
-	_mesh(self, Vector3(0.10, 0.075, 0.022), Vector3(-6.55, 1.69, 2.57), Color(0.55, 0.57, 0.60), 0.75, 0.3)
-	_mesh(self, Vector3(0.032, 0.30, 0.020), Vector3(-6.15, 1.50, 2.57), Color(0.42, 0.27, 0.13), 0.0, 0.7)
-	_mesh(self, Vector3(0.18, 0.055, 0.05), Vector3(-6.15, 1.66, 2.57), Color(0.24, 0.25, 0.27), 0.7, 0.35)
-	# safety vest and hard hat
-	_mesh(self, Vector3(0.38, 0.52, 0.035), Vector3(-5.62, 1.44, 2.555), Color(0.86, 0.60, 0.10), 0.0, 0.82)
-	_mesh(self, Vector3(0.38, 0.045, 0.040), Vector3(-5.62, 1.47, 2.552), Color(0.92, 0.92, 0.86), 0.0, 0.7)
-	var hat := MeshInstance3D.new()
-	var hs := SphereMesh.new()
-	hs.radius = 0.15
-	hs.height = 0.14
-	hat.mesh = hs
-	hat.position = Vector3(-5.02, 1.66, 2.57)
-	hat.scale = Vector3(1.0, 0.65, 0.55)
-	hat.material_override = _mat(Color(0.90, 0.88, 0.78), 0.0, 0.5)
-	add_child(hat)
-	_mesh(self, Vector3(0.24, 0.018, 0.16), Vector3(-5.02, 1.60, 2.58), Color(0.70, 0.68, 0.60), 0.0, 0.55)
-	# detailed workbench (Blender model) with collision
-	_spawn_model(MODEL_WORKBENCH, self, Vector3(-6.35, 0.0, 2.94), 0.0, 1.0)
-	_add_collider(self, Vector3(2.78, 0.96, 0.86), Vector3(-6.35, 0.48, 2.94))
+	var origin := Vector3(-6.35, 0.0, 3.105)
+	_add_room_sign("SERWIS", Vector3(-6.35, 2.44, 2.50), 0.0, 1.35)
+	var model := _spawn_model(MODEL_WORKBENCH, self, origin)
+	for mesh in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count():
+			var material := mesh.get_active_material(i) as StandardMaterial3D
+			if material:
+				material.vertex_color_use_as_albedo = true
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(0, 1.98, -0.15)
+	lamp.light_color = Color(0.86, 0.95, 1.0)
+	lamp.light_energy = 0.55
+	lamp.omni_range = 1.85
+	model.add_child(lamp)
 	var bench = ServiceBenchScript.new()
-	bench.position = Vector3(-5.85, 0.96, 3.05)
+	bench.position = origin + Vector3(0.35, 0.96, 0)
 	add_child(bench)
 	_service_bench = bench
-	# toolbox
-	_mesh(self, Vector3(0.48, 0.17, 0.26), Vector3(-7.45, 1.015, 2.92), Color(0.55, 0.12, 0.11), 0.35, 0.45)
-	_mesh(self, Vector3(0.16, 0.025, 0.04), Vector3(-7.45, 1.11, 3.03), Color(0.10, 0.10, 0.11), 0.6, 0.35)
 	# yellow floor safety markings and mat
-	_mesh(self, Vector3(4.25, 0.008, 0.09), Vector3(-6.35, 0.016, 3.48), yellow, 0.0, 0.7)
+	_mesh(self, Vector3(4.25, 0.008, 0.09), Vector3(-6.35, 0.016, 3.655), yellow, 0.0, 0.7)
 	_mesh(self, Vector3(0.09, 0.008, 1.85), Vector3(-4.28, 0.016, 4.40), yellow, 0.0, 0.7)
 	_mesh(self, Vector3(2.55, 0.010, 1.30), Vector3(-6.35, 0.012, 4.35), Color(0.14, 0.15, 0.17), 0.0, 0.95)
 
@@ -2008,6 +1986,7 @@ func _build_hud() -> void:
 	layer.add_child(root)
 
 	var cross := Label.new()
+	_crosshair = cross
 	cross.text = "+"
 	cross.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cross.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -2283,7 +2262,7 @@ func place_server_on_bench(bench: Node) -> bool:
 		srv = DeviceFactory.make("server")
 		bench.add_child(srv)
 	srv.visible = true
-	srv.position = Vector3(0.0, 0.03, -0.11)
+	srv.position = Vector3(0.0, 0.032, 0.0)
 	srv.rotation = Vector3.ZERO
 	if srv.has_method("set_interactive"):
 		srv.set_interactive(true)
@@ -2307,6 +2286,11 @@ func take_bench_server(bench: Node) -> bool:
 	bench.placed_server = null
 	if srv.has_method("service_attach_lid") and bool(srv.get("_lid_detached")):
 		srv.service_attach_lid()
+	_carry_server(srv)
+	_message("Wziąłeś serwer ze stołu roboczego")
+	return true
+
+func _carry_server(srv: Node3D) -> void:
 	srv.reparent(self, false)
 	srv.visible = false
 	srv.position = Vector3(0, -5, 0)
@@ -2318,18 +2302,18 @@ func take_bench_server(bench: Node) -> bool:
 	_held_server_node = srv
 	held_device = "server"
 	_update_held()
-	_message("Wziąłeś serwer ze stołu roboczego")
-	return true
 
 func spawn_bench_part(t: String, bench: Node) -> bool:
 	if bench == null or not is_instance_valid(bench):
 		return false
-	var spot: Vector3 = bench.next_part_spot()
+	var spot: Vector3 = bench.next_part_spot(t)
 	if spot == Vector3.INF:
 		_message("Brak miejsca na stole roboczym")
 		return false
 	var p = PickupScript.new()
 	p.device_type = t
+	var large: bool = spot == bench.to_global(bench.BOARD_SPOT)
+	p.bench_area = (bench.GRID * (2 if large else 1)) - Vector2(0.012, 0.012)
 	p.position = spot
 	p.rotation.y = 0.0
 	add_child(p)
@@ -2348,7 +2332,10 @@ func place_component_on_bench(bench: Node) -> bool:
 	return true
 
 func enter_service_mode(server: Node3D) -> bool:
-	if service_active or mount_active or server == null or not is_instance_valid(server):
+	if held_device != "":
+		_message("Najpierw odłóż trzymaną część na blat")
+		return false
+	if service_active or is_instance_valid(service_server) or mount_active or not is_instance_valid(server):
 		return false
 	if _service_bench == null or not is_instance_valid(_service_bench) or _service_bench.get("placed_server") != server:
 		return false
@@ -2377,20 +2364,36 @@ func enter_service_mode(server: Node3D) -> bool:
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	player.cam.fov = _svc_cam_fov
 	_service_apply_camera()
-	if is_instance_valid(mount_panel):
-		mount_panel.visible = true
-	if service_panel == null or not is_instance_valid(service_panel):
-		_build_service_menu()
-	service_panel.visible = true
+	hud_msg.modulate.a = 0.0
+	for item in [hud_hint, hud_held, hud_msg, _crosshair, mount_panel]:
+		item.hide()
+	if not is_instance_valid(service_panel):
+		service_panel = ServiceMenu.new()
+		hud_hint.get_parent().add_child(service_panel)
+		service_panel.pick_requested.connect(_service_pickup_ghost_from_bench)
+		service_panel.remove_requested.connect(_service_remove_to_bench)
+		service_panel.put_requested.connect(_service_put_held_on_bench)
+		service_panel.lid_requested.connect(_service_toggle_lid)
+	service_panel.show()
 	_update_service_hud()
-	_message("Tryb serwisowy: pokrywa zdjęta i odłożona obok. [Esc] wyjście")
 	return true
 
 func exit_service_mode() -> void:
 	if not service_active:
 		return
-	if service_held_type != "":
+	if service_held_from_slot != "":
+		if not _service_put_held_on_bench():
+			_message("Brak miejsca na stole. Kliknij PPM, aby cofnąć demontaż.")
+			return
+	elif service_held_type != "":
 		_service_reset_held(true)
+	if _service_to_bench:
+		service_server.set_slot_screw(service_unscrew_slot, _service_original_screw)
+	_service_to_bench = false
+	service_screw_slot = ""
+	service_unscrew_slot = ""
+	_service_clear_ghost_visual()
+	service_panel.hide()
 	service_active = false
 	_svc_rmb_active = false
 	if service_server != null and is_instance_valid(service_server):
@@ -2405,11 +2408,13 @@ func exit_service_mode() -> void:
 func _service_apply_camera() -> void:
 	if not is_instance_valid(service_server) or not is_instance_valid(player) or not is_instance_valid(player.cam):
 		return
-	var target: Vector3 = service_server.global_position + Vector3(0.0, 0.035, 0.0)
+	var target: Vector3 = service_server.global_position + Vector3(0.0, 0.027, 0.025)
 	var pitch: float = clampf(_svc_orbit_pitch, deg_to_rad(10.0), deg_to_rad(84.0))
 	var yaw: float = _svc_orbit_yaw
 	var dir := Vector3(cos(pitch) * sin(yaw), sin(pitch), cos(pitch) * cos(yaw))
 	var eye: Vector3 = target + dir * _svc_orbit_dist
+	# Keep the orbit in front of the tool wall and the bins.
+	eye.z = maxf(eye.z, _service_bench.global_position.z - 0.30)
 	var cam_local_y: float = player.cam.position.y
 	player.global_position = eye - Vector3(0.0, cam_local_y, 0.0)
 	player.rotation = Vector3.ZERO
@@ -2422,45 +2427,13 @@ func _end_service_mode() -> void:
 		if is_instance_valid(player.ray):
 			player.ray.enabled = true
 	service_server = null
+	for item in [hud_hint, hud_held, hud_msg, _crosshair]:
+		item.show()
 	if is_instance_valid(mount_panel):
 		mount_panel.visible = false
-	if is_instance_valid(service_panel):
-		service_panel.visible = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	if is_instance_valid(hud_prompt):
 		hud_prompt.text = ""
-
-func _build_service_menu() -> void:
-	service_panel = Panel.new()
-	service_panel.anchor_left = 0.0
-	service_panel.anchor_top = 0.0
-	service_panel.anchor_right = 0.0
-	service_panel.anchor_bottom = 0.0
-	service_panel.offset_left = 16
-	service_panel.offset_top = 110
-	service_panel.offset_right = 246
-	service_panel.offset_bottom = 640
-	var msb := StyleBoxFlat.new()
-	msb.bg_color = Color(0.05, 0.07, 0.10, 0.92)
-	msb.border_color = Color(0.30, 0.72, 1.0, 0.9)
-	msb.set_border_width_all(2)
-	msb.set_corner_radius_all(6)
-	service_panel.add_theme_stylebox_override("panel", msb)
-	service_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	service_panel.visible = false
-	add_child(service_panel)
-	service_list = VBoxContainer.new()
-	service_list.set_anchors_preset(Control.PRESET_FULL_RECT)
-	service_list.offset_left = 10
-	service_list.offset_top = 10
-	service_list.offset_right = -10
-	service_list.offset_bottom = -10
-	service_list.add_theme_constant_override("separation", 6)
-	service_panel.add_child(service_list)
-
-func _on_service_menu_part(pickup: Node) -> void:
-	if service_active and is_instance_valid(pickup):
-		_service_pickup_ghost_from_bench(pickup)
 
 func _service_spawn_ghost(t: String) -> void:
 	_service_clear_ghost_visual()
@@ -2508,6 +2481,8 @@ func _service_reset_held(cancel_restore: bool) -> void:
 		if service_held_from_slot != "" and is_instance_valid(service_server):
 			service_server.install_into(service_held_from_slot, service_held_type)
 			service_server.set_slot_screw(service_held_from_slot, service_held_from_screw)
+			if _service_original_paste:
+				service_server.apply_paste(service_held_from_slot)
 		elif is_instance_valid(service_held_pickup):
 			service_held_pickup.visible = true
 			service_held_pickup.collision_layer = 1
@@ -2515,15 +2490,24 @@ func _service_reset_held(cancel_restore: bool) -> void:
 	service_held_pickup = null
 	service_held_from_slot = ""
 	service_held_from_screw = 1.0
+	_service_original_paste = false
 	service_screw_slot = ""
 	service_unscrew_slot = ""
 	_service_clear_ghost_visual()
 	_update_service_hud()
 
 func _service_pickup_ghost_from_bench(pickup: Node) -> bool:
+	if not service_active or _service_to_bench or not is_instance_valid(pickup):
+		return false
+	if not service_server.is_lid_open():
+		_message("Zdejmij pokrywę serwera")
+		return false
 	if service_held_type != "":
 		_message("Najpierw umieść trzymaną część (klik) lub odłóż ją ([PPM])")
 		return false
+	service_screw_slot = ""
+	service_unscrew_slot = ""
+	_service_update_driver()
 	service_held_type = str(pickup.get("device_type"))
 	service_held_pickup = pickup
 	service_held_from_slot = ""
@@ -2658,7 +2642,6 @@ func _service_place_ghost_at(slot_id: String) -> bool:
 				pickup.queue_free()
 			_service_reset_held(false)
 			_message("Nałożono pastę termoprzewodzącą na CPU")
-			_update_service_hud()
 			return true
 		_message(server.install_block_reason("paste"))
 		return false
@@ -2676,7 +2659,6 @@ func _service_place_ghost_at(slot_id: String) -> bool:
 		_message("Położono %s — przytrzymaj [LPM] nad częścią, aby ją przykręcić" % device_label(t))
 	else:
 		_message("Zamontowano: %s" % device_label(t))
-	_update_service_hud()
 	return true
 
 func _service_take_out_to_ghost(slot_id: String) -> bool:
@@ -2685,16 +2667,20 @@ func _service_take_out_to_ghost(slot_id: String) -> bool:
 		return false
 	var server = service_server
 	var prev_screw := float(server._slots[slot_id].get("screw", 1.0))
+	var had_paste: bool = server._slots[slot_id].paste
 	var t: String = server.take_out(slot_id)
 	if t == "":
 		return false
 	service_held_type = t
 	service_held_pickup = null
 	service_held_from_slot = slot_id
+	_service_original_paste = had_paste
+	service_screw_slot = ""
+	service_unscrew_slot = ""
 	service_held_from_screw = prev_screw
 	_service_spawn_ghost(t)
 	_update_service_hud()
-	_message("W ręku: %s — kliknij miejsce na stole, aby odłożyć" % device_label(t))
+	_message("Wyjęto %s. [Q] odłóż na blat   ·   PPM cofnij" % device_label(t))
 	return true
 
 func _service_ensure_driver() -> void:
@@ -2752,26 +2738,28 @@ func _service_screw_tick(delta: float) -> void:
 		var pct := int(round(float(service_server._slots[service_screw_slot].get("screw", 0.0)) * 100.0))
 		if pct != _svc_last_pct:
 			_svc_last_pct = pct
-			if is_instance_valid(mount_hud):
-				mount_hud.text = "TRYB SERWISOWY  |  stół roboczy\nPrzykręcanie: %d%%\nTrzymaj [LPM]…" % pct
+			service_panel.status.text = "Przykręcanie   %d%%   ·   Przytrzymaj LPM" % pct
 		if done:
-			_message("Przykręcono: %s" % device_label(str(service_server._slots[service_screw_slot].comp)))
+			var part_name := device_label(str(service_server._slots[service_screw_slot].comp))
 			service_screw_slot = ""
 			_svc_last_pct = -1
 			_update_service_hud()
+			_message("Przykręcono: %s" % part_name)
 	elif service_unscrew_slot != "":
 		var cur2 := float(service_server._slots[service_unscrew_slot].get("screw", 1.0)) - delta / 1.1
 		service_server.set_slot_screw(service_unscrew_slot, maxf(cur2, 0.0))
 		var pct2 := int(round(maxf(cur2, 0.0) * 100.0))
 		if pct2 != _svc_last_pct:
 			_svc_last_pct = pct2
-			if is_instance_valid(mount_hud):
-				mount_hud.text = "TRYB SERWISOWY  |  stół roboczy\nOdkręcanie: %d%%\nTrzymaj [LPM]…" % pct2
+			service_panel.status.text = "Odkręcanie   %d%%" % (100 - pct2)
 		if cur2 <= 0.0:
 			var sid := service_unscrew_slot
 			service_unscrew_slot = ""
 			_svc_last_pct = -1
-			_service_take_out_to_ghost(sid)
+			var transfer := _service_to_bench
+			_service_to_bench = false
+			if _service_take_out_to_ghost(sid) and transfer:
+				_service_put_held_on_bench()
 	_service_update_driver()
 
 func _service_process(delta: float) -> void:
@@ -2790,43 +2778,14 @@ func _service_process(delta: float) -> void:
 	if service_held_type != "":
 		_service_ghost_update()
 	var holding := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_key_pressed(KEY_E)
-	if holding and (service_screw_slot != "" or service_unscrew_slot != ""):
+	if (_service_to_bench or holding) and (service_screw_slot != "" or service_unscrew_slot != ""):
 		_service_screw_tick(delta)
 	else:
 		_service_update_driver()
 
 func _update_service_hud() -> void:
-	if is_instance_valid(mount_hud):
-		mount_hud.text = "TRYB SERWISOWY  |  stół roboczy\nPokrywa zdjęta i odłożona obok — kliknij ją, aby założyć/zdjąć.\nKliknij komponent w serwerze, aby go wyjąć, potem kliknij stół, aby odłożyć. [R] wyjmij pod kursorem.\nPPM + ruch myszy obraca widok (swobodna perspektywa), kółko myszy zoom,\n[A]/[D] obraca serwer na stole.\nPrzytrzymaj [LPM] nad płytą/PSU, aby przykręcić. [Esc] wyjście"
-	if service_panel == null or not is_instance_valid(service_panel):
-		_build_service_menu()
-	for c in service_list.get_children():
-		service_list.remove_child(c)
-		c.queue_free()
-	var title := Label.new()
-	title.text = "CZĘŚCI NA STOLE"
-	_style(title, 15, Color(0.55, 0.85, 1.0))
-	service_list.add_child(title)
-	var any := false
-	if is_instance_valid(_service_bench):
-		for p in _service_bench.part_pickups:
-			if not is_instance_valid(p) or p == service_held_pickup:
-				continue
-			any = true
-			var b := Button.new()
-			b.text = device_label(str(p.device_type))
-			b.tooltip_text = b.text
-			b.add_theme_font_size_override("font_size", 13)
-			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			b.custom_minimum_size = Vector2(0, 42)
-			b.pressed.connect(_on_service_menu_part.bind(p))
-			service_list.add_child(b)
-	if not any:
-		var empty_lbl := Label.new()
-		empty_lbl.text = "— brak części —\nPołóż części na stole\nprzed wejściem w tryb."
-		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_style(empty_lbl, 13, Color(0.75, 0.82, 0.90))
-		service_list.add_child(empty_lbl)
+	if service_active and is_instance_valid(service_panel):
+		service_panel.refresh(_service_bench, service_server, service_held_type, service_held_pickup, _service_to_bench)
 
 func _service_put_held_on_bench() -> bool:
 	if service_held_type == "" or not is_instance_valid(_service_bench):
@@ -2837,57 +2796,66 @@ func _service_put_held_on_bench() -> bool:
 		service_held_pickup.collision_layer = 1
 		_service_reset_held(false)
 		_message("Odłożono na stole: %s" % device_label(t))
-		_update_service_hud()
 		return true
 	if not spawn_bench_part(t, _service_bench):
 		return false
 	_service_reset_held(false)
 	_message("Odłożono na stole: %s" % device_label(t))
-	_update_service_hud()
 	return true
 
-func _service_remove_hovered() -> void:
-	if not service_active or service_held_type != "":
+func _service_toggle_lid() -> void:
+	if not service_active or _service_to_bench or service_held_type != "":
 		return
-	var sid := _service_hover_slot(get_viewport().get_mouse_position())
-	if sid == "" or sid == "lid" or sid == "chassis":
+	service_screw_slot = ""
+	service_unscrew_slot = ""
+	_service_update_driver()
+	if service_server.is_lid_open():
+		service_server.service_attach_lid()
+	else:
+		service_server.service_detach_lid()
+	_update_service_hud()
+
+func _service_remove_to_bench(sid: String) -> void:
+	if not service_active or service_held_type != "" or _service_to_bench:
 		return
 	var server = service_server
 	if not server.is_lid_open():
-		_message("Otwórz pokrywę serwera")
+		_message("Najpierw zdejmij pokrywę")
 		return
-	var occupied: bool = str(server._slots[sid].get("comp", "")) != "" or str(server._slots[sid].get("state", "empty")) != "empty"
-	if not occupied:
+	if not server._slots.has(sid) or not server._occupied(sid):
+		_message("Wskaż zamontowaną część lub wybierz ją z prawej listy")
 		return
-	if server._removal_blocker(sid) != "":
-		_message("Najpierw wyjmij: %s" % server._removal_blocker(sid))
+	var blocker: String = server._removal_blocker(sid)
+	if blocker != "":
+		_message("Najpierw wyjmij: %s" % blocker)
 		return
-	if (sid == "motherboard" or sid.begins_with("psu")) and float(server._slots[sid].get("screw", 1.0)) >= 1.0:
+	var slot: Dictionary = server._slots[sid]
+	if _service_bench.next_part_spot(slot.comp) == Vector3.INF:
+		_message("Brak miejsca. Zabierz część z blatu, zanim wymontujesz kolejną.")
+		return
+	if (sid == "motherboard" or sid.begins_with("psu")) and slot.screw > 0.0:
+		_service_original_screw = slot.screw
 		service_unscrew_slot = sid
 		service_screw_slot = ""
-		_message("Przytrzymaj [LPM] nad komponentem, aby odkręcić")
+		_service_to_bench = true
+		_update_service_hud()
 		return
-	_service_take_out_to_ghost(sid)
+	if _service_take_out_to_ghost(sid):
+		_service_put_held_on_bench()
 
 func _service_click(screen_pos: Vector2 = Vector2(-1, -1)) -> void:
-	if not service_active or player == null or player.cam == null:
+	if not service_active or _service_to_bench or player == null or player.cam == null:
 		return
+	if screen_pos.x < 0:
+		screen_pos = get_viewport().get_mouse_position()
 	# holding a part: place it where the ghost currently snaps, or put it on the bench
 	if service_held_type != "":
-		var mp3 := get_viewport().get_mouse_position() if screen_pos.x < 0.0 else screen_pos
-		var colh = _service_ray_collider(mp3)
-		if colh != null and colh == _service_bench:
+		if _service_ray_collider(screen_pos) == _service_bench:
 			_service_put_held_on_bench()
-			return
-		_service_place_ghost(mp3)
+		else:
+			_service_place_ghost(screen_pos)
 		return
-	var col = null
-	if screen_pos.x >= 0.0:
-		col = _service_ray_collider(screen_pos)
-	else:
-		if player.ray == null or not player.ray.is_colliding():
-			return
-		col = player.ray.get_collider()
+	var col = _service_ray_collider(screen_pos)
 	if col == null:
 		return
 	var server = service_server
@@ -2898,13 +2866,7 @@ func _service_click(screen_pos: Vector2 = Vector2(-1, -1)) -> void:
 		_service_pickup_ghost_from_bench(col)
 		return
 	if col == server.get("_lid_body"):
-		if bool(server.get("_lid_detached")):
-			if server.service_attach_lid():
-				_message("Założono pokrywę serwera")
-		else:
-			if server.service_detach_lid():
-				_message("Zdjęto pokrywę serwera i odłożono obok na stole")
-		_update_service_hud()
+		_service_toggle_lid()
 		return
 	if col in server._all_parts:
 		var sid: String = str(col.slot_id)
@@ -2923,7 +2885,7 @@ func _service_click(screen_pos: Vector2 = Vector2(-1, -1)) -> void:
 			return
 		if sid == "motherboard" or sid.begins_with("psu"):
 			var sc := float(server._slots[sid].get("screw", 1.0))
-			if sc >= 1.0:
+			if sc >= 1.0 or service_unscrew_slot == sid:
 				service_unscrew_slot = sid
 				service_screw_slot = ""
 				_message("Przytrzymaj [LPM] nad komponentem, aby odkręcić")
@@ -3172,6 +3134,9 @@ func _spawn_pickup(type: String, pos: Vector3) -> void:
 	add_child(p)
 
 func _message(text: String) -> void:
+	if service_active and is_instance_valid(service_panel):
+		service_panel.status.text = text
+		return
 	if not is_instance_valid(hud_msg):
 		return
 	hud_msg.text = text
@@ -3200,7 +3165,11 @@ func request_remove(rack: Node) -> bool:
 			if rack.last_device.has_method("is_lid_open") and rack.last_device.is_lid_open():
 				_message("Zamknij pokrywę serwera, aby go zdjąć")
 				return false
-			rack.remove_item_direct()
+			var server: Node3D = rack.detach_device()
+			if server == null:
+				return false
+			_carry_server(server)
+			_message("Zdjęto serwer z szafy. Połóż go na stole roboczym [E].")
 			return true
 		if not has_screwdriver:
 			_message("Potrzebny śrubokręt, aby odkręcić urządzenie")
@@ -3361,6 +3330,7 @@ func _start_mount_mode(rack: Node) -> void:
 		if mount_type == "server" and is_instance_valid(_held_server_node):
 			# reuse the server built on the bench (components stay inside)
 			mount_visual = _held_server_node
+			mount_visual.visible = true
 			_mount_uses_held_server = true
 			_held_server_node = null
 			if mount_visual.has_method("set_lid"):
@@ -4235,6 +4205,15 @@ func _debug_bench_flow() -> void:
 	print("[BENCHTEST] incompatible_blocked=", not server.install_into("cpu2", "cpu_amd"))
 	print("[BENCHTEST] second_cpu=", server.install_into("cpu2", "cpu"), " paste=", server.apply_paste("cpu2"), " cooler=", server.install_into("cooler2", "cooler"))
 	print("[BENCHTEST] nic=", server.install_into("nic", "nic"), " gpu=", server.install_into("raid", "gpu"), " nvme=", server.install_into("nvme", "nvme"))
+	# Verify that the two extra LAN ports follow the physical expansion card.
+	var before: int = server.lan_port_count()
+	_service_remove_to_bench("nic")
+	var after: int = server.lan_port_count()
+	var nic = bench.part_pickups.back()
+	if nic.device_type == "nic":
+		_service_pickup_ghost_from_bench(nic)
+		_service_place_ghost_at("nic")
+	print("[BENCHTEST] nic_on_bench_and_back=", before == 3 and after == 1 and server.lan_port_count() == 3)
 	print("[BENCHTEST] service_active_at_shot=", service_active)
 	# park the camera fully top-down, zoomed in, for the screenshot (mode stays on)
 	var sc: Vector3 = server.global_position
@@ -4250,15 +4229,21 @@ func _debug_bench_flow() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if service_active:
 		if event is InputEventKey and event.pressed and not event.echo:
-			if event.keycode == KEY_ESCAPE or event.keycode == KEY_Q:
-				exit_service_mode()
-				get_viewport().set_input_as_handled()
-			elif event.keycode == KEY_E:
-				_service_click()
-				get_viewport().set_input_as_handled()
-			elif event.keycode == KEY_R:
-				_service_remove_hovered()
-				get_viewport().set_input_as_handled()
+			match event.keycode:
+				KEY_ESCAPE:
+					exit_service_mode()
+				KEY_Q:
+					if service_held_type != "":
+						_service_put_held_on_bench()
+					else:
+						exit_service_mode()
+				KEY_E:
+					_service_click()
+				KEY_R:
+					_service_remove_to_bench(_service_hover_slot(get_viewport().get_mouse_position()))
+				_:
+					return
+			get_viewport().set_input_as_handled()
 			return
 		if event is InputEventMouseMotion and _svc_rmb_active:
 			_svc_rmb_moved += absf(event.relative.x) + absf(event.relative.y)

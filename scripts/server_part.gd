@@ -19,3 +19,10 @@ func get_prompt() -> String:
 func interact(actor: Node) -> void:
 	if server != null and server.has_method("part_interact"):
 		server.part_interact(self, actor)
+
+func remove_item(actor: Node) -> void:
+	if not interactive or server == null or slot_id != "lid":
+		return
+	var parent := server.get_parent()
+	if server._on_service_bench() or (parent.has_method("detach_device") and parent.last_device == server):
+		parent.remove_item(actor)

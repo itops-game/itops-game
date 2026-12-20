@@ -6,38 +6,46 @@ var placed_server: Node3D = null
 var part_pickups: Array = []
 
 const COMPONENT_TYPES := preload("res://scripts/device_factory.gd").COMPONENT_TYPES
-const GRID_X := [-0.85, -0.58, -0.34]
-const GRID_Z := [-0.22, 0.02, 0.26]
+# The origin is at the centre of the server mat, 35 cm right of the bench centre.
+const GRID := Vector2(0.180, 0.164)
+const BOARD_SPOT := Vector3(-1.585, 0.002, -0.246)
+const CAPACITY := 32
 
 func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 0
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(1.90, 0.02, 0.85)
+	bs.size = Vector3(2.98, 0.96, 1.04)
 	col.shape = bs
-	col.position = Vector3(-0.25, -0.008, 0)
+	col.position = Vector3(-0.35, -0.479, 0)
 	add_child(col)
 
 func register_part(p: Node) -> void:
 	if not part_pickups.has(p):
 		part_pickups.append(p)
+		p.tree_exiting.connect(unregister_part.bind(p), CONNECT_ONE_SHOT)
 
 func unregister_part(p: Node) -> void:
 	part_pickups.erase(p)
 
-func next_part_spot() -> Vector3:
-	var valid_parts: Array = []
+func next_part_spot(type: String) -> Vector3:
+	# Leave the double-width tray free for a motherboard, even when it comes out last.
+	var used := {}
 	for p in part_pickups:
 		if is_instance_valid(p):
-			valid_parts.append(p)
-	part_pickups = valid_parts
-	var idx := part_pickups.size()
-	if idx >= 9:
-		return Vector3.INF
-	var col := idx % 3
-	var row := idx / 3
-	return global_position + Vector3(GRID_X[col], 0.02, GRID_Z[row])
+			used[p.position] = true
+	var board := to_global(BOARD_SPOT)
+	if type.begins_with("motherboard") and not used.has(board):
+		return board
+	for row in range(4, -1, -1):
+		for col in range(6, -1, -1):
+			if row < 2 and col < 2:
+				continue
+			var spot := to_global(Vector3(-1.675 + col * GRID.x, 0.002, (row - 2) * GRID.y))
+			if not used.has(spot):
+				return spot
+	return Vector3.INF
 
 func get_prompt() -> String:
 	var g = get_tree().get_first_node_in_group("game")
@@ -47,7 +55,7 @@ func get_prompt() -> String:
 	if is_instance_valid(placed_server):
 		if held != "":
 			return "Odłóż trzymane (Q), aby wziąć serwer ze stołu"
-		return "[E] Weź serwer ze stołu roboczego"
+		return "[E] Serwisuj serwer   |   [R] Zabierz serwer"
 	if held == "server":
 		return "[E] Połóż serwer na stole roboczym"
 	return "Stół roboczy — połóż tu serwer lub części, aby je serwisować"
@@ -62,8 +70,13 @@ func interact(_actor: Node) -> void:
 			g.place_component_on_bench(self)
 		return
 	if is_instance_valid(placed_server):
-		if g.has_method("take_bench_server"):
-			g.take_bench_server(self)
+		if held == "":
+			g.enter_service_mode(placed_server)
 	elif held == "server":
 		if g.has_method("place_server_on_bench"):
 			g.place_server_on_bench(self)
+
+func remove_item(_actor: Node) -> void:
+	var game := get_tree().get_first_node_in_group("game")
+	if game and is_instance_valid(placed_server):
+		game.take_bench_server(self)

@@ -1,0 +1,165 @@
+extends Control
+## The two lists are views of real pickups and server slots, never a second inventory.
+
+signal pick_requested(pickup: Node)
+signal remove_requested(slot: String)
+signal put_requested
+signal lid_requested
+
+const MINT := Color("71e3d2")
+const AMBER := Color("ffbf70")
+const TEXT := Color("e6eff6")
+var _stock: VBoxContainer
+var _installed: VBoxContainer
+var _count: Label
+var _ports: Label
+var _action: Button
+var _cover: Button
+var status: Label
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var left := _column(false)
+	_count = _label(left, "", MINT, 17)
+	_label(left, "Wybierz część do montażu", TEXT, 13)
+	_stock = _scroll(left)
+	_action = _button(left, "[Q]  Odłóż na stół", MINT)
+	_action.pressed.connect(func(): put_requested.emit())
+
+	var right := _column(true)
+	_ports = _label(right, "", AMBER, 17)
+	_label(right, "Kliknij część, aby ją wymontować", TEXT, 13)
+	_installed = _scroll(right)
+	_cover = _button(right, "", AMBER)
+	_cover.pressed.connect(func(): lid_requested.emit())
+
+	for top in [true, false]:
+		var strip := ColorRect.new()
+		strip.mouse_filter = MOUSE_FILTER_IGNORE
+		strip.color = Color("08131ee8")
+		add_child(strip)
+		strip.set_anchors_and_offsets_preset(PRESET_TOP_WIDE if top else PRESET_BOTTOM_WIDE)
+		strip.offset_top = 0 if top else -48
+		strip.offset_bottom = 48 if top else 0
+	var header := _label(self, "SERWIS   /   R2      •      [R]  Demontuj pod kursorem      [Esc]  Wyjdź", TEXT, 16)
+	header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	header.offset_top = 12
+	header.offset_bottom = 45
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status = _label(self, "", MINT, 15)
+	status.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	status.offset_left = 278
+	status.offset_right = -278
+	status.offset_top = -92
+	status.offset_bottom = -48
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var help := _label(self, "LPM  montuj / wyjmij      PPM  anuluj / obracaj      Kółko  zoom      A / D  obróć serwer", TEXT, 14)
+	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	help.offset_top = -41
+	help.offset_bottom = -10
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _column(right: bool) -> VBoxContainer:
+	var panel := Panel.new()
+	panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE if right else Control.PRESET_LEFT_WIDE)
+	panel.offset_left = -270 if right else 16
+	panel.offset_right = -16 if right else 270
+	panel.offset_top = 58
+	panel.offset_bottom = -58
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("101e2bf5")
+	style.set_corner_radius_all(8)
+	style.border_width_top = 3
+	style.border_color = AMBER if right else MINT
+	panel.add_theme_stylebox_override("panel", style)
+	add_child(panel)
+	var col := VBoxContainer.new()
+	panel.add_child(col)
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
+	col.add_theme_constant_override("separation", 7)
+	return col
+
+func _scroll(parent: Control) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 5)
+	scroll.add_child(list)
+	return list
+
+func _label(parent: Control, text: String, color: Color, size: int) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("outline_size", 4)
+	label.add_theme_color_override("font_outline_color", Color("08131e"))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(label)
+	return label
+
+func _button(parent: Control, text: String, color: Color) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.tooltip_text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.custom_minimum_size.y = 42
+	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_color_override("font_color", color)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("213547") if state in ["normal", "disabled"] else Color("36546d")
+		style.set_corner_radius_all(5)
+		style.content_margin_left = 6
+		style.content_margin_right = 6
+		button.add_theme_stylebox_override(state, style)
+	parent.add_child(button)
+	return button
+
+func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool) -> void:
+	for list in [_stock, _installed]:
+		for child in list.get_children():
+			list.remove_child(child)
+			child.queue_free()
+	var holding := held != ""
+	var opened: bool = server.is_lid_open()
+	_count.text = "NA STOLE   ·   %d / %d" % [bench.part_pickups.size(), bench.CAPACITY]
+	_ports.text = "W SERWERZE   ·   %d× LAN" % server.lan_port_count()
+	_action.disabled = not holding or busy
+	_cover.disabled = holding or busy
+	_cover.text = "Załóż pokrywę" if opened else "Zdejmij pokrywę"
+	for part in bench.part_pickups:
+		if not is_instance_valid(part) or part == pickup:
+			continue
+		var b := _button(_stock, server.label_of(part.device_type), TEXT)
+		b.disabled = holding or busy or not opened
+		b.pressed.connect(pick_requested.emit.bind(part))
+	if not _stock.get_child_count():
+		_label(_stock, "Brak wolnych części", Color("90a5b8"), 14)
+	for id in server._slots:
+		var kind: String = server._slots[id].comp
+		if kind == "":
+			continue
+		var label: String = server.label_of(kind)
+		if id.begins_with("cpu") or id.begins_with("cooler"):
+			label = ("CPU 2" if id.ends_with("2") else "CPU 1") + "   ·   " + label.trim_suffix(" CPU")
+		elif id.begins_with("psu") or id.begins_with("ram") or id.begins_with("fan") or id.begins_with("ssd") or id.begins_with("hddbay"):
+			label += "  %d" % (int(id.right(1)) + 1)
+		var b := _button(_installed, label, TEXT)
+		b.disabled = holding or busy or not opened
+		b.pressed.connect(remove_requested.emit.bind(id))
+	if not _installed.get_child_count():
+		_label(_installed, "Pusta obudowa", Color("90a5b8"), 14)
+	if not opened:
+		status.text = "Zdejmij pokrywę, aby rozpocząć pracę."
+	elif holding:
+		status.text = "%s   ·   [Q] odłóż na stół lub kliknij gniazdo" % server.label_of(held)
+	else:
+		status.text = "Wybierz część z listy lub kliknij ją w serwerze."

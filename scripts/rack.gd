@@ -424,9 +424,11 @@ func register_device(dev: Node3D, type: String, slot: int) -> void:
 	print("[ITOps] rack ", rack_name, ": ", type, " w U", slot + 1)
 
 func _attach_slide_rails(dev: Node3D) -> void:
-	if dev.has_meta("slide_rails"):
+	if dev.has_node("SlideRails"):
 		return
-	dev.set_meta("slide_rails", true)
+	var rails := Node3D.new()
+	rails.name = "SlideRails"
+	dev.add_child(rails)
 	var length := 0.72
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color(0.62, 0.64, 0.68)
@@ -443,21 +445,21 @@ func _attach_slide_rails(dev: Node3D) -> void:
 		rail.mesh = rb
 		rail.position = Vector3(sx * 0.250, 0.0, 0.01)
 		rail.material_override = metal
-		dev.add_child(rail)
+		rails.add_child(rail)
 		var tip := MeshInstance3D.new()
 		var tb := BoxMesh.new()
 		tb.size = Vector3(0.020, 0.034, 0.035)
 		tip.mesh = tb
 		tip.position = Vector3(sx * 0.250, 0.0, 0.01 + length * 0.5)
 		tip.material_override = accent
-		dev.add_child(tip)
+		rails.add_child(tip)
 		var tab := MeshInstance3D.new()
 		var ab := BoxMesh.new()
 		ab.size = Vector3(0.026, 0.050, 0.060)
 		tab.mesh = ab
 		tab.position = Vector3(sx * 0.250, 0.0, 0.01 + length * 0.5 - 0.05)
 		tab.material_override = accent
-		dev.add_child(tab)
+		rails.add_child(tab)
 
 func install_device(type: String, slot: int) -> Node3D:
 	if type in DeviceFactory.COMPONENT_TYPES:
@@ -492,26 +494,35 @@ func remove_item(_actor: Node = null) -> bool:
 		return g.request_remove(self)
 	return remove_item_direct() != ""
 
-func remove_item_direct() -> String:
-	if last_device == null or not is_instance_valid(last_device):
-		return ""
-	var t := last_type
+func detach_device() -> Node3D:
+	if not is_instance_valid(last_device):
+		return null
+	if _slide_tween and _slide_tween.is_valid():
+		_slide_tween.kill()
 	var dev := last_device
-	var s := last_slot
+	if last_slot >= 0 and last_slot < SLOT_COUNT and slots[last_slot] == dev:
+		slots[last_slot] = null
+	var rails := dev.get_node_or_null("SlideRails")
+	if rails:
+		dev.remove_child(rails)
+		rails.queue_free()
 	last_device = null
 	last_slot = -1
 	last_type = ""
 	sliding = false
-	if s >= 0 and s < SLOT_COUNT and slots[s] == dev:
-		slots[s] = null
+	refresh_door_block()
+	return dev
+
+func remove_item_direct() -> String:
+	var type := last_type
+	var dev := detach_device()
+	if dev == null:
+		return ""
 	dev.queue_free()
-	if _door:
-		refresh_door_block()
-	var g := get_tree().get_first_node_in_group("game")
-	if g != null:
-		g._message("Zdjęto %s z %s" % [_type_label(t), rack_name])
-	print("[ITOps] rack ", rack_name, ": zdjeto ", t, " z U", s + 1)
-	return t
+	var game := get_tree().get_first_node_in_group("game")
+	if game:
+		game._message("Zdjęto %s z %s" % [_type_label(type), rack_name])
+	return type
 
 func _last_server_lid_open() -> bool:
 	if last_type != "server" or last_device == null or not is_instance_valid(last_device):

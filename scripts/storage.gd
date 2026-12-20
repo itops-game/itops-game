@@ -12,6 +12,7 @@ var items: Array[String] = [
 	"nic", "gpu", "nvme", "raid", "paste",
 	"fan", "fan", "ram", "ram", "paste",
 ]
+var _stored_servers := {}
 var length := 4.4
 var _item_root: Node3D
 var _item_nodes: Array[Node3D] = []
@@ -284,6 +285,9 @@ func interact(_actor: Node) -> void:
 		else:
 			g._message("Brak miejsca na półce")
 			return
+		if t == "server" and is_instance_valid(g._held_server_node):
+			_stored_servers[free_idx if free_idx >= 0 else items.size() - 1] = g._held_server_node
+			g._held_server_node = null
 		g.held_device = ""
 		g._update_held()
 		g._message("Odłożono %s na półkę magazynową" % _label(t))
@@ -303,6 +307,9 @@ func interact(_actor: Node) -> void:
 		g._update_held()
 		g._message("Wziąłeś skrzynkę narzędzi (śrubokręt)")
 	else:
+		if type == "server":
+			g._held_server_node = _stored_servers.get(idx)
+			_stored_servers.erase(idx)
 		g.held_device = type
 		g._update_held()
 		g._message("Wziąłeś z magazynu: %s" % _label(type))

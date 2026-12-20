@@ -4,16 +4,21 @@ const DeviceFactory := preload("res://scripts/device_factory.gd")
 const RailsFactory := preload("res://scripts/rails_factory.gd")
 
 var device_type := ""
+var bench_area := Vector2.ZERO
 var _label := ""
 
 func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 0
 	_build()
-	_build_marker()
+	if bench_area == Vector2.ZERO:
+		_build_marker()
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	if device_type == "lan_socket":
+	if bench_area != Vector2.ZERO:
+		bs.size = Vector3(bench_area.x, 0.045, bench_area.y)
+		col.position.y = 0.0225
+	elif device_type == "lan_socket":
 		bs.size = Vector3(0.24, 0.06, 0.20)
 		col.position = Vector3(0, 0.03, 0)
 	elif device_type in DeviceFactory.COMPONENT_TYPES:
@@ -38,11 +43,13 @@ func _build() -> void:
 		_label = "Gniazdo LAN 2×RJ45"
 	elif device_type in DeviceFactory.COMPONENT_TYPES:
 		var comp: Node3D = DeviceFactory.make_component(device_type)
-		comp.position.y = 0.02
-		var cs := 0.85 if not device_type.begins_with("motherboard") else 0.75
-		comp.scale = Vector3(cs, cs, cs)
-		comp.rotation_degrees = Vector3(0, -14, 0)
 		add_child(comp)
+		if bench_area != Vector2.ZERO:
+			_fit_on_bench(comp)
+		else:
+			comp.position.y = 0.02
+			comp.scale = Vector3.ONE * (0.75 if device_type.begins_with("motherboard") else 0.85)
+			comp.rotation_degrees.y = -14
 		_label = _device_label(device_type)
 	else:
 		var d: Node3D = DeviceFactory.make(device_type)
@@ -76,6 +83,18 @@ func _build_lan_socket() -> void:
 	_add_box(Vector3(0.20, 0.022, 0.15), Vector3(0, 0.011, 0), Color(0.87, 0.88, 0.90))
 	for px in [-0.035, 0.035]:
 		_add_box(Vector3(0.045, 0.010, 0.038), Vector3(px, 0.024, 0.005), Color(0.10, 0.10, 0.12))
+
+func _fit_on_bench(comp: Node3D) -> void:
+	var bounds := AABB()
+	for mesh in comp.find_children("*", "MeshInstance3D", true, false):
+		var xf: Transform3D = global_transform.affine_inverse() * mesh.global_transform
+		var box: AABB = xf * mesh.get_aabb()
+		bounds = bounds.merge(box) if bounds.has_surface() else box
+	if not bounds.has_surface():
+		return
+	var factor := minf(1.0, minf(bench_area.x / bounds.size.x, bench_area.y / bounds.size.z))
+	comp.scale = Vector3.ONE * factor
+	comp.position = -Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z) * factor
 
 func _build_marker() -> void:
 	var ring := MeshInstance3D.new()
