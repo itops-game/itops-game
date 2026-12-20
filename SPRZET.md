@@ -2,22 +2,22 @@
 
 ![Od lewej Deltor Office 510, Havron Desk 440, Aeris Mesh i Aeris Frost w grze](docs/pc/pc-towers.jpg)
 
-W magazynie wybierz **regał A** z gotowymi komputerami OEM i częściami zamiennymi lub **regał B** z pustymi obudowami ATX i standardowymi częściami PC. Obudowy stoją na dole. Dwa kolejne rzędy zawierają platformy DDR4 i DDR5. Na regale **C** znajdziesz sprzęt sieciowy i UPS-y.
+Na **regale A** stoją gotowe komputery OEM. Półkę wyżej znajdziesz pasujące płyty główne i zasilacze. **Regał B** mieści puste obudowy ATX i wspólne części do wszystkich komputerów PC. Nad obudowami są kolejno części DDR4 i DDR5. Na regale **C** znajdziesz sprzęt sieciowy i UPS-y.
 
 ## Gotowe komputery OEM
 
 | Model | Płyta i podstawka | CPU | RAM | Zasilacz | Dyski i grafika |
 |---|---|---|---|---|---|
-| Deltor Office 410 | DV4 / VL4 | V460, 4 rdzenie | 2 × 8 GB DDR4 | Deltor 410, 350 W | M.2 512 GB |
-| Deltor Office 510 | DV5 / VL5 | V580, 8 rdzeni | 2 × 16 GB DDR5 | Deltor 510, 500 W | M.2 512 GB, SSD 1 TB, D6 6 GB |
-| Havron Desk 440 | HO4 / OM4 | O460, 4 rdzenie | 2 × 8 GB DDR4 | Havron 440, 350 W | M.2 512 GB |
-| Havron Desk 540 | HO5 / OM5 | O580, 8 rdzeni | 2 × 16 GB DDR5 | Havron 540, 500 W | M.2 512 GB, SSD 1 TB, H8 8 GB |
+| Deltor Office 410 | DV4 / VL4 | Velqiron VL4, 4 rdzenie | 2 × 8 GB DDR4 | Deltor 410, 350 W | M.2 512 GB |
+| Deltor Office 510 | DV5 / VL5 | Velqiron VL5, 8 rdzeni | 2 × 16 GB DDR5 | Deltor 510, 500 W | M.2 512 GB, SSD 1 TB, Nova 6 GB |
+| Havron Desk 440 | HO4 / OM4 | Orvexa OM4, 4 rdzenie | 2 × 8 GB DDR4 | Havron 440, 350 W | M.2 512 GB |
+| Havron Desk 540 | HO5 / OM5 | Orvexa OM5, 8 rdzeni | 2 × 16 GB DDR5 | Havron 540, 500 W | M.2 512 GB, SSD 1 TB, Nova 8 GB |
 
 **Tylko płyta główna i zasilacz są przypisane do modelu OEM.** Nie zamontujesz ich w innym modelu ani w obudowie ATX. Obudowy OEM wymagają swojej fabrycznej płyty i zasilacza.
 
 Pozostałe części możesz przekładać między komputerami OEM i ATX. Procesor musi pasować do podstawki, a RAM do generacji DDR płyty. Deltor korzysta z podstawek Velqiron VL4 i VL5, a Havron z Orvexa OM4 i OM5. Chłodzenie dobierz do rodziny procesora. Dyski, wentylatory, karty graficzne i sieciowe pasują do wszystkich modeli PC.
 
-Przykładowo w Deltorze Office 510 możesz zamontować procesor Velqiron VL5 12C, pamięć DDR5 z Havrona Desk 540, kartę Nova 16 GB i kartę sieciową SFP+. Wyjęty procesor V580 pasuje też do standardowej płyty VL5.
+Przykładowo w Deltorze Office 510 możesz zamontować procesor Velqiron VL5 12C, pamięć DDR5 z Havrona Desk 540, kartę Nova 16 GB i kartę sieciową SFP+. Wyjęty procesor Velqiron VL5 pasuje też do standardowej płyty VL5.
 
 ## Własny komputer ATX
 
@@ -30,7 +30,7 @@ Obudowy **Aeris Mesh** i **Aeris Frost** mają po cztery gniazda RAM, miejsce na
 | Orvexa OM4 | 4 lub 6 rdzeni | DDR4 8 lub 16 GB |
 | Orvexa OM5 | 8 lub 12 rdzeni | DDR5 16 lub 32 GB |
 
-Do wyboru są karty Nova 6, 12 i 16 GB, zasilacze Volt 450, 650 i 850 W oraz dyski M.2 i SSD o pojemności 1 lub 2 TB. ATX przyjmuje wszystkie sześć rodzajów kart sieciowych z magazynu.
+Do wyboru są karty Nova 6, 8, 12 i 16 GB, zasilacze Volt 450, 650 i 850 W, dyski M.2 o pojemności 512 GB, 1 TB lub 2 TB oraz SSD 2,5″ o pojemności 1 lub 2 TB. Wszystkie komputery PC przyjmują sześć rodzajów kart sieciowych z regału B.
 
 ## Montaż i demontaż na stole
 
@@ -93,7 +93,7 @@ G4 ma sześć fabrycznie zamontowanych wentylatorów pod czterema zatokami oraz 
 
 ## Karty sieciowe i PCIe
 
-Każdy serwer ma jeden wbudowany port RJ45 i osobne miejsce na kartę sieciową. Panel serwisowy zlicza porty według rodzaju złącza. W szafkach A i B są po dwie sztuki każdego wariantu.
+Każdy serwer ma jeden wbudowany port RJ45 i osobne miejsce na kartę sieciową. Panel serwisowy zlicza porty według rodzaju złącza. Na regale B są po dwie sztuki każdego wariantu.
 
 | Złącze | Liczba portów | Prędkość jednego portu |
 |---|---|---|

@@ -410,6 +410,18 @@ func _desktop_inventory() -> void:
 		var ap := Factory.make(id)
 		_check(ap.has_node("Console") == (Hardware.ACCESS_POINTS[id].tier == 3), "AP console: " + id)
 		ap.free()
+	for id in Hardware.PC.PARTS:
+		var part: Dictionary = Hardware.PC.PARTS[id]
+		if part.line != "ATX":
+			_check(part.kind in ["motherboard", "psu"], "Redundant OEM variant: " + id)
+	for id in Hardware.PC.CASES:
+		var build: Dictionary = Hardware.PC.CASES[id].build
+		for slot in build:
+			var part_id: String = build[slot]
+			if slot in ["motherboard", "psu0"]:
+				_check(part_id in a.items, "Missing OEM replacement: " + part_id)
+			else:
+				_check(part_id in b.items and part_id not in a.items, "Use a shared PC part: " + part_id)
 	for catalog in [Hardware.PC.PARTS, Hardware.PC.CASES]:
 		for id in catalog:
 			var shelf := b if catalog[id].line == "ATX" else a
@@ -510,7 +522,7 @@ func _desktop_swaps(pc: Factory.PcUnit, board: String, psu: String) -> void:
 			continue
 		if part.kind == "cpu":
 			_check(pc.apply_paste(), "Swap paste " + id)
-			for cooler in ["dt_cooler", "hv_cooler", "pc_vcool", "pc_ocool"]:
+			for cooler in ["pc_vcool", "pc_ocool"]:
 				var fits: bool = Hardware.PC.PARTS[cooler].brand == platform.brand
 				var mounted := pc.install_into("cooler", cooler)
 				_check(mounted == fits, id + " cooler fit: " + cooler)
