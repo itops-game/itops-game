@@ -10,7 +10,7 @@ const SidePanelScript := preload("res://scripts/side_panel.gd")
 const Hardware := DeviceFactory.Hardware
 const W := 0.6
 const SLOT_H := RailsFactory.U_HEIGHT
-const SHALLOW_HINT := "Płytka szafa sieciowa — zamontuj switch, router lub panel krosowy"
+const SHALLOW_HINT := "Za mała głębokość szafy. Użyj szafy 9U lub większej."
 
 # Height, collision and U positions are derived from the same unscaled 19-inch grid.
 var units := 42
@@ -33,7 +33,7 @@ var accent: Color:
 
 
 func device_z(type: String) -> float:
-	return front_z - (0.294 if type in Hardware.CASES else DeviceFactory.S.z * 0.5)
+	return front_z - (0.294 if type in Hardware.CASES else Hardware.NETWORK[type].mm.z * 0.0005)
 
 
 var slots: Array = []
@@ -312,28 +312,25 @@ func first_free_from_top() -> int:
 			return i
 	return -1
 
-func first_free_no_rails() -> int:
-	# slota z szynami nie wolno zajmowac urzadzeniem na uszach (router/switch/patch)
-	for i in range(units - 1, -1, -1):
-		if slots[i] == null and not rail_slots.has(i):
+func first_free_no_rails(type := "switch") -> int:
+	for i in range(units - Hardware.units(type), -1, -1):
+		if fits(type, i):
 			return i
 	return -1
 
+func too_deep(type: String) -> bool:
+	if type in Hardware.NETWORK:
+		return Hardware.NETWORK[type].mm.z + 40 > depth * 1000
+	return network_only and (type in Hardware.CASES or type == "rails")
+
 func _type_label(t: String) -> String:
-	match t:
-		"switch":
-			return "Switch 24-port"
-		"patch":
-			return "Panel krosowy"
-		"router":
-			return "Router"
 	return Hardware.label_of(t)
 
 func has_rails(slot: int) -> bool:
 	return rail_slots.has(slot)
 
 func fits(type: String, slot: int) -> bool:
-	if network_only and type in Hardware.CASES:
+	if (type not in Hardware.CASES and type not in Hardware.NETWORK) or too_deep(type):
 		return false
 	var span := Hardware.units(type)
 	for i in range(slot, slot + span):
@@ -476,7 +473,7 @@ func install_device(type: String, slot: int) -> Node3D:
 		return null
 	if type in Hardware.CASES and not rail_slots.has(slot):
 		install_rails(slot)
-	var dev: Node3D = DeviceFactory.make(type)
+	var dev: Node3D = DeviceFactory.make(type, true)
 	add_child(dev)
 	register_device(dev, type, slot)
 	return dev
@@ -491,7 +488,7 @@ func mount(type: String) -> bool:
 					slot = i
 					break
 	else:
-		slot = first_free_no_rails()
+		slot = first_free_no_rails(type)
 	if slot < 0:
 		return false
 	return install_device(type, slot) != null
@@ -577,7 +574,7 @@ func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
 	var held: bool = g != null and g.held_device != ""
 	var wheel_hint := "" if wall_mounted else "  |  [F] kółka"
-	if held and network_only and (g.held_device == "rails" or g.held_device in Hardware.CASES):
+	if held and too_deep(g.held_device):
 		return SHALLOW_HINT
 	if held and g.held_device == "side_panel":
 		if wall_mounted:
@@ -602,9 +599,9 @@ func get_prompt() -> String:
 			return "[E] Zamontuj %s na szynach (%d wolne)" % [g.device_label(g.held_device), free_rail_count(g.held_device)]
 		if not g.has_screwdriver:
 			return "[E] Potrzebny srubokret do przykrecenia uszu"
-		if first_free_no_rails() < 0:
-			return "%s - brak wolnego miejsca (sloty z szynami są tylko dla serwera)" % rack_name
-		return "[E] Zamontuj %s na uszach" % g.device_label(g.held_device)
+		if first_free_no_rails(g.held_device) < 0:
+			return "Potrzebne %dU obok siebie bez szyn" % Hardware.units(g.held_device)
+		return "[E] Zamontuj %s · %dU" % [g.device_label(g.held_device), Hardware.units(g.held_device)]
 	if last_device != null and is_instance_valid(last_device):
 		if last_type not in Hardware.CASES:
 			return "[R] Odkręć i zdejmij %s z %s" % [_type_label(last_type), rack_name]

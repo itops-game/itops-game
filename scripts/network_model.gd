@@ -1,0 +1,323 @@
+extends RefCounted
+## Model space in millimetres. Y=0 sits on the desk, Z=0 is the front panel.
+## Batch contacts, vents and front-panel components into one MultiMesh per finish.
+const Hardware := preload("res://scripts/hardware.gd")
+const Rails := preload("res://scripts/rails_factory.gd")
+const INK := Color("0b1019")
+const BLACK := Color("1d242e")
+const STEEL := Color("8291a2")
+const WHITE := Color("e1e7eb")
+const GOLD := Color("eab750")
+const ICE := Color("48dfff")
+const GREEN := Color("40fcb2")
+const ORANGE := Color("ff9c36")
+const RED := Color("df3836")
+const BLUE := Color("138ad0")
+
+var body := Node3D.new()
+var batches := {}
+var spec: Dictionary
+var w: float
+var h: float
+var d: float
+var tier: int
+var port_index := 0
+
+func build(id: String, mounted: bool) -> Node3D:
+	spec = Hardware.NETWORK[id]
+	w = spec.mm.x
+	h = spec.mm.y
+	d = spec.mm.z
+	tier = spec.tier
+	var root := Node3D.new()
+	root.name = id
+	root.add_child(body)
+	body.name = "Chassis"
+	body.scale = Vector3.ONE * 0.001
+	body.position = Vector3(0, -h * 0.0005, d * 0.0005)
+	if mounted:
+		# Anchor every model to the first U. The loose variant has no rack fittings.
+		body.position.y = -Rails.U_HEIGHT * 0.5 + 0.001
+		if Hardware.needs_tray(id):
+			body.position.y += 0.005
+			body.position.z -= 0.008
+			_tray()
+		Rails.add_ears(root, d * 0.0005)
+		var upper := (Hardware.units(id) - 1) * Rails.U_HEIGHT
+		if upper > 0.0:
+			Rails.add_ears(root, d * 0.0005, upper)
+			if upper > Rails.U_HEIGHT:
+				for side in [-1, 1]:
+					var centre_y := upper * 500 - body.position.y * 1000
+					var z := d * 0.5 - body.position.z * 1000 - 2
+					_box(side * 238, centre_y, z, 39, upper * 1000, 4, STEEL)
+	match spec.kind:
+		"router": _router()
+		"switch": _switch()
+		"firewall": _firewall()
+		"patch": _patch()
+		"ups": _ups()
+	_flush()
+	return root
+
+func _box(x: float, y: float, z: float, sx: float, sy: float, sz: float, color: Color, tilt := 0.0, finish := "case") -> void:
+	var basis := Basis(Vector3.BACK, deg_to_rad(tilt)).scaled_local(Vector3(sx, sy, sz))
+	if not batches.has(finish):
+		batches[finish] = []
+	batches[finish].append([Transform3D(basis, Vector3(x, y, z)), color])
+
+func _flush() -> void:
+	for finish in batches:
+		var inst := MultiMeshInstance3D.new()
+		var mm := MultiMesh.new()
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.vertex_color_is_srgb = true
+		mat.roughness = 0.74
+		mat.metallic_specular = 0.15
+		if finish == "lights":
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		elif finish == "metal":
+			mat.metallic = 0.43
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		var shape := BoxMesh.new()
+		shape.size = Vector3.ONE
+		mm.mesh = shape
+		mm.instance_count = batches[finish].size()
+		for i in mm.instance_count:
+			var item: Array = batches[finish][i]
+			mm.set_instance_transform(i, item[0])
+			mm.set_instance_color(i, item[1])
+		inst.name = finish
+		inst.multimesh = mm
+		inst.material_override = mat
+		body.add_child(inst)
+
+func _text(text: String, x: float, y: float, z: float, size: float, color := WHITE) -> void:
+	var tag := Label3D.new()
+	tag.text = text
+	tag.font_size = 48
+	tag.pixel_size = size / 48.0
+	tag.outline_size = 0
+	tag.position = Vector3(x, y, z)
+	tag.modulate = color
+	tag.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	body.add_child(tag)
+
+func _lamp(x: float, y: float, z: float, color: Color, width := 2.4, height := 1.6) -> void:
+	_box(x, y, z, width, height, 0.8, color, 0, "lights")
+
+func _tray() -> void:
+	var depth := maxf(210, d + 18)
+	_box(0, -2.5, 8 - depth / 2, 438, 4, depth, STEEL, 0, "metal")
+	_box(0, 0, 6, 438, 9, 4, BLACK)
+	for side in [-1, 1]:
+		_box(side * 217, 14, 8 - depth / 2, 4, 33, depth, STEEL)
+		for i in 6:
+			_box(side * (w * 0.5 + 12 + i * 10), -0.5, -depth * 0.42, 4, 1, depth * 0.65, INK)
+
+func _shell(paint: Color, face: Color, height: float) -> void:
+	_box(0, height / 2, -d / 2 - 2, w - 2, height - 2, d - 4, paint)
+	_box(0, height / 2, -2, w, height, 4, face)
+	_box(0, height - 1, -d / 2, w - 1, 2, d - 6, paint.lightened(0.06))
+	for side in [-1, 1]:
+		for i in 12:
+			_box(side * (w * 0.5 - 1), height * 0.55, -d * 0.72 + i * d * 0.04, 1, height * 0.48, 2.0, INK)
+		for i in 7:
+			_box(side * (w * 0.5 - 10 - 4 * i), height, -d * 0.70, 1.7, 0.5, d * 0.26, BLACK)
+		_box(side * (w * 0.5 - 5), height * 0.5, 0, 3, 3, 1, STEEL, 45, "metal")
+	if w >= 438:
+		for i in (2 if tier == 3 else 1):
+			var x: float = w / 2 - 39 - i * 74
+			_box(x, height / 2, -d, 70, 31, 3, BLACK)
+			_box(x + 13, height / 2, -d - 2, 26, 19, 3, INK)
+			for pin in [-1, 0, 1]:
+				_box(x + 13 + pin * 7, height / 2 + (3 if pin == 0 else -2), -d - 4, 2, 5, 3, STEEL)
+			for j in 6:
+				_box(x - 29 + 4 * j, height / 2, -d - 2, 2, 18, 1, INK)
+	else:
+		_box(w / 2 - 18, 10, -d, 11, 10, 3, INK)
+		_box(w / 2 - 18, 10, -d - 2, 3, 3, 1, STEEL)
+
+func _rj(x: float, y: float, trim: Color, passive := false) -> void:
+	port_index += 1
+	_box(x, y, 1, 15.0, 13.0, 3, trim, 0, "metal")
+	_box(x, y + 0.6, 2.6, 12.6, 8.6, 0.6, INK)
+	_box(x, y - 4.0, 2.6, 6, 3.2, 0.6, INK)
+	for i in 8:
+		_box(x - 3.5 + i, y + 3.6, 3.0, 0.48, 1.8, 0.3, GOLD, 0, "metal")
+	if not passive:
+		_lamp(x - 5.3, y - 5, 2.8, GREEN if port_index % 3 else BLACK, 2.1, 1.1)
+		_lamp(x + 5.3, y - 5, 2.8, ORANGE if port_index % 4 == 1 else BLACK, 2.1, 1.1)
+
+func _fiber(right: float, y: float) -> void:
+	var columns := ceili(spec.sfp / 2.0)
+	for i in spec.sfp:
+		var x: float = right - (i % columns) * 17
+		var cy := y if spec.sfp == 1 else y + (6 if i < columns else -6)
+		_box(x, cy, 1, 15.5, 10.5, 4, STEEL, 0, "metal")
+		_box(x, cy, 3.1, 13.8, 8.0, 1, INK)
+		_box(x, cy - 2.5, 3.7, 11, 1, 0.5, ICE if tier >= 2 else GOLD)
+	_text("SFP+" if tier >= 2 else "SFP", right - (columns - 1) * 8.5, y + (15 if spec.sfp > 1 else 10), 1, 4.4, BLACK if spec.sfp == 1 else WHITE)
+
+func _display(x: float, y: float, width: float, title: String, accent: Color) -> void:
+	_box(x, y, 1, width, 26, 3, BLACK)
+	_box(x, y, 2.6, width - 4, 22, 1, INK)
+	_text(title, x, y + 4, 3.4, 7, accent)
+	for i in 9:
+		_lamp(x + (i - 4) * (width - 10) / 9, y - 5, 3.3, accent if i < 7 else STEEL, (width - 13) / 9, 3.0)
+
+func _router() -> void:
+	if tier == 0:
+		_shell(BLACK, INK, 34)
+		_box(0, 35, -d / 2, w - 16, 5, d - 18, Color("283848"))
+		for i in 4:
+			var side := -1 if i < 2 else 1
+			var x: float = (i - 1.5) * 61.0
+			_box(x, 35, -d + 12, 14, 15, 14, BLACK)
+			_box(x, 39, -d + 12, 15, 3, 15, Color("47525f"))
+			_box(x + side * 8, 97, -d + 12, 9, 122, 8, INK, -side * 7.5)
+			_box(x + side * 15, 148, -d + 12, 9.5, 3, 8.5, BLUE, -side * 7.5)
+		for side in [-1, 1]:
+			for j in 8:
+				_box(side * (38 + j * 8), 38, -75, 3, 1.5, 80 - j * 6, INK)
+		_lamp(0, 27, 0.5, ICE, 180, 1.2)
+	elif tier == 1:
+		_shell(WHITE, WHITE, h)
+		_box(-w / 2 + 11, 17, 0.7, 9, 34, 2, RED)
+		_box(14, 16, 0.4, 111, 21, 1, BLACK)
+	else:
+		_shell(WHITE if tier == 2 else STEEL, Color("cdd5de") if tier == 2 else Color("174968"), h)
+		_display(-184, 21, 44, "10G" if tier == 2 else "100G", ICE)
+		_box(-150, 21, 1, 6, 17, 3, BLACK)
+		_box(-150, 21, 2.7, 3, 12, 1, BLUE)
+	var start: float = [-10, -32, -40, -74][tier]
+	var cy: float = [14, 16, 19, 19][tier]
+	for i in spec.ports:
+		var x: float = start + i * 17.0 + (5 if i else 0)
+		_rj(x, cy, BLUE if i == 0 else (GOLD if tier == 0 else STEEL))
+	_text("WAN", start, cy - 10, 1, 4.4, BLACK if tier in [1, 2] else ICE)
+	_text(spec.model, [-65, -65, -98, -110][tier], cy + 2, 1.3, [9, 8, 12, 9][tier], INK if tier in [1, 2] else WHITE)
+	if spec.sfp:
+		if tier == 2:
+			_box(199, 21, 0.4, 33, 39, 1, BLACK)
+		_fiber(w / 2 - 20, h / 2)
+	if tier >= 2:
+		_text("LAN    1 — %d" % (spec.ports - 1), start + 54, 32, 1, 5, BLACK if tier == 2 else WHITE)
+		for i in 5:
+			_lamp(145 - 5 * i if tier == 2 else -135 + 6 * i, 19 if tier == 2 else 8, 1, GREEN if i < 3 else BLACK)
+
+func _switch() -> void:
+	var paint: Color = [WHITE, Color("135569"), WHITE, Color("254963")][tier]
+	_shell(paint, paint, h)
+	if tier == 0:
+		_box(0, 12, 0.4, 101, 19, 1, Color("37495a"))
+		_text(spec.model, 0, 25, 1, 6, BLACK)
+	elif tier == 1:
+		_text(spec.model, -91, 20, 1, 9)
+		_text("PoE+", -90, 9, 1, 6, GOLD)
+		_lamp(4, 29, 0.6, ORANGE, 135)
+	elif tier == 2:
+		_display(-183, 21, 46, "PoE+", ICE)
+		_text(spec.model, -101, 23, 1, 12, BLACK)
+		_box(189, 21, 0.5, 53, 40, 1, BLACK)
+	else:
+		_box(-26, 21, 0.4, 380, 40, 1, BLACK)
+		_text(spec.model, 181, 5, 1, 6.5)
+	var cols: int = spec.ports / 2 if tier >= 2 else spec.ports
+	for i in spec.ports:
+		var col: int = i % cols
+		var x: float = [-36, -56, -34, -204][tier]
+		x += col * float([18.0, 17.2, 16.4, 15.1][tier]) + (col / 6) * 2.5
+		var y: float = [12, 17, 21, 21][tier]
+		if tier >= 2:
+			y += 7 if i < cols else -7
+		_rj(x, y, STEEL if tier != 1 else GOLD)
+		if tier >= 2 and col % 6 == 0:
+			_text("%02d   —   %02d" % [i + 1, i + 6], x + 37, 38 if i < cols else 4, 1.5, 4.5, BLACK if tier == 2 else WHITE)
+	if spec.sfp:
+		_fiber(w / 2 - 20, 22 if tier == 3 else h / 2)
+
+func _firewall() -> void:
+	_shell(WHITE if tier < 3 else BLACK, WHITE if tier < 3 else Color("313844"), h)
+	_box(0, h - 2, 0.5, w - 2, 4, 1, RED)
+	_box(-w / 2 + 8, h / 2, 0.6, 9, h - 1, 1.5, RED)
+	var x0: float = [-6, -7, -37, -108][tier]
+	var cy := h * 0.47
+	var brand_x := (x0 - w / 2) / 2
+	_text(spec.model, brand_x, cy + 5, 1.2, [7, 9, 12, 11][tier], BLACK if tier < 3 else WHITE)
+	for i in 4:
+		_lamp(brand_x + i * 7 - 11, cy - 6, 1, GREEN if i < 2 else RED, 4, 2.5)
+	for i in spec.ports:
+		var x: float = x0 + i * 16.0 + (5 if i >= 2 else 0)
+		_rj(x, cy, RED if i < 2 else (BLUE if i == 2 else STEEL))
+		if i < 3:
+			_text(["WAN1", "WAN2", "DMZ"][i], x, cy - 10, 1, 4.5, BLACK if tier < 3 else WHITE)
+	if spec.sfp:
+		_box(w / 2 - 35, 18, 0.6, 53, 36, 1.3, BLACK)
+		_fiber(w / 2 - 24, 18)
+	if tier == 2:
+		_display(147, 19, 40, "HA", GREEN)
+	if tier == 0:
+		for i in 12:
+			_box(-44 + i * 8, 34, -42, 4, 2, 73, STEEL)
+
+func _patch() -> void:
+	_box(0, h / 2, -4, w, h, 8, BLACK)
+	# Open cable-management bar and rear IDC blocks.
+	for side in [-1, 1]:
+		_box(side * (w / 2 - 5), 10, -d / 2, 5, 18, d, BLACK)
+	_box(0, 4, -d + 6, w - 8, 4, 12, STEEL)
+	var cols: int = mini(24, spec.ports)
+	var pitch := 17.4 if tier >= 2 else 19.0
+	for i in spec.ports:
+		var x: float = ((i % cols) - (cols - 1) * 0.5) * pitch
+		var y := (61.0 if i < 24 else 19.0) if tier == 3 else h / 2 - 2
+		var stripe: Color = [ICE, GOLD, GREEN, Color("bd99ff")][(i / 6) % 4]
+		_rj(x, y, Color("536373"), true)
+		_box(x, y + 11, 0.7, pitch - 1, 7.7, 1.5, WHITE)
+		_text("%02d" % (i + 1), x, y + 11, 1.7, 6.4, INK)
+		_box(x, y - 10, 0.7, pitch - 1, 2.7, 1.5, stripe)
+		_box(x, y, -20, 15, 16, 25, STEEL)
+		for j in 4:
+			_box(x - 6 + j * 4, y, -34, 3, 10, 5, [BLUE, ORANGE, GREEN, WHITE][j])
+	for side in [-1, 1]:
+		_box(side * (w / 2 - 4), h / 2, 0.8, 3, 5, 1.6, STEEL)
+	if tier >= 2:
+		_text("CAT 6A    /    " + spec.model, 0, 40 if tier == 3 else 3.5, 1, 4.2, WHITE)
+
+func _ups() -> void:
+	_shell(Color("282d36"), BLACK, h)
+	var cy := h * 0.5
+	var screen_y := 114.0 if tier == 0 else cy + 4
+	for side in [-1, 1]:
+		var cx: float = side * (28 if tier == 0 else 126)
+		var count := 7 if tier == 0 else (16 if tier == 2 else 12)
+		var height := 55.0 if tier == 0 else h - 20.0
+		var width := 47.0 if tier == 0 else 134.0
+		var centre := 39.0 if tier == 0 else cy
+		_box(cx, centre, 0.6, width + 3, height + 3, 2, INK)
+		for i in count:
+			if tier == 2:
+				_box(cx - width / 2 + (i + 0.5) * width / count, centre, 3, 4, height, 5, Color("414a56"))
+			else:
+				_box(cx, centre - height / 2 + (i + 0.5) * height / count, 3, width, height / count * 0.52, 5, Color("414a56"))
+		if tier >= 2:
+			_box(side * 207, cy, 10, 8, h - 24, 8, STEEL, 0, "metal")
+			for end in [-1, 1]:
+				_box(side * 207, cy + end * (cy - 14), 6, 10, 8, 13, BLACK)
+	_box(0, screen_y, 0.6, 91, 45, 2, INK)
+	_display(-9, screen_y, 60, "230 V", GREEN if tier == 1 else ICE)
+	for i in 3:
+		_box(32, screen_y + (1 - i) * 10, 2, 12, 7, 3, STEEL)
+	_text(spec.model + "  /  %d VA" % spec.va, 0, screen_y - 30, 1, 8.5)
+	_lamp(0, screen_y + 17, 1.8, GREEN, 72, 1.7)
+	if tier == 3:
+		_box(0, 12, 1, 397, 12, 2, INK)
+		_text("BATTERY   01                  /                  BATTERY   02", 0, 12, 2.2, 6, STEEL)
+	for i in [3, 4, 6, 8][tier]:
+		var x: float = -w / 2 + 24 + i * 36
+		_box(x, cy, -d, 30, 24, 4, INK)
+		for pin in [-1, 0, 1]:
+			_box(x + pin * 7, cy + (5 if pin == 0 else -3), -d - 2, 3, 6, 1, STEEL)

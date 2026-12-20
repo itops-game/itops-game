@@ -1,6 +1,44 @@
 extends RefCounted
 ## Model identifiers stay unchanged as parts move between the shelf, workbench and slots.
 
+# Network shelf order is bottom to top. Envelopes in mm include aerials.
+const SEGMENTS := ["Dom", "Mała firma", "Średnia firma", "Duża firma"]
+const NETWORK := {
+	"ups_home": {"kind": "ups", "model": "Voltera V700", "tier": 0, "mm": Vector3(120, 155, 251), "ports": 0, "sfp": 0, "va": 700},
+	"ups_office": {"kind": "ups", "model": "Voltera V15", "tier": 1, "mm": Vector3(438, 85, 365), "ports": 0, "sfp": 0, "va": 1500},
+	"ups": {"kind": "ups", "model": "Voltera V30", "tier": 2, "mm": Vector3(438, 85, 485), "ports": 0, "sfp": 0, "va": 3000},
+	"ups_core": {"kind": "ups", "model": "Voltera V60", "tier": 3, "mm": Vector3(438, 130, 600), "ports": 0, "sfp": 0, "va": 6000},
+	"patch_home": {"kind": "patch", "model": "Keystone K8", "tier": 0, "mm": Vector3(176, 34, 72), "ports": 8, "sfp": 0, "va": 0},
+	"patch_office": {"kind": "patch", "model": "Keystone K12", "tier": 1, "mm": Vector3(254, 34, 86), "ports": 12, "sfp": 0, "va": 0},
+	"patch": {"kind": "patch", "model": "Keystone K24", "tier": 2, "mm": Vector3(438, 42, 97), "ports": 24, "sfp": 0, "va": 0},
+	"patch_core": {"kind": "patch", "model": "Keystone K48", "tier": 3, "mm": Vector3(438, 86, 115), "ports": 48, "sfp": 0, "va": 0},
+	"firewall_home": {"kind": "firewall", "model": "Cindral F4", "tier": 0, "mm": Vector3(153, 33, 119), "ports": 4, "sfp": 0, "va": 0},
+	"firewall_office": {"kind": "firewall", "model": "Cindral F6", "tier": 1, "mm": Vector3(220, 36, 151), "ports": 6, "sfp": 0, "va": 0},
+	"firewall": {"kind": "firewall", "model": "Cindral F10", "tier": 2, "mm": Vector3(438, 42, 257), "ports": 10, "sfp": 2, "va": 0},
+	"firewall_core": {"kind": "firewall", "model": "Cindral F16", "tier": 3, "mm": Vector3(438, 42, 355), "ports": 16, "sfp": 4, "va": 0},
+	"switch_home": {"kind": "switch", "model": "Nuvio S5", "tier": 0, "mm": Vector3(138, 29, 92), "ports": 5, "sfp": 0, "va": 0},
+	"switch_office": {"kind": "switch", "model": "Tevora P8", "tier": 1, "mm": Vector3(251, 36, 162), "ports": 8, "sfp": 2, "va": 0},
+	"switch": {"kind": "switch", "model": "Lunera S24", "tier": 2, "mm": Vector3(438, 42, 255), "ports": 24, "sfp": 4, "va": 0},
+	"switch_core": {"kind": "switch", "model": "Straton X48", "tier": 3, "mm": Vector3(438, 42, 365), "ports": 48, "sfp": 6, "va": 0},
+	"router_home": {"kind": "router", "model": "Nuvio Air", "tier": 0, "mm": Vector3(224, 159, 153), "ports": 5, "sfp": 0, "va": 0},
+	"router_office": {"kind": "router", "model": "Klynt R6", "tier": 1, "mm": Vector3(204, 35, 135), "ports": 6, "sfp": 1, "va": 0},
+	"router": {"kind": "router", "model": "Lunera R8", "tier": 2, "mm": Vector3(438, 42, 232), "ports": 8, "sfp": 2, "va": 0},
+	"router_core": {"kind": "router", "model": "Straton R12", "tier": 3, "mm": Vector3(438, 42, 330), "ports": 12, "sfp": 8, "va": 0},
+}
+const NET_NAMES := {"ups": "UPS", "patch": "Patch panel", "firewall": "Firewall", "switch": "Switch", "router": "Router"}
+
+static func network_specs(id: String) -> String:
+	var spec: Dictionary = NETWORK[id]
+	var suffix := "%d VA" % spec.va if spec.va else "%d×RJ45" % spec.ports
+	if spec.sfp:
+		suffix += " + %d×SFP%s" % [spec.sfp, "+" if spec.tier >= 2 else ""]
+	if id in ["switch_office", "switch"]:
+		suffix += " PoE"
+	if id == "router_home":
+		suffix += " Wi-Fi 6"
+	return suffix
+
+
 const CASES := {
 	"server1": {"label": "Serwer 1U R1 EDGE", "units": 1, "psus": 1, "bays": 4},
 	"server": {"label": "Serwer 2U R2", "units": 2, "psus": 2, "bays": 4},
@@ -78,10 +116,21 @@ static func is_drive_part(id: String) -> bool:
 
 
 static func label_of(id: String) -> String:
+	if id in NETWORK:
+		var spec: Dictionary = NETWORK[id]
+		return "%s %s · %s" % [NET_NAMES[spec.kind], spec.model, network_specs(id)]
 	if CASES.has(id):
 		return CASES[id].label
 	return PARTS[id].label if PARTS.has(id) else id
 
 
+static func needs_tray(id: String) -> bool:
+	return id in NETWORK and NETWORK[id].mm.x < 438
+
+
 static func units(id: String) -> int:
+	if id in NETWORK:
+		var size: Vector3 = NETWORK[id].mm
+		var tray := 5 if needs_tray(id) else 0
+		return ceili((size.y + tray) / 44.45)
 	return CASES[id].units if CASES.has(id) else 1

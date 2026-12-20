@@ -47,7 +47,7 @@ static func _metal(color: Color) -> StandardMaterial3D:
 	m.roughness = 0.35
 	return m
 
-static func add_ears(root: Node3D, plane_z: float) -> void:
+static func add_ears(root: Node3D, plane_z: float, y := 0.0) -> void:
 	var steel := _metal(Color("94a1af"))
 	var dark := _metal(Color("151b25"))
 	for x in [-EAR_X, EAR_X]:
@@ -55,7 +55,7 @@ static func add_ears(root: Node3D, plane_z: float) -> void:
 		var plate := BoxMesh.new()
 		plate.size = Vector3(0.041, 0.043, PLATE)
 		lip.mesh = plate
-		lip.position = Vector3(x, 0.0, plane_z + PLATE * 0.5)
+		lip.position = Vector3(x, y, plane_z + PLATE * 0.5)
 		lip.material_override = steel
 		root.add_child(lip)
 		for dy in [-SCREW_DY, SCREW_DY]:
@@ -67,7 +67,7 @@ static func add_ears(root: Node3D, plane_z: float) -> void:
 			bore.radial_segments = 16
 			hole.mesh = bore
 			hole.rotation.x = PI * 0.5
-			hole.position = Vector3(x, dy, plane_z + PLATE)
+			hole.position = Vector3(x, y + dy, plane_z + PLATE)
 			hole.material_override = dark
 			hole.set_meta("mount_hole", true)
 			root.add_child(hole)

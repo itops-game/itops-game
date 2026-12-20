@@ -853,6 +853,12 @@ func _build_storage() -> void:
 	second.position = Vector3(-5.90, 0.0, 7.59)
 	second.rotation.y = PI
 	add_child(second)
+	var network := StorageScript.new()
+	network.shelf_id = "C"
+	network.position = Vector3(-3.82, 0.0, 5.84)
+	network.rotation.y = -PI * 0.5
+	add_child(network)
+	_add_room_sign("C   /   SIEĆ I UPS", Vector3(-3.49, 2.26, 5.84), -90.0, 1.65)
 	_add_room_sign("MAGAZYN", Vector3(-8.72, 2.62, 5.15), 90.0, 1.25)
 	_add_storage_details()
 	# modular storage cabinet against the partition (Poly Haven CC0)
@@ -2226,12 +2232,6 @@ func _spawn_player() -> void:
 # ---------------------------------------------------------------- gameplay
 func device_label(t: String) -> String:
 	match t:
-		"switch":
-			return "Switch 24-port"
-		"patch":
-			return "Panel krosowy"
-		"router":
-			return "Router"
 		"rails":
 			return "Szyny montażowe"
 		"lan_socket":
@@ -3023,30 +3023,9 @@ func _on_rack_interacted(rack: Node) -> void:
 	if held_device == "side_panel":
 		install_held_side_panel(rack)
 		return
-	if held_device in COMPONENT_TYPES:
-		_message("Komponent montuje się w serwerze, nie bezpośrednio w szafie")
-		return
 	if not rack.is_door_open():
-		_message("Otworz najpierw drzwi szafy")
+		_message("Otwórz najpierw drzwi szafy")
 		return
-	if held_device == "rails":
-		if not has_screwdriver:
-			_message("Potrzebny srubokret - podnies go ze skrzynki narzedziowej")
-			return
-		if rack.first_install_slot() < 0:
-			_message("Brak wolnego miejsca na szyny")
-			return
-	elif held_device in Hardware.CASES:
-		if rack.best_rail_slot(held_device) < 0:
-			_message("Potrzebne szyny i %dU wolnego miejsca od poziomu szyn" % Hardware.units(held_device))
-			return
-	else:
-		if not has_screwdriver:
-			_message("Potrzebny srubokret do przykrecenia uszu")
-			return
-		if rack.first_free_no_rails() < 0:
-			_message("Brak wolnego miejsca w szafie (sloty z szynami są tylko dla serwera)")
-			return
 	_start_mount_mode(rack)
 
 func _on_supply_interacted(supply: Node) -> void:
@@ -3094,6 +3073,7 @@ func _spawn_held_visual(type: String) -> void:
 		return
 	var root := Node3D.new()
 	var target := Vector3(0.03, -0.31, -0.58)
+	var grip: Node3D
 	if type in Hardware.CASES:
 		target.y -= 0.025 * (Hardware.units(type) - 1)
 	if type == "rails":
@@ -3143,6 +3123,16 @@ func _spawn_held_visual(type: String) -> void:
 		var dev: Node3D = DeviceFactory.make(type)
 		dev.scale = Vector3(0.7, 0.7, 0.7)
 		dev.rotation_degrees = Vector3(8.0, -6.0, 0.0)
+		if type in Hardware.NETWORK:
+			# Keep the front at a fixed distance and support the actual chassis,
+			# including the small desktop models and the vertical UPS.
+			var size: Vector3 = Hardware.NETWORK[type].mm * 0.0007
+			dev.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
+			dev.position = Vector3(0, 0.056, 0.105) - dev.quaternion * Vector3(0, 0, size.z * 0.5)
+			grip = Node3D.new()
+			grip.quaternion = dev.quaternion
+			grip.position = dev.position + dev.quaternion * Vector3(0, -size.y * 0.5, maxf(0, size.z * 0.5 - 0.06))
+			root.add_child(grip)
 		root.add_child(dev)
 		if dev.has_method("set_interactive"):
 			dev.set_interactive(false)
@@ -3150,7 +3140,7 @@ func _spawn_held_visual(type: String) -> void:
 	var fill := OmniLight3D.new()
 	fill.position = Vector3(0.0, 0.45, 0.6)
 	fill.light_color = Color(1.0, 0.95, 0.87)
-	fill.light_energy = 1.3
+	fill.light_energy = 0.65 if grip else 1.3
 	fill.omni_range = 2.0
 	fill.shadow_enabled = false
 	root.add_child(fill)
@@ -3159,6 +3149,16 @@ func _spawn_held_visual(type: String) -> void:
 	var skin_dark := Color(0.72, 0.52, 0.41)
 	var sleeve := Color(0.17, 0.21, 0.29)
 	for s in [-1.0, 1.0]:
+		if grip:
+			var edge: float = Hardware.NETWORK[type].mm.x * 0.00035
+			_hold_box(grip, Vector3(0.029, 0.056, 0.087), Vector3(s * (edge + 0.014), -0.009, 0), skin)
+			_hold_box(grip, Vector3(0.021, 0.021, 0.059), Vector3(s * (edge + 0.011), 0.021, 0.012), skin_dark)
+			for f in 4:
+				_hold_box(grip, Vector3(0.055, 0.018, 0.018), Vector3(s * (edge - 0.019), -0.011, f * 0.021 - 0.032), skin)
+			var wrist := Vector3(s * (edge + 0.024), -0.054, 0.024)
+			_hold_box(grip, Vector3(0.068, 0.052, 0.071), wrist, sleeve)
+			_hold_bar(root, grip.transform * wrist, Vector3(s * 0.29, -0.34, 0.31), 0.068, sleeve)
+			continue
 		_hold_box(root, Vector3(0.032, 0.095, 0.15), Vector3(s * 0.176, -0.028, 0.05), skin)
 		for f in range(4):
 			_hold_box(root, Vector3(0.085, 0.021, 0.022), Vector3(s * 0.125, 0.012, 0.085 + f * 0.032), skin_dark)
@@ -3398,7 +3398,10 @@ func _start_mount_mode(rack: Node) -> void:
 	if held_device in COMPONENT_TYPES:
 		_message("Komponent montuje się w serwerze, nie bezpośrednio w szafie")
 		return
-	if rack.network_only and (held_device == "rails" or held_device in Hardware.CASES):
+	if held_device not in Hardware.NETWORK and held_device not in Hardware.CASES and held_device != "rails":
+		_message("Tego elementu nie montuje się w szafie")
+		return
+	if rack.too_deep(held_device):
 		_message(rack.SHALLOW_HINT)
 		return
 	var kind := "rails"
@@ -3416,15 +3419,15 @@ func _start_mount_mode(rack: Node) -> void:
 	elif kind == "device":
 		slot = rack.best_rail_slot(held_device)
 		if slot < 0:
-			_message("Najpierw przykrec szyny montazowe do szafy")
+			_message("Potrzebne szyny i %dU wolnego miejsca od poziomu szyn" % Hardware.units(held_device))
 			return
 	else:
 		if not has_screwdriver:
-			_message("Potrzebny srubokret do przykrecenia uszu")
+			_message("Potrzebny śrubokręt do przykręcenia uchwytów")
 			return
-		slot = rack.first_free_no_rails()
+		slot = rack.first_free_no_rails(held_device)
 		if slot < 0:
-			_message("Brak wolnego miejsca w %s" % str(rack.rack_name))
+			_message("Potrzebne %dU obok siebie bez szyn" % Hardware.units(held_device))
 			return
 	mount_active = true
 	mount_removing = false
@@ -3468,7 +3471,7 @@ func _start_mount_mode(rack: Node) -> void:
 			if mount_visual.get_parent() != rack:
 				mount_visual.reparent(rack, false)
 		else:
-			mount_visual = DeviceFactory.make(mount_type)
+			mount_visual = DeviceFactory.make(mount_type, true)
 	# Do not obscure the selected U with the loose preview.
 	mount_visual.visible = false
 	if mount_visual.get_parent() != rack:
@@ -3498,6 +3501,7 @@ func _build_mount_ghost() -> void:
 	var band := MeshInstance3D.new()
 	var bb := BoxMesh.new()
 	bb.size = Vector3(0.55, 0.02, 0.08)
+	band.name = "Band"
 	band.mesh = bb
 	band.position = Vector3(0, 0, 0.455)
 	band.material_override = _ghost_mat
@@ -3526,6 +3530,9 @@ func _update_mount_ghost() -> void:
 	var lbl := mount_ghost.get_node_or_null("GhostLabel")
 	if lbl != null:
 		var span := Hardware.units(mount_type)
+		var band: MeshInstance3D = mount_ghost.get_node("Band")
+		band.mesh.size.y = 0.02 + (span - 1) * mount_rack.SLOT_H
+		band.position.y = (span - 1) * mount_rack.SLOT_H * 0.5
 		lbl.text = "U%d–U%d" % [mount_slot + 1, mount_slot + span] if span > 1 else "U%d" % (mount_slot + 1)
 		lbl.position.y = 0.10 + (span - 1) * mount_rack.SLOT_H
 
@@ -3539,7 +3546,12 @@ func _update_mount_hud() -> void:
 			lines.append(("ODKRĘCANIE SZYN  |  " if mount_kind == "rails" else "ODKRĘCANIE USZU  |  ") + ("%s  ·  %dU" % [mount_rack.rack_name, mount_rack.slot_count()]))
 		else:
 			lines.append(("MONTAŻ SZYN  |  " if mount_kind == "rails" else "MONTAŻ NA USZACH  |  ") + ("%s  ·  %dU" % [mount_rack.rack_name, mount_rack.slot_count()]))
-		lines.append("Szyny montażowe (przód + tył)" if mount_kind == "rails" else device_label(mount_type))
+		if mount_kind == "rails":
+			lines.append("Szyny montażowe (przód + tył)")
+		else:
+			var model: Dictionary = Hardware.NETWORK[mount_type]
+			var fitting := "półka" if Hardware.needs_tray(mount_type) else "uchwyty"
+			lines.append("%s  ·  %dU  ·  %s" % [model.model, Hardware.units(mount_type), fitting])
 		lines.append("")
 		match mount_step:
 			0:
@@ -3588,7 +3600,7 @@ func _move_mount_slot(dir: int) -> void:
 		elif mount_kind == "device":
 			ok = mount_rack.fits(mount_type, n) and mount_rack.has_rails(n)
 		else:
-			ok = mount_rack.is_slot_free(n) and not mount_rack.has_rails(n)
+			ok = mount_rack.fits(mount_type, n)
 		if ok:
 			mount_slot = n
 			_update_mount_ghost()

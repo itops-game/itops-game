@@ -18,6 +18,9 @@ func _ready() -> void:
 	if bench_area != Vector2.ZERO:
 		bs.size = Vector3(bench_area.x, 0.045, bench_area.y)
 		col.position.y = 0.0225
+	elif device_type in DeviceFactory.Hardware.NETWORK:
+		bs.size = DeviceFactory.Hardware.NETWORK[device_type].mm * 0.001
+		col.position.y = bs.size.y * 0.5
 	elif device_type == "lan_socket":
 		bs.size = Vector3(0.24, 0.06, 0.20)
 		col.position = Vector3(0, 0.03, 0)
@@ -53,9 +56,12 @@ func _build() -> void:
 		_label = _device_label(device_type)
 	else:
 		var d: Node3D = DeviceFactory.make(device_type)
-		d.position.y = 0.105
-		d.scale = Vector3(0.9, 0.9, 0.9)
-		d.rotation_degrees = Vector3(0, -14, 0)
+		if device_type in DeviceFactory.Hardware.NETWORK:
+			d.position.y = DeviceFactory.Hardware.NETWORK[device_type].mm.y * 0.0005
+		else:
+			d.position.y = 0.105
+			d.scale = Vector3(0.9, 0.9, 0.9)
+			d.rotation_degrees = Vector3(0, -14, 0)
 		add_child(d)
 		if d.has_method("set_interactive"):
 			d.set_interactive(false)
@@ -115,13 +121,6 @@ func _build_marker() -> void:
 	add_child(ring)
 
 func _device_label(t: String) -> String:
-	match t:
-		"switch":
-			return "Switch 24-port"
-		"patch":
-			return "Panel krosowy"
-		"router":
-			return "Router"
 	return DeviceFactory.ServerUnitScript.label_of(t)
 
 func get_prompt() -> String:

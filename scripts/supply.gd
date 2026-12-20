@@ -101,16 +101,7 @@ func get_prompt() -> String:
 	return "[E] Wez urzadzenie (%s)" % _label(offer())
 
 func _label(t: String) -> String:
-	match t:
-		"server":
-			return DeviceFactory.Hardware.label_of(t)
-		"switch":
-			return "Switch 24-port"
-		"patch":
-			return "Panel krosowy"
-		"router":
-			return "Router"
-	return t
+	return DeviceFactory.Hardware.label_of(t)
 
 func interact(_actor: Node) -> void:
 	interacted.emit(self)

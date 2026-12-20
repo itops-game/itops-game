@@ -1,6 +1,6 @@
 # Składanie serwera
 
-W magazynie są dwie szafki, **A** i **B**. Każda ma pełny zestaw modeli i własne zapasy, w tym po sześć sztuk każdej karty graficznej i po dwie sztuki każdego chłodzenia.
+W magazynie szafki **A** i **B** mieszczą części serwerowe, a regał **C** zawiera sprzęt sieciowy i UPS-y. Szafki A i B mają niezależne zapasy, w tym po sześć sztuk każdej karty graficznej i po dwie sztuki każdego chłodzenia.
 
 Wybierz obudowę i przenieś ją na stół roboczy. Klawisz **E** służy do podnoszenia i odkładania. Na półkach liczba po znaku × oznacza liczbę dostępnych sztuk. Pokrywę zdejmiesz tylko na stole roboczym. Jeśli serwer jest w szafie, wysuń go klawiszem **E**, zdejmij klawiszem **R** i połóż na stole. Na podłodze **E** podnosi cały serwer.
 
@@ -69,13 +69,31 @@ Dyski M.2 NVMe montuje się bez sanek i adapterów 2,5″.
 | Vault · czerwona | 12 TB SAS | 3,84 TB SAS | 2 TB PCIe 4.0 |
 | Apex · złota | 22 TB SAS | 7,68 TB SAS | 4 TB PCIe 5.0 |
 
+## Regał C · sprzęt sieciowy i UPS-y
+
+Regał C stoi przy ścianie obok drzwi magazynu. Kolumny odpowiadają wielkości instalacji, a wiersze poniżej są w tej samej kolejności co półki od góry.
+
+| Sprzęt | Dom | Mała firma | Średnia firma | Duża firma |
+|---|---|---|---|---|
+| Router | Nuvio Air · 5 RJ45, Wi-Fi 6 | Klynt R6 · 6 RJ45, 1 SFP | Lunera R8 · 8 RJ45, 2 SFP+ | Straton R12 · 12 RJ45, 8 SFP+ |
+| Switch | Nuvio S5 · 5 RJ45 | Tevora P8 · 8 RJ45 PoE, 2 SFP | Lunera S24 · 24 RJ45 PoE, 4 SFP+ | Straton X48 · 48 RJ45, 6 SFP+ |
+| Firewall | Cindral F4 · 4 RJ45 | Cindral F6 · 6 RJ45 | Cindral F10 · 10 RJ45, 2 SFP+ | Cindral F16 · 16 RJ45, 4 SFP+ |
+| Patch panel | Keystone K8 · 8 portów | Keystone K12 · 12 portów | Keystone K24 · 24 porty | Keystone K48 · 48 portów |
+| UPS | Voltera V700 · 700 VA | Voltera V15 · 1500 VA | Voltera V30 · 3000 VA | Voltera V60 · 6000 VA |
+
+Wyceluj w model, żeby zobaczyć jego parametry i wymagane miejsce w szafie. Gra dodaje półkę montażową do modeli biurkowych. Wybierz wolne miejsca bez szyn i przykręć uchwyty śrubokrętem. Klawisz **R** rozpoczyna demontaż.
+
+Większość urządzeń zajmuje 1U. Patch panel K48 oraz UPS-y V15 i V30 zajmują 2U, a V60 zajmuje 3U. Anteny routera Nuvio Air i pionowa obudowa UPS-a V700 wymagają po 4U. W szafach 4U i 6U mieszczą się wszystkie modele poza głębokimi V30 i V60.
+
+Diody, ekrany i oznaczenia portów są elementami modeli 3D. Gra nie symuluje przepływu danych, filtrowania ruchu ani pracy baterii.
+
 ## Szafy rack 19″ w serwerowni
 
 | Położenie | Modele | Co można zamontować |
 |---|---|---|
-| Na podłodze | A1 42U, A2 36U, B1 24U, B2 18U | Serwery na szynach i sprzęt sieciowy |
-| Na przeciwległej ścianie | W1 12U, W2 9U | Serwery na szynach i sprzęt sieciowy |
-| Na tej samej ścianie, z pomarańczowym oznaczeniem LAN | W3 6U, W4 4U | Switch, router i panel krosowy |
+| Na podłodze | A1 42U, A2 36U, B1 24U, B2 18U | Serwery na szynach, sprzęt sieciowy i UPS-y |
+| Na przeciwległej ścianie | W1 12U, W2 9U | Serwery na szynach, sprzęt sieciowy i UPS-y |
+| Na tej samej ścianie, z pomarańczowym oznaczeniem LAN | W3 6U, W4 4U | Sprzęt sieciowy, UPS V700 i V15 |
 
 Wózek z szynami stoi przy prawej ścianie. Tylko szafy stojące można wysuwać na kółkach klawiszem **F**.
 

@@ -4,7 +4,8 @@ const DeviceFactory := preload("res://scripts/device_factory.gd")
 const ToolScript := preload("res://scripts/toolbox.gd")
 const RailsFactory := preload("res://scripts/rails_factory.gd")
 
-const COLUMNS := 8
+var columns := 8
+const COLORS := [Color("78e6bb"), Color("59ceff"), Color("c6afff"), Color("ffbf64")]
 const Hardware := DeviceFactory.Hardware
 var shelf_id := "A"
 var items: Array[String] = [
@@ -30,6 +31,10 @@ var _item_root: Node3D
 var _item_nodes: Array[Node3D] = []
 
 func _ready() -> void:
+	if shelf_id == "C":
+		columns = 4
+		length = 2.26
+		items.assign(Hardware.NETWORK.keys())
 	collision_layer = 1
 	collision_mask = 0
 	_build_frame()
@@ -66,7 +71,7 @@ func _build_frame() -> void:
 	var shelf := Color(0.42, 0.43, 0.46)
 	var yellow := Color(0.78, 0.62, 0.18)
 	var half := length * 0.5
-	var rows := ceili(float(items.size()) / COLUMNS)
+	var rows := ceili(float(items.size()) / columns)
 	var height := 0.24 + rows * ROW_STEP
 	for sx in [-1.0, 1.0]:
 		_add(Vector3(0.055, height - 0.02, 0.56), Vector3(sx * (half - 0.03), (height - 0.02) * 0.5, 0), steel, 0.5, 0.4)
@@ -79,18 +84,21 @@ func _build_frame() -> void:
 		_add(Vector3(length - 0.04, 0.055, 0.02), Vector3(0, y + 0.030, 0.282), dark, 0.3, 0.5)
 		_add(Vector3(length - 0.10, 0.006, 0.50), Vector3(0, y + 0.022, -0.01), Color(0.20, 0.21, 0.23), 0.2, 0.65)
 	# perforated rear panel
-	for i in range(9):
-		_add(Vector3(0.46, 0.010, 0.006), Vector3(-1.8 + i * 0.45, 1.15, -0.276), Color(0.10, 0.11, 0.13), 0.2, 0.6)
+	for i in range(columns + 1):
+		_add(Vector3(0.46, 0.010, 0.006), Vector3((i - columns * 0.5) * 0.45, 1.15, -0.276), Color(0.10, 0.11, 0.13), 0.2, 0.6)
 	# top shelf lip and label plate
 	_add(Vector3(length, 0.045, 0.60), Vector3(0, height - 0.01, 0), steel, 0.5, 0.4)
-	var plate := _add(Vector3(0.92, 0.09, 0.022), Vector3(0, height - 0.04, 0.30), Color(0.12, 0.13, 0.15), 0.2, 0.5)
-	var lb := Label3D.new()
-	lb.text = "INWENTARZ   " + shelf_id
-	lb.font_size = 46
-	lb.pixel_size = 0.0019
-	lb.position = Vector3(0, height - 0.04, 0.316)
-	lb.modulate = Color(1.0, 0.82, 0.38)
-	add_child(lb)
+	if shelf_id == "C":
+		_segment_labels(height)
+	else:
+		_add(Vector3(0.92, 0.09, 0.022), Vector3(0, height - 0.04, 0.30), Color(0.12, 0.13, 0.15), 0.2, 0.5)
+		var lb := Label3D.new()
+		lb.text = "INWENTARZ   " + shelf_id
+		lb.font_size = 46
+		lb.pixel_size = 0.0019
+		lb.position = Vector3(0, height - 0.04, 0.316)
+		lb.modulate = Color(1.0, 0.82, 0.38)
+		add_child(lb)
 
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -100,7 +108,49 @@ func _build_frame() -> void:
 	add_child(col)
 
 	# dark backing makes the open shelving read as a storage unit
-	_add(Vector3(4.28, height - 0.14, 0.018), Vector3(0, height * 0.5, -0.282), Color(0.18, 0.20, 0.23), 0.1, 0.8)
+	_add(Vector3(length - 0.12, height - 0.14, 0.018), Vector3(0, height * 0.5, -0.282), Color(0.18, 0.20, 0.23), 0.1, 0.8)
+
+func _segment_labels(height: float) -> void:
+	for i in columns:
+		var x := _cell_position(i).x
+		_add(Vector3(0.515, 0.087, 0.021), Vector3(x, height - 0.04, 0.3), Color("172232"))
+		_add(Vector3(0.515, 0.007, 0.022), Vector3(x, height, 0.3), COLORS[i])
+		var title := Label3D.new()
+		title.text = Hardware.SEGMENTS[i].to_upper()
+		title.modulate = COLORS[i]
+		title.font_size = 44
+		title.pixel_size = 0.00125
+		title.position = Vector3(x, height - 0.04, 0.315)
+		add_child(title)
+
+func _display_network(type: String, pos: Vector3) -> Node3D:
+	var stand := Node3D.new()
+	stand.position = pos + Vector3.UP * 0.095
+	_item_root.add_child(stand)
+	var model := DeviceFactory.make(type)
+	var size: Vector3 = Hardware.NETWORK[type].mm * 0.001
+	var factor := minf(1.0, minf(0.465 / size.z, 0.445 / size.x))
+	if shelf_id == "A":
+		factor = minf(factor, 0.39 / size.x)
+	model.scale = Vector3.ONE * factor
+	model.position.z = 0.245 - stand.position.z - size.z * factor * 0.5
+	stand.add_child(model)
+	var base := MeshInstance3D.new()
+	var shape := BoxMesh.new()
+	shape.size = Vector3(size.x * factor, 0.125 - size.y * factor * 0.5, size.z * factor)
+	base.mesh = shape
+	base.material_override = _mat(Color("212d3a"), 0.3)
+	base.position = Vector3(0, -0.125 + shape.size.y * 0.5, model.position.z)
+	stand.add_child(base)
+	var info := Label3D.new()
+	info.text = Hardware.network_specs(type)
+	info.font_size = 36
+	info.outline_size = 0
+	info.pixel_size = minf(0.0007, shape.size.x * 0.04 / info.text.length())
+	info.modulate = Color("bed0e2")
+	info.position = Vector3(0, base.position.y, model.position.z + shape.size.z * 0.5 + 0.001)
+	stand.add_child(info)
+	return stand
 
 # Fit the tilted model above the shelf lip using its actual mesh bounds.
 func _display_part(type: String, pos: Vector3) -> Node3D:
@@ -134,11 +184,11 @@ func _display_part(type: String, pos: Vector3) -> Node3D:
 
 
 func _cell_position(i: int) -> Vector3:
-	var x := (i % COLUMNS - 3.5) * 0.525
+	var x := (i % columns - (columns - 1) * 0.5) * 0.525
 	# Keep both low rows on A clear of the bench and the perpendicular cabinet.
-	if shelf_id == "A" and i < COLUMNS * 2:
-		x = -1.76 + (i % COLUMNS) * 0.42
-	return Vector3(x, 0.215 + (i / COLUMNS) * ROW_STEP, 0.09)
+	if shelf_id == "A" and i < columns * 2:
+		x = -1.76 + (i % columns) * 0.42
+	return Vector3(x, 0.215 + (i / columns) * ROW_STEP, 0.235 if shelf_id == "C" else 0.09)
 
 
 func _refresh_cell(i: int, highlight := false) -> void:
@@ -174,6 +224,8 @@ func _refresh_cell(i: int, highlight := false) -> void:
 		pl.material_override = _mat(Color(0.88, 0.89, 0.91), 0.1, 0.35)
 		_item_root.add_child(pl)
 		node = pl
+	elif type in Hardware.NETWORK:
+		node = _display_network(type, pos)
 	elif type in DeviceFactory.COMPONENT_TYPES:
 		node = _display_part(type, Vector3(x, y, z))
 	else:
@@ -192,12 +244,19 @@ func _refresh_cell(i: int, highlight := false) -> void:
 	_item_nodes[i] = node
 	var tag := Label3D.new()
 	tag.text = _label(type) + (" ×%d" % counts[i] if counts[i] > 1 else "")
+	if type in Hardware.NETWORK:
+		var spec: Dictionary = Hardware.NETWORK[type]
+		tag.text = "%s %s" % [Hardware.NET_NAMES[spec.kind], spec.model]
+		if counts[i] > 1:
+			tag.text += " ×%d" % counts[i]
+		tag.modulate = COLORS[spec.tier]
 	tag.font_size = 30
-	var label_width := 0.022 if shelf_id == "A" and i < COLUMNS * 2 else 0.026
+	var label_width := 0.022 if shelf_id == "A" and i < columns * 2 else 0.026
 	tag.pixel_size = minf(0.00113, label_width / tag.text.length())
 	tag.outline_size = 4
 	tag.position = Vector3(x, y - 0.025, 0.295)
-	tag.modulate = Color(0.77, 0.91, 1.0)
+	if type not in Hardware.NETWORK:
+		tag.modulate = Color(0.77, 0.91, 1.0)
 	if type == "":
 		tag.modulate = Color(0.52, 0.62, 0.68)
 	elif Hardware.kind(type) in ["cpu", "motherboard", "cooler"]:
@@ -225,12 +284,6 @@ func _label(t: String) -> String:
 	match t:
 		"":
 			return "— wolne —"
-		"switch":
-			return "Switch 24-port"
-		"patch":
-			return "Panel krosowy"
-		"router":
-			return "Router"
 		"rails":
 			return "Szyny montażowe"
 		"toolbox":
@@ -284,6 +337,9 @@ func get_prompt() -> String:
 		return "Wyceluj w przedmiot i naciśnij [E], aby go wziąć"
 	if items[idx] == "toolbox" and g.has_screwdriver:
 		return "Masz już śrubokręt"
+	if items[idx] in Hardware.NETWORK:
+		var spec: Dictionary = Hardware.NETWORK[items[idx]]
+		return "[E] Weź %s · %s · %dU" % [_label(items[idx]), Hardware.SEGMENTS[spec.tier], Hardware.units(items[idx])]
 	return "[E] Weź z półki: %s   ·   %d szt." % [_label(items[idx]), counts[idx]]
 
 func interact(_actor: Node) -> void:
@@ -341,4 +397,4 @@ func interact(_actor: Node) -> void:
 
 
 func _address(index: int) -> String:
-	return "szafka %s, półka %d od dołu, miejsce %d" % [shelf_id, index / COLUMNS + 1, index % COLUMNS + 1]
+	return "szafka %s, półka %d od dołu, miejsce %d" % [shelf_id, index / columns + 1, index % columns + 1]

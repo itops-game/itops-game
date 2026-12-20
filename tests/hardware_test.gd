@@ -49,6 +49,7 @@ func _run() -> void:
 			_platform(id)
 	_rack()
 	_rack_sizes()
+	_network_devices()
 	print("[HARDWARE] failures = ", failures)
 	quit(1 if failures else 0)
 
@@ -269,3 +270,53 @@ func _check_mounts(rack: TestRack, part: Node3D, slot: int, expected: int) -> vo
 		var seated := centre + Vector3.BACK * (0.0005 + Rack.RailsFactory.PLATE + Rack.RailsFactory.HEAD_HEIGHT * 0.5)
 		_check(screw.distance_to(seated) < 0.00001, "%dU %s screw %s vs %s" % [rack.units, face, screw, seated])
 	_check(count == expected, "Screw count")
+
+func _network_devices() -> void:
+	var shelf := Storage.new()
+	shelf.shelf_id = "C"
+	root.add_child(shelf)
+	var shallow := Rack.new()
+	shallow.units = 4
+	shallow.wall_mounted = true
+	root.add_child(shallow)
+	var rack := Rack.new()
+	rack.units = 9
+	rack.wall_mounted = true
+	root.add_child(rack)
+	var tiers := {}
+	for id in Hardware.NETWORK:
+		var spec: Dictionary = Hardware.NETWORK[id]
+		var cell := shelf.items.find(id)
+		_check(cell >= 0 and cell % shelf.columns == spec.tier, "Shelf C column: " + id)
+		_check(Hardware.label_of(id).contains(spec.model), "Device label: " + id)
+		tiers[spec.kind] = tiers.get(spec.kind, 0) | (1 << spec.tier)
+		var loose := Factory.make(id)
+		_check(loose.has_node("Chassis/case") and loose.has_node("Chassis/metal"), "Geometry: " + id)
+		_check(loose.get_child_count() == 1, "Loose device with rack fittings: " + id)
+		loose.free()
+		var span := Hardware.units(id)
+		var slot := rack.first_free_no_rails(id)
+		_check(slot == rack.units - span and not rack.fits(id, slot + 1), "Upper bound: " + id)
+		_check(shallow.fits(id, 0) == (id not in ["ups", "ups_core"]), "Cabinet depth: " + id)
+		var device := rack.install_device(id, slot)
+		_check(device != null and rack.slots.count(device) == span, "U reservation: " + id)
+		var heads := 0
+		for pivot in device.get_children():
+			if pivot.has_meta("z1"):
+				heads += 1
+				var head: Vector3 = device.position + pivot.position
+				_check(is_equal_approx(head.z, rack.front_z + 0.006), "Front seating: " + id)
+				var level := slot if pivot.position.y < Rack.SLOT_H * 0.5 else slot + span - 1
+				_check(is_equal_approx(absf(head.y - rack.slot_y(level)), Rack.RailsFactory.SCREW_DY), "Ear alignment: " + id)
+		_check(heads == (4 if span == 1 else 8), "Ear count: " + id)
+		_check(rack.detach_device() == device and rack.free_slots() == rack.units, "Unmount: " + id)
+		device.free()
+	for kind in Hardware.NET_NAMES:
+		_check(tiers.get(kind, 0) == 15, "Missing segment: " + kind)
+	_check(Hardware.units("ups_core") == 3 and Hardware.units("patch_core") == 2, "Multi-U chassis")
+	_check(Hardware.units("router_home") == 4, "Antenna clearance")
+	_check(rack.install_rails(7) and rack.first_free_no_rails("ups_core") == 4, "Skip obstructed range")
+	_check(not rack.fits("lan_socket", 0), "Non-rack device")
+	shelf.free()
+	shallow.free()
+	rack.free()
