@@ -6,6 +6,7 @@ const SupplyScript := preload("res://scripts/supply.gd")
 const DoorScript := preload("res://scripts/door.gd")
 const SocketScript := preload("res://scripts/socket.gd")
 const TrunkingScript := preload("res://scripts/trunking.gd")
+const Hardware := DeviceFactory.Hardware
 const StorageScript := preload("res://scripts/storage.gd")
 const ToolScript := preload("res://scripts/toolbox.gd")
 const RailsSupplyScript := preload("res://scripts/rails_supply.gd")
@@ -2211,8 +2212,6 @@ func _spawn_player() -> void:
 # ---------------------------------------------------------------- gameplay
 func device_label(t: String) -> String:
 	match t:
-		"server":
-			return "Serwer 2U"
 		"switch":
 			return "Switch 24-port"
 		"patch":
@@ -2250,7 +2249,7 @@ func place_server_on_bench(bench: Node) -> bool:
 	if is_instance_valid(bench.get("placed_server")):
 		_message("Na stole roboczym już stoi serwer")
 		return false
-	if held_device != "server":
+	if held_device not in Hardware.CASES:
 		return false
 	var srv: Node3D = null
 	if is_instance_valid(_held_server_node):
@@ -2259,7 +2258,7 @@ func place_server_on_bench(bench: Node) -> bool:
 		if srv.get_parent() != bench:
 			srv.reparent(bench, false)
 	else:
-		srv = DeviceFactory.make("server")
+		srv = DeviceFactory.make(held_device)
 		bench.add_child(srv)
 	srv.visible = true
 	srv.position = Vector3(0.0, 0.032, 0.0)
@@ -2271,7 +2270,7 @@ func place_server_on_bench(bench: Node) -> bool:
 	bench.placed_server = srv
 	held_device = ""
 	_update_held()
-	_message("Położono serwer na stole roboczym — [E] otwórz pokrywę, aby serwisować")
+	_message("%s na stole roboczym — [E] rozpocznij serwis" % device_label(srv.case_id))
 	return true
 
 func take_bench_server(bench: Node) -> bool:
@@ -2303,7 +2302,7 @@ func _carry_server(srv: Node3D) -> void:
 	if srv.has_method("set_loose_context"):
 		srv.set_loose_context(false)
 	_held_server_node = srv
-	held_device = "server"
+	held_device = srv.case_id
 	_update_held()
 
 func spawn_bench_part(t: String, bench: Node) -> bool:
@@ -2411,7 +2410,7 @@ func exit_service_mode() -> void:
 func _service_apply_camera() -> void:
 	if not is_instance_valid(service_server) or not is_instance_valid(player) or not is_instance_valid(player.cam):
 		return
-	var target: Vector3 = service_server.global_position + Vector3(0.0, 0.027, 0.025)
+	var target: Vector3 = service_server.global_position + Vector3(0.0, service_server.height * 0.5 - 0.01, 0.025)
 	var pitch: float = clampf(_svc_orbit_pitch, deg_to_rad(10.0), deg_to_rad(84.0))
 	var yaw: float = _svc_orbit_yaw
 	var dir := Vector3(cos(pitch) * sin(yaw), sin(pitch), cos(pitch) * cos(yaw))
@@ -2440,10 +2439,7 @@ func _end_service_mode() -> void:
 
 func _service_spawn_ghost(t: String) -> void:
 	_service_clear_ghost_visual()
-	var kind := t
-	if t == "cooler" and service_server._slots.motherboard.comp == "motherboard_amd":
-		kind = "cooler_amd"
-	service_ghost = DeviceFactory.make_component(kind)
+	service_ghost = DeviceFactory.make_component(service_server.visual_kind(t))
 	add_child(service_ghost)
 	service_ghost.visible = false
 	for mi in service_ghost.find_children("*", "MeshInstance3D", true, false):
@@ -2518,7 +2514,10 @@ func _service_pickup_ghost_from_bench(pickup: Node) -> bool:
 	pickup.collision_layer = 0
 	_service_spawn_ghost(service_held_type)
 	_update_service_hud()
-	_message("W ręku: %s — umieść nad właściwym gniazdem i kliknij" % device_label(service_held_type))
+	if service_server.candidate_slots(service_held_type).is_empty():
+		_message(service_server.install_block_reason(service_held_type))
+	else:
+		_message("W ręku: %s — umieść nad właściwym gniazdem i kliknij" % device_label(service_held_type))
 	return true
 
 func _service_ray_collider(screen_pos: Vector2):
@@ -2550,14 +2549,11 @@ func _service_plane_point(screen_pos: Vector2) -> Vector3:
 
 func _service_ghost_origin(slot_id: String) -> Vector3:
 	var local_pos: Vector3 = service_server._slots[slot_id].pos
+	local_pos += service_server.component_offset(slot_id, service_held_type)
 	if slot_id.begins_with("ssd") or slot_id.begins_with("hddbay"):
 		local_pos += Vector3(0.0, 0.032, 0.0)
-	elif slot_id == "psu0":
-		local_pos += Vector3(0.0, 0.010, 0.045)
-	elif slot_id == "psu1":
-		local_pos += Vector3(0.0, 0.010, -0.045)
 	var pos: Vector3 = service_server.to_global(local_pos)
-	if service_held_type == "hdd":
+	if Hardware.kind(service_held_type) == "hdd":
 		pos += Vector3(0.0, 0.004, 0.0).rotated(Vector3.UP, service_server.rotation.y)
 	elif service_held_type == "paste":
 		pos += Vector3(0.0, 0.008, 0.0)
@@ -2569,6 +2565,7 @@ func _service_position_ghost_at_slot(slot_id: String) -> void:
 		return
 	service_ghost.visible = true
 	service_ghost.rotation = service_server.rotation
+	service_ghost.scale.y = service_server.deck_scale if service_server.is_deck_slot(slot_id) else 1.0
 	service_ghost.global_position = _service_ghost_origin(slot_id)
 	var s: Dictionary = service_server._slots[slot_id]
 	var hc: Vector3 = service_server.to_global(s.pos + s.hit_off)
@@ -2592,15 +2589,23 @@ func _service_ghost_update(screen_pos := Vector2(-1, -1)) -> void:
 	if hover != "" and hover in candidates:
 		snapped = hover
 	else:
-		var pt := _service_plane_point(mp)
+		var origin: Vector3 = player.cam.project_ray_origin(mp)
+		var direction: Vector3 = player.cam.project_ray_normal(mp)
 		var bestd := 1e9
 		for sid in candidates:
-			var sp: Vector3 = service_server.to_global(service_server._slots[sid].pos)
-			var d := Vector2(pt.x - sp.x, pt.z - sp.z).length()
-			var thr := 0.17 if sid == "motherboard" else 0.10
+			var sp: Vector3 = service_server.to_global(service_server._slots[sid].pos + service_server._slots[sid].hit_off)
+			var d := (sp - origin).cross(direction).length()
+			var thr := 0.17 if sid == "motherboard" or sid.begins_with("gpu") else 0.10
 			if d < thr and d < bestd:
 				bestd = d
 				snapped = sid
+	if snapped != service_ghost_slot:
+		if snapped == "":
+			_message("Wskaż gniazdo dla części — " + device_label(service_held_type))
+		elif service_server.missing_tool(snapped):
+			_message(service_server.TOOL_HINT)
+		else:
+			_message("%s   →   %s      [LPM] Zamontuj" % [device_label(service_held_type), service_server.target_label(snapped)])
 	if snapped != "":
 		_service_position_ghost_at_slot(snapped)
 	else:
@@ -2608,6 +2613,7 @@ func _service_ghost_update(screen_pos := Vector2(-1, -1)) -> void:
 		var pt2 := _service_plane_point(mp)
 		service_ghost.visible = true
 		service_ghost.rotation = service_server.rotation
+		service_ghost.scale.y = 1.0
 		service_ghost.global_position = Vector3(pt2.x, service_server.global_position.y + 0.040, pt2.z)
 		_svc_highlight.visible = true
 		_svc_highlight.global_position = Vector3(pt2.x, service_server.global_position.y + 0.032, pt2.z)
@@ -2938,9 +2944,9 @@ func _on_rack_interacted(rack: Node) -> void:
 		if rack.first_install_slot() < 0:
 			_message("Brak wolnego miejsca na szyny")
 			return
-	elif held_device == "server":
-		if rack.best_rail_slot() < 0:
-			_message("Najpierw przykrec szyny montazowe do szafy")
+	elif held_device in Hardware.CASES:
+		if rack.best_rail_slot(held_device) < 0:
+			_message("Potrzebne szyny i %dU wolnego miejsca od poziomu szyn" % Hardware.units(held_device))
 			return
 	else:
 		if not has_screwdriver:
@@ -2996,6 +3002,8 @@ func _spawn_held_visual(type: String) -> void:
 		return
 	var root := Node3D.new()
 	var target := Vector3(0.03, -0.31, -0.58)
+	if type in Hardware.CASES:
+		target.y -= 0.025 * (Hardware.units(type) - 1)
 	if type == "rails":
 		target = Vector3(0.0, -0.38, -0.85)
 	elif type == "side_panel":
@@ -3115,7 +3123,7 @@ func _drop_held() -> void:
 	fwd = fwd.normalized()
 	var p := player.global_position + fwd * 0.55
 	p.y = 0.02
-	if type == "server":
+	if type in Hardware.CASES:
 		var drop_pos: Vector3 = player.global_position + fwd * 0.85
 		var drop_rot: float = player.global_rotation.y
 		if is_instance_valid(_held_server_node):
@@ -3126,7 +3134,7 @@ func _drop_held() -> void:
 			srv.drop_loose_server(drop_pos, drop_rot)
 			_message("Odłożono serwer  |  [E] otwórz pokrywę / weź serwer")
 			return
-		var srv_new: Node3D = DeviceFactory.make("server")
+		var srv_new: Node3D = DeviceFactory.make(held_device)
 		add_child(srv_new)
 		held_device = ""
 		_update_held()
@@ -3184,7 +3192,7 @@ func request_remove(rack: Node) -> bool:
 		_message("Otwórz najpierw drzwi szafy")
 		return false
 	if rack.last_device != null and is_instance_valid(rack.last_device):
-		if rack.last_type == "server":
+		if rack.last_type in Hardware.CASES:
 			if not rack.sliding:
 				_message("Wysuń serwer po szynach [E], aby go zdjąć")
 				return false
@@ -3298,7 +3306,7 @@ func _start_mount_mode(rack: Node) -> void:
 		return
 	var kind := "rails"
 	if held_device != "rails":
-		kind = "device" if held_device == "server" else "ears"
+		kind = "device" if held_device in Hardware.CASES else "ears"
 	var slot := -1
 	if kind == "rails":
 		if not has_screwdriver:
@@ -3309,7 +3317,7 @@ func _start_mount_mode(rack: Node) -> void:
 			_message("Brak wolnego miejsca na szyny w %s" % str(rack.rack_name))
 			return
 	elif kind == "device":
-		slot = rack.best_rail_slot()
+		slot = rack.best_rail_slot(held_device)
 		if slot < 0:
 			_message("Najpierw przykrec szyny montazowe do szafy")
 			return
@@ -3353,7 +3361,7 @@ func _start_mount_mode(rack: Node) -> void:
 		mount_visual.rotation_degrees = Vector3(0.0, 26.0, 0.0)
 		mount_visual.add_child(RailsFactory.make())
 	else:
-		if mount_type == "server" and is_instance_valid(_held_server_node):
+		if mount_type in Hardware.CASES and is_instance_valid(_held_server_node):
 			# reuse the server built on the bench (components stay inside)
 			mount_visual = _held_server_node
 			mount_visual.visible = true
@@ -3421,7 +3429,9 @@ func _update_mount_ghost() -> void:
 	mount_ghost.position = Vector3(0.0, mount_rack.slot_y(mount_slot), 0.0)
 	var lbl := mount_ghost.get_node_or_null("GhostLabel")
 	if lbl != null:
-		lbl.text = "U%d" % (mount_slot + 1)
+		var span := Hardware.units(mount_type)
+		lbl.text = "U%d–U%d" % [mount_slot + 1, mount_slot + span] if span > 1 else "U%d" % (mount_slot + 1)
+		lbl.position.y = 0.10 + (span - 1) * mount_rack.SLOT_H
 
 func _update_mount_hud() -> void:
 	if not is_instance_valid(mount_hud):
@@ -3480,7 +3490,7 @@ func _move_mount_slot(dir: int) -> void:
 		if mount_kind == "rails":
 			ok = mount_rack.is_slot_free(n) and not mount_rack.has_rails(n)
 		elif mount_kind == "device":
-			ok = mount_rack.is_slot_free(n) and mount_rack.has_rails(n)
+			ok = mount_rack.fits(mount_type, n) and mount_rack.has_rails(n)
 		else:
 			ok = mount_rack.is_slot_free(n) and not mount_rack.has_rails(n)
 		if ok:
@@ -3862,7 +3872,7 @@ func _finish_device() -> void:
 	_update_held()
 	_hide_mount_hud()
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(dev, "position", Vector3(0.0, rack.slot_y(slot), 0.1), 0.5)
+	tw.tween_property(dev, "position", Vector3(0.0, rack.device_y(type, slot), 0.1), 0.5)
 	tw.parallel().tween_property(dev, "rotation", Vector3.ZERO, 0.5)
 	_restore_player_view(0.55)
 	await tw.finished
@@ -3916,7 +3926,7 @@ func _cancel_mount() -> void:
 			if mount_visual.has_method("set_loose_context"):
 				mount_visual.set_loose_context(false)
 			_held_server_node = mount_visual
-			held_device = "server"
+			held_device = mount_visual.case_id
 		else:
 			mount_visual.queue_free()
 	mount_visual = null
@@ -4107,7 +4117,7 @@ func _debug_server_build_flow() -> void:
 	server.part_interact(server._lid_body, player)
 	await get_tree().create_timer(0.5).timeout
 	print("[SERVERTEST] lid_open=", server._lid_open)
-	var seq := [["motherboard", "motherboard"], ["cpu", "cpu"], ["cpu", "paste"], ["cooler", "cooler"], ["ram0", "ram"], ["ram1", "ram"], ["nic", "nic"], ["raid", "raid"], ["psu0", "psu"], ["psu1", "psu"], ["fan0", "fan"], ["fan1", "fan"], ["ssd0", "ssd"], ["hddbay0", "hdd_sled"], ["hddbay0", "hdd"]]
+	var seq := [["motherboard", "motherboard"], ["cpu", "cpu"], ["cpu", "paste"], ["cooler", "cooler"], ["ram0", "ram"], ["ram1", "ram"], ["nic", "nic"], ["pcie", "gpu"], ["psu0", "psu"], ["psu1", "psu"], ["fan0", "fan"], ["fan1", "fan"], ["ssd0", "ssd"], ["hddbay0", "hdd_sled"], ["hddbay0", "hdd"]]
 	for step in seq:
 		held_device = step[1]
 		_update_held()
@@ -4234,7 +4244,7 @@ func _debug_bench_flow() -> void:
 	print("[BENCHTEST] mb_rescrewed=", server._slots["motherboard"].get("screw", 0.0))
 	print("[BENCHTEST] incompatible_blocked=", not server.install_into("cpu2", "cpu_amd"))
 	print("[BENCHTEST] second_cpu=", server.install_into("cpu2", "cpu"), " paste=", server.apply_paste("cpu2"), " cooler=", server.install_into("cooler2", "cooler"))
-	print("[BENCHTEST] nic=", server.install_into("nic", "nic"), " gpu=", server.install_into("raid", "gpu"), " nvme=", server.install_into("nvme", "nvme"))
+	print("[BENCHTEST] nic=", server.install_into("nic", "nic"), " gpu=", server.install_into("pcie", "gpu"), " nvme=", server.install_into("nvme", "nvme"))
 	# Verify that the two extra LAN ports follow the physical expansion card.
 	var before: int = server.lan_port_count()
 	_service_remove_to_bench("nic")
@@ -4252,11 +4262,11 @@ func _debug_bench_flow() -> void:
 	print("[BENCHTEST] awaits_unscrewing=", server._secured("cooler2") and _service_to_bench)
 	_service_screw_tick(1.2)
 	print("[BENCHTEST] removed_cooler=", not server._occupied("cooler2") and bench.part_pickups.back().device_type == "cooler")
-	_service_remove_to_bench("raid")
-	print("[BENCHTEST] ram_slots=", server.candidate_slots("ram").size(), " adapter=", server.install_into("raid", "nvme_card"))
+	_service_remove_to_bench("pcie")
+	print("[BENCHTEST] ram_slots=", server.candidate_slots("ram").size(), " adapter=", server.install_into("pcie", "nvme_card"))
 	for bay in server.M2_SLOTS:
 		server.install_into(bay, "nvme")
-	print("[BENCHTEST] nvme_full=", server.candidate_slots("nvme").is_empty(), " adapter_blocked=", server.take_out("raid") == "")
+	print("[BENCHTEST] nvme_full=", server.candidate_slots("nvme").is_empty(), " adapter_blocked=", server.take_out("pcie") == "")
 	_update_service_hud()
 	print("[BENCHTEST] service_active_at_shot=", service_active)
 	# park the camera fully top-down, zoomed in, for the screenshot (mode stays on)

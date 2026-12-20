@@ -5,15 +5,20 @@ const ToolScript := preload("res://scripts/toolbox.gd")
 const RailsFactory := preload("res://scripts/rails_factory.gd")
 
 const COLUMNS := 8
+const Hardware := DeviceFactory.Hardware
 var items: Array[String] = [
-	"server", "switch", "rails", "patch", "router", "lan_socket", "lan_socket", "",
-	"psu", "psu", "ssd", "ssd", "hdd_sled", "hdd", "fan", "fan",
-	"nic", "gpu", "raid", "nvme_card", "fan", "paste", "paste", "",
-	"motherboard", "cpu", "cpu", "cooler", "motherboard_amd", "cpu_amd", "cpu_amd", "cooler",
-	"nvme", "nvme", "nvme", "nvme", "nvme", "", "", "toolbox",
-	"ram", "ram", "ram", "ram", "ram", "ram", "ram", "ram",
-	"ram", "ram", "ram", "ram", "ram", "ram", "ram", "ram",
+	"server1", "server", "server3", "server4", "router", "server_gpu", "rails", "",
+	"switch", "patch", "lan_socket", "nic", "nvme_card", "fan", "hdd_sled", "",
+	"hdd4", "hdd", "hdd22", "ssd1", "ssd", "ssd8", "cooler", "paste",
+	"motherboard_v4", "cpu_v16", "cpu_v24", "ram4_16", "ram4_32", "ram4_64", "psu", "psu1200",
+	"motherboard", "cpu", "cpu_v48", "ram", "ram5_64", "ram5_128", "psu1600", "psu2400",
+	"motherboard_o4", "cpu_o24", "cpu_o32", "nvme1", "nvme", "nvme4", "toolbox", "",
+	"motherboard_amd", "cpu_amd", "cpu_o96", "gpu", "gpu_p", "gpu_x", "gpu_px", "",
 ]
+# A stack contains identical, interchangeable parts. Assembled servers always get a separate cell.
+const STOCK := {"ram": 16, "cpu": 2, "fan": 6, "hdd_sled": 6, "hdd": 6, "ssd": 6,
+	"nvme": 5, "gpu": 3, "psu": 4, "cooler": 2, "paste": 4, "lan_socket": 2, "rails": 5}
+var counts: Array[int] = []
 var _tags: Array[Label3D] = []
 var _stored_servers := {}
 var length := 4.4
@@ -29,6 +34,8 @@ func _ready() -> void:
 	_item_nodes.resize(items.size())
 	_tags.resize(items.size())
 	for i in items.size():
+		var type := items[i]
+		counts.append(STOCK.get(Hardware.kind(type), 0 if type == "" else 1))
 		_refresh_cell(i)
 	_build_decor()
 
@@ -98,9 +105,9 @@ func _display_part(type: String, pos: Vector3) -> Node3D:
 	var comp := DeviceFactory.make_component(type)
 	stand.add_child(comp)
 	comp.rotation_degrees.x = 57.0
-	if type in ["ram", "nvme", "nic", "gpu", "raid", "nvme_card"]:
+	if Hardware.kind(type) in ["ram", "nvme", "nic", "gpu", "nvme_card"]:
 		comp.rotate_object_local(Vector3.UP, PI * 0.5)
-	if type == "ram":
+	if Hardware.kind(type) == "ram":
 		comp.rotate_object_local(Vector3.BACK, PI * 0.5)
 	var bounds := AABB()
 	for mesh in comp.find_children("*", "MeshInstance3D", true, false):
@@ -175,16 +182,16 @@ func _refresh_cell(i: int, highlight := false) -> void:
 		node = d
 	_item_nodes[i] = node
 	var tag := Label3D.new()
-	tag.text = _label(type)
+	tag.text = _label(type) + (" ×%d" % counts[i] if counts[i] > 1 else "")
 	tag.font_size = 30
-	tag.pixel_size = 0.00087 if tag.text.length() > 25 else 0.00113
+	tag.pixel_size = minf(0.00113, 0.026 / tag.text.length())
 	tag.outline_size = 4
 	tag.position = Vector3(x, y - 0.025, 0.295)
 	tag.modulate = Color(0.77, 0.91, 1.0)
 	if type == "":
 		tag.modulate = Color(0.52, 0.62, 0.68)
 	elif type.begins_with("cpu") or type.begins_with("motherboard"):
-		tag.modulate = Color(1.0, 0.63, 0.32) if type.ends_with("_amd") else Color(0.35, 0.84, 1.0)
+		tag.modulate = Color(1.0, 0.63, 0.32) if Hardware.PARTS[type].socket.begins_with("OX") else Color(0.35, 0.84, 1.0)
 	_item_root.add_child(tag)
 
 	_tags[i] = tag
@@ -208,8 +215,6 @@ func _label(t: String) -> String:
 	match t:
 		"":
 			return "— wolne —"
-		"server":
-			return "Serwer 2U"
 		"switch":
 			return "Switch 24-port"
 		"patch":
@@ -236,7 +241,7 @@ func _aimed_index(returning := false) -> int:
 	var best := -1
 	var best_dot := -1.0 if returning else 0.972
 	for i in items.size():
-		if returning and items[i] != "":
+		if returning and items[i] != "" and (items[i] != g.held_device or items[i] in Hardware.CASES):
 			continue
 		var d := to_global(_cell_position(i) + Vector3.UP * 0.095) - origin
 		var dot := fwd.dot(d.normalized())
@@ -267,7 +272,7 @@ func get_prompt() -> String:
 	var idx := _aimed_index()
 	if idx < 0 or items[idx] == "":
 		return "Wyceluj w przedmiot i naciśnij [E], aby go wziąć"
-	return "[E] Weź z półki: %s" % _label(items[idx])
+	return "[E] Weź z półki: %s   ·   %d szt." % [_label(items[idx]), counts[idx]]
 
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")
@@ -283,7 +288,8 @@ func interact(_actor: Node) -> void:
 			g._message("Brak miejsca na półce")
 			return
 		items[free_idx] = t
-		if t == "server" and is_instance_valid(g._held_server_node):
+		counts[free_idx] += 1
+		if t in Hardware.CASES and is_instance_valid(g._held_server_node):
 			_stored_servers[free_idx] = g._held_server_node
 			g._held_server_node = null
 		_refresh_cell(free_idx, true)
@@ -299,13 +305,15 @@ func interact(_actor: Node) -> void:
 		g._message("Nie celujesz w żaden przedmiot")
 		return
 	var type: String = items[idx]
-	items[idx] = ""
+	counts[idx] -= 1
+	if counts[idx] == 0:
+		items[idx] = ""
 	if type == "toolbox":
 		g.has_screwdriver = true
 		g._update_held()
 		g._message("Masz śrubokręt")
 	else:
-		if type == "server":
+		if type in Hardware.CASES:
 			g._held_server_node = _stored_servers.get(idx)
 			_stored_servers.erase(idx)
 			if is_instance_valid(g._held_server_node):

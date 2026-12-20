@@ -1,14 +1,15 @@
 extends RefCounted
 
 const ServerUnitScript := preload("res://scripts/server_unit.gd")
-const COMPONENT_TYPES := ServerUnitScript.LABELS
+const Hardware := preload("res://scripts/hardware.gd")
+const COMPONENT_TYPES := Hardware.PARTS
 
 const S := Vector3(0.46, 0.042, 0.6)
 
 static func make(type: String) -> Node3D:
-	if type == "server":
+	if type in Hardware.CASES:
 		var su: Node3D = ServerUnitScript.new()
-		su.build()
+		su.build(type)
 		return su
 	var root := Node3D.new()
 	match type:
@@ -50,7 +51,7 @@ static func _chassis(root: Node3D, color: Color) -> void:
 	for ex in [-1.0, 1.0]:
 		var ear := MeshInstance3D.new()
 		var eb := BoxMesh.new()
-		eb.size = Vector3(0.024, 0.058, 0.05)
+		eb.size = Vector3(0.024, 0.042, 0.05)
 		ear.mesh = eb
 		ear.position = Vector3(ex * (S.x * 0.5 - 0.006), 0.0, S.z * 0.5 - 0.028)
 		ear.material_override = _mat(Color(0.42, 0.44, 0.47), 0.6, 0.4)
@@ -62,7 +63,7 @@ static func _rack_ears(root: Node3D) -> void:
 	for ex in [-1.0, 1.0]:
 		var plate := MeshInstance3D.new()
 		var pb := BoxMesh.new()
-		pb.size = Vector3(0.052, 0.062, 0.016)
+		pb.size = Vector3(0.052, 0.043, 0.016)
 		plate.mesh = pb
 		plate.position = Vector3(ex * 0.245, 0.0, S.z * 0.5 + 0.004)
 		plate.material_override = metal

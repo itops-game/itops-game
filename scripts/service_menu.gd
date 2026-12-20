@@ -13,6 +13,8 @@ var _stock: VBoxContainer
 var _installed: VBoxContainer
 var _count: Label
 var _ports: Label
+var _header: Label
+var _summary: Label
 var _action: Button
 var _cover: Button
 var status: Label
@@ -29,7 +31,7 @@ func _ready() -> void:
 
 	var right := _column(true)
 	_ports = _label(right, "", AMBER, 17)
-	_label(right, "Wybierz część do demontażu", TEXT, 13)
+	_summary = _label(right, "", TEXT, 13)
 	_installed = _scroll(right)
 	_cover = _button(right, "", AMBER)
 	_cover.pressed.connect(func(): lid_requested.emit())
@@ -42,11 +44,11 @@ func _ready() -> void:
 		strip.set_anchors_and_offsets_preset(PRESET_TOP_WIDE if top else PRESET_BOTTOM_WIDE)
 		strip.offset_top = 0 if top else -48
 		strip.offset_bottom = 48 if top else 0
-	var header := _label(self, "SERWIS   /   R2  2U      •      [R]  Demontuj pod kursorem      [Esc]  Wyjdź", TEXT, 16)
-	header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	header.offset_top = 12
-	header.offset_bottom = 45
-	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_header = _label(self, "", TEXT, 16)
+	_header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_header.offset_top = 12
+	_header.offset_bottom = 45
+	_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status = _label(self, "", MINT, 15)
 	status.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	status.offset_left = 278
@@ -131,7 +133,9 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool) 
 	var holding := held != ""
 	var opened: bool = server.is_lid_open()
 	_count.text = "NA STOLE   ·   %d / %d" % [bench.part_pickups.size(), bench.CAPACITY]
+	_header.text = "%s     •     [R]  Demontuj pod kursorem      [Esc]  Wyjdź" % server.label_of(server.case_id).to_upper()
 	_ports.text = "W SERWERZE   ·   %d× LAN" % server.lan_port_count()
+	_summary.text = "%d rdzeni  ·  %d GB RAM\nZasilacze  ·  %d W łącznie" % [server.installed_total("cores"), server.installed_total("gb"), server.installed_total("watts")]
 	_action.disabled = not holding or busy
 	_cover.disabled = holding or busy
 	_cover.text = "Załóż pokrywę" if opened else "Zdejmij pokrywę"
@@ -139,6 +143,9 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool) 
 		if not is_instance_valid(part) or part == pickup:
 			continue
 		var b := _button(_stock, server.label_of(part.device_type), TEXT)
+		if server.candidate_slots(part.device_type).is_empty():
+			b.tooltip_text = server.install_block_reason(part.device_type)
+			b.add_theme_color_override("font_color", AMBER)
 		b.disabled = holding or busy or not opened
 		b.pressed.connect(pick_requested.emit.bind(part))
 	if not _stock.get_child_count():
@@ -150,12 +157,14 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool) 
 		var label: String = server.label_of(kind)
 		if id.begins_with("cpu") or id.begins_with("cooler"):
 			label = ("CPU 2" if id.ends_with("2") else "CPU 1") + "   ·   " + label.trim_suffix(" CPU")
-		elif id.begins_with("psu") or id.begins_with("ram") or id.begins_with("fan") or id.begins_with("ssd") or id.begins_with("hddbay"):
-			label += "  %d" % (id.to_int() + 1)
+		elif id.begins_with("ram"):
+			label = "RAM %d · %s" % [id.to_int() + 1, label]
+		elif id.begins_with("gpu") or id.begins_with("psu") or id.begins_with("fan") or id.begins_with("ssd") or id.begins_with("hddbay"):
+			label = "%02d · %s" % [id.to_int() + 1, label]
 		elif id in server.M2_SLOTS:
-			label = "NVMe   ·   karta M.2 %d" % (server.M2_SLOTS.find(id) + 1)
+			label = "M.2 %d · %s" % [server.M2_SLOTS.find(id) + 1, label]
 		elif id == "nvme":
-			label = "NVMe   ·   płyta główna"
+			label = "Płyta · " + label
 		if server.needs_screws(id) and not server._secured(id):
 			label = "%d%%   ·   %s" % [int(server._slots[id].screw * 100), label]
 		var b := _button(_installed, label, TEXT)

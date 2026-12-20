@@ -52,11 +52,17 @@ func _build_stock() -> void:
 			n.queue_free()
 	_stock_nodes.clear()
 	var n := ORDER.size()
+	var base := 1.0
 	for i in range(n - 1, -1, -1):
 		var type: String = ORDER[(cursor + i) % ORDER.size()]
 		var d: Node3D = DeviceFactory.make(type)
-		var layer := n - 1 - i
-		d.position = Vector3(0, 0.995 + layer * 0.052, 0)
+		if type in DeviceFactory.Hardware.CASES:
+			d.set_interactive(false)
+			d.position.y = base + 0.03
+			base += d.height * 0.95 + 0.005
+		else:
+			d.position.y = base + 0.021
+			base += 0.047
 		d.scale = Vector3(0.94, 0.95, 0.94)
 		add_child(d)
 		_stock_nodes.append(d)
@@ -97,7 +103,7 @@ func get_prompt() -> String:
 func _label(t: String) -> String:
 	match t:
 		"server":
-			return "Serwer 2U"
+			return DeviceFactory.Hardware.label_of(t)
 		"switch":
 			return "Switch 24-port"
 		"patch":

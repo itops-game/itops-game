@@ -4,7 +4,7 @@ const SCENE := preload("res://assets/models/rack_rails.glb")
 
 const EAR_X := 0.238
 const EAR_W := 0.060
-const EAR_H := 0.056
+const EAR_H := 0.043
 const EAR_REAR := 0.358
 const EAR_FRONT := 0.445
 const SCREW_DY := 0.016

@@ -1,0 +1,124 @@
+extends SceneTree
+## godot --headless --script res://tests/hardware_test.gd
+
+const Factory := preload("res://scripts/device_factory.gd")
+const Hardware := Factory.Hardware
+const Rack := preload("res://scripts/rack.gd")
+const Storage := preload("res://scripts/storage.gd")
+
+var failures := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(condition: bool, description: String) -> void:
+	if not condition:
+		failures += 1
+		push_error(description)
+
+func _run() -> void:
+	var shelf := Storage.new()
+	for id in Hardware.PARTS:
+		_check(id in shelf.items, "Missing from inventory: " + id)
+		var model := Factory.make_component(id)
+		_check(model.get_child_count() > 0, "Missing model: " + id)
+		model.free()
+	for id in Hardware.CASES:
+		_check(id in shelf.items, "Missing chassis: " + id)
+		_case(id)
+	shelf.free()
+	for id in Hardware.PARTS:
+		if Hardware.kind(id) == "motherboard":
+			_platform(id)
+	_rack()
+	print("[HARDWARE] failures = ", failures)
+	quit(1 if failures else 0)
+
+func _platform(board: String) -> void:
+	var server = Factory.make("server")
+	root.add_child(server)
+	_check(server.install_into("motherboard", board), board)
+	server.set_slot_screw("motherboard", 1.0)
+	var spec: Dictionary = Hardware.PARTS[board]
+	for id in Hardware.PARTS:
+		var part: Dictionary = Hardware.PARTS[id]
+		var slot := ""
+		var fits := true
+		match part.kind:
+			"cpu":
+				slot = "cpu2"
+				fits = part.socket == spec.socket and part.ddr == spec.ddr
+			"ram":
+				slot = "ram15"
+				fits = part.ddr == spec.ddr
+			_:
+				continue
+		_check(server.install_into(slot, id) == fits, board + " / " + id)
+		if fits:
+			_check(server.take_out(slot) == id, "Part lost: " + id)
+		else:
+			_check(not server.install_block_reason(id).is_empty(), "Missing incompatibility hint")
+	server.free()
+
+func _case(id: String) -> void:
+	var server = Factory.make(id)
+	root.add_child(server)
+	var spec: Dictionary = Hardware.CASES[id]
+	_check(server.candidate_slots("psu").size() == spec.psus, id + " PSU bays")
+	_check(server.candidate_slots("ssd").size() == spec.ssds, id + " SSD bays")
+	_check(server.candidate_slots("hdd_sled").size() == spec.hdds, id + " HDD bays")
+	server.install_into("motherboard", "motherboard")
+	server.set_slot_screw("motherboard", 1.0)
+	for i in 16:
+		_check(server.install_into("ram%d" % i, "ram5_128"), "RAM slot %d" % i)
+	_check(server.installed_total("gb") == 2048, "DIMM capacity")
+	for i in spec.psus:
+		var slot := "psu%d" % i
+		_check(server.install_into(slot, "psu1600"), "PSU " + slot)
+		server.set_slot_screw(slot, 1.0)
+		_check(server.take_out(slot) == "", "Fastened PSU removed")
+	_check(server.installed_total("watts") == 1600 * spec.psus, "Power ratings")
+	for part in Hardware.PARTS:
+		var kind := Hardware.kind(part)
+		var slot := ""
+		match kind:
+			"gpu":
+				if id == "server1" or (id != "server_gpu" and Hardware.PARTS[part].length_mm > 182):
+					_check(server.candidate_slots(part).is_empty(), id + " clearance " + part)
+					continue
+				slot = "gpu0" if id == "server_gpu" else "pcie"
+			"hdd":
+				slot = "hddbay0"
+				_check(not server.install_into(slot, part), "Missing sled")
+				server.install_into(slot, "hdd_sled")
+			"ssd":
+				slot = "ssd0"
+			"nvme":
+				slot = "nvme"
+			_:
+				continue
+		_check(server.install_into(slot, part) and server.take_out(slot) == part, id + " / " + part)
+		if kind == "hdd":
+			_check(server.take_out(slot) == "hdd_sled", "Sled lost")
+	if id == "server_gpu":
+		for i in 3:
+			_check(server.install_into("gpu%d" % i, "gpu_px"), "GPU %d" % i)
+		_check(server.installed_total("gb") == 2048, "VRAM counted as RAM")
+	_check(server.install_into("pcie", "nvme_card"), "NVMe adapter")
+	for bay in server.M2_SLOTS:
+		_check(server.install_into(bay, "nvme4"), bay)
+	_check(server.take_out("pcie") == "", "Adapter removed with disks")
+	server.free()
+
+func _rack() -> void:
+	var rack := Rack.new()
+	root.add_child(rack)
+	_check(not rack.fits("server4", rack.SLOT_COUNT - 3), "Beyond top of rack")
+	var first := rack.install_device("server_gpu", 1)
+	_check(first != null and rack.slots.count(first) == 4, "4U reservation")
+	_check(rack.install_device("server1", 3) == null, "Overlap with 4U")
+	var second := rack.install_device("server3", 5)
+	_check(second != null and rack.slots.count(second) == 3, "Adjacent 3U")
+	_check(rack.detach_device() == second and rack.fits("server3", 5), "Release 3U")
+	_check(rack.last_device == first and not rack.remove_rails(1), "Restore 4U")
+	rack.free()

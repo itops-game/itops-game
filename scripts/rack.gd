@@ -7,11 +7,12 @@ const DoorScript := preload("res://scripts/door.gd")
 const RailsFactory := preload("res://scripts/rails_factory.gd")
 const SidePanelScript := preload("res://scripts/side_panel.gd")
 
+const Hardware := DeviceFactory.Hardware
 const W := 0.6
 const D := 0.9
 const H := 2.2
-const SLOT_COUNT := 30
-const SLOT_H := 0.065
+const SLOT_COUNT := 42
+const SLOT_H := 0.04445
 const SLOT_BASE := 0.14
 const DEVICE_Z := 0.1
 
@@ -340,35 +341,51 @@ func first_free_no_rails() -> int:
 
 func _type_label(t: String) -> String:
 	match t:
-		"server":
-			return "Serwer 2U"
 		"switch":
 			return "Switch 24-port"
 		"patch":
 			return "Panel krosowy"
 		"router":
 			return "Router"
-	return t
+	return Hardware.label_of(t)
 
 func has_rails(slot: int) -> bool:
 	return rail_slots.has(slot)
 
+func fits(type: String, slot: int) -> bool:
+	var span := Hardware.units(type)
+	for i in range(slot, slot + span):
+		if not is_slot_free(i) or (rail_slots.has(i) and (i != slot or type not in Hardware.CASES)):
+			return false
+	return true
+
+func device_y(type: String, slot: int) -> float:
+	# The server origin sits 30 mm above its base. Rails mark the bottom U.
+	return SLOT_BASE + SLOT_H * slot + 0.030 if type in Hardware.CASES else slot_y(slot)
+
 func first_install_slot() -> int:
+	# Suggest a position with headroom for the largest available chassis.
+	for span in [4, 3, 2, 1]:
+		for i in range(SLOT_COUNT - span, -1, -1):
+			var clear := true
+			for j in range(i, i + span):
+				if not is_slot_free(j) or rail_slots.has(j):
+					clear = false
+					break
+			if clear:
+				return i
+	return -1
+
+func best_rail_slot(type := "server") -> int:
 	for i in range(SLOT_COUNT - 1, -1, -1):
-		if slots[i] == null and not rail_slots.has(i):
+		if rail_slots.has(i) and fits(type, i):
 			return i
 	return -1
 
-func best_rail_slot() -> int:
-	for i in range(SLOT_COUNT - 1, -1, -1):
-		if slots[i] == null and rail_slots.has(i):
-			return i
-	return -1
-
-func free_rail_count() -> int:
+func free_rail_count(type := "server") -> int:
 	var n := 0
-	for i in range(SLOT_COUNT):
-		if slots[i] == null and rail_slots.has(i):
+	for i in rail_slots:
+		if fits(type, i):
 			n += 1
 	return n
 
@@ -388,7 +405,7 @@ func has_any_rails() -> bool:
 	return not rail_slots.is_empty()
 
 func remove_rails(slot: int) -> bool:
-	if not rail_slots.has(slot):
+	if not rail_slots.has(slot) or not is_slot_free(slot):
 		return false
 	var r = rail_slots[slot]
 	rail_slots.erase(slot)
@@ -403,23 +420,24 @@ func remove_rails(slot: int) -> bool:
 	return true
 
 func register_device(dev: Node3D, type: String, slot: int) -> void:
-	if dev == null or slot < 0 or slot >= SLOT_COUNT:
+	if dev == null or not fits(type, slot):
 		return
 	if dev.get_parent() != self:
 		dev.reparent(self)
-	var z := DEVICE_Z if type == "server" else D * 0.5 - 0.30
-	dev.position = Vector3(0, slot_y(slot), z)
+	var z := DEVICE_Z if type in Hardware.CASES else D * 0.5 - 0.30
+	dev.position = Vector3(0, device_y(type, slot), z)
 	dev.set_meta("device_type", type)
 	if dev.has_method("set_interactive"):
 		dev.set_interactive(true)
 	if dev.has_method("set_loose_context"):
 		dev.set_loose_context(false)
-	slots[slot] = dev
+	for i in range(slot, slot + Hardware.units(type)):
+		slots[i] = dev
 	last_device = dev
 	last_slot = slot
 	last_type = type
 	sliding = false
-	if type == "server":
+	if type in Hardware.CASES:
 		_attach_slide_rails(dev)
 	print("[ITOps] rack ", rack_name, ": ", type, " w U", slot + 1)
 
@@ -455,7 +473,7 @@ func _attach_slide_rails(dev: Node3D) -> void:
 		rails.add_child(tip)
 		var tab := MeshInstance3D.new()
 		var ab := BoxMesh.new()
-		ab.size = Vector3(0.026, 0.050, 0.060)
+		ab.size = Vector3(0.026, 0.043, 0.060)
 		tab.mesh = ab
 		tab.position = Vector3(sx * 0.250, 0.0, 0.01 + length * 0.5 - 0.05)
 		tab.material_override = accent
@@ -464,12 +482,12 @@ func _attach_slide_rails(dev: Node3D) -> void:
 func install_device(type: String, slot: int) -> Node3D:
 	if type in DeviceFactory.COMPONENT_TYPES:
 		return null
-	if not is_slot_free(slot):
+	if not fits(type, slot):
 		return null
-	if type != "server" and rail_slots.has(slot):
+	if type not in Hardware.CASES and rail_slots.has(slot):
 		# slot jest zajety przez szyny serwera - router/switch/patch tam nie wejdzie
 		return null
-	if type == "server" and not rail_slots.has(slot):
+	if type in Hardware.CASES and not rail_slots.has(slot):
 		install_rails(slot)
 	var dev: Node3D = DeviceFactory.make(type)
 	add_child(dev)
@@ -478,10 +496,13 @@ func install_device(type: String, slot: int) -> Node3D:
 
 func mount(type: String) -> bool:
 	var slot := -1
-	if type == "server":
-		slot = best_rail_slot()
+	if type in Hardware.CASES:
+		slot = best_rail_slot(type)
 		if slot < 0:
-			slot = first_free_from_top()
+			for i in range(SLOT_COUNT - Hardware.units(type), -1, -1):
+				if fits(type, i):
+					slot = i
+					break
 	else:
 		slot = first_free_no_rails()
 	if slot < 0:
@@ -500,8 +521,9 @@ func detach_device() -> Node3D:
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	var dev := last_device
-	if last_slot >= 0 and last_slot < SLOT_COUNT and slots[last_slot] == dev:
-		slots[last_slot] = null
+	for i in slots.size():
+		if slots[i] == dev:
+			slots[i] = null
 	var rails := dev.get_node_or_null("SlideRails")
 	if rails:
 		dev.remove_child(rails)
@@ -509,6 +531,13 @@ func detach_device() -> Node3D:
 	last_device = null
 	last_slot = -1
 	last_type = ""
+	# Restore access to the previous device after removing the last one.
+	for i in slots.size():
+		if is_instance_valid(slots[i]):
+			last_device = slots[i]
+			last_type = last_device.get_meta("device_type")
+			last_slot = i
+			break
 	sliding = false
 	refresh_door_block()
 	return dev
@@ -525,7 +554,7 @@ func remove_item_direct() -> String:
 	return type
 
 func _last_server_lid_open() -> bool:
-	if last_type != "server" or last_device == null or not is_instance_valid(last_device):
+	if last_type not in Hardware.CASES or last_device == null or not is_instance_valid(last_device):
 		return false
 	return last_device.has_method("is_lid_open") and last_device.is_lid_open()
 
@@ -575,17 +604,17 @@ func get_prompt() -> String:
 			if first_install_slot() < 0:
 				return "%s - brak miejsca na szyny" % rack_name
 			return "[E] Przykreć szyny montażowe w %s" % rack_name
-		if g.held_device == "server":
-			if best_rail_slot() < 0:
-				return "%s - brak szyn, najpierw je przykręć" % rack_name
-			return "[E] Zamontuj %s na szynach (%d wolne)" % [g.device_label(g.held_device), free_rail_count()]
+		if g.held_device in Hardware.CASES:
+			if best_rail_slot(g.held_device) < 0:
+				return "Potrzebne szyny i %dU wolnego miejsca od poziomu szyn" % Hardware.units(g.held_device)
+			return "[E] Zamontuj %s na szynach (%d wolne)" % [g.device_label(g.held_device), free_rail_count(g.held_device)]
 		if not g.has_screwdriver:
 			return "[E] Potrzebny srubokret do przykrecenia uszu"
 		if first_free_no_rails() < 0:
 			return "%s - brak wolnego miejsca (sloty z szynami są tylko dla serwera)" % rack_name
 		return "[E] Zamontuj %s na uszach" % g.device_label(g.held_device)
 	if last_device != null and is_instance_valid(last_device):
-		if last_type != "server":
+		if last_type not in Hardware.CASES:
 			return "[R] Odkręć i zdejmij %s z %s" % [_type_label(last_type), rack_name]
 		if sliding and _last_server_lid_open():
 			return "[E] Zamknij pokrywę serwera (%s)" % rack_name
@@ -613,7 +642,7 @@ func interact(_actor: Node) -> void:
 		interacted.emit(self)
 		return
 	if last_device != null and is_instance_valid(last_device):
-		if last_type != "server":
+		if last_type not in Hardware.CASES:
 			g._message("Urzadzenie na uszach - nacisnij [R], aby je zdjac")
 			return
 		if sliding and _last_server_lid_open():

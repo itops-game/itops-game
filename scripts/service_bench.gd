@@ -5,11 +5,12 @@ extends StaticBody3D
 var placed_server: Node3D = null
 var part_pickups: Array = []
 
+const Hardware := preload("res://scripts/hardware.gd")
 const COMPONENT_TYPES := preload("res://scripts/device_factory.gd").COMPONENT_TYPES
 # The origin is at the centre of the server mat, 35 cm right of the bench centre.
-const GRID := Vector2(0.140, 0.136)
-const BOARD_SPOT := Vector3(-1.625, 0.002, -0.272)
-const CAPACITY := 51
+const GRID := Vector2(0.126, 0.116)
+const BOARD_SPOT := Vector3(-1.639, 0.002, -0.290)
+const CAPACITY := 67
 
 func _ready() -> void:
 	collision_layer = 1
@@ -38,11 +39,11 @@ func next_part_spot(type: String) -> Vector3:
 	var board := to_global(BOARD_SPOT)
 	if type.begins_with("motherboard") and not used.has(board):
 		return board
-	for row in range(5, -1, -1):
-		for col in range(8, -1, -1):
+	for row in range(6, -1, -1):
+		for col in range(9, -1, -1):
 			if row < 2 and col < 2:
 				continue
-			var spot := to_global(Vector3(-1.695 + col * GRID.x, 0.002, (row - 2.5) * GRID.y))
+			var spot := to_global(Vector3(-1.702 + col * GRID.x, 0.002, (row - 3) * GRID.y))
 			if not used.has(spot):
 				return spot
 	return Vector3.INF
@@ -56,7 +57,7 @@ func get_prompt() -> String:
 		if held != "":
 			return "Odłóż trzymane (Q), aby wziąć serwer ze stołu"
 		return "[E] Serwisuj serwer   |   [R] Zabierz serwer"
-	if held == "server":
+	if held in Hardware.CASES:
 		return "[E] Połóż serwer na stole roboczym"
 	return "Stół roboczy — połóż tu serwer lub części, aby je serwisować"
 
@@ -72,7 +73,7 @@ func interact(_actor: Node) -> void:
 	if is_instance_valid(placed_server):
 		if held == "":
 			g.enter_service_mode(placed_server)
-	elif held == "server":
+	elif held in Hardware.CASES:
 		if g.has_method("place_server_on_bench"):
 			g.place_server_on_bench(self)
 
