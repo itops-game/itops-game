@@ -43,7 +43,9 @@ const ACCESS_POINTS := {
 	"ap_straton": {"model": "Straton AX7", "wifi": "Wi-Fi 7", "speed": "10", "tier": 3, "diameter": 0.220},
 }
 const NETWORK := {
-	"kvm": {"kind":"kvm", "model":"Straton KVM17", "tier":2, "mm":Vector3(438,43,530)},
+	"kvm": {"kind":"kvm", "model":"Straton KVM17", "channels":8, "tier":2, "mm":Vector3(438,43,530)},
+	"kvm16": {"kind":"kvm", "model":"Straton KVM17-16", "channels":16, "tier":2, "mm":Vector3(438,43,530)},
+	"kvm32": {"kind":"kvm", "model":"Straton KVM17-32", "channels":32, "tier":2, "mm":Vector3(438,87,530)},
 	"rack_shelf": {"kind": "shelf", "model": "Keystone S300", "tier": 1, "mm": Vector3(438, 43, 300)},
 	"pdu_eu": {"kind": "pdu", "model": "Voltera P8", "tier": 1, "mm": Vector3(438, 43, 74), "ports": 0, "sfp": 0, "va": 0, "outlets": 8, "socket": "Schuko"},
 	"pdu_iec": {"kind": "pdu", "model": "Voltera P10", "tier": 2, "mm": Vector3(438, 43, 87), "ports": 0, "sfp": 0, "va": 0, "outlets": 10, "socket": "IEC C13"},
@@ -94,6 +96,10 @@ static func network_brand(id: String) -> String:
 	return NETWORK[id].model.get_slice(" ", 0)
 
 
+static func is_kvm(id: String) -> bool:
+	return id in NETWORK and NETWORK[id].kind == "kvm"
+
+
 static func has_console(id: String) -> bool:
 	if id in ACCESS_POINTS:
 		return ACCESS_POINTS[id].tier == 3
@@ -103,7 +109,7 @@ static func has_console(id: String) -> bool:
 static func network_specs(id: String) -> String:
 	var spec: Dictionary = NETWORK[id]
 	if spec.kind == "kvm":
-		return "LCD 17″ · 8 kanałów · 1U"
+		return "%d× VGA + %d× USB-B · %dU" % [spec.channels, spec.channels, units(id)]
 	if spec.kind == "shelf":
 		return "19″ · 1U · 300 mm"
 	if spec.kind == "pdu":

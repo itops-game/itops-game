@@ -3,6 +3,7 @@ extends StaticBody3D
 var panel_height := 2.08
 var panel_depth := 0.82
 var side := 1.0
+var rear := false
 var removed := false
 var rack_side_parts: Array = []
 var _rack: Node3D
@@ -49,6 +50,49 @@ func _build() -> void:
 	_parts = Node3D.new()
 	add_child(_parts)
 
+	if rear:
+		_build_rear(h,d,metal,edge)
+	else:
+		_build_side(h,d,metal,edge)
+
+	# small mounting bracket left on the rack after the panel is taken off
+	_latch = MeshInstance3D.new()
+	var lb2 := BoxMesh.new()
+	lb2.size = Vector3(0.018,0.065,0.024) if rear else Vector3(0.020, 0.16, 0.10)
+	_latch.mesh = lb2
+	_latch.position = Vector3(0.012,0,d/2) if rear else Vector3(side * 0.020, -0.30, 0.24)
+	_latch.material_override = _mat(Color(0.34, 0.35, 0.38), 0.6, 0.4)
+	add_child(_latch)
+	_latch.visible = false
+
+	_box_shape = BoxShape3D.new()
+	_box_shape.size = Vector3(0.035, h, d)
+	_col = CollisionShape3D.new()
+	_col.shape = _box_shape
+	add_child(_col)
+
+func _build_rear(h: float, d: float, metal: Color, edge: Color) -> void:
+	_add(Vector3(0.018,h,d), Vector3.ZERO, metal, 0.4)
+	_add(Vector3(0.004,h-0.032,d-0.035), Vector3(0.010,0,0), edge, 0.3)
+	for sign_y in [-1,1]:
+		var rows := clampi(int((h*0.5-0.043)/0.019),2,22)
+		for i in rows:
+			var y: float = sign_y * (h/2-0.032-i*0.019)
+			for z in [-0.105,0.105]:
+				_add(Vector3(0.003,0.009,0.185), Vector3(0.012,y,z), Color("0d141e"))
+	for z in [-0.228,0.228]:
+		_add(Vector3(0.008,0.085,0.027), Vector3(0.014,0,z), Color("101722"))
+		_add(Vector3(0.006,0.056,0.013), Vector3(0.02,0,z), Color("91a0b0"),0.7)
+	_add(Vector3(0.004,0.024,0.17),Vector3(0.014,0,0),Color("101722"))
+	var label := Label3D.new()
+	label.text = "REAR   /   %dU" % _rack.units
+	label.rotation.y = PI/2
+	label.position.x = 0.017
+	label.pixel_size = 0.00042
+	label.modulate = _rack.accent
+	_parts.add_child(label)
+
+func _build_side(h: float, d: float, metal: Color, edge: Color) -> void:
 	_add(Vector3(0.018, h, d), Vector3.ZERO, metal, 0.35)
 	_add(Vector3(0.006, h - 0.04, d - 0.04), Vector3(side * 0.012, 0, 0), Color(0.10, 0.11, 0.13), 0.2)
 	# perforated vent field
@@ -75,77 +119,52 @@ func _build() -> void:
 	lb.modulate = Color(0.66, 0.68, 0.72)
 	_parts.add_child(lb)
 
-	# small mounting bracket left on the rack after the panel is taken off
-	_latch = MeshInstance3D.new()
-	var lb2 := BoxMesh.new()
-	lb2.size = Vector3(0.020, 0.16, 0.10)
-	_latch.mesh = lb2
-	_latch.position = Vector3(side * 0.020, -0.30, 0.24)
-	_latch.material_override = _mat(Color(0.34, 0.35, 0.38), 0.6, 0.4)
-	add_child(_latch)
-	_latch.visible = false
-
-	_box_shape = BoxShape3D.new()
-	_box_shape.size = Vector3(0.035, h, d)
-	_col = CollisionShape3D.new()
-	_col.shape = _box_shape
-	add_child(_col)
+func title() -> String:
+	return "Panel tylny" if rear else "Panel boczny"
 
 func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
 	if _loose:
 		if g != null and g.held_device != "":
-			return "Odłóż trzymane (Q), aby podnieść panel boczny"
-		return "[E] Weź panel boczny"
+			return "Odłóż trzymane (Q), aby podnieść " + title().to_lower()
+		return "[E] Weź " + title().to_lower()
 	if removed:
-		return "[E] Przykręć panel boczny"
-	return "[E] Zdejmij panel boczny (weźmiesz go do ręki)"
+		return "[E] Zamontuj " + title().to_lower()
+	return "[E] Zdejmij " + title().to_lower()
 
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")
-	if _loose:
-		if g == null:
-			return
-		if g.held_device != "":
-			g._message("Najpierw odłóż trzymane (Q)")
-			return
-		take_into_hand()
-		g.held_device = "side_panel"
-		g._held_side_panel = self
-		g._update_held()
-		g._message("Wziąłeś panel boczny — [E] przykręć go do szafy, [Q] odłóż")
+	if g == null:
 		return
-	if removed:
-		# panel trzymany w rece (ukryty na miejscu montażu, widać tylko zaczep)
-		if g != null and g.held_device == "side_panel" and g.get("_held_side_panel") == self:
-			reinstall()
-			g.held_device = ""
-			g._held_side_panel = null
-			g._update_held()
-			g._message("Przykręcono panel boczny")
+	if removed and not _loose:
+		if g.held_device == "side_panel" and g._held_side_panel == self:
+			g.install_held_side_panel(_rack)
 		return
-	# zainstalowany -> zdejmij do ręki
-	if g != null and g.held_device != "":
+	if g.held_device != "":
 		g._message("Najpierw odłóż trzymane (Q)")
 		return
-	removed = true
-	if _tween and _tween.is_valid():
-		_tween.kill()
-	_set_rack_side_visible(false)
-	_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_tween.tween_property(_parts, "position", Vector3(side * 0.30, -0.10, 0.22), 0.35)
-	_tween.parallel().tween_property(_parts, "rotation", Vector3(0, 0, deg_to_rad(-16.0 * side)), 0.35)
-	_tween.tween_callback(func():
-		_parts.visible = false
-		_latch.visible = true
-		_box_shape.size = Vector3(0.07, 0.30, 0.22)
-		_col.position = Vector3(side * 0.02, -0.30, 0.24)
-		if g != null:
-			g.held_device = "side_panel"
-			g._held_side_panel = self
-			g._update_held())
-	if g != null:
-		g._message("Panel boczny zdjęty — masz go w ręce ([Q] odłóż, [E] przykręć)")
+	# Reserve the held slot before the animation so another pickup cannot replace it.
+	g.held_device = "side_panel"
+	g._held_side_panel = self
+	if _loose:
+		take_into_hand()
+	else:
+		removed = true
+		if _tween and _tween.is_valid():
+			_tween.kill()
+		_set_rack_side_visible(false)
+		_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		_tween.tween_property(_parts, "position", Vector3(side * 0.30, -0.10, 0.22), 0.35)
+		_tween.parallel().tween_property(_parts, "rotation", Vector3(0, 0, deg_to_rad(-16.0 * side)), 0.35)
+		_tween.tween_callback(_show_latch)
+	g._update_held()
+	g._message(title() + " w ręce  |  [Q] odłóż  |  [E] zamontuj")
+
+func _show_latch() -> void:
+	_parts.visible = false
+	_latch.visible = true
+	_box_shape.size = Vector3(0.04,0.085,0.035) if rear else Vector3(0.07,0.30,0.22)
+	_col.position = _latch.position
 
 func take_into_hand() -> void:
 	if _tween and _tween.is_valid():
@@ -156,12 +175,9 @@ func take_into_hand() -> void:
 	rotation = _home_rot
 	_parts.position = Vector3.ZERO
 	_parts.rotation = Vector3.ZERO
-	_parts.visible = false
-	_latch.visible = true
 	_loose = false
 	removed = true
-	_box_shape.size = Vector3(0.07, 0.30, 0.22)
-	_col.position = Vector3(side * 0.02, -0.30, 0.24)
+	_show_latch()
 	_set_rack_side_visible(false)
 
 func drop_loose(world_pos: Vector3, rot_y: float) -> void:

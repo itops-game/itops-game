@@ -289,8 +289,16 @@ func _network_devices() -> void:
 	var tiers := {}
 	for id in Hardware.NETWORK:
 		var spec: Dictionary = Hardware.NETWORK[id]
+		if spec.kind == "kvm":
+			var drawer := Factory.make(id)
+			var ports := drawer.get_node("Chassis/Ports")
+			var channels: int = {"kvm":8,"kvm16":16,"kvm32":32}[id]
+			_check(ports.get_child_count()==channels, "Channel count: "+id)
+			for pair in ports.get_children():
+				_check(pair.has_node("VGA") and pair.has_node("USB_B"),"Pair "+str(pair.name))
+			drawer.free()
 		if spec.kind in ["pdu","shelf","kvm"]:
-			_check(extras.items.count(id) == 1 and Hardware.units(id) == 1, "Rack accessory on shelf A: " + id)
+			_check(extras.items.count(id) == 1 and Hardware.units(id) == (2 if id == "kvm32" else 1), "Rack accessory on shelf A: " + id)
 			_check(not Hardware.network_specs(id).contains("RJ45"), "Unexpected rack accessory network ports")
 		else:
 			var cell := shelf.items.find(id)
@@ -313,7 +321,7 @@ func _network_devices() -> void:
 		var span := Hardware.units(id)
 		var slot := rack.first_free_no_rails(id)
 		_check(slot == rack.units - span and not rack.fits(id, slot + 1), "Upper bound: " + id)
-		_check(shallow.fits(id, 0) == (id not in ["ups", "ups_core", "kvm"]), "Cabinet depth: " + id)
+		_check(shallow.fits(id, 0) == (id not in ["ups", "ups_core"] and spec.kind != "kvm"), "Cabinet depth: " + id)
 		var device := rack.install_device(id, slot)
 		_check(device != null and rack.slots.count(device) == span, "U reservation: " + id)
 		_check_holes(rack, "Front", rack.units - span)

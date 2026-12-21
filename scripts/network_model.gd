@@ -52,13 +52,19 @@ func build(id: String, mounted: bool) -> Node3D:
 					var z := d * 0.5 - body.position.z * 1000 + 2
 					_box(side * 238, centre_y, z, 41, upper * 1000 - 43, 4, STEEL)
 	match id:
-		"kvm":
+		"kvm", "kvm16", "kvm32":
 			_box(0,1,-d/2,w,2,d,BLACK)
-			_box(0,42,-d/2,w,2,d,BLACK)
-			_box(0,21,-d+3,w,40,6,INK)
+			_box(0,h-1,-d/2,w,2,d,BLACK)
+			_box(0,h/2,-d+3,w,h-2,6,INK)
 			for side in [-1,1]:
-				_box(side*214,21,-d/2,10,42,d,STEEL,0,"metal")
-			preload("res://scripts/kvm_drawer.gd").build(body)
+				_box(side*214,h/2,-d/2,10,h-1,d,STEEL,0,"metal")
+			if h > 44:
+				_box(0,64,-d/2,418,42,d-1,BLACK)
+				for i in 56:
+					_box(-194+i*5,64,0,2.5,25,2,INK)
+				_text("32  /  MATRIX",147,64,1,11,ICE)
+			preload("res://scripts/kvm_drawer.gd").build(body,spec)
+			preload("res://scripts/kvm_switch.gd").new().build(self,body.get_node("Drawer"))
 		"rack_shelf": _shelf()
 		"pdu_eu", "pdu_iec": _pdu()
 		"mesh": _mesh_router()
@@ -108,7 +114,7 @@ func _flush() -> void:
 		inst.material_override = mat
 		body.add_child(inst)
 
-func _text(text: String, x: float, y: float, z: float, size: float, color := WHITE) -> void:
+func _text(text: String, x: float, y: float, z: float, size: float, color := WHITE) -> Label3D:
 	var tag := Label3D.new()
 	tag.text = text
 	tag.font_size = 48
@@ -118,6 +124,7 @@ func _text(text: String, x: float, y: float, z: float, size: float, color := WHI
 	tag.modulate = color
 	tag.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	body.add_child(tag)
+	return tag
 
 func _lamp(x: float, y: float, z: float, color: Color, width := 2.4, height := 1.6) -> void:
 	_box(x, y, z, width, height, 0.8, color, 0, "lights")

@@ -77,8 +77,9 @@ Na **regale A** nad płytami i zasilaczami OEM znajdziesz pięć półek z osprz
 | 3 | Dwie listwy rackowe 1U, przewody zasilające PC (E/F–C13), serwera (C14–C13) i UPS-a (C20–C19), podwójne gniazda 230 V i RJ45 oraz zapasowe odbiorniki myszy USB |
 | 4 | Szpule skrętki po 100 m i patchcordy. Niebieskie to kat. 5e U/UTP, zielone 6A F/UTP, pomarańczowe 7 S/FTP, fioletowe 8 S/FTP |
 | 5 | Kołki rozporowe 6×30 mm, wtyki RJ45, pendrive, obie karty Wi-Fi, monitor, klawiaturę i mysz |
-| 6 | Punkty dostępowe Wi-Fi, przewody VGA i HDMI, półkę rack Keystone S300 i konsolę KVM |
-| 7 | Maskownice 20×12 mm (0,5 i 1 m), 40×25 i 60×40 mm (1 i 2 m) oraz 90×60 mm (1,5 i 2 m) |
+| 6 | Punkty dostępowe Wi-Fi, przewody VGA i HDMI oraz półkę rack Keystone S300 |
+| 7 | Konsole Straton KVM17 na 8, 16 i 32 kanały |
+| 8 | Maskownice 20×12 mm (0,5 i 1 m), 40×25 i 60×40 mm (1 i 2 m) oraz 90×60 mm (1,5 i 2 m) |
 
 **Gniazda ścienne** montujesz na istniejących kanałach kablowych w biurze. Trzymając gniazdo, wyceluj w wolny odcinek maskownicy i naciśnij **E**. Na jednym kanale mieszczą się cztery moduły. Wyceluj w gniazdo i naciśnij **R**, żeby je zabrać.
 
@@ -86,7 +87,26 @@ Na **regale A** nad płytami i zasilaczami OEM znajdziesz pięć półek z osprz
 
 ![Perforowana półka S300 nad listwą P10 w szafie ściennej](docs/pc/rack-shelf.jpg)
 
-**Konsola Straton KVM17** zajmuje 1U i ma 530 mm głębokości. Wybierz szafę 9U lub większą i przykręć uchwyty tak jak w listwie PDU. Otwórz drzwi, wyceluj w konsolę i naciśnij **E**. Szuflada wyjedzie, a ekran się podniesie. Ponowne **E** na klawiaturze lub ekranie schowa konsolę. Dopiero wtedy można zamknąć drzwi i odkręcić uchwyty. Ekran pokazuje przykładową sesję terminala. Przełączanie między serwerami nie jest symulowane.
+### Konsole KVM i dostęp od tyłu szafy
+
+| Model | Wysokość | Kanały | VGA | USB-B |
+|---|---|---|---|---|
+| Straton KVM17 | 1U | 8 | 8 | 8 |
+| Straton KVM17-16 | 1U | 16 | 16 | 16 |
+| Straton KVM17-32 | 2U | 32 | 32 | 32 |
+
+Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z siódmej półki regału A i przykręć ją w szafie 9U lub większej. Najłatwiej obsługiwać klawiaturę poniżej poziomu oczu.
+
+1. Stań z boku toru wysuwania, wyceluj w przód szafy i naciśnij **F**. Szafa stojąca wyjedzie na kółkach, a wisząca wysunie się na prowadnicach. Jeśli szafa naprzeciwko jest wysunięta, najpierw ją dosuń.
+2. Podejdź od tyłu. Klawiszem **E** zdejmij tylny panel, a **Q** odłóż go na podłogę.
+3. Wyceluj w ponumerowaną parę gniazd. **E** przełącza między dostępnymi serwerami z tej szafy, komputerami biurowymi i pustym kanałem. Zmiana komputera rozłącza oba wtyki. **F** podłącza lub odłącza VGA, **R** robi to samo z USB-B. Gra symuluje połączenia i pokazuje wtyki przy konsoli. Przewodów między pomieszczeniami nie trzeba prowadzić.
+4. Podnieś panel klawiszem **E** i naciśnij **E** na jego szafie. Wróć przed szafę i użyj **F**, żeby dosunąć ją do ściany.
+5. Otwórz drzwi. **E** na konsoli wysuwa szufladę i podnosi ekran. Wyceluj w numer i naciśnij **E** albo użyj **F** i **R**, żeby przejść do następnego lub poprzedniego kanału. Aktywny przycisk i dioda świecą na turkusowo.
+6. VGA daje obraz z biurowego monitora lub przykładowy ekran terminala serwera. Po podłączeniu obu wtyków **E** na klawiaturze rozpoczyna test myszy i klawiszy. **Esc** kończy test. **E** na ekranie składa konsolę i odblokowuje drzwi.
+
+![32 ponumerowane pary VGA i USB-B z tyłu KVM17-32](docs/pc/kvm-rear.jpg)
+
+![Konsola KVM17-32 z wybranym kanałem 20](docs/pc/kvm32.jpg)
 
 ![Wysunięta konsola Straton KVM17 w szafie ściennej](docs/pc/kvm.jpg)
 
@@ -231,7 +251,7 @@ Wszystkie firewalle i modele sieciowe dla dużych firm, w tym AP Straton AX7, ma
 | Na przeciwległej ścianie | W1 12U, W2 9U | Serwery na szynach, sprzęt sieciowy i UPS-y |
 | Na tej samej ścianie, z pomarańczowym oznaczeniem LAN | W3 6U, W4 4U | Sprzęt sieciowy, UPS V700, V10 i V15 |
 
-Wózek z szynami stoi przy prawej ścianie. Tylko szafy stojące można wysuwać na kółkach klawiszem **F**.
+Wózek z szynami stoi przy prawej ścianie. Klawisz **F** wysuwa szafę na kółkach lub prowadnicach. Każda szafa ma [zdejmowany panel tylny](#konsole-kvm-i-dostęp-od-tyłu-szafy).
 
 Weź śrubokręt ze stołu roboczego w magazynie i otwórz drzwi szafy. Wysokość montażu wybierzesz kółkiem myszy lub klawiszami **W** i **S**. Zatwierdź pozycję klawiszem **E**. Przytrzymaj **E** lub lewy przycisk myszy, żeby dokręcić śruby po lewej, a potem po prawej stronie.
 

@@ -10,7 +10,7 @@ const BANK_GAP := 0.095
 const Hardware := DeviceFactory.Hardware
 var shelf_id := "A"
 var items: Array[String] = []
-const STOCK := {"kvm": 2, "rack_shelf": 4, "vga": 4, "hdmi": 4, "monitor": 2, "keyboard": 2, "mouse": 2, "anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
+const STOCK := {"kvm": 2, "kvm16": 2, "kvm32": 2, "rack_shelf": 4, "vga": 4, "hdmi": 4, "monitor": 2, "keyboard": 2, "mouse": 2, "anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
 	"sata": 3, "gpu": 2, "psu": 2, "cooler": 2, "paste": 12, "lan_socket": 2}
 var row_step := 0.39
 var counts: Array[int] = []
@@ -115,6 +115,8 @@ func _build_frame() -> void:
 	_add(Vector3(length - 0.12, height - 0.14, 0.018), Vector3(0, height * 0.5, -0.282), Color(0.18, 0.20, 0.23), 0.1, 0.8)
 
 func _row_y(row: int) -> float:
+	if shelf_id == "A" and row > 2:
+		return 0.16 + 2 * row_step + (row - 2) * 0.325
 	var gap := BANK_GAP if shelf_id == "C" and row >= BANK_ROWS else 0.0
 	return 0.16 + row * row_step + gap
 
@@ -360,7 +362,7 @@ func get_prompt() -> String:
 	if g.held_device in Hardware.Kit.TOOLS:
 		return "Narzędzia odłóż na uchwyt przy stole roboczym"
 	if g.held_device == "side_panel":
-		return "Panel boczny odłóż przy szafie ([Q])"
+		return "Panel szafy odłóż przy szafie ([Q])"
 	if g.held_device != "":
 		var target := _aimed_index(true)
 		if target < 0:
@@ -398,7 +400,7 @@ func interact(_actor: Node) -> void:
 		g._message("Narzędzia odłóż na uchwyt przy stole roboczym")
 		return
 	if g.held_device == "side_panel":
-		g._message("Panelu bocznego nie odłożysz na półkę — odłóż go ([Q]) przy szafie")
+		g._message("Panelu szafy nie odłożysz na półkę — odłóż go ([Q]) przy szafie")
 		return
 	if g.held_device != "":
 		var t: String = g.held_device

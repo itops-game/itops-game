@@ -121,8 +121,11 @@ func _update_interaction() -> void:
 				collider.remove_item(self)
 			_remove_held = want_remove
 			var want_wheel := Input.is_key_pressed(KEY_F)
-			if want_wheel and not _wheel_held and collider.has_method("toggle_wheels"):
-				collider.toggle_wheels()
+			if want_wheel and not _wheel_held:
+				if collider.has_method("secondary_action"):
+					collider.secondary_action()
+				elif collider.has_method("toggle_wheels"):
+					collider.toggle_wheels()
 			_wheel_held = want_wheel
 	else:
 		_interact_held = Input.is_key_pressed(KEY_E)

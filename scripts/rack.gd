@@ -52,6 +52,12 @@ var _mats := {}
 var wheels_unlocked := false
 var _wheel_tween: Tween
 var _home_z := 0.0
+var rear_panel: StaticBody3D
+var service_extended := false
+var travel: float:
+	get: return 1.68 if wall_mounted else 1.86
+var _wall_frame: Node3D
+var _arms: Array[MeshInstance3D] = []
 var _brake_meshes: Array[MeshInstance3D] = []
 var _side_skin := {}
 var _uprights := {}
@@ -78,10 +84,17 @@ func _build_cabinet() -> void:
 
 	if wall_mounted:
 		# Wall rails and anchor tabs stay attached to the wall, behind the enclosure.
+		_wall_frame = Node3D.new()
+		add_child(_wall_frame)
 		for y in [0.038, height - 0.038]:
-			_part(Vector3(W + 0.085, 0.054, 0.025), Vector3(0, y, -front_z - 0.012), metal)
+			_part(Vector3(W + 0.085, 0.054, 0.025), Vector3(0, y, -front_z - 0.012), metal).reparent(_wall_frame, false)
 			for sx in [-1, 1]:
-				_part(Vector3(0.018, 0.018, 0.010), Vector3(sx * 0.32, y, -front_z + 0.005), Color("97a4b1"))
+				_part(Vector3(0.018, 0.018, 0.010), Vector3(sx * 0.32, y, -front_z + 0.005), Color("97a4b1")).reparent(_wall_frame, false)
+				if y < height/2:
+					continue
+				var arm := _part(Vector3(0.026,0.036,1), Vector3(sx*0.283,y,-front_z), Color("718699"))
+				_arms.append(arm)
+		_set_extension(0.0)
 	else:
 		_build_casters()
 	var base_y := 0.0 if wall_mounted else 0.075
@@ -92,7 +105,6 @@ func _build_cabinet() -> void:
 	var mid_z := recess * 0.5
 	_part(Vector3(W, 0.05, body_d), Vector3(0, base_y + 0.025, mid_z), dark)
 	_part(Vector3(W, 0.062, body_d), Vector3(0, height - 0.031, mid_z), metal)
-	_part(Vector3(W - 0.02, body_h, 0.018), Vector3(0, centre, -front_z + 0.009), Color("171f28"))
 	for sx in [-1.0, 1.0]:
 		var x: float = sx * (W * 0.5 - 0.016)
 		_part(Vector3(0.032, body_h, recess), Vector3(x, centre, front_z + mid_z), metal)
@@ -110,6 +122,15 @@ func _build_cabinet() -> void:
 			panel.position = Vector3(sx * 0.314, centre, 0.0)
 			panel.rack_side_parts = _side_skin[sx]
 			add_child(panel)
+
+	rear_panel = SidePanelScript.new()
+	rear_panel.name = "RearPanel"
+	rear_panel.rear = true
+	rear_panel.panel_height = body_h - 0.116
+	rear_panel.panel_depth = W - 0.068
+	rear_panel.position = Vector3(0, centre - 0.006, -front_z)
+	rear_panel.rotation.y = PI / 2
+	add_child(rear_panel)
 
 	_build_uprights(front_z, "Front")
 	if not network_only:
@@ -301,22 +322,81 @@ func _mm(size: Vector3, xforms: Array[Transform3D], color: Color) -> MultiMeshIn
 	add_child(mmi)
 	return mmi
 
+func _set_extension(distance: float) -> void:
+	position.z = _home_z - distance
+	_wall_frame.position.z = -distance
+	for arm in _arms:
+		arm.position.z = -front_z - distance * 0.5
+		arm.scale.z = distance + 0.01
+
+# The player ray hits the cabinet collision box before the recessed ports.
+# Continue that ray to the actual connector plane, including oblique views.
+func _at_rear() -> bool:
+	var g := get_tree().get_first_node_in_group("game")
+	return rear_panel.removed and g and g.player and g.player.ray.get_collider() == self and to_local(g.player.ray.global_position).z < -front_z
+
+func _rear_ports() -> Node:
+	var g := get_tree().get_first_node_in_group("game")
+	if g.held_device != "":
+		return null
+	var ray: RayCast3D = g.player.ray
+	var previous: Node3D
+	for device in slots:
+		if not is_instance_valid(device) or device == previous:
+			continue
+		previous = device
+		if not Hardware.is_kvm(device.get_meta("device_type")):
+			continue
+		var ports: Node3D = device.get_node("Chassis/Ports")
+		var start := ports.to_local(ray.global_position)
+		var end := ports.to_local(ray.to_global(ray.target_position))
+		var point = Plane(Vector3.BACK,0).intersects_segment(start,end)
+		if point != null and ports.hit(point):
+			return ports
+	return null
+
+func secondary_action() -> void:
+	if _at_rear():
+		var ports := _rear_ports()
+		if ports:
+			ports.patch(ports.VGA)
+	else:
+		toggle_wheels()
+
 func toggle_wheels() -> void:
+	if is_instance_valid(open_kvm) or sliding:
+		return
+	if _wheel_tween and _wheel_tween.is_running():
+		return
+	var game := get_tree().get_first_node_in_group("game")
+	if game and game.player:
+		var pos := to_local(game.player.global_position)
+		var extended := service_extended or wheels_unlocked
+		if absf(pos.x) < 0.64 and ((pos.z < -front_z and extended) or (not extended and pos.z < front_z + travel + 0.48)):
+			game._message("Stań z boku lub cofnij się poza tor szafy")
+			return
+		if not extended:
+			for other in game._racks:
+				if other.wall_mounted != wall_mounted and is_equal_approx(other.position.x,position.x) and (other.service_extended or other.wheels_unlocked):
+					game._message("Najpierw dosuń szafę naprzeciwko")
+					return
 	if wall_mounted:
+		service_extended = not service_extended
+		_wheel_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		_wheel_tween.tween_method(_set_extension, _home_z - position.z, travel if service_extended else 0.0, 0.9)
 		return
 	wheels_unlocked = not wheels_unlocked
 	if _wheel_tween and _wheel_tween.is_valid():
 		_wheel_tween.kill()
-	var target_z := _home_z + 1.60 if wheels_unlocked else _home_z
+	var target_z := _home_z + travel if wheels_unlocked else _home_z
 	_wheel_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_wheel_tween.tween_property(self, "position:z", target_z, 0.9)
 	var brake_col := Color(0.30, 0.72, 0.35) if wheels_unlocked else Color(0.58, 0.12, 0.10)
 	for b in _brake_meshes:
 		if is_instance_valid(b):
 			b.material_override = _rmat(brake_col)
-	var g := get_tree().get_first_node_in_group("game")
-	if g and g.has_method("_message"):
-		g._message("Kółka odblokowane - szafa odsunięta od ściany" if wheels_unlocked else "Kółka zablokowane - szafa wróciła pod ścianę")
+	if game and game.has_method("_message"):
+		game._message("Kółka odblokowane - szafa odsunięta od ściany" if wheels_unlocked else "Kółka zablokowane - szafa wróciła pod ścianę")
 
 func is_door_open() -> bool:
 	return _door != null and _door.is_open
@@ -532,6 +612,11 @@ func mount(type: String) -> bool:
 	return install_device(type, slot) != null
 
 func remove_item(_actor: Node = null) -> bool:
+	if _at_rear():
+		var ports := _rear_ports()
+		if ports:
+			ports.patch(ports.USB)
+		return ports != null
 	var g := get_tree().get_first_node_in_group("game")
 	if g != null and g.has_method("request_remove"):
 		return g.request_remove(self)
@@ -545,6 +630,10 @@ func detach_device() -> Node3D:
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	var dev := last_device
+	if last_type in Hardware.CASES:
+		for unit in slots:
+			if is_instance_valid(unit) and Hardware.is_kvm(unit.get_meta("device_type")):
+				unit.get_node("Chassis/Ports").disconnect_host(dev)
 	for i in slots.size():
 		if slots[i] == dev:
 			slots[i] = null
@@ -600,9 +689,9 @@ func _kvm_target() -> Node3D:
 		var y := to_local(g.player.ray.get_collision_point()).y
 		var idx := floori((y - slot_base) / SLOT_H)
 		if idx >= 0 and idx < slots.size() and is_instance_valid(slots[idx]):
-			if slots[idx].get_meta("device_type") == "kvm":
+			if Hardware.is_kvm(slots[idx].get_meta("device_type")):
 				return slots[idx]
-	return last_device if last_type == "kvm" else null
+	return last_device if Hardware.is_kvm(last_type) else null
 
 func toggle_kvm() -> void:
 	var unit := _kvm_target()
@@ -653,19 +742,20 @@ func toggle_slide() -> String:
 func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
 	var held: bool = g != null and g.held_device != ""
+	if held and g.held_device == "side_panel":
+		return "[E] Zamontuj %s w %s" % [g.device_label("side_panel").to_lower(), rack_name]
+	if _at_rear():
+		var ports := _rear_ports()
+		return ports.rear_prompt() if ports else "Tył szafy • Wyceluj w parę VGA i USB konsoli KVM"
 	if is_instance_valid(open_kvm):
 		return "[E] Złóż ekran i wsuń konsolę KVM"
 	if not held and _kvm_target():
-		return "[E] Wysuń konsolę KVM" + ("   |   [R] Odkręć" if last_type == "kvm" else "")
-	var wheel_hint := "" if wall_mounted else "  |  [F] kółka"
+		return "[E] Wysuń konsolę KVM" + ("   |   [R] Odkręć" if Hardware.is_kvm(last_type) else "")
+	var wheel_hint := "  |  [F] uchwyt serwisowy" if wall_mounted else "  |  [F] kółka"
 	if held and g.held_device in Hardware.ACCESS_POINTS:
 		return "Zamocuj AP w uchwycie na ścianie lub suficie"
 	if held and too_deep(g.held_device):
 		return SHALLOW_HINT
-	if held and g.held_device == "side_panel":
-		if wall_mounted:
-			return "Szafa wisząca ma stałe panele boczne"
-		return "[E] Przykręć panel boczny do %s" % rack_name
 	if held and g.held_device in Hardware.PC.CASES:
 		return "Komputer PC połóż na stole roboczym"
 	if held and Hardware.is_part(g.held_device):
@@ -706,12 +796,16 @@ func get_prompt() -> String:
 
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")
+	if g != null and g.held_device == "side_panel":
+		g.install_held_side_panel(self)
+		return
+	if _at_rear():
+		var ports := _rear_ports()
+		if ports:
+			ports.patch(0)
+		return
 	if is_instance_valid(open_kvm) or (g and g.held_device == "" and _kvm_target()):
 		toggle_kvm()
-		return
-	if g != null and g.held_device == "side_panel":
-		if g.has_method("install_held_side_panel"):
-			g.install_held_side_panel(self)
 		return
 	if _door and not _door.is_open:
 		_door.interact(null)

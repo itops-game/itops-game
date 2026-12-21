@@ -595,8 +595,7 @@ func _build_office() -> void:
 	# player's executive office zone
 	_add_room_sign("TWOJE BIURO", Vector3(0.8, 2.98, -7.90), 0.0, 1.3)
 	_add_clock(Vector3(2.90, 2.30, -7.935))
-	_add_credenza(Vector3(5.77,0,-7.65),0.0,2.4)
-	_add_water_cooler(Vector3(7.88, 0.0, -7.48))
+
 	_add_extinguisher(Vector3(-7.55, 0.0, -2.33))
 
 func _add_ceiling_grid() -> void:
@@ -1006,33 +1005,6 @@ func _add_file_cabinet(pos: Vector3, rot_y: float) -> void:
 	_spawn_model(MODEL_BOOK_STACK, root, Vector3(-0.10, 1.373, 0.0), 12.0, 1.0)
 	_spawn_model(MODEL_PLANT, root, Vector3(0.20, 1.373, 0.04), 35.0, 0.24)
 	_add_collider(root, Vector3(0.66, 1.38, 0.56), Vector3(0, 0.69, 0))
-
-func _add_credenza(pos: Vector3, rot_y: float, width := 2.0) -> void:
-	var root := Node3D.new()
-	root.position = pos
-	root.rotation.y = deg_to_rad(rot_y)
-	add_child(root)
-	var wood := Color(0.24, 0.15, 0.09)
-	var wood_lt := Color(0.33, 0.22, 0.13)
-	var wood_dark := Color(0.14, 0.09, 0.05)
-	_mesh(root, Vector3(width, 0.66, 0.46), Vector3(0, 0.42, 0), wood, 0.02, 0.4)
-	_mesh(root, Vector3(width + 0.05, 0.035, 0.50), Vector3(0, 0.755, 0), wood_lt, 0.03, 0.35)
-	_mesh(root, Vector3(width - 0.06, 0.05, 0.42), Vector3(0, 0.075, 0), wood_dark, 0.0, 0.55)
-	for lx in [-1.0, 1.0]:
-		_mesh(root, Vector3(0.06, 0.14, 0.38), Vector3(lx * (width * 0.5 - 0.05), 0.07, 0), wood_dark, 0.2, 0.5)
-	var doors := 3 if width > 1.7 else 2
-	var dw := (width - 0.12) / doors
-	for i in range(doors):
-		var dx := -width * 0.5 + 0.06 + dw * (i + 0.5)
-		_mesh(root, Vector3(dw - 0.020, 0.48, 0.016), Vector3(dx, 0.47, 0.235), wood_lt, 0.02, 0.38)
-		_mesh(root, Vector3(0.016, 0.10, 0.020), Vector3(dx + dw * 0.30, 0.47, 0.248), Color(0.60, 0.61, 0.63), 0.8, 0.3)
-	_mesh(root, Vector3(width - 0.10, 0.010, 0.44), Vector3(0, 0.68, 0), wood_dark, 0.0, 0.5)
-	# decor: vase, books, small lamp
-	_cyl(root, 0.070, 0.24, Vector3(-width * 0.28, 0.89, 0.0), Color(0.35, 0.52, 0.55))
-	for i in range(3):
-		_mesh(root, Vector3(0.035, 0.22, 0.16), Vector3(width * 0.16 + i * 0.045, 0.88, 0.0), [Color(0.52, 0.18, 0.15), Color(0.20, 0.30, 0.46), Color(0.62, 0.53, 0.30)][i], 0.0, 0.55)
-	_add_lamp(root, Vector3(width * 0.34, 0.775, -0.06))
-	_add_collider(root, Vector3(width + 0.05, 0.78, 0.50), Vector3(0, 0.39, 0))
 
 func _add_art_frame(pos: Vector3, rot_y: float, width: float, height: float, style := 0) -> void:
 	var root := Node3D.new()
@@ -1710,6 +1682,8 @@ func _add_input_devices(parent: Node3D, hole: Vector3, executive: bool, pc_id: S
 	tower.rotation.z = -PI/2
 	tower.position = Vector3(hole.x-0.065,0.208,0.25 if executive else 0.13)
 	parent.add_child(tower)
+	tower.set_meta("host_label", "PC %02d · %s" % [get_tree().get_nodes_in_group("kvm_hosts").size()+1, Hardware.PC.CASES[pc_id].label])
+	tower.add_to_group("kvm_hosts")
 	_add_collider(parent,Vector3(0.19,0.408,0.405),tower.position+Vector3(0.065,0,0))
 	var rear := tower.position + Vector3(0.045,0.117,-0.195)
 	_mesh(parent,Vector3(0.024,0.015,0.015),rear,Color("282f38"))
@@ -1827,37 +1801,6 @@ func _refresh_panorama() -> void:
 	if is_instance_valid(_env):
 		_env.ambient_light_energy = 0.66 if _is_daytime else 0.44
 
-func _add_water_cooler(pos: Vector3) -> void:
-	var root := Node3D.new()
-	root.position = pos
-	add_child(root)
-	_add_collider(root,Vector3(0.46,1.48,0.46),Vector3(0,0.74,0))
-	var body_col := Color(0.82, 0.83, 0.85)
-	_mesh(root, Vector3(0.46, 0.06, 0.46), Vector3(0, 0.03, 0), Color(0.30, 0.31, 0.33), 0.2, 0.6)
-	_mesh(root, Vector3(0.42, 0.9, 0.42), Vector3(0, 0.48, 0), body_col, 0.1, 0.5)
-	_mesh(root, Vector3(0.38, 0.10, 0.02), Vector3(0, 0.62, 0.215), Color(0.16, 0.17, 0.19), 0.3, 0.5)
-	_mesh(root, Vector3(0.36, 0.08, 0.10), Vector3(0, 0.20, 0.235), Color(0.22, 0.23, 0.25), 0.2, 0.6)
-	for tx in [-0.07, 0.07]:
-		_mesh(root, Vector3(0.045, 0.06, 0.09), Vector3(tx, 0.56, 0.245), Color(0.75, 0.77, 0.80), 0.6, 0.3)
-		_cyl(root, 0.012, 0.03, Vector3(tx, 0.53, 0.28), Color(0.55, 0.58, 0.62), PI * 0.5)
-	for ci in range(3):
-		_cyl(root, 0.030, 0.075, Vector3(0.14, 0.135 + ci * 0.026, 0.14), Color(0.95, 0.95, 0.93))
-	var bottle := MeshInstance3D.new()
-	var bm := CylinderMesh.new()
-	bm.top_radius = 0.155
-	bm.bottom_radius = 0.205
-	bm.height = 0.5
-	bottle.mesh = bm
-	bottle.position = Vector3(0, 1.18, 0)
-	var bmat := StandardMaterial3D.new()
-	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bmat.albedo_color = Color(0.48, 0.74, 0.96, 0.42)
-	bmat.roughness = 0.08
-	bottle.material_override = bmat
-	root.add_child(bottle)
-	_cyl(root, 0.055, 0.05, Vector3(0, 1.45, 0), Color(0.20, 0.38, 0.60))
-	_cyl(root, 0.025, 0.04, Vector3(0, 1.475, 0), Color(0.10, 0.20, 0.34))
-
 func _add_trash(pos: Vector3) -> void:
 	var root := Node3D.new()
 	root.position = pos
@@ -1934,7 +1877,7 @@ func _build_hud() -> void:
 	hud_prompt.anchor_bottom = 1.0
 	hud_prompt.offset_left = -340
 	hud_prompt.offset_right = 340
-	hud_prompt.offset_top = -96
+	hud_prompt.offset_top = -116
 	hud_prompt.offset_bottom = -56
 	_style(hud_prompt, 20, Color(0.95, 0.98, 1.0))
 	root.add_child(hud_prompt)
@@ -1961,7 +1904,7 @@ func _build_hud() -> void:
 	hud_hint.offset_right = -18
 	hud_hint.offset_bottom = 42
 	_style(hud_hint, 16, Color(0.85, 0.9, 1.0))
-	hud_hint.text = "WASD ruch  |  Mysz rozgladanie  |  Shift bieg  |  E interakcja  |  R zdejmij  |  Q odloz  |  C kucnij  |  F kółka  |  Esc kursor"
+	hud_hint.text = "WASD ruch  |  Mysz rozgladanie  |  Shift bieg  |  E interakcja  |  R zdejmij  |  Q odloz  |  C kucnij  |  F funkcja dodatkowa  |  Esc kursor"
 	root.add_child(hud_hint)
 
 	hud_msg = Label.new()
@@ -2141,7 +2084,7 @@ func device_label(t: String) -> String:
 		"lan_socket":
 			return "Gniazdo LAN 2×RJ45"
 		"side_panel":
-			return "Panel boczny"
+			return _held_side_panel.title() if is_instance_valid(_held_side_panel) else "Panel szafy"
 	return DeviceFactory.ServerUnitScript.label_of(t)
 
 func install_held_side_panel(rack: Node) -> bool:
@@ -2158,7 +2101,7 @@ func install_held_side_panel(rack: Node) -> bool:
 	held_device = ""
 	_held_side_panel = null
 	_update_held()
-	_message("Przykręcono panel boczny (%s)" % str(rack.rack_name))
+	_message("%s zamontowany w %s" % [panel.title(), rack.rack_name])
 	return true
 
 func place_server_on_bench(bench: Node) -> bool:
@@ -3219,8 +3162,17 @@ func _drop_held() -> void:
 		held_device = ""
 		_held_side_panel = null
 		_update_held()
-		panel.drop_loose(player.global_position + fwd * 0.85, player.global_rotation.y)
-		_message("Odłożono panel boczny  |  [E] weź, a przy szafie [E] przykręć")
+		var drop := player.global_position + fwd * 0.85
+		var angle := player.global_rotation.y
+		var rack: Node3D = panel._rack
+		if panel.rear and rack.to_local(player.global_position).z < -rack.front_z:
+			# Lay the long side along the aisle, clear of the cabinet and wall.
+			drop = player.global_position
+			drop.x = maxf(drop.x, -ROOM_W/2 + panel.panel_height/2 + 0.04)
+			drop.z = rack.to_global(Vector3(0,0,-rack.front_z-0.41)).z
+			angle = 0.0
+		panel.drop_loose(drop,angle)
+		_message("%s odłożony  |  [E] weź, a przy szafie [E] zamontuj" % panel.title())
 		return
 	_spawn_pickup(type, p)
 	held_device = ""

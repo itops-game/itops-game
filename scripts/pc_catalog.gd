@@ -60,7 +60,8 @@ const OEM_SHELF := [
 	"pdu_eu", "pdu_iec", "cord_pc", "cord_rack", "cord_ups", "power_socket", "lan_socket", "receiver",
 	"reel5e", "reel6a", "reel7", "reel8", "patch5e", "patch6a", "patch7", "patch8",
 	"anchors", "rj45", "flash", "wifi_pcie", "wifi_usb", "monitor", "keyboard", "mouse",
-	"ap_nuvio", "ap_klynt", "ap_lunera", "ap_straton", "vga", "hdmi", "rack_shelf", "kvm",
+	"ap_nuvio", "ap_klynt", "ap_lunera", "ap_straton", "vga", "hdmi", "rack_shelf", "",
+	"", "", "", "kvm", "kvm16", "kvm32", "", "",
 	"duct20s", "duct20", "duct40", "duct40l", "duct", "duct60l", "duct90", "duct90l",
 ]
 const ATX_SHELF := [

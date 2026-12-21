@@ -55,6 +55,7 @@ func run():
 		var blocked = player.test_move(pose,route[1],contact)
 		check(not blocked,"Door clearance "+str(route[0])+(" hit "+str(contact.get_collider()) if blocked else ""))
 	await _check_accessories(game)
+	await _check_rear(game)
 
 	print("Office test ",counts," failures = ",failed)
 	quit(1 if failed else 0)
@@ -128,3 +129,103 @@ func _check_crimper(game: Node, shelf: Node) -> void:
 		check(shelf.counts[plug_idx] == plugs-2 and shelf.counts[cord_idx] == cords+1, "Patchcord "+id)
 		check(game.reel_metres.get(id) == 100-shelf.PATCH_LENGTH[id],"Wire length "+id)
 	game.held_device = ""
+
+func _check_rear(game: Node) -> void:
+	var player = game.player
+	for rack in game._racks:
+		var panel = rack.rear_panel
+		var home: Transform3D = panel.transform
+		var start: float = rack.position.z
+		rack.toggle_wheels()
+		await create_timer(1.0).timeout
+		check(absf(start-rack.position.z)>1.0, "Service clearance "+rack.rack_name)
+		var path_z: float = rack.to_global(Vector3(0,0,-rack.front_z-0.42)).z
+		var path := Transform3D(Basis(), Vector3(-5.0,0.06,path_z))
+		var hit := KinematicCollision3D.new()
+		check(not player.test_move(path,Vector3(rack.position.x+5.0,0,0),hit),"Walk behind "+rack.rack_name+" "+str(hit.get_collider() if hit.get_collision_count() else ""))
+		var eye: Vector3 = rack.to_global(Vector3(0,1.6-rack.position.y,-rack.front_z-0.58))
+		player.global_position = eye - Vector3.UP*player.cam.position.y
+		player.cam.look_at(panel.global_position)
+		player.ray.force_raycast_update()
+		check(player.ray.get_collider()==panel, "Reach rear of "+rack.rack_name)
+		panel.interact(player)
+		await create_timer(0.45).timeout
+		check(game._held_side_panel==panel and panel.removed and not panel._parts.visible, "Detach rear")
+		game._drop_held()
+		check(game.held_device=="" and panel._loose and panel._parts.visible,"Drop rear")
+		await physics_frame
+		player.cam.look_at(panel.global_position+Vector3(0.08,0,0))
+		player.ray.force_raycast_update()
+		check(player.ray.get_collider()==panel, "Reach loose rear "+rack.rack_name)
+		if rack.units in [42,12]:
+			await _check_ports(game,rack,25 if rack.units==42 else 4)
+		panel.interact(player)
+		check(not game.install_held_side_panel(game._racks[1] if rack==game._racks[0] else game._racks[0]),"Reject wrong cabinet")
+		rack.interact(player)
+		check(not panel.removed and panel.transform.is_equal_approx(home) and game.held_device=="", "Restore rear")
+		player.global_position = Vector3.ZERO
+		rack.toggle_wheels()
+		await create_timer(1.0).timeout
+		check(is_equal_approx(start,rack.position.z),"Return rack to home")
+
+func _check_ports(game: Node, rack: Node, slot: int) -> void:
+	var player = game.player
+	var unit = rack.install_device("kvm32",slot)
+	var ports = unit.get_node("Chassis/Ports")
+	var tray = unit.get_node("Chassis/Drawer")
+	for i in 32:
+		var pair = ports.get_child(i)
+		for jack in ["VGA","USB_B"]:
+			player.cam.look_at(pair.get_node(jack).global_position)
+			player.ray.force_raycast_update()
+			check(rack._at_rear() and rack._rear_ports()==ports and ports.hover==i,"Ray to %s %d %s" % [rack.rack_name,i+1,jack])
+	rack.interact(player)
+	rack.secondary_action()
+	check(ports.links[31]==ports.VGA and ports.selected==31, "Video only")
+	check(tray.get_node("LCD/Status").text.contains("BRAK USB"),"USB state")
+	ports.test_input()
+	check(ports.cursor==null,"USB required for keyboard")
+	rack.remove_item(player)
+	check(ports.links[31]==3 and ports.get_node("CH32/USB_B").visible,"USB patch")
+	if not rack.is_door_open():
+		rack.toggle_door()
+	rack.toggle_kvm()
+	await create_timer(1.1).timeout
+	var surface = tray.get_node("ControlSurface")
+	player.global_position = rack.to_global(Vector3(0,1.60-rack.position.y,rack.front_z+0.79))-Vector3.UP*player.cam.position.y
+	for i in [0,15,31]:
+		player.cam.look_at(tray.get_node("Key%d" % i).global_position+Vector3.UP*0.003)
+		player.ray.force_raycast_update()
+		check(player.ray.get_collider()==surface and surface._key()==i, "Pick button %d" % (i+1))
+		surface.interact(player)
+		check(ports.selected==i,"Select channel")
+	surface.secondary_action()
+	check(ports.selected==0 and tray.get_node("LCD/Status").text.contains("BRAK SYGNAŁU"),"Wrap to disconnected channel")
+	surface.remove_item(player)
+	check(ports.selected==31 and ports.links[31]==3,"Restore channel 32")
+	ports.test_input()
+	check(ports.cursor!=null,"USB test")
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(30,20)
+	ports._input(motion)
+	check(ports.cursor.position.x > 0 and ports.cursor.position.y < 0,"KVM mouse")
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_A
+	ports._input(key)
+	check(tray.get_node("LCD/Status").text.ends_with("A"),"KVM keyboard")
+	key.keycode = KEY_ESCAPE
+	ports._input(key)
+	player.input_locked = true
+	rack.toggle_kvm()
+	await create_timer(1.1).timeout
+	if rack.units == 42:
+		var server = rack.install_device("server",5)
+		ports.hover = 9
+		ports.patch(0)
+		ports.patch(ports.VGA)
+		check(ports.hosts[9]==server and ports.links[9]==ports.VGA, "Rack server as source")
+		rack.detach_device().free()
+		check(ports.hosts[9]==null and ports.links[9]==0 and ports.links[31]==3,"Disconnect only removed host")
+	rack.detach_device().free()
+	rack.toggle_door()
