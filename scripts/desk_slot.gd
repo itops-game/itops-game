@@ -36,7 +36,7 @@ func _ready() -> void:
 func _set_occupied(value: bool) -> void:
 	device.visible = value
 	if cable:
-		cable.visible = value
+		cable.visible = value and cable.get_meta("connected",true)
 	if paired_mouse:
 		paired_mouse.update_mouse()
 	marker.visible = not value
@@ -53,7 +53,7 @@ func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
 	var label: String = Kit.ITEMS[device_type]
 	if device.visible and device_type == "mouse" and g.held_device == "":
-		return "[E] Test myszy   |   [R] Zabierz mysz" if receiver.device.visible else "Brak odbiornika USB pod biurkiem   |   [R] Zabierz mysz"
+		return "[E] Test myszy   |   [R] Zabierz mysz" if receiver.device.is_visible_in_tree() else "Brak odbiornika USB pod biurkiem   |   [R] Zabierz mysz"
 	if device.visible:
 		return "[R] Zabierz " + label if g.held_device == "" else "Miejsce zajęte · " + label
 	return "[E / Q] Odłóż " + label if g.held_device == device_type else "Miejsce na sprzęt · " + label
@@ -71,6 +71,9 @@ func interact(_actor: Node) -> void:
 
 func remove_item(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")
+	if get_meta("wired",0)>0:
+		g._message("Najpierw odepnij przewody [T]")
+		return
 	if device.visible and g.held_device == "":
 		g.held_device = device_type
 		_set_occupied(false)
@@ -79,14 +82,14 @@ func remove_item(_actor: Node) -> void:
 		g._message(get_prompt())
 
 func update_mouse() -> void:
-	var active: bool = is_instance_valid(receiver) and receiver.device.visible
+	var active: bool = is_instance_valid(receiver) and receiver.device.is_visible_in_tree()
 	device.get_node("Link").visible = active
 	if not active and cursor:
 		_end_test()
 
 func _test_mouse() -> void:
 	var g := get_tree().get_first_node_in_group("game")
-	if not receiver.device.visible:
+	if not receiver.device.is_visible_in_tree():
 		g._message("Podłącz odbiornik do przedniego USB komputera pod biurkiem")
 		return
 	for slot in get_parent().get_children():

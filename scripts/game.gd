@@ -1,5 +1,6 @@
 extends Node3D
 
+var field := preload("res://scripts/field_work.gd").new()
 const PlayerScript := preload("res://scripts/player.gd")
 const RackScript := preload("res://scripts/rack.gd")
 const SupplyScript := preload("res://scripts/supply.gd")
@@ -162,6 +163,8 @@ func _ready() -> void:
 	_build_hud()
 	_build_vignette()
 	_spawn_player()
+	add_child(field)
+	player.field = field
 	if "--held" in OS.get_cmdline_user_args():
 		held_device = "server"
 		_update_held()
@@ -670,11 +673,11 @@ func _build_server_room() -> void:
 	var frame := Color(0.16, 0.17, 0.19)
 
 	# raised floor (x: -9..-3.4, z: -8..-2.6)
-	_box(Vector3(5.6, 0.02, 5.4), Vector3(-6.2, 0.02, -5.3), Color(0.16, 0.17, 0.19), 0.0, 0.9)
+	_box(Vector3(5.6, 0.02, 5.4), Vector3(-6.2, 0.02, -5.3), Color(0.16, 0.17, 0.19), 0.0, 0.9).set_meta("surface","floor")
 	for i in range(1, 5):
-		_box(Vector3(5.6, 0.005, 0.02), Vector3(-6.2, 0.033, -8.0 + i * 1.08), Color(0.09, 0.09, 0.11))
+		_box(Vector3(5.6, 0.005, 0.02), Vector3(-6.2, 0.033, -8.0 + i * 1.08), Color(0.09, 0.09, 0.11)).set_meta("surface","floor")
 	for i in range(1, 5):
-		_box(Vector3(0.02, 0.005, 5.4), Vector3(-9.0 + i * 1.12, 0.033, -5.3), Color(0.09, 0.09, 0.11))
+		_box(Vector3(0.02, 0.005, 5.4), Vector3(-9.0 + i * 1.12, 0.033, -5.3), Color(0.09, 0.09, 0.11)).set_meta("surface","floor")
 
 	# enclosing walls (solid): right wall + front wall with a doorway
 	_box_mat(Vector3(0.2, ROOM_H, 5.6), Vector3(-3.3, ROOM_H * 0.5, -5.3), mat_wall)
@@ -1495,6 +1498,10 @@ func _box(size: Vector3, pos: Vector3, color: Color, metallic := 0.0, roughness 
 
 func _box_mat(size: Vector3, pos: Vector3, mat: StandardMaterial3D) -> StaticBody3D:
 	var body := StaticBody3D.new()
+	if mat == mat_wall:
+		body.set_meta("surface","wall")
+	elif mat == mat_carpet:
+		body.set_meta("surface","floor")
 	body.position = pos
 	var mesh := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -1577,7 +1584,7 @@ func _limb(parent: Node3D, a: Vector3, b: Vector3, radius: float, color: Color) 
 	parent.add_child(m)
 	return m
 
-func _add_collider(parent: Node3D, size: Vector3, pos: Vector3) -> void:
+func _add_collider(parent: Node3D, size: Vector3, pos: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position = pos
 	var col := CollisionShape3D.new()
@@ -1586,6 +1593,7 @@ func _add_collider(parent: Node3D, size: Vector3, pos: Vector3) -> void:
 	col.shape = bs
 	body.add_child(col)
 	parent.add_child(body)
+	return body
 
 func _multimesh(mesh: BoxMesh, size: Vector3, xforms: Array[Transform3D], mat: StandardMaterial3D) -> void:
 	mesh.size = size
@@ -1678,19 +1686,25 @@ func _add_input_devices(parent: Node3D, hole: Vector3, executive: bool, pc_id: S
 	_mesh(parent, Vector3(0.60,0.001,0.003),pos + Vector3(0.045,0.004,0.117),Color("38aaa3"))
 	var keys := _desk_slot(parent,"keyboard",pos + Vector3(-0.035,0.004,0))
 	var mouse := _desk_slot(parent,"mouse",pos + Vector3(0.235,0.004,0.01))
-	var tower := DeviceFactory.PcUnit.PcModel.shell(pc_id)
+	var tower := DeviceFactory.make(pc_id)
 	tower.rotation.z = -PI/2
 	tower.position = Vector3(hole.x-0.065,0.208,0.25 if executive else 0.13)
 	parent.add_child(tower)
 	tower.set_meta("host_label", "PC %02d · %s" % [get_tree().get_nodes_in_group("kvm_hosts").size()+1, Hardware.PC.CASES[pc_id].label])
 	tower.add_to_group("kvm_hosts")
-	_add_collider(parent,Vector3(0.19,0.408,0.405),tower.position+Vector3(0.065,0,0))
-	var rear := tower.position + Vector3(0.045,0.117,-0.195)
-	_mesh(parent,Vector3(0.024,0.015,0.015),rear,Color("282f38"))
+	tower.set_loose_context(true)
+	tower.set_interactive(true)
+	var rear := tower.position + Vector3(0.003,0.114,-0.199)
 	keys.cable = DeskDetails.keyboard_lead(parent,keys.position+Vector3(0,0.006,-0.066),hole,rear)
 	var receiver := _desk_slot(parent,"receiver",tower.position+Vector3(-0.003,0.151,0.207))
 	mouse.receiver = receiver
 	receiver.paired_mouse = mouse
+	for item in parent.get_children():
+		if item.is_in_group("desk_slots") and item.device_type=="monitor":
+			tower.set_meta("video_source",item.screen_material.albedo_texture)
+			break
+	tower.station_receiver = receiver
+	tower.station_keys = keys
 	mouse.update_mouse()
 
 func _screen_mat(variant: int) -> StandardMaterial3D:
@@ -1904,7 +1918,7 @@ func _build_hud() -> void:
 	hud_hint.offset_right = -18
 	hud_hint.offset_bottom = 42
 	_style(hud_hint, 16, Color(0.85, 0.9, 1.0))
-	hud_hint.text = "WASD ruch  |  Mysz rozgladanie  |  Shift bieg  |  E interakcja  |  R zdejmij  |  Q odloz  |  C kucnij  |  F funkcja dodatkowa  |  Esc kursor"
+	hud_hint.text = "WASD ruch  |  Shift bieg  |  E użyj  |  R zdejmij  |  Q odłóż  |  C kucnij  |  F opcje  |  T złącza  |  Esc kursor"
 	root.add_child(hud_hint)
 
 	hud_msg = Label.new()
@@ -3118,6 +3132,14 @@ func _clear_held_visual() -> void:
 	_held_visual = null
 
 func _drop_held() -> void:
+	if field.pending or field.active:
+		field.cancel()
+		return
+	if held_device in Hardware.PC.CASES and player.ray.is_colliding():
+		var surface: String = player.ray.get_collider().get_meta("surface","")
+		if surface in ["desk","floor"]:
+			field.place_pc(player.ray.get_collider())
+			return
 	var type := held_device
 	if type != "" and type != "side_panel" and player.ray != null:
 		var target = player.ray.get_collider()
@@ -3136,6 +3158,9 @@ func _drop_held() -> void:
 	if Hardware.is_unit(type):
 		var drop_pos: Vector3 = player.global_position + fwd * 0.85
 		var drop_rot: float = player.global_rotation.y
+		if type in Hardware.PC.CASES:
+			field.place_pc(null)
+			return
 		if is_instance_valid(_held_server_node):
 			var srv: Node3D = _held_server_node
 			held_device = ""
@@ -3214,6 +3239,12 @@ func request_remove(rack: Node) -> bool:
 		_message("Otwórz najpierw drzwi szafy")
 		return false
 	if rack.last_device != null and is_instance_valid(rack.last_device):
+		if rack.shelf_loads.has(rack.last_slot):
+			_message("Zdejmij urządzenie z półki [R]")
+			return false
+		if rack.last_device.get_meta("wired",0)>0:
+			_message("Odepnij przewody [T]")
+			return false
 		if rack.last_type in Hardware.CASES:
 			if not rack.sliding:
 				_message("Wysuń serwer po szynach [E], aby go zdjąć")
@@ -3337,6 +3368,17 @@ func _start_mount_mode(rack: Node) -> void:
 	if held_device not in Hardware.NETWORK and held_device not in Hardware.CASES and held_device != "rails":
 		_message("Tego elementu nie montuje się w szafie")
 		return
+	var shelf: int = rack.shelf_at(rack.aimed_slot())
+	if Hardware.shelf_candidate(held_device) and (shelf >= 0 or Hardware.needs_tray(held_device)):
+		var error: String = rack.shelf_error(held_device,shelf)
+		if error != "":
+			_message(error)
+			return
+		if rack.place_on_shelf(held_device,shelf):
+			held_device = ""
+			_update_held()
+			_message("Ustawiono urządzenie na półce U%d" % (shelf+1))
+		return
 	if rack.too_deep(held_device):
 		_message(rack.SHALLOW_HINT)
 		return
@@ -3385,13 +3427,14 @@ func _start_mount_mode(rack: Node) -> void:
 	if is_instance_valid(hud_prompt):
 		hud_prompt.text = ""
 
-	var eye: Vector3 = rack.to_global(Vector3(0, rack.height * 0.5, rack.front_z + _mount_distance()))
-	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(player, "position", eye - Vector3.UP * player.cam.position.y, 0.45)
-	tw.parallel().tween_property(player, "rotation:y", _nearest_yaw(rack.global_rotation.y), 0.45)
-	var pitch := atan2(rack.slot_y(slot) - rack.height * 0.5, _mount_distance())
-	tw.parallel().tween_property(player.cam, "rotation:x", pitch, 0.45)
-	tw.parallel().tween_property(player.cam, "fov", 64.0, 0.45)
+	if not Hardware.needs_ears(mount_type):
+		var eye: Vector3 = rack.to_global(Vector3(0, rack.height * 0.5, rack.front_z + _mount_distance()))
+		var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(player, "position", eye - Vector3.UP * player.cam.position.y, 0.45)
+		tw.parallel().tween_property(player, "rotation:y", _nearest_yaw(rack.global_rotation.y), 0.45)
+		var pitch := atan2(rack.slot_y(slot) - rack.height * 0.5, _mount_distance())
+		tw.parallel().tween_property(player.cam, "rotation:x", pitch, 0.45)
+		tw.parallel().tween_property(player.cam, "fov", 64.0, 0.45)
 
 	if kind == "rails":
 		mount_visual = RailsFactory.make(rack.depth)
@@ -3415,12 +3458,21 @@ func _start_mount_mode(rack: Node) -> void:
 
 	_build_mount_ghost()
 	_update_mount_ghost()
+	if Hardware.needs_ears(mount_type):
+		mount_step = -3
+		mount_ghost.hide()
+		mount_visual.position = Vector3(0,rack.height/2-0.09,rack.front_z+0.15)
+		mount_visual.show()
+		for item in mount_visual.get_children():
+			if item.name != "Chassis":
+				item.hide()
+		_mount_view(true)
 	mount_panel.visible = true
 	_update_mount_hud()
 	if kind == "rails":
 		_message("Wybierz wysokość szyn")
 	elif kind == "ears":
-		_message("Wybierz wysokość urządzenia")
+		_message("Załóż uchwyty na obudowę [E]" if mount_step < 0 else "Wybierz wysokość urządzenia")
 	else:
 		_message("Wybierz wolne szyny")
 
@@ -3472,6 +3524,14 @@ func _update_mount_ghost() -> void:
 		lbl.text = "U%d–U%d" % [mount_slot + 1, mount_slot + span] if span > 1 else "U%d" % (mount_slot + 1)
 		lbl.position.y = 0.10 + (span - 1) * mount_rack.SLOT_H
 
+func _mount_view(fittings: bool) -> void:
+	var y: float = mount_rack.height/2 if fittings else mount_rack.slot_y(mount_slot)
+	var z: float = mount_rack.front_z + (0.90 if fittings else 1.12)
+	player.global_position = mount_rack.to_global(Vector3(0,y,z)) - Vector3.UP*player.cam.position.y
+	player.rotation.y = mount_rack.global_rotation.y
+	player.cam.rotation = Vector3.ZERO
+	player.cam.fov = 37.0 if fittings else 39.0
+
 func _update_mount_hud() -> void:
 	if not is_instance_valid(mount_hud):
 		return
@@ -3490,6 +3550,9 @@ func _update_mount_hud() -> void:
 			lines.append("%s  ·  %dU  ·  %s" % [model.model, Hardware.units(mount_type), fitting])
 		lines.append("")
 		match mount_step:
+			-3,-2,-1:
+				lines.append("Przygotowanie obudowy do szafy 19″")
+				lines.append({-3:"[E] Zamontuj lewe ucho",-2:"[E] Zamontuj prawe ucho",-1:"[E] Oba uchwyty założone • wybierz U"}[mount_step])
 			0:
 				lines.append("1 / 3   Wybierz wysokość montażu")
 				lines.append("Kółko myszy / W,S   ->   U%d" % u)
@@ -3547,6 +3610,9 @@ func _move_mount_slot(dir: int) -> void:
 func _aim_camera_at_slot() -> void:
 	if not is_instance_valid(player) or not is_instance_valid(player.cam) or not is_instance_valid(mount_rack):
 		return
+	if Hardware.needs_ears(mount_type):
+		_mount_view(false)
+		return
 	var dy: float = mount_rack.slot_y(mount_slot) - mount_rack.height * 0.5
 	var pitch := atan2(dy, _mount_distance())
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -3563,6 +3629,17 @@ func _set_ghost_done(c: Color) -> void:
 
 func _mount_advance() -> void:
 	if not mount_active:
+		return
+	if mount_step < 0:
+		for item in mount_visual.get_children():
+			if item.name != "Chassis" and (item.position.x < 0) == (mount_step == -3):
+				item.show()
+		mount_step += 1
+		if mount_step == 0:
+			mount_visual.hide()
+			mount_ghost.show()
+			_mount_view(false)
+		_update_mount_hud()
 		return
 	if mount_step == 0:
 		mount_step = 1

@@ -14,6 +14,7 @@ const ITEMS := {
 	"keyboard": "Klawiatura kompaktowa",
 	"mouse": "Mysz optyczna",
 	"hdmi": "Kabel HDMI · 2 m",
+	"usb_ab": "USB-A → USB-B · KVM · 2 m",
 	"vga": "Kabel VGA · 1,8 m",
 	"anchors": "Kołki rozporowe 6×30 mm",
 	"duct20s": "Maskownica 20×12 mm · 0,5 m",
@@ -39,6 +40,7 @@ const ITEMS := {
 	"patch6a": "Patchcord kat. 6A · 2 m",
 	"patch7": "Patchcord kat. 7 · 3 m",
 	"patch8": "Patchcord kat. 8 · 1 m",
+	"cord_dc": "Zasilacz 230 V → DC · router / switch",
 	"cord_pc": "Zasilanie PC · E/F → C13",
 	"cord_rack": "Serwer · C14 → C13",
 	"cord_ups": "UPS · C20 → C19",
@@ -72,7 +74,7 @@ static func model(id: String, folded := false) -> Node3D:
 		_video_cable(root, id == "vga")
 	elif id.begins_with("reel"):
 		_reel(root, id.trim_prefix("reel"))
-	elif id.begins_with("patch") or id.begins_with("cord_"):
+	elif id.begins_with("patch") or id.begins_with("cord_") or id=="usb_ab":
 		_cable(root, id)
 	elif id in DUCTS:
 		_duct(root, DUCTS[id])
@@ -171,7 +173,20 @@ static func _cable(p: Node3D, id: String) -> void:
 		_box(p,0,side*(50+gauge*3),12,11,6,2,WHITE if data else ORANGE)
 		var x: float = side*(50+gauge*2)
 		_disc(p,x,24,3,gauge,48,color)
-		if data:
+		if id == "cord_dc":
+			if side < 0:
+				_box(p,x,64,3,37,42,26,INK)
+				_tag(p,"DC",x,63,17,10,WHITE,true)
+				for k in [-1,1]:
+					_disc(p,x+k*9,93,3,2,18,METAL)
+			else:
+				_disc(p,x,59,3,6,25,INK)
+				_disc(p,x,76,3,3,11,METAL)
+		elif id == "usb_ab":
+			_box(p,x,60,3,16,24,12,INK)
+			_box(p,x,78,3,13 if side<0 else 10,13,5 if side<0 else 10,METAL)
+			_tag(p,"A" if side<0 else "B",x,60,10,9,WHITE,true)
+		elif data:
 			_plug(p,x,71,color)
 		else:
 			var end := id.get_slice("_",1)

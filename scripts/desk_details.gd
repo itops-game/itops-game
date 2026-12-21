@@ -12,7 +12,9 @@ static func top(game: Node, desk: Node3D, size: Vector3, pos: Vector3, tint: Col
 		var part := Vector3(span[1]-span[0],size.y,span[3]-span[2])
 		var center := Vector3((span[0]+span[1])/2,pos.y,(span[2]+span[3])/2)
 		game._mesh(desk,part,center,tint,0.04,0.56)
-		game._add_collider(desk,part,center)
+		game._add_collider(desk,part,center).set_meta("surface","desk")
+	desk.set_meta("top_size",size)
+	desk.set_meta("top_y",hole.y)
 
 static func rim(desk: Node3D, hole: Vector3) -> void:
 	var p := Node3D.new()
@@ -36,6 +38,9 @@ static func keyboard_lead(desk: Node3D, start: Vector3, hole: Vector3, rear: Vec
 		Vector3(hole.x+0.073,hole.y+0.006,hole.z+0.026),
 		hole+Vector3(0.018,0.007,0.003),hole+Vector3(0,-0.04,0),hole+Vector3(0,-0.18,0),
 		rear+Vector3(0,0.088,-0.043),rear+Vector3(0,0,-0.031),rear]
+	if rear.y>hole.y:
+		path = [start,start+Vector3(0,0,-0.035),Vector3(rear.x,hole.y+0.006,-0.056),
+			Vector3(rear.x,hole.y+0.02,rear.z-0.06),rear+Vector3(0,0,-0.04),rear]
 	for i in path.size():
 		var tangent: Vector3 = (path[mini(i+1,path.size()-1)]-path[maxi(i-1,0)]).normalized()
 		var reach := 0.015 if i in [1,6,7,10] else 0.026

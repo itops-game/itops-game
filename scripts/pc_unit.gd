@@ -5,6 +5,8 @@ const NAMES := {"motherboard":"Płyta główna","cpu":"Procesor","cooler":"Chło
 	"graphics":"PCIe ×16","psu0":"Zasilacz","sata":"SSD 2,5″",
 	"nvme":"M.2 NVMe","nic":"PCIe ×1 · LAN / Wi-Fi", "usb0":"USB-A 1", "usb1":"USB-A 2"}
 var spec: Dictionary
+var station_receiver: Node3D
+var station_keys: Node3D
 
 func build(type := "pc_mesh") -> void:
 	case_id = type
@@ -44,7 +46,23 @@ func _closed_lid_position() -> Vector3:
 func drop_loose_server(world_pos: Vector3, rot_y: float) -> void:
 	super.drop_loose_server(world_pos, rot_y)
 	rotate_object_local(Vector3.BACK, -PI / 2)
-	global_position.y = 0.208
+	global_position.y = world_pos.y + 0.208
+	if station_receiver:
+		station_receiver.global_transform = Transform3D(Basis(Vector3.UP,rot_y),global_position).translated_local(Vector3(-0.003,0.151,0.207))
+		station_receiver.show()
+		station_receiver.collision_layer = 1
+		station_receiver.paired_mouse.update_mouse()
+		var desk := station_keys.get_parent() as Node3D
+		var rear := desk.to_local(to_global(Vector3(-0.114,0.003,-0.199)))
+		var hole: Vector3 = desk.get_node("CablePassage").position
+		if rear.distance_to(hole)<1.1 and not _occupied("usb0"):
+			station_keys.cable.queue_free()
+			station_keys.cable = preload("res://scripts/desk_details.gd").keyboard_lead(desk,station_keys.position+Vector3(0,0.006,-0.066),hole,rear)
+			station_keys.cable.visible = station_keys.device.visible
+			station_keys.cable.set_meta("connected",true)
+		else:
+			station_keys.cable.hide()
+			station_keys.cable.set_meta("connected",false)
 
 func _define_slots() -> void:
 	_add_slot("motherboard", Vector3(-0.058, -0.016, -0.062), Vector3.UP * 0.002, Vector3(0.244, 0.004, 0.244),"motherboard")
@@ -194,7 +212,16 @@ func part_prompt(part: Node) -> String:
 	return "[E] Serwisuj komputer    |    [R] Zabierz komputer"
 
 func part_interact(part: Node, actor: Node) -> void:
+	if _loose_context and get_meta("wired",0)>0:
+		_game()._message("Najpierw odepnij przewody [T]")
+		return
 	if _on_service_bench():
 		get_parent().interact(actor)
 	else:
 		super.part_interact(part, actor)
+		if station_receiver and not visible:
+			station_keys.cable.set_meta("connected",false)
+			station_receiver.hide()
+			station_receiver.collision_layer = 0
+			station_receiver.paired_mouse.update_mouse()
+			station_keys.cable.hide()

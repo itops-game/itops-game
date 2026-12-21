@@ -50,17 +50,21 @@ func _build() -> void:
 	_parts = Node3D.new()
 	add_child(_parts)
 
-	if rear:
-		_build_rear(h,d,metal,edge)
+	if rear or _rack.wall_mounted:
+		_build_compact(h,d,metal,edge)
+		if side < 0:
+			for child in _parts.get_children():
+				child.position.x *= -1
+				child.rotation.y *= -1
 	else:
 		_build_side(h,d,metal,edge)
 
 	# small mounting bracket left on the rack after the panel is taken off
 	_latch = MeshInstance3D.new()
 	var lb2 := BoxMesh.new()
-	lb2.size = Vector3(0.018,0.065,0.024) if rear else Vector3(0.020, 0.16, 0.10)
+	lb2.size = Vector3(0.018,0.065,0.024) if rear or _rack.wall_mounted else Vector3(0.020, 0.16, 0.10)
 	_latch.mesh = lb2
-	_latch.position = Vector3(0.012,0,d/2) if rear else Vector3(side * 0.020, -0.30, 0.24)
+	_latch.position = Vector3(side*0.012,0,d/2) if rear or _rack.wall_mounted else Vector3(side * 0.020, -0.30, 0.24)
 	_latch.material_override = _mat(Color(0.34, 0.35, 0.38), 0.6, 0.4)
 	add_child(_latch)
 	_latch.visible = false
@@ -71,21 +75,21 @@ func _build() -> void:
 	_col.shape = _box_shape
 	add_child(_col)
 
-func _build_rear(h: float, d: float, metal: Color, edge: Color) -> void:
+func _build_compact(h: float, d: float, metal: Color, edge: Color) -> void:
 	_add(Vector3(0.018,h,d), Vector3.ZERO, metal, 0.4)
 	_add(Vector3(0.004,h-0.032,d-0.035), Vector3(0.010,0,0), edge, 0.3)
 	for sign_y in [-1,1]:
 		var rows := clampi(int((h*0.5-0.043)/0.019),2,22)
 		for i in rows:
 			var y: float = sign_y * (h/2-0.032-i*0.019)
-			for z in [-0.105,0.105]:
-				_add(Vector3(0.003,0.009,0.185), Vector3(0.012,y,z), Color("0d141e"))
-	for z in [-0.228,0.228]:
+			for z in [-d*0.2,d*0.2]:
+				_add(Vector3(0.003,0.009,d*0.34), Vector3(0.012,y,z), Color("0d141e"))
+	for z in [-d*0.423,d*0.423]:
 		_add(Vector3(0.008,0.085,0.027), Vector3(0.014,0,z), Color("101722"))
 		_add(Vector3(0.006,0.056,0.013), Vector3(0.02,0,z), Color("91a0b0"),0.7)
 	_add(Vector3(0.004,0.024,0.17),Vector3(0.014,0,0),Color("101722"))
 	var label := Label3D.new()
-	label.text = "REAR   /   %dU" % _rack.units
+	label.text = ("REAR   /   %dU" if rear else "SIDE   /   %dU") % _rack.units
 	label.rotation.y = PI/2
 	label.position.x = 0.017
 	label.pixel_size = 0.00042
@@ -163,7 +167,7 @@ func interact(_actor: Node) -> void:
 func _show_latch() -> void:
 	_parts.visible = false
 	_latch.visible = true
-	_box_shape.size = Vector3(0.04,0.085,0.035) if rear else Vector3(0.07,0.30,0.22)
+	_box_shape.size = Vector3(0.04,0.085,0.035) if rear or _rack.wall_mounted else Vector3(0.07,0.30,0.22)
 	_col.position = _latch.position
 
 func take_into_hand() -> void:

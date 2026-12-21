@@ -111,17 +111,13 @@ func _build_cabinet() -> void:
 		_part(Vector3(0.032, body_h, 0.025), Vector3(x, centre, -front_z + 0.013), metal)
 		var skin := _part(Vector3(0.018, body_h, depth), Vector3(sx * 0.291, centre, 0), metal)
 		_side_skin[sx] = [skin]
-		if wall_mounted:
-			for i in 4:
-				_part(Vector3(0.004, 0.008, depth * 0.45), Vector3(sx * 0.301, height - 0.09 - 0.018 * i, 0), dark)
-		else:
-			var panel = SidePanelScript.new()
-			panel.side = sx
-			panel.panel_height = body_h - 0.085
-			panel.panel_depth = depth - 0.08
-			panel.position = Vector3(sx * 0.314, centre, 0.0)
-			panel.rack_side_parts = _side_skin[sx]
-			add_child(panel)
+		var panel = SidePanelScript.new()
+		panel.side = sx
+		panel.panel_height = body_h - 0.085
+		panel.panel_depth = depth - 0.08
+		panel.position = Vector3(sx * 0.314, centre, 0.0)
+		panel.rack_side_parts = _side_skin[sx]
+		add_child(panel)
 
 	rear_panel = SidePanelScript.new()
 	rear_panel.name = "RearPanel"
@@ -210,7 +206,7 @@ func refresh_mounts(preview_slot := -1, preview_type := "") -> void:
 		var marks: Dictionary = _uprights[face]
 		var count := 0
 		for i in units:
-			var covered := rail_slots.has(i) or (front and slots[i] != null)
+			var covered: bool = rail_slots.has(i) or (front and slots[i] != null and not slots[i].has_meta("on_shelf"))
 			if preview_slot >= 0 and (front or preview_type == "rails"):
 				covered = covered or (i >= preview_slot and i < preview_slot + Hardware.units(preview_type))
 			if front:
@@ -375,6 +371,10 @@ func toggle_wheels() -> void:
 		if absf(pos.x) < 0.64 and ((pos.z < -front_z and extended) or (not extended and pos.z < front_z + travel + 0.48)):
 			game._message("Stań z boku lub cofnij się poza tor szafy")
 			return
+		var motion := global_basis.z*travel*(-1.0 if extended else 1.0)
+		if game.field and not game.field.can_move(self,motion):
+			game._message("Przewód jest za krótki, żeby przesunąć szafę. Odepnij go [T]")
+			return
 		if not extended:
 			for other in game._racks:
 				if other.wall_mounted != wall_mounted and is_equal_approx(other.position.x,position.x) and (other.service_extended or other.wheels_unlocked):
@@ -517,8 +517,72 @@ func remove_rails(slot: int) -> bool:
 	print("[ITOps] rack ", rack_name, ": zdjeto szyny z U", slot + 1)
 	return true
 
+# A load sits on a real shelf. Its extra height reserves only the U above it.
+var shelf_loads := {}
+
+func aimed_slot() -> int:
+	var g := get_tree().get_first_node_in_group("game")
+	if not g or not g.player or g.player.ray.get_collider() != self:
+		return -1
+	var p := to_local(g.player.ray.get_collision_point())
+	var i := floori((p.y-slot_base)/SLOT_H)
+	return i if i >= 0 and i < units else -1
+
+func shelf_at(i: int) -> int:
+	if i < 0 or i >= units or not is_instance_valid(slots[i]):
+		return -1
+	if slots[i].get_meta("device_type") == "rack_shelf":
+		return i
+	return slots[i].get_meta("on_shelf",-1)
+
+func load_at(i: int) -> Node3D:
+	return shelf_loads.get(shelf_at(i))
+
+func shelf_error(type: String, i: int) -> String:
+	if shelf_at(i) != i or i < 0:
+		return "Najpierw zamontuj półkę S300 i wyceluj w nią"
+	if shelf_loads.has(i):
+		return "Półka jest zajęta"
+	if not Hardware.shelf_candidate(type):
+		return "Tego urządzenia nie można postawić na półce"
+	var size: Vector3 = Hardware.NETWORK[type].mm
+	if size.z > Hardware.NETWORK.rack_shelf.mm.z:
+		return "Obudowa jest głębsza niż 300 mm. Użyj uszu montażowych"
+	var span := Hardware.units(type) + (0 if Hardware.needs_tray(type) else 1)
+	for u in range(i+1,i+span):
+		if not is_slot_free(u) or has_rails(u):
+			return "Potrzebne wolne miejsce nad półką (%dU)" % (span-1)
+	return ""
+
+func place_on_shelf(type: String, i: int) -> Node3D:
+	if shelf_error(type,i) != "":
+		return null
+	var size: Vector3 = Hardware.NETWORK[type].mm * 0.001
+	var raised := not Hardware.needs_tray(type)
+	var base := SLOT_H if raised else 0.005
+	var load_unit := DeviceFactory.make(type)
+	add_child(load_unit)
+	load_unit.set_meta("device_type",type)
+	load_unit.set_meta("on_shelf",i)
+	load_unit.position = Vector3(0,slot_base+i*SLOT_H+base+size.y/2,front_z-size.z/2-0.007)
+	shelf_loads[i] = load_unit
+	for u in range(i+1,i+Hardware.units(type)+(1 if raised else 0)):
+		slots[u] = load_unit
+	return load_unit
+
+func take_load(i: int) -> String:
+	var device: Node3D = shelf_loads.get(i)
+	if not device or device.get_meta("wired",0)>0:
+		return ""
+	for u in units:
+		if slots[u] == device:
+			slots[u] = null
+	shelf_loads.erase(i)
+	device.queue_free()
+	return device.get_meta("device_type")
+
 func register_device(dev: Node3D, type: String, slot: int) -> void:
-	if dev == null or not fits(type, slot):
+	if dev == null or Hardware.needs_tray(type) or not fits(type, slot):
 		return
 	if dev.get_parent() != self:
 		dev.reparent(self)
@@ -582,6 +646,8 @@ func _attach_slide_rails(dev: Node3D) -> void:
 		rails.add_child(tab)
 
 func install_device(type: String, slot: int) -> Node3D:
+	if Hardware.needs_tray(type):
+		return place_on_shelf(type,slot)
 	if Hardware.is_part(type):
 		return null
 	if not fits(type, slot):
@@ -612,6 +678,15 @@ func mount(type: String) -> bool:
 	return install_device(type, slot) != null
 
 func remove_item(_actor: Node = null) -> bool:
+	var game := get_tree().get_first_node_in_group("game")
+	var i := shelf_at(aimed_slot())
+	if game and game.held_device == "" and is_door_open() and not _at_rear() and shelf_loads.has(i):
+		game.held_device = take_load(i)
+		if game.held_device == "":
+			game._message("Najpierw odepnij przewody [T]")
+			return false
+		game._update_held()
+		return true
 	if _at_rear():
 		var ports := _rear_ports()
 		if ports:
@@ -630,6 +705,8 @@ func detach_device() -> Node3D:
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	var dev := last_device
+	if shelf_loads.has(last_slot) or dev.get_meta("wired",0)>0:
+		return null
 	if last_type in Hardware.CASES:
 		for unit in slots:
 			if is_instance_valid(unit) and Hardware.is_kvm(unit.get_meta("device_type")):
@@ -647,7 +724,7 @@ func detach_device() -> Node3D:
 	last_type = ""
 	# Restore access to the previous device after removing the last one.
 	for i in slots.size():
-		if is_instance_valid(slots[i]):
+		if is_instance_valid(slots[i]) and not slots[i].has_meta("on_shelf"):
 			last_device = slots[i]
 			last_type = last_device.get_meta("device_type")
 			last_slot = i
@@ -685,12 +762,13 @@ func _kvm_target() -> Node3D:
 	if not is_door_open() or sliding:
 		return null
 	var g := get_tree().get_first_node_in_group("game")
-	if g and g.player and g.player.ray.get_collider() == self:
+	if g and g.player and g.player.ray.get_collider() == self and not _at_rear():
 		var y := to_local(g.player.ray.get_collision_point()).y
 		var idx := floori((y - slot_base) / SLOT_H)
 		if idx >= 0 and idx < slots.size() and is_instance_valid(slots[idx]):
 			if Hardware.is_kvm(slots[idx].get_meta("device_type")):
 				return slots[idx]
+		return null
 	return last_device if Hardware.is_kvm(last_type) else null
 
 func toggle_kvm() -> void:
@@ -746,9 +824,15 @@ func get_prompt() -> String:
 		return "[E] Zamontuj %s w %s" % [g.device_label("side_panel").to_lower(), rack_name]
 	if _at_rear():
 		var ports := _rear_ports()
-		return ports.rear_prompt() if ports else "Tył szafy • Wyceluj w parę VGA i USB konsoli KVM"
+		return ports.rear_prompt() if ports else "[T] Zbliżenie tylnych złączy urządzeń"
 	if is_instance_valid(open_kvm):
 		return "[E] Złóż ekran i wsuń konsolę KVM"
+	var i := shelf_at(aimed_slot())
+	if is_door_open() and not held and shelf_loads.has(i):
+		return "[R] Zabierz z półki • " + _type_label(shelf_loads[i].get_meta("device_type"))
+	if is_door_open() and held and Hardware.shelf_candidate(g.held_device) and (i >= 0 or Hardware.needs_tray(g.held_device)):
+		var error := shelf_error(g.held_device,i)
+		return error if error != "" else "[E] Postaw na półce bez uszu"
 	if not held and _kvm_target():
 		return "[E] Wysuń konsolę KVM" + ("   |   [R] Odkręć" if Hardware.is_kvm(last_type) else "")
 	var wheel_hint := "  |  [F] uchwyt serwisowy" if wall_mounted else "  |  [F] kółka"
@@ -757,7 +841,7 @@ func get_prompt() -> String:
 	if held and too_deep(g.held_device):
 		return SHALLOW_HINT
 	if held and g.held_device in Hardware.PC.CASES:
-		return "Komputer PC połóż na stole roboczym"
+		return "Postaw komputer na podłodze lub biurku. Serwisuj go na stole roboczym"
 	if held and Hardware.is_part(g.held_device):
 		return "Części montuje się na stole roboczym"
 	if _door and not _door.is_open:
@@ -779,6 +863,8 @@ func get_prompt() -> String:
 			return "Weź śrubokręt ze stołu roboczego w magazynie"
 		if first_free_no_rails(g.held_device) < 0:
 			return "Potrzebne %dU obok siebie bez szyn" % Hardware.units(g.held_device)
+		if Hardware.needs_ears(g.held_device):
+			return "[E] Załóż uszy montażowe • " + Hardware.NETWORK[g.held_device].model
 		return "[E] Zamontuj %s · %dU" % [g.device_label(g.held_device), Hardware.units(g.held_device)]
 	if last_device != null and is_instance_valid(last_device):
 		if last_type not in Hardware.CASES:

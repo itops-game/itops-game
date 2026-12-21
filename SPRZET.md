@@ -56,6 +56,8 @@ Każda płyta OEM i ATX ma **VGA, HDMI i dwa porty USB-A**. Na stole roboczym na
 
 ![Stanowisko gracza z dwoma monitorami Nuvio M27](docs/pc/office-desk.jpg)
 
+**Przenoszenie komputera.** Wyceluj w obudowę pod biurkiem i naciśnij **E**. Wskaż wolny fragment podłogi lub blatu i użyj **E** albo **Q**. Komputer zachowuje swoje podzespoły. Przed przeniesieniem odepnij ręcznie podłączone przewody. Do rozkręcania komputera nadal służy stół roboczy.
+
 Na czterech biurkach znajdziesz pięć monitorów Nuvio M27 27″ oraz po jednej klawiaturze i myszy. Wyceluj w urządzenie i naciśnij **R**, żeby je zabrać. W pustym miejscu pojawi się podpis. Wyceluj w niego i naciśnij **E** lub **Q**, żeby odłożyć pasujący sprzęt. Możesz też przynieść drugi egzemplarz z regału A.
 
 **Klawiatura przewodowa** łączy się z komputerem pod biurkiem. Przewód biegnie przez przepust w blacie i znika razem z klawiaturą po jej zdjęciu.
@@ -77,15 +79,41 @@ Na **regale A** nad płytami i zasilaczami OEM znajdziesz pięć półek z osprz
 | 3 | Dwie listwy rackowe 1U, przewody zasilające PC (E/F–C13), serwera (C14–C13) i UPS-a (C20–C19), podwójne gniazda 230 V i RJ45 oraz zapasowe odbiorniki myszy USB |
 | 4 | Szpule skrętki po 100 m i patchcordy. Niebieskie to kat. 5e U/UTP, zielone 6A F/UTP, pomarańczowe 7 S/FTP, fioletowe 8 S/FTP |
 | 5 | Kołki rozporowe 6×30 mm, wtyki RJ45, pendrive, obie karty Wi-Fi, monitor, klawiaturę i mysz |
-| 6 | Punkty dostępowe Wi-Fi, przewody VGA i HDMI oraz półkę rack Keystone S300 |
-| 7 | Konsole Straton KVM17 na 8, 16 i 32 kanały |
+| 6 | Punkty dostępowe Wi-Fi, przewody VGA, HDMI i USB-A–USB-B oraz półkę rack Keystone S300 |
+| 7 | Zasilacze DC do małych urządzeń i konsole Straton KVM17 na 8, 16 i 32 kanały |
 | 8 | Maskownice 20×12 mm (0,5 i 1 m), 40×25 i 60×40 mm (1 i 2 m) oraz 90×60 mm (1,5 i 2 m) |
 
-**Gniazda ścienne** montujesz na istniejących kanałach kablowych w biurze. Trzymając gniazdo, wyceluj w wolny odcinek maskownicy i naciśnij **E**. Na jednym kanale mieszczą się cztery moduły. Wyceluj w gniazdo i naciśnij **R**, żeby je zabrać.
+**Gniazda ścienne.** Weź podwójne gniazdo 230 V lub LAN. Wyceluj w wolne miejsce na pełnej ścianie i naciśnij **E**. Możesz też wybrać istniejącą maskownicę, która mieści do czterech modułów. Po odłączeniu przewodów klawisz **E** zdejmuje lub zakłada osłonę, a **R** zabiera całe gniazdo.
 
-**Półkę Keystone S300** o głębokości 300 mm zamontujesz w szafach 19″, także ściennych. Weź śrubokręt ze stołu, wybierz wolne 1U i przykręć oba uchwyty. Półkę można zdjąć po odkręceniu śrub. Gra nie obsługuje jeszcze stawiania na niej luźnych urządzeń.
+### Półka i uszy montażowe
 
-![Perforowana półka S300 nad listwą P10 w szafie ściennej](docs/pc/rack-shelf.jpg)
+1. Weź śrubokręt ze stołu w magazynie. W otwartej szafie wybierz wolne 1U i przykręć półkę Keystone S300. Zostaw miejsce powyżej, szczególnie na anteny routera.
+2. Trzymając mały router, switch lub inne urządzenie biurkowe, wyceluj w półkę i naciśnij **E**. Półka mieści jedno urządzenie. **R** na urządzeniu zdejmuje je bez odkręcania półki.
+3. Pełnowymiarowy router, switch lub firewall o głębokości do 300 mm możesz oprzeć bez uszu na krawędziach S300. Potrzebujesz wtedy dodatkowego wolnego 1U nad półką.
+4. Do montażu bezpośrednio w szafie wyceluj w wolną część szafy. Użyj **E**, żeby zamontować lewe ucho, potem prawe. Zatwierdź oba uchwyty, wybierz wysokość kółkiem i przykręć urządzenie do słupków. Małe modele wymagają półki.
+
+![Przewód między switchem i patch panelem oraz router na półce S300](docs/pc/rack-wiring.jpg)
+
+### Podłączanie kabli
+
+1. Weź przewód, wyceluj w urządzenie i użyj **E** lub **T**. Otwórz przednie drzwi szafy, aby dostać się do przednich złączy. Do gniazd z tyłu zdejmij tylny panel.
+2. W widoku złączy kółko myszy zmienia przybliżenie od 1× do 5×. Klawisze **PgUp** i **PgDn** zmieniają urządzenie oglądane z tej samej strony szafy. Numer U widać u góry.
+3. Kliknij port albo wybierz go strzałkami i naciśnij **E**. Turkus oznacza pasujący typ złącza, pomarańczowy oznacza zajęty port. W ten sam sposób podłącz drugi koniec. Po wyjściu z widoku **Q** anuluje niedokończone połączenie.
+4. Z pustą ręką użyj **T** i wybierz zajęty port. **R** wypnie oba końce i zwróci cały przewód do ręki. **Esc** zamknie widok.
+
+| Przewód | Pasujące złącza |
+|---|---|
+| Patchcord kat. 5e, 6A, 7 lub 8 | Dwa porty RJ45, w tym LAN w komputerze, switchu, gnieździe ściennym lub punkcie dostępowym |
+| HDMI lub VGA | Wyjście komputera lub serwera i takie samo wejście monitora. VGA pasuje też do KVM |
+| USB-A–USB-B | USB-A komputera lub serwera i USB-B konsoli KVM |
+| Zasilający PC | 230 V i wejście IEC C14 |
+| Zasilający rack | Wyjście C13 i wejście C14 |
+| Zasilający UPS | Wyjście C19 i wejście C20 |
+| Zasilacz DC | Gniazdo 230 V i wejście DC małego urządzenia |
+
+Gra sprawdza typ złącza, zajętość portu oraz odległość między końcami przewodu. Połączenia pokazują wtyki i przebieg kabli. Gra nie symuluje przepływu prądu ani pakietów sieciowych.
+
+![Zbliżenie portu RJ45 numer 13 w switchu Straton X48](docs/pc/port-zoom.jpg)
 
 ### Konsole KVM i dostęp od tyłu szafy
 
@@ -99,7 +127,7 @@ Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z
 
 1. Stań z boku toru wysuwania, wyceluj w przód szafy i naciśnij **F**. Szafa stojąca wyjedzie na kółkach, a wisząca wysunie się na prowadnicach. Jeśli szafa naprzeciwko jest wysunięta, najpierw ją dosuń.
 2. Podejdź od tyłu. Klawiszem **E** zdejmij tylny panel, a **Q** odłóż go na podłogę.
-3. Wyceluj w ponumerowaną parę gniazd. **E** przełącza między dostępnymi serwerami z tej szafy, komputerami biurowymi i pustym kanałem. Zmiana komputera rozłącza oba wtyki. **F** podłącza lub odłącza VGA, **R** robi to samo z USB-B. Gra symuluje połączenia i pokazuje wtyki przy konsoli. Przewodów między pomieszczeniami nie trzeba prowadzić.
+3. Aby ręcznie podłączyć KVM, użyj **T**. Doprowadź VGA i USB-A–USB-B z tego samego komputera do gniazd o tym samym numerze. Możesz też skorzystać ze skrótu bez kabli na wolnym kanale. Wyceluj w ponumerowaną parę gniazd. **E** przełącza między dostępnymi serwerami z tej szafy, komputerami biurowymi i pustym kanałem. Zmiana komputera rozłącza oba wtyki. **F** podłącza lub odłącza VGA, **R** robi to samo z USB-B. Gra symuluje połączenia i pokazuje wtyki przy konsoli. Przewodów między pomieszczeniami nie trzeba prowadzić.
 4. Podnieś panel klawiszem **E** i naciśnij **E** na jego szafie. Wróć przed szafę i użyj **F**, żeby dosunąć ją do ściany.
 5. Otwórz drzwi. **E** na konsoli wysuwa szufladę i podnosi ekran. Wyceluj w numer i naciśnij **E** albo użyj **F** i **R**, żeby przejść do następnego lub poprzedniego kanału. Aktywny przycisk i dioda świecą na turkusowo.
 6. VGA daje obraz z biurowego monitora lub przykładowy ekran terminala serwera. Po podłączeniu obu wtyków **E** na klawiaturze rozpoczyna test myszy i klawiszy. **Esc** kończy test. **E** na ekranie składa konsolę i odblokowuje drzwi.
@@ -237,7 +265,7 @@ Regał C stoi obok drzwi magazynu. Każda połowa regału ma cztery kolumny ozna
 
 Wyceluj w model, żeby zobaczyć jego parametry, sugerowaną wielkość instalacji i wymagane miejsce w szafie. Żeby zwrócić urządzenie, wyceluj w dowolne miejsce na regale C i naciśnij **E** lub **Q**. Sprzęt wraca pod swoją etykietę.
 
-Gra dodaje półkę montażową do modeli biurkowych. Wybierz wolne miejsca bez szyn i przykręć uchwyty śrubokrętem. Klawisz **R** rozpoczyna demontaż.
+Na etykiecie w magazynie sprawdzisz, czy urządzenie wymaga półki S300, czy można je przykręcić bezpośrednio do szafy. Zobacz [montaż półki i uchwytów](#półka-i-uszy-montażowe).
 
 Większość urządzeń zajmuje 1U. Patch panel K48, switch P48 i UPS-y V15 oraz V30 zajmują 2U. Router Mesh i UPS V60 wymagają 3U. Anteny routera Nuvio Air i pionowa obudowa UPS-a V700 wymagają po 4U. W szafach 4U i 6U mieszczą się urządzenia z regału C poza głębokimi V30 i V60. Konsola KVM wymaga głębszej szafy.
 
@@ -251,7 +279,7 @@ Wszystkie firewalle i modele sieciowe dla dużych firm, w tym AP Straton AX7, ma
 | Na przeciwległej ścianie | W1 12U, W2 9U | Serwery na szynach, sprzęt sieciowy i UPS-y |
 | Na tej samej ścianie, z pomarańczowym oznaczeniem LAN | W3 6U, W4 4U | Sprzęt sieciowy, UPS V700, V10 i V15 |
 
-Wózek z szynami stoi przy prawej ścianie. Klawisz **F** wysuwa szafę na kółkach lub prowadnicach. Każda szafa ma [zdejmowany panel tylny](#konsole-kvm-i-dostęp-od-tyłu-szafy).
+Wózek z szynami stoi przy prawej ścianie. Klawisz **F** wysuwa szafę na kółkach lub prowadnicach. W szafach stojących i wiszących zdejmiesz też oba boki. Wyceluj w panel i naciśnij **E**, potem **Q**, by odłożyć go na podłogę. Podnieś go klawiszem **E** i ponownie użyj **E** przy tej samej szafie. Każda szafa ma [zdejmowany panel tylny](#konsole-kvm-i-dostęp-od-tyłu-szafy).
 
 Weź śrubokręt ze stołu roboczego w magazynie i otwórz drzwi szafy. Wysokość montażu wybierzesz kółkiem myszy lub klawiszami **W** i **S**. Zatwierdź pozycję klawiszem **E**. Przytrzymaj **E** lub lewy przycisk myszy, żeby dokręcić śruby po lewej, a potem po prawej stronie.
 

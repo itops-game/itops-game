@@ -18,6 +18,7 @@ var selected := 0
 var cursor: Label3D
 var _camera_pose: Transform3D
 var _saved_hint: String
+var physical := {}
 var hosts: Array[Node]
 var links: Array[int]
 var tray: Node3D
@@ -121,7 +122,9 @@ func _sources() -> Array[Node]:
 	for device in rack.slots:
 		if is_instance_valid(device) and device.get_meta("device_type") in Hardware.CASES and device not in sources:
 			sources.append(device)
-	sources.append_array(get_tree().get_nodes_in_group("kvm_hosts"))
+	for computer in get_tree().get_nodes_in_group("kvm_hosts"):
+		if computer._loose_context and computer.is_visible_in_tree() and computer._occupied("motherboard"):
+			sources.append(computer)
 	return sources
 
 func _host(i: int) -> String:
@@ -130,6 +133,8 @@ func _host(i: int) -> String:
 		return "wolny"
 	if host.has_meta("host_label"):
 		return host.get_meta("host_label")
+	if not host.get_parent().has_method("aimed_slot"):
+		return Hardware.label_of(host.case_id)
 	return "U%d · %s" % [host.get_parent().slots.find(host)+1, Hardware.label_of(host.get_meta("device_type"))]
 
 func status(i: int) -> String:
@@ -138,7 +143,23 @@ func status(i: int) -> String:
 func rear_prompt() -> String:
 	return status(hover) + "\n[E] komputer   [F] VGA   [R] USB"
 
+func set_patch(i: int, host: Node, kind: String, plugged: bool) -> void:
+	var flag := USB if kind=="USB-B" else VGA
+	if plugged:
+		hosts[i] = host
+		physical[i] = true
+		links[i] |= flag
+	else:
+		links[i] &= ~flag
+		if not links[i]:
+			physical.erase(i)
+			hosts[i] = null
+	select(i)
+
 func patch(port: int) -> void:
+	if physical.has(hover):
+		get_tree().get_first_node_in_group("game")._message("Ten kanał korzysta z przewodów. Użyj [T]")
+		return
 	if hover < 0:
 		return
 	selected = hover
@@ -217,6 +238,8 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _video_texture(host: Node) -> Texture2D:
+	if host.has_meta("video_source"):
+		return host.get_meta("video_source")
 	for slot in host.get_parent().get_children():
 		if slot.is_in_group("desk_slots") and slot.device_type == "monitor":
 			return slot.screen_material.albedo_texture
@@ -225,8 +248,8 @@ func _video_texture(host: Node) -> Texture2D:
 func refresh() -> void:
 	for i in count:
 		var channel := get_child(i)
-		channel.get_node("VGA").visible = bool(links[i]&VGA)
-		channel.get_node("USB_B").visible = bool(links[i]&USB)
+		channel.get_node("VGA").visible = bool(links[i]&VGA) and not physical.has(i)
+		channel.get_node("USB_B").visible = bool(links[i]&USB) and not physical.has(i)
 		var color := CYAN if i==selected else (Color("ffa54c") if links[i] else OFF)
 		lights[i].material_override.albedo_color = color
 		keys[i].material_override.albedo_color = Color("147578") if i==selected else OFF

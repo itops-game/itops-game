@@ -1215,6 +1215,9 @@ func part_interact(part: Node, _actor: Node) -> void:
 			g._message("Otwarto pokrywę serwera" if _lid_open else "Zamknięto pokrywę serwera")
 		return
 	if id == "chassis":
+		if get_meta("wired",0)>0:
+			g._message("Najpierw odepnij przewody [T]")
+			return
 		if g == null or not _loose_context:
 			return
 		if held != "":

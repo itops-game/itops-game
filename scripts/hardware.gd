@@ -221,6 +221,14 @@ static func label_of(id: String) -> String:
 	return part(id).get("label",id)
 
 
+static func shelf_candidate(id: String) -> bool:
+	return needs_tray(id) or (id in NETWORK and NETWORK[id].kind in ["router","switch","firewall"])
+
+
+static func needs_ears(id: String) -> bool:
+	return id in NETWORK and not needs_tray(id) and NETWORK[id].kind in ["router","switch","firewall","patch"]
+
+
 static func needs_tray(id: String) -> bool:
 	return id in NETWORK and NETWORK[id].mm.x < 438
 

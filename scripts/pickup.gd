@@ -123,6 +123,9 @@ func get_prompt() -> String:
 	return "[E] Podnieś %s" % _label
 
 func interact(_actor: Node) -> void:
+	if get_child(0).get_meta("wired",0)>0:
+		get_tree().get_first_node_in_group("game")._message("Najpierw odepnij przewody [T]")
+		return
 	var g := get_tree().get_first_node_in_group("game")
 	if g == null:
 		return

@@ -1,0 +1,304 @@
+extends Node
+## First person placement, lead ownership and the focused connector view.
+const Ports := preload("res://scripts/port_map.gd")
+const Hardware := Ports.Hardware
+const Factory := preload("res://scripts/device_factory.gd")
+const View := preload("res://scripts/port_view.gd")
+const Lead := preload("res://scripts/patch_lead.gd")
+var game: Node
+var player: Node3D
+var pending := {}
+var occupied := {}
+var view: Control
+var active: bool:
+	get: return is_instance_valid(view) and not view.is_queued_for_deletion()
+
+func _ready() -> void:
+	game = get_parent()
+	player = game.player
+	set_process(false)
+
+func context(body: Node, use: bool) -> String:
+	var held: String = game.held_device
+	if pending or held in Ports.ENDS:
+		var device := target(body)
+		if device:
+			if use:
+				open(device)
+			return "[E] Zbliżenie złączy  •  " + ("drugi koniec  |  [Q] odłącz pierwszy" if pending else game.device_label(held))
+		if pending:
+			if body and body.get_script()==game.DoorScript and not body.is_open:
+				if use:
+					body.interact(player)
+				return "[E] Otwórz drzwi   |   [Q] anuluj połączenie"
+			return "Wyceluj w drugie urządzenie   |   [Q] anuluj połączenie"
+	if body:
+		var surface: String = body.get_meta("surface","")
+		if surface=="wall" and held in ["lan_socket","power_socket"]:
+			if use:
+				place_socket(body)
+			return "[E] Zamontuj na ścianie • "+game.device_label(held)
+		if surface in ["floor","desk"] and held in Hardware.PC.CASES:
+			if use:
+				place_pc(body)
+			return "[E / Q] Postaw komputer na " + ("biurku" if surface=="desk" else "podłodze")
+	return ""
+
+func _clear(pos: Vector3, size: Vector3, yaw: float) -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	query.shape = shape
+	query.transform = Transform3D(Basis(Vector3.UP,yaw),pos)
+	query.collision_mask = 1
+	return player.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+
+func place_socket(wall: Node3D) -> void:
+	var p: Vector3 = player.ray.get_collision_point()
+	var n: Vector3 = player.ray.get_collision_normal()
+	var size: Vector3 = wall.get_child(1).shape.size
+	var local := wall.to_local(p).abs()
+	var yaw := atan2(n.x,n.z)
+	var edge := size.z/2-local.z if absf(n.x)>0.9 else size.x/2-local.x
+	if absf(n.y)>0.01 or edge<0.11 or size.y/2-local.y<0.09 or not _clear(p+n*0.066,Vector3(0.218,0.166,0.12),yaw):
+		game._message("Wybierz wolny fragment ściany z dala od krawędzi")
+		return
+	var socket := preload("res://scripts/socket.gd").new()
+	socket.device_type = game.held_device
+	game.add_child(socket)
+	socket.global_position = p+n*0.008
+	socket.rotation.y = yaw
+	game.held_device = ""
+	game._update_held()
+	game._message("Zamontowano gniazdo   |   [T] złącza   [R] zabierz")
+
+func place_pc(surface: Node3D) -> void:
+	var yaw := player.global_rotation.y
+	var p := player.global_position - player.global_basis.z*0.85
+	p.y = 0.0
+	if surface:
+		if player.ray.get_collision_normal().y<0.99:
+			game._message("Wyceluj w górną powierzchnię blatu lub podłogę")
+			return
+		p = player.ray.get_collision_point()
+		if surface.get_meta("surface")=="desk":
+			var desk: Node3D = surface.get_parent()
+			var half: Vector3 = desk.get_meta("top_size")/2
+			var point := desk.to_local(p)
+			point.x = clampf(point.x,-half.x+0.106,half.x-0.106)
+			point.z = clampf(point.z,-half.z+0.216,half.z-0.216)
+			point.y = desk.get_meta("top_y")
+			p = desk.to_global(point)
+			yaw = desk.global_rotation.y
+			if desk.to_local(player.global_position).z<0:
+				yaw += PI
+	if p.x<-3.4 and p.z<-2.6:
+		p.y = maxf(p.y,0.035)
+	if not _clear(p+Vector3.UP*0.21,Vector3(0.20,0.401,0.417),yaw):
+		game._message("Za mało miejsca na obudowę. Wybierz wolne miejsce")
+		return
+	var pc: Node3D = game._held_server_node
+	if not is_instance_valid(pc):
+		pc = Factory.make(game.held_device)
+		game.add_child(pc)
+	game._held_server_node = null
+	game.held_device = ""
+	game._update_held()
+	pc.drop_loose_server(p-Basis(Vector3.UP,yaw).x*0.065,yaw)
+	if not pc.has_meta("host_label"):
+		pc.set_meta("host_label", Hardware.label_of(pc.case_id))
+	game._message("Postawiono komputer   |   [T] złącza   [E] zabierz")
+
+func target(body: Node) -> Node3D:
+	if not body:
+		return null
+	if body.has_method("aimed_slot"):
+		if not body._at_rear() and not body.is_door_open():
+			return null
+		var i: int = body.aimed_slot()
+		if i<0:
+			return null
+		var load_unit: Node3D = body.load_at(i)
+		if load_unit:
+			return load_unit
+		if body.slots[i]:
+			return body.slots[i]
+		# Rear panels are recessed, so the first collision can be several U away.
+		var nearest: Node3D
+		var distance := INF
+		for u in body.units:
+			if body.slots[u] and absf(i-u)<distance:
+				distance = absf(i-u)
+				nearest = body.load_at(u) if body.load_at(u) else body.slots[u]
+		return nearest
+	if body.get("server") and body.server and not body.server._on_service_bench():
+		return body.server
+	if body.is_in_group("desk_slots") and body.device_type=="monitor" and body.device.visible:
+		return body
+	if body.get("device_type") in ["power_socket","lan_socket"] and body.has_method("_animate_face"):
+		return body
+	if body.is_in_group("ap_mounts") and body.device_type!="":
+		return body
+	if body.get_script() == game.PickupScript and body.device_type in Hardware.NETWORK:
+		return body.get_child(0)
+	return null
+
+func rack_choices(rack: Node) -> Array:
+	var choices := []
+	for i in rack.units:
+		var device: Node3D = rack.load_at(i) if rack.load_at(i) else rack.slots[i]
+		if not device or device in choices:
+			continue
+		for port in Ports.ports_for(device):
+			if (port.normal.z<0)==rack._at_rear():
+				choices.append(device)
+				break
+	return choices
+
+func change_device(direction: int) -> void:
+	var rack: Node = view.unit.get_parent()
+	if not rack.has_method("aimed_slot"):
+		return
+	var choices := rack_choices(rack)
+	if choices.size()<2:
+		return
+	var device: Node3D = choices[posmod(choices.find(view.unit)+direction,choices.size())]
+	view.close()
+	open(device)
+
+func open(unit: Node3D) -> void:
+	if active or not unit:
+		return
+	var ports := Ports.ports_for(unit)
+	var rack: Node = unit.get_parent()
+	if rack.has_method("aimed_slot"):
+		var rear: bool = rack._at_rear()
+		ports = ports.filter(func(p): return (p.normal.z<0)==rear)
+		if ports.is_empty():
+			var choices := rack_choices(rack)
+			if not choices.is_empty():
+				open(choices.front())
+				return
+	if ports.is_empty():
+		game._message("Brak dostępnych złączy. Sprawdź drugą stronę lub załóż osłonę gniazda")
+		return
+	view = View.new()
+	add_child(view)
+	view.begin(self,unit,ports)
+
+func _input(event: InputEvent) -> void:
+	if active:
+		view.handle(event)
+		get_viewport().set_input_as_handled()
+	elif not player.input_locked and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_T:
+		var device := target(player.ray.get_collider())
+		if device and (game.held_device=="" or game.held_device in Ports.ENDS):
+			open(device)
+		else:
+			game._message("Wyceluj w urządzenie z przewodem lub pustą ręką")
+		get_viewport().set_input_as_handled()
+
+func cancel() -> void:
+	if active:
+		view.close()
+	elif pending:
+		pending.plug.queue_free()
+		pending.clear()
+		game._message("Wypięto pierwszy koniec. Przewód jest w ręce")
+
+func _kvm(port: Dictionary) -> Node:
+	return port.unit.get_node("Chassis/Ports") if port.channel>=0 else null
+
+func _channel_error(port: Dictionary, host: Node) -> String:
+	var sw := _kvm(port)
+	if not sw:
+		return ""
+	var i: int = port.channel
+	if not host.has_method("set_loose_context"):
+		return "KVM wymaga komputera lub serwera"
+	if sw.hosts[i] and sw.hosts[i]!=host:
+		return "Oba przewody kanału muszą prowadzić do tego samego komputera"
+	if host in sw.hosts and sw.hosts.find(host)!=i:
+		return "Ten komputer jest już na innym kanale"
+	if sw.links[i] and not sw.physical.has(i):
+		return "Odłącz symulowane połączenie tego kanału"
+	return ""
+
+func attach(port: Dictionary) -> String:
+	var id: String = game.held_device
+	if occupied.has(port.id):
+		return "Port zajęty. Odłóż przewód i użyj [R]"
+	if id=="":
+		return "Weź odpowiedni przewód z magazynu"
+	if port.unit.is_in_group("desk_slots") and port.kind.ends_with(" IN"):
+		for wire in occupied.values():
+			for end in wire.ends:
+				if end.unit==port.unit and end.kind.ends_with(" IN"):
+					return "Odłącz poprzednie źródło obrazu monitora"
+	if not Ports.accepts(id,pending,port):
+		return "Niezgodne złącze. Wybierz odpowiednie wejście lub wyjście"
+	if not pending:
+		pending = port.duplicate()
+		pending.plug = Lead.plug(port,id)
+		game._message("Pierwszy koniec wpięty   |   [E] drugie urządzenie   [Q] anuluj")
+	else:
+		var length: float = Ports.LENGTH.get(id,3.0)
+		if Ports.world(port).distance_to(Ports.world(pending))>length:
+			return "Za krótki przewód (%.1f m)" % length
+		var error := _channel_error(port,pending.unit)+_channel_error(pending,port.unit)
+		if error!="":
+			return error
+		var wire := Lead.new()
+		add_child(wire)
+		wire.build(id,pending,port)
+		for p in [pending,port]:
+			occupied[p.id] = wire
+			p.unit.set_meta("wired",p.unit.get_meta("wired",0)+1)
+			var sw := _kvm(p)
+			var other: Node = port.unit if p.id==pending.id else pending.unit
+			if sw:
+				sw.set_patch(p.channel,other,p.kind,true)
+			if p.unit.is_in_group("desk_slots") and p.kind.ends_with(" IN"):
+				var mat := StandardMaterial3D.new()
+				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				mat.albedo_texture = other.get_meta("video_source",preload("res://assets/textures/screen_term.png"))
+				p.unit.device.get_node("Screen").material_override = mat
+		pending = {}
+		game.held_device = ""
+		game._update_held()
+		game._message("Połączono • "+Hardware.label_of(id))
+	return ""
+
+func unplug(p: Dictionary) -> String:
+	if game.held_device!="":
+		return "Najpierw zwolnij rękę"
+	if not occupied.has(p.id):
+		return "To gniazdo jest wolne"
+	var wire: Node = occupied[p.id]
+	for port in wire.ends:
+		occupied.erase(port.id)
+		port.unit.set_meta("wired",port.unit.get_meta("wired")-1)
+		var sw := _kvm(port)
+		if sw:
+			sw.set_patch(port.channel,null,port.kind,false)
+		if port.unit.is_in_group("desk_slots") and port.kind.ends_with(" IN"):
+			port.unit.device.get_node("Screen").material_override = port.unit.screen_material
+		port.plug.queue_free()
+	game.held_device = wire.cable
+	wire.queue_free()
+	game._update_held()
+	game._message("Przewód wrócił do ręki")
+	return ""
+
+func can_move(rack: Node, motion: Vector3) -> bool:
+	for wire in occupied.values():
+		var a: Dictionary = wire.ends[0]
+		var b: Dictionary = wire.ends[1]
+		var moves_a := rack.is_ancestor_of(a.unit)
+		var moves_b := rack.is_ancestor_of(b.unit)
+		if moves_a==moves_b:
+			continue
+		var delta := Ports.world(a)-Ports.world(b)+(motion if moves_a else -motion)
+		if delta.length()>Ports.LENGTH.get(wire.cable,3.0):
+			return false
+	return true

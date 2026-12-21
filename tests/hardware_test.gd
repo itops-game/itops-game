@@ -322,6 +322,16 @@ func _network_devices() -> void:
 		var slot := rack.first_free_no_rails(id)
 		_check(slot == rack.units - span and not rack.fits(id, slot + 1), "Upper bound: " + id)
 		_check(shallow.fits(id, 0) == (id not in ["ups", "ups_core"] and spec.kind != "kvm"), "Cabinet depth: " + id)
+		if Hardware.needs_tray(id):
+			_check(rack.install_device(id,slot)==null, "Missing shelf: "+id)
+			var shelf_node := rack.install_device("rack_shelf",slot)
+			var item := rack.install_device(id,slot)
+			_check(item!=null and item.get_child_count()==1,"Shelf load without ears: "+id)
+			_check(rack.free_slots()==rack.units-span,"Shelf clearance: "+id)
+			_check(rack.detach_device()==null and rack.take_load(slot)==id,"Unload first: "+id)
+			_check(rack.detach_device()==shelf_node and rack.free_slots()==rack.units,"Shelf removal: "+id)
+			shelf_node.free()
+			continue
 		var device := rack.install_device(id, slot)
 		_check(device != null and rack.slots.count(device) == span, "U reservation: " + id)
 		_check_holes(rack, "Front", rack.units - span)

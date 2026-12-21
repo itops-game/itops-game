@@ -10,7 +10,7 @@ const BANK_GAP := 0.095
 const Hardware := DeviceFactory.Hardware
 var shelf_id := "A"
 var items: Array[String] = []
-const STOCK := {"kvm": 2, "kvm16": 2, "kvm32": 2, "rack_shelf": 4, "vga": 4, "hdmi": 4, "monitor": 2, "keyboard": 2, "mouse": 2, "anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
+const STOCK := {"cord_dc": 8, "usb_ab": 8, "kvm": 2, "kvm16": 2, "kvm32": 2, "rack_shelf": 4, "vga": 4, "hdmi": 4, "monitor": 2, "keyboard": 2, "mouse": 2, "anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
 	"sata": 3, "gpu": 2, "psu": 2, "cooler": 2, "paste": 12, "lan_socket": 2}
 var row_step := 0.39
 var counts: Array[int] = []
@@ -386,7 +386,8 @@ func get_prompt() -> String:
 		return "[E] Weź %s · %s" % [_label(items[idx]), Hardware.SEGMENTS[Hardware.ACCESS_POINTS[items[idx]].tier]]
 	if items[idx] in Hardware.NETWORK:
 		var spec: Dictionary = Hardware.NETWORK[items[idx]]
-		return "[E] Weź %s · %s · %dU" % [_label(items[idx]), Hardware.SEGMENTS[spec.tier], Hardware.units(items[idx])]
+		var mount: String = "półka S300" if Hardware.needs_tray(items[idx]) else ("uszy 19″" if Hardware.needs_ears(items[idx]) else Hardware.SEGMENTS[spec.tier])
+		return "[E] Weź %s · %s · %dU" % [_label(items[idx]), mount, Hardware.units(items[idx])]
 	return "[E] Weź z półki: %s   ·   %d szt." % [_label(items[idx]), counts[idx]]
 
 func interact(_actor: Node) -> void:

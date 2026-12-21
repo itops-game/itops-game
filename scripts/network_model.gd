@@ -22,6 +22,7 @@ var h: float
 var d: float
 var tier: int
 var port_index := 0
+var jacks: Array[Dictionary] = []
 
 func build(id: String, mounted: bool) -> Node3D:
 	spec = Hardware.NETWORK[id]
@@ -35,14 +36,21 @@ func build(id: String, mounted: bool) -> Node3D:
 	body.name = "Chassis"
 	body.scale = Vector3.ONE * 0.001
 	body.position = Vector3(0, -h * 0.0005, d * 0.0005)
-	if mounted:
+	if mounted and not Hardware.needs_tray(id):
 		# Anchor every model to the first U. The loose variant has no rack fittings.
 		body.position.y = -Rails.U_HEIGHT * 0.5 + 0.001
-		if Hardware.needs_tray(id):
-			body.position.y += 0.005
-			body.position.z -= 0.008
-			_tray()
 		Rails.add_ears(root, d * 0.0005)
+		if Hardware.needs_ears(id):
+			for side in [-1,1]:
+				var bracket := Node3D.new()
+				bracket.name = "LeftEar" if side<0 else "RightEar"
+				root.add_child(bracket)
+				bracket.position = Vector3(side*0.220,0,d*0.0005)
+				var pc := preload("res://scripts/pc_model.gd")
+				pc._box(bracket,0,0,-24,2.4,40,49,STEEL)
+				for depth in [-12,-36]:
+					for y in [-12,12]:
+						pc._disc(bracket,side*1.6,y,depth,3,1.8,INK).rotation.z = PI/2
 		var upper := (Hardware.units(id) - 1) * Rails.U_HEIGHT
 		if upper > 0.0:
 			Rails.add_ears(root, d * 0.0005, upper)
@@ -77,8 +85,14 @@ func build(id: String, mounted: bool) -> Node3D:
 		_: _appliance(id)
 	if Hardware.has_console(id):
 		_console(id)
+	if spec.kind == "kvm":
+		_jack("C14",198,h/2,-d-4)
 	_flush()
+	root.set_meta("jacks",jacks)
 	return root
+
+func _jack(kind: String, x: float, y: float, z: float) -> void:
+	jacks.append({"kind":kind,"pos":body.transform * Vector3(x,y,z),"normal":Vector3.FORWARD if z < -d/2 else Vector3.BACK})
 
 func _box(x: float, y: float, z: float, sx: float, sy: float, sz: float, color: Color, tilt := 0.0, finish := "case") -> void:
 	var basis := Basis(Vector3.BACK, deg_to_rad(tilt)).scaled_local(Vector3(sx, sy, sz))
@@ -129,15 +143,6 @@ func _text(text: String, x: float, y: float, z: float, size: float, color := WHI
 func _lamp(x: float, y: float, z: float, color: Color, width := 2.4, height := 1.6) -> void:
 	_box(x, y, z, width, height, 0.8, color, 0, "lights")
 
-func _tray() -> void:
-	var depth := maxf(210, d + 18)
-	_box(0, -2.5, 8 - depth / 2, 438, 4, depth, STEEL, 0, "metal")
-	_box(0, 0, 6, 438, 9, 4, BLACK)
-	for side in [-1, 1]:
-		_box(side * 217, 14, 8 - depth / 2, 4, 33, depth, STEEL)
-		for i in 6:
-			_box(side * (w * 0.5 + 12 + i * 10), -0.5, -depth * 0.42, 4, 1, depth * 0.65, INK)
-
 func _shell(paint: Color, face: Color, height: float) -> void:
 	_box(0, height / 2, -d / 2 - 2, w - 2, height - 2, d - 4, paint)
 	_box(0, height / 2, -2, w, height, 4, face)
@@ -149,20 +154,28 @@ func _shell(paint: Color, face: Color, height: float) -> void:
 			_box(side * (w * 0.5 - 10 - 4 * i), height, -d * 0.70, 1.7, 0.5, d * 0.26, BLACK)
 		_box(side * (w * 0.5 - 5), height * 0.5, 0, 3, 3, 1, STEEL, 45, "metal")
 	if w >= 438:
-		for i in (2 if tier == 3 else 1):
+		for i in (2 if tier == 3 and spec.kind != "ups" else 1):
 			var x: float = w / 2 - 39 - i * 74
 			_box(x, height / 2, -d, 70, 31, 3, BLACK)
 			_box(x + 13, height / 2, -d - 2, 26, 19, 3, INK)
+			_jack("C20" if spec.kind=="ups" and tier>=2 else "C14",x+13,height/2,-d-5)
 			for pin in [-1, 0, 1]:
 				_box(x + 13 + pin * 7, height / 2 + (3 if pin == 0 else -2), -d - 4, 2, 5, 3, STEEL)
 			for j in 6:
 				_box(x - 29 + 4 * j, height / 2, -d - 2, 2, 18, 1, INK)
+	elif spec.kind=="ups":
+		_jack("C14",0,31,-d-4)
+		_box(0,31,-d,30,22,4,INK)
+		for pin in [-1,0,1]:
+			_box(pin*7,31+(5 if pin==0 else -3),-d-3,2,6,2,STEEL)
 	else:
+		_jack("DC", w/2-18,10,-d-3)
 		_box(w / 2 - 18, 10, -d, 11, 10, 3, INK)
 		_box(w / 2 - 18, 10, -d - 2, 3, 3, 1, STEEL)
 
 func _rj(x: float, y: float, trim: Color, passive := false) -> void:
 	port_index += 1
+	_jack("RJ45",x,y,3)
 	_box(x, y, 1, 15.0, 13.0, 3, trim, 0, "metal")
 	_box(x, y + 0.6, 2.6, 12.6, 8.6, 0.6, INK)
 	_box(x, y - 4.0, 2.6, 6, 3.2, 0.6, INK)
@@ -234,6 +247,8 @@ func _mesh_router() -> void:
 	_box(0, 31, -1.5, 76, 24, 4, INK)
 	_lamp(0, 94, -2.0, GREEN, 47, 2.5)
 	_text("NUVIO", 0, 79, -1.5, 13, BLACK)
+	_box(0,12,-d,11,10,3,INK)
+	_jack("DC",0,12,-d-2)
 	_text("MESH     /     Wi-Fi 6", 0, 65, -1.5, 7, BLACK)
 	for i in 3:
 		_rj((i - 1) * 20, 32, BLUE if i == 0 else STEEL)
@@ -250,6 +265,7 @@ func _slim_ups() -> void:
 	_text("1000 VA", 27, 15, 1, 7, GOLD)
 	for i in 4:
 		var x := -184 + 40 * i
+		_jack("C13",x,21,-d-4)
 		_box(x, 21, -d, 32, 24, 4, INK)
 		for pin in [-1, 0, 1]:
 			_box(x + pin * 7, 21 + (5 if pin == 0 else -3), -d - 2, 3, 6, 1, STEEL)
@@ -496,6 +512,7 @@ func _ups() -> void:
 		_text("BATTERY   01                  /                  BATTERY   02", 0, 12, 2.2, 6, STEEL)
 	for i in [3, 4, 6, 8][tier]:
 		var x: float = -w / 2 + 24 + i * 36
+		_jack("C19" if tier==3 and i==0 else "C13",x,cy,-d-4)
 		_box(x, cy, -d, 30, 24, 4, INK)
 		for pin in [-1, 0, 1]:
 			_box(x + pin * 7, cy + (5 if pin == 0 else -3), -d - 2, 3, 6, 1, STEEL)
@@ -515,6 +532,7 @@ func _pdu() -> void:
 		port.name = "Outlet%d" % (i+1)
 		port.position = Vector3(x, 21, 1)
 		body.add_child(port)
+		_jack("230 V" if spec.socket=="Schuko" else "C13",x,21,5)
 		if spec.socket == "Schuko":
 			for layer in 2:
 				var disk := MeshInstance3D.new()

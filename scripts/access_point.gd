@@ -130,6 +130,9 @@ func interact(_actor: Node) -> void:
 	g._message("Zamontowano " + Hardware.label_of(device_type))
 
 func remove_item(_actor: Node) -> void:
+	if get_meta("wired",0)>0:
+		get_tree().get_first_node_in_group("game")._message("Najpierw odepnij przewód [T]")
+		return
 	var g := get_tree().get_first_node_in_group("game")
 	if device_type == "" or g.held_device != "":
 		return

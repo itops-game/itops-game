@@ -35,11 +35,17 @@ func get_prompt() -> String:
 	return "[E] %s osłonę  |  [R] Zabierz %s" % [action, Kit.ITEMS[device_type]]
 
 func interact(_actor: Node) -> void:
+	if get_meta("wired",0)>0:
+		_msg("Najpierw odepnij przewody [T]")
+		return
 	faceplate_off = not faceplate_off
 	_animate_face(faceplate_off)
 
 func remove_item(_actor: Node = null) -> void:
 	var g := _game
+	if get_meta("wired",0)>0:
+		_msg("Najpierw odepnij przewody [T]")
+		return
 	if g != null and g.held_device != "":
 		_msg("Najpierw odłóż trzymany przedmiot")
 		return

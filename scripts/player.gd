@@ -12,6 +12,7 @@ const CROUCH_SPEED := 2.2
 const STAND_H := 1.8
 const CROUCH_H := 1.05
 
+var field: Node
 var cam: Camera3D
 var ray: RayCast3D
 var _pitch := 0.0
@@ -107,30 +108,25 @@ func _physics_process(delta: float) -> void:
 	_update_interaction()
 
 func _update_interaction() -> void:
-	var text := ""
-	if ray.is_colliding():
-		var collider := ray.get_collider()
-		if collider and collider.has_method("get_prompt"):
-			text = collider.get_prompt()
-			var want := Input.is_key_pressed(KEY_E)
-			if want and not _interact_held and collider.has_method("interact"):
-				collider.interact(self)
-			_interact_held = want
-			var want_remove := Input.is_key_pressed(KEY_R)
-			if want_remove and not _remove_held and collider.has_method("remove_item"):
-				collider.remove_item(self)
-			_remove_held = want_remove
-			var want_wheel := Input.is_key_pressed(KEY_F)
-			if want_wheel and not _wheel_held:
-				if collider.has_method("secondary_action"):
-					collider.secondary_action()
-				elif collider.has_method("toggle_wheels"):
-					collider.toggle_wheels()
-			_wheel_held = want_wheel
-	else:
-		_interact_held = Input.is_key_pressed(KEY_E)
-		_remove_held = Input.is_key_pressed(KEY_R)
-		_wheel_held = Input.is_key_pressed(KEY_F)
+	var collider := ray.get_collider()
+	var want := Input.is_key_pressed(KEY_E)
+	var remove := Input.is_key_pressed(KEY_R)
+	var secondary := Input.is_key_pressed(KEY_F)
+	var text: String = field.context(collider, want and not _interact_held) if field else ""
+	if text == "" and collider and collider.has_method("get_prompt"):
+		text = collider.get_prompt()
+		if want and not _interact_held and collider.has_method("interact"):
+			collider.interact(self)
+		if remove and not _remove_held and collider.has_method("remove_item"):
+			collider.remove_item(self)
+		if secondary and not _wheel_held:
+			if collider.has_method("secondary_action"):
+				collider.secondary_action()
+			elif collider.has_method("toggle_wheels"):
+				collider.toggle_wheels()
+	_interact_held = want
+	_remove_held = remove
+	_wheel_held = secondary
 
 	if text != _last_prompt:
 		_last_prompt = text
