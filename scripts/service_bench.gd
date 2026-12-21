@@ -24,6 +24,9 @@ func _ready() -> void:
 	# In front of the lid mat, outside the server and component grid.
 	tools.position = Vector3(0.77, 0.006, 0.411)
 	add_child(tools)
+	var book := preload("res://scripts/post_book.gd").new()
+	book.position = Vector3(0.385,0.006,0.365)
+	add_child(book)
 	for i in Hardware.Kit.TOOLS.size():
 		var dock := preload("res://scripts/tool_dock.gd").new()
 		dock.device_type = Hardware.Kit.TOOLS[i]

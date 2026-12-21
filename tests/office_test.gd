@@ -189,7 +189,10 @@ func _check_ports(game: Node, rack: Node, slot: int) -> void:
 	ports.select(5)
 	check(ports.selected==0,"No channel selection without power")
 	var kvm_feed = _plug_power(game,unit)
-	var host_feed = _plug_power(game,ports._sources()[0])
+	var host = ports._sources()[0]
+	var host_feed = _plug_power(game,host)
+	host.press_power()
+	await create_timer(1.9).timeout
 	for i in 32:
 		var pair = ports.get_child(i)
 		for jack in ["VGA","USB_B"]:

@@ -1920,7 +1920,7 @@ func _build_hud() -> void:
 	hud_hint.offset_right = -18
 	hud_hint.offset_bottom = 42
 	_style(hud_hint, 16, Color(0.85, 0.9, 1.0))
-	hud_hint.text = "WASD ruch  |  Shift bieg  |  E użyj  |  R zdejmij  |  Q odłóż  |  C kucnij  |  F opcje  |  T złącza  |  Kółko zoom  |  Esc kursor"
+	hud_hint.text = "WASD ruch  |  Shift bieg  |  E użyj  |  R zdejmij  |  Q odłóż  |  C kucnij  |  F opcje  |  T złącza  |  B poradnik  |  Kółko zoom  |  Esc kursor"
 	root.add_child(hud_hint)
 
 	hud_msg = Label.new()

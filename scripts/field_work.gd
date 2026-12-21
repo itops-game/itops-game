@@ -187,7 +187,7 @@ func change_device(direction: int) -> void:
 	var side: Vector3 = view.ports[view.selected].normal
 	view.close()
 	# Browsing from a front-facing switch should still land on server jacks.
-	open(device,Vector3.ZERO if device.has_meta("running") else side)
+	open(device,Vector3.ZERO if device.get("case_id") in Hardware.CASES else side)
 
 func open(unit: Node3D, side := Vector3.ZERO) -> void:
 	if active or not unit:
@@ -198,7 +198,7 @@ func open(unit: Node3D, side := Vector3.ZERO) -> void:
 		game._message("Brak dostępnych złączy. Sprawdź osłonę i wyposażenie urządzenia")
 		return
 	if side == Vector3.ZERO:
-		var rear: bool = unit.has_meta("running") or (rack.has_method("aimed_slot") and rack._at_rear())
+		var rear: bool = unit.get("case_id") in Hardware.CASES or (rack.has_method("aimed_slot") and rack._at_rear())
 		side = Vector3.FORWARD if rear else Vector3.BACK
 	view = View.new()
 	add_child(view)
@@ -293,10 +293,7 @@ func attach(port: Dictionary) -> String:
 			if sw:
 				sw.set_patch(p.channel,other,p.kind,true)
 			if p.unit.is_in_group("desk_slots") and p.kind.ends_with(" IN"):
-				var mat := StandardMaterial3D.new()
-				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				mat.albedo_texture = other.get_meta("video_source",preload("res://assets/textures/screen_term.png"))
-				p.unit.device.get_node("Screen").material_override = mat
+				p.unit.video_host = other
 		Power.refresh(occupied)
 		set_process(true)
 		pending = {}
@@ -324,7 +321,7 @@ func unplug(p: Dictionary) -> String:
 		if sw:
 			sw.set_patch(port.channel,null,port.kind,false)
 		if port.unit.is_in_group("desk_slots") and port.kind.ends_with(" IN"):
-			port.unit.device.get_node("Screen").material_override = port.unit.screen_material
+			port.unit.video_host = null
 		port.plug.queue_free()
 	Power.refresh(occupied,wire.ends)
 	set_process(not occupied.is_empty())

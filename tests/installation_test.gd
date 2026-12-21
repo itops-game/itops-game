@@ -73,7 +73,7 @@ func check_desk_wiring():
 		game.held_device = "flash"
 		field.open(tower,Vector3.BACK)
 		var view = field.view
-		check(view.ports.size()==2 and view.ports[view.selected].slot=="usb3","Front USB auto-select")
+		check(view.ports.size()==3 and view.ports[view.selected].slot=="usb3","Front USB auto-select")
 		check(field.attach(receiver)!="","Occupied receiver socket")
 		view._apply(false)
 		check(tower._slots.usb3.comp=="flash" and not field.pending,"Hotplug flash")

@@ -1,0 +1,142 @@
+extends "res://tests/server_io_test.gd"
+## godot --headless --script res://tests/post_test.gd
+const Post := preload("res://scripts/post_codes.gd")
+
+func key_event(code: Key) -> InputEventKey:
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = code
+	return key
+
+func check_guide(rack):
+	var book = game._service_bench.get_node("PostBook")
+	var spot: Vector3 = book.global_position
+	var body = aim(spot+Vector3(0,0.64,0.56),spot)
+	check(body==book,"Pick up the manual from the bench")
+	body.interact(player)
+	check(book.taken and book.reader and player.input_locked,"Book opens")
+	var boards := []
+	for i in Post.PROFILES.size():
+		var profile: Dictionary = Post.PROFILES[i]
+		var codes := {}
+		book.reader._turn(i)
+		for j in Post.LABELS.size():
+			var pattern: String = profile.codes[j]
+			check(not codes.has(pattern),"Unique code per fault")
+			codes[pattern] = true
+			book.reader._play(j)
+			check(book.reader.speaker.stream==Sound._signal_clip(pattern),"Book and firmware use the same sound")
+		var probe = rack.DeviceFactory.make("server" if profile.type=="Serwer" else "pc_mesh")
+		for id in profile.boards:
+			probe._slots.motherboard.comp = id
+			probe._slots.cpu.comp = ""
+			probe._slots.cooler.comp = ""
+			probe._slots.ram0.comp = ""
+			check(Post.diagnose(probe)==profile.codes[Post.Result.CPU],"Missing CPU on "+id)
+			probe._slots.cpu.comp = "cpu"
+			check(Post.diagnose(probe)==profile.codes[Post.Result.COOLER],"Missing cooler on "+id)
+			probe._slots.cooler.comp = "cooler"
+			check(Post.diagnose(probe)==profile.codes[Post.Result.RAM],"Missing RAM on "+id)
+			probe._slots.ram0.comp = "ram"
+			check(Post.diagnose(probe)==profile.codes[Post.Result.OK],"Working board "+id)
+			check(Post.profile(id)==i and not id in boards,"One profile per board "+id)
+			boards.append(id)
+		probe.free()
+	for parts in [rack.Hardware.PARTS,rack.Hardware.PC.PARTS]:
+		for id in parts:
+			if parts[id].kind=="motherboard":
+				check(id in boards,"Missing from book "+id)
+	check(boards.size()==12 and Post.PROFILES.size()==6,"All platforms")
+	book.reader._input(key_event(KEY_ESCAPE))
+	check(not book.reader and not player.input_locked,"Return from book")
+	look_at_u(rack,22)
+	book._input(key_event(KEY_B))
+	check(book.reader.page==0,"Automatically open the aimed machine's page")
+	book.reader._input(key_event(KEY_B))
+	player.input_locked = true
+
+func wait_phase(unit: Node, expected: int) -> void:
+	var deadline := create_timer(5.5)
+	while unit.phase!=expected and deadline.time_left>0:
+		await process_frame
+	check(unit.phase==expected,"Timed out waiting for %s phase %d" % [unit.case_id,expected])
+
+func run():
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	current_scene = game
+	player = game.player
+	field = game.field
+	player.input_locked = true
+	await physics_frame
+	await physics_frame
+	var rack = game._racks[0]
+	rack.toggle_door()
+	var ups = rack.install_device("ups_core",12)
+	var kvm = rack.install_device("kvm",20)
+	var server = rack.install_device("server",22)
+	server.fit_stock_build()
+	server._slots.ram0.comp = ""
+	server._slots.ram1.comp = ""
+	var pc = rack.DeviceFactory.make("pc_hv4")
+	game.add_child(pc)
+	pc.drop_loose_server(rack.to_global(Vector3(0.82,0.65,1.25)),rack.global_rotation.y)
+	pc._slots.ram0.comp = ""
+	pc._slots.ram1.comp = ""
+	var monitor = get_nodes_in_group("desk_slots").filter(func(slot): return slot.device_type=="monitor")[0]
+	monitor.global_position = pc.global_position+Vector3.UP*0.42
+	var lcd = monitor.device.get_node("Screen").material_override
+	var video = kvm.get_node("Chassis/Drawer/LCD/Video").material_override
+	check(not lcd.albedo_texture,"Unwired monitor starts dark")
+	pair("cord_rack",jack(ups,"C13"),jack(server,"C14"))
+	pair("cord_rack",jack(ups,"C13",1),jack(pc,"C14"))
+	pair("cord_rack",jack(ups,"C13",2),jack(monitor,"C14"))
+	pair("cord_rack",jack(ups,"C13",3),jack(kvm,"C14"))
+	pair("vga",jack(server,"VGA OUT"),jack(kvm,"VGA IN"))
+	pair("hdmi",jack(pc,"HDMI OUT"),jack(monitor,"HDMI IN"))
+	await create_timer(0.7).timeout
+	check_guide(rack)
+	check(not Power.online(pc) and not lcd.albedo_texture,"No automatic boot")
+	var btn: Vector3 = pc.to_global(pc.PC_BUTTON)
+	var hit = aim(btn+pc.global_basis.z*0.63,btn)
+	check(hit.get("server")==pc and hit.get_prompt().contains("Zasilanie PC"),"Wired physical button")
+	hit.interact(player)
+	server.press_power()
+	check(Power.online(pc) and not Power.ready(pc) and not lcd.albedo_texture,"PC performing POST")
+	await wait_phase(pc,pc.Phase.RETRY)
+	check(pc.phase==pc.Phase.RETRY and pc.last_code=="..." and not pc._audio.running,"OEM RAM failure and restart delay")
+	await wait_phase(server,server.Phase.RETRY)
+	check(server.phase==server.Phase.RETRY and server.last_code=="-.." and not server._audio.running,"Server RAM failure with different code")
+	check(not lcd.albedo_texture and not video.albedo_texture,"No video on failed POST")
+	await wait_phase(pc,pc.Phase.TEST)
+	await wait_phase(server,server.Phase.TEST)
+	check(pc.phase==pc.Phase.TEST and pc._audio.running and server.phase==server.Phase.TEST and server._audio.running,"Both restarted")
+	await wait_phase(pc,pc.Phase.RETRY)
+	pc.press_power()
+	await wait_phase(server,server.Phase.RETRY)
+	field.unplug(jack(server,"C14"))
+	game.held_device = ""
+	await create_timer(3.2).timeout
+	check(not Power.online(pc) and not Power.online(server) and not pc._audio.running and not server._audio.running,"Button and loss of power cancel retries")
+	pc._slots.ram0.comp = "pc_ram4_8"
+	server._slots.ram0.comp = "ram5_64"
+	pair("cord_rack",jack(ups,"C13"),jack(server,"C14"))
+	field.open(pc)
+	check(field.view.ports[field.view.selected].kind=="POWER","PC panel preselects power")
+	click_port("POWER")
+	field.view.close()
+	player.input_locked = true
+	server.press_power()
+	check(not lcd.albedo_texture and not video.albedo_texture,"No video before POST")
+	await wait_phase(server,server.Phase.READY)
+	check(Power.ready(pc) and Power.ready(server) and lcd.albedo_texture and video.albedo_texture,"Monitor and KVM after POST")
+	field.unplug(jack(monitor,"C14"))
+	check(not lcd.albedo_texture and Power.ready(pc),"No monitor power")
+	game.held_device = ""
+	pair("cord_rack",jack(ups,"C13",2),jack(monitor,"C14"))
+	check(lcd.albedo_texture!=null,"Powered display restores picture")
+	field.unplug(jack(pc,"HDMI OUT"))
+	server.press_power()
+	check(not lcd.albedo_texture and not video.albedo_texture,"Video loss on unplug and shutdown")
+	print("POST and guide failures = ",failures)
+	quit(failures)

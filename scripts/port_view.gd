@@ -15,6 +15,8 @@ const TEXT := Color("e2eeff")
 var field: Node
 var game: Node
 var unit: Node3D
+var is_pc := false
+var is_server := false
 var faces := {}
 var ports: Array
 var face_button: Rect2
@@ -35,13 +37,17 @@ func begin(controller: Node, device: Node3D, available: Array, preferred: Vector
 	field = controller
 	game = field.game
 	unit = device
+	is_pc = unit.get("case_id") in Ports.Hardware.PC.CASES
+	is_server = unit.get("case_id") in Ports.Hardware.CASES
+	if is_pc or is_server:
+		unit.boot_changed.connect(queue_redraw)
 	for p in available:
 		if not faces.has(p.normal):
 			faces[p.normal] = []
 		faces[p.normal].append(p)
 	# A bare chassis has a power button but no real sockets. Keep an
 	# inspection view of the back without adding a fake jack to PortMap.
-	if unit.has_meta("running") and not faces.has(Vector3.FORWARD):
+	if is_server and not faces.has(Vector3.FORWARD):
 		faces[Vector3.FORWARD] = [{"kind":"EMPTY","unit":unit,"normal":Vector3.FORWARD,"pos":Vector3(0,unit.height*0.5-0.03,-0.32)}]
 	title = unit.get_meta("network_id",unit.get_meta("device_type",""))
 	if unit.has_method("set_loose_context"):
@@ -116,7 +122,10 @@ func _show_face(side: Vector3) -> void:
 	ports = faces[side]
 	zoom = 1.0
 	notice = ""
-	selected = last_slot.get(side,maxi(0,ports.find_custom(_compatible)))
+	var initial := ports.find_custom(_compatible)
+	if is_pc and side==Vector3.BACK and game.held_device=="":
+		initial = ports.find_custom(func(p): return p.kind=="POWER")
+	selected = last_slot.get(side,maxi(0,initial))
 	_focus()
 
 func _flip() -> void:
@@ -145,7 +154,7 @@ func _focus() -> void:
 		if port.normal==p.normal:
 			extent = extent.expand(model.basis * port.pos)
 	var width := maxf(0.20, maxf(extent.size.x+0.086,(extent.size.y*1.70+0.05)*preview.size.aspect()))
-	if unit.has_meta("running") and p.normal==Vector3.FORWARD:
+	if is_server and p.normal==Vector3.FORWARD:
 		# Include the whole rear panel even with only one off-centre PSU.
 		extent = extent.expand(model.basis*Vector3(0.242,unit.height-0.03,-0.32))
 		extent = extent.expand(model.basis*Vector3(-0.242,-0.03,-0.32))
@@ -159,7 +168,7 @@ func _screen(i: int) -> Vector2:
 	return cam.unproject_position(model.transform*ports[i].pos)
 
 func _button_radius(i: int) -> float:
-	var edge := cam.unproject_position(model.transform*ports[i].pos+Vector3.RIGHT*0.0075)
+	var edge := cam.unproject_position(model.transform*ports[i].pos+Vector3.RIGHT*(0.013 if is_pc else 0.0075))
 	return maxf(16.0,_screen(i).distance_to(edge))
 
 func _pick(pos: Vector2) -> int:
@@ -173,7 +182,7 @@ func _pick(pos: Vector2) -> int:
 			if center.distance_to(pos)<=_button_radius(i):
 				return i
 			continue
-		if ports[i].kind=="I/O" or (unit.has_meta("running") and JACK_HALF_SIZE.has(ports[i].kind)):
+		if ports[i].kind=="I/O" or (is_server and JACK_HALF_SIZE.has(ports[i].kind)):
 			var half_size: Vector3 = JACK_HALF_SIZE[ports[i].kind]
 			if ports[i].kind=="USB-A":
 				half_size.y *= unit.deck_scale
@@ -334,14 +343,17 @@ func _draw() -> void:
 		draw_rect(face_button,MINT,false,1)
 		var other: Vector3 = faces.keys()[1] if faces.keys()[0]==jack.normal else faces.keys()[0]
 		draw_string(ThemeDB.fallback_font,face_button.position+Vector2(0,22),"[F]  "+_face_name(other),HORIZONTAL_ALIGNMENT_CENTER,face_button.size.x,16,TEXT)
-	var caption: String = {"I/O":"Listwa","POWER":"Zasilanie serwera","EMPTY":"Obudowa"}.get(jack.kind,jack.get("label",""))
+	var caption: String = {"I/O":"Listwa","POWER":"Zasilanie PC" if is_pc else "Zasilanie serwera","EMPTY":"Obudowa"}.get(jack.kind,jack.get("label",""))
 	_line("%s    •    %s" % [caption,status],size.y-80,22,MINT)
 	var hint := "Kliknij złącze lub wybierz strzałkami. Kółko myszy zmienia przybliżenie."
 	if jack.kind=="POWER":
-		hint = "Pomarańczowa • zasilanie      Zielona • praca      Niebieska • połączenie LAN"
+		hint = unit.Post.model(unit._slots.motherboard.comp)
+		if unit.last_code!="":
+			hint += "     /     POST   "+unit.Post.marks(unit.last_code)
+		hint += "     /     [B] Poradnik POST po wyjściu"
 	elif empty:
 		hint = "Na stole zamontuj płytę główną (LAN, VGA, HDMI, USB) i zasilacz (C14)."
-	elif unit.has_meta("running"):
+	elif is_server:
 		if not unit._occupied("motherboard"):
 			hint = "Aby podłączyć LAN, VGA, HDMI lub USB, zamontuj płytę główną na stole."
 		elif not ports.any(func(p): return p.kind=="C14"):
@@ -350,7 +362,7 @@ func _draw() -> void:
 	var browse := "[PgUp / PgDn] Urządzenie      " if unit.get_parent().has_method("aimed_slot") else ""
 	var controls := "[E] Przełącz listwę" if jack.kind=="I/O" else "[E] Wepnij      [R] Odłącz"
 	if jack.kind=="POWER":
-		controls = "[E] Wyłącz serwer" if Power.online(unit) else "[E] Włącz serwer"
+		controls = ("[E] Wyłącz " if Power.online(unit) else "[E] Włącz ")+("PC" if is_pc else "serwer")
 	if empty:
 		controls = "[F] Przycisk zasilania"
 	_line(browse+controls+"      [Esc] Wróć",size.y-18,16,TEXT)

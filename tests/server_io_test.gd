@@ -106,6 +106,8 @@ func run():
 	game.add_child(pc)
 	pc.global_position = server.global_position+Vector3.RIGHT*0.68
 	pair("cord_rack",jack(ups,"C13",3),jack(pc,"C14"))
+	check(not pc._audio,"PC waits for power button")
+	pc.press_power()
 	player.input_locked = true
 	await create_timer(3.1).timeout
 	check(sound.post.stream!=null and pc._audio.post.stream!=null,"Both POST speakers sounded")
@@ -115,13 +117,13 @@ func run():
 	Power.tick(field.occupied,800)
 	check(not gpu._audio.running and not pc._audio.running,"Power loss silences all loads")
 
-	check(Sound.post_code(bare)=="-" and Sound.post_code(server)==".","No board and ready codes")
+	check(bare.Post.diagnose(bare)=="-" and server.Post.diagnose(server)==".","No board and ready codes")
 	bare._slots.motherboard.comp = "motherboard"
-	check(Sound.post_code(bare)=="-.","CPU code")
+	check(bare.Post.diagnose(bare)=="-.","CPU code")
 	bare._slots.cpu.comp = "cpu"
-	check(Sound.post_code(bare)=="..","Cooler code")
+	check(bare.Post.diagnose(bare)=="..","Cooler code")
 	bare._slots.cooler.comp = "cooler"
-	check(Sound.post_code(bare)=="-..","Memory code")
+	check(bare.Post.diagnose(bare)=="-..","Memory code")
 	check(is_equal_approx(Sound._signal_clip("-..").get_length(),8*Sound.DOT_SECONDS),"Dash is three dots with gaps")
 	print("Server I/O and audio failures = ",failures)
 	quit(failures)

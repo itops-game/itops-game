@@ -201,8 +201,8 @@ func test_input() -> void:
 	if not has_power():
 		game._message("Brak zasilania KVM. Podłącz wejście C14 [T]")
 		return
-	if not Power.online(hosts[selected]):
-		game._message("Włącz komputer lub serwer na tym kanale")
+	if not Power.ready(hosts[selected]):
+		game._message("Włącz urządzenie na tym kanale i poczekaj na POST")
 		return
 	if (links[selected] & USB) == 0:
 		game._message("Brak USB na kanale %02d" % (selected+1))
@@ -265,7 +265,7 @@ func _video_texture(host: Node) -> Texture2D:
 
 func refresh() -> void:
 	var power := has_power()
-	var source := Power.online(hosts[selected])
+	var source := Power.ready(hosts[selected])
 	if cursor and (not power or not source or links[selected]!=(VGA|USB)):
 		_end_test()
 	for i in count:

@@ -3,7 +3,10 @@ extends StaticBody3D
 const Kit := preload("res://scripts/installation_kit.gd")
 const SIZES := {"receiver": Vector3(0.16,0.105,0.042), "monitor": Vector3(0.615,0.358,0.06), "keyboard": Vector3(0.32,0.03,0.125), "mouse": Vector3(0.10,0.045,0.13)}
 var device_type: String
+const Power := preload("res://scripts/device_power.gd")
 var screen_material: Material
+var video_host: Node
+var _display: StandardMaterial3D
 var device: Node3D
 var marker: Label3D
 var hit := CollisionShape3D.new()
@@ -22,8 +25,11 @@ func _ready() -> void:
 	set_process_input(false)
 	add_to_group("receiver_ports" if device_type == "receiver" else "desk_slots")
 	device = Kit.model(device_type)
-	if screen_material:
-		device.get_node("Screen").material_override = screen_material
+	if device_type=="monitor":
+		_display = StandardMaterial3D.new()
+		_display.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		device.get_node("Screen").material_override = _display
+		refresh_video()
 	add_child(device)
 	marker = Kit._tag(self,Kit.ITEMS[device_type],0,1,0,9,Kit.WHITE)
 	if device_type == "receiver":
@@ -34,6 +40,11 @@ func _ready() -> void:
 	add_child(hit)
 	hit.shape = BoxShape3D.new()
 	_set_occupied(true)
+
+func refresh_video() -> void:
+	var signal_ok := Power.live(self) and Power.ready(video_host)
+	_display.albedo_color = Color.WHITE if signal_ok else Color("060b10")
+	_display.albedo_texture = video_host.get_meta("video_source",preload("res://assets/textures/screen_term.png")) if signal_ok else null
 
 func _set_occupied(value: bool) -> void:
 	device.visible = value

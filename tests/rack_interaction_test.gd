@@ -69,6 +69,8 @@ func run():
 	check(Power.live(server) and not Power.online(server) and leds.get_node("PowerLED").material_override.albedo_color==Power.AMBER,"UPS provides standby power")
 	body.interact(player)
 	check(Power.online(server) and leds.get_node("RunLED").material_override.albedo_color==Power.GREEN,"Start using power button")
+	check(not Power.ready(server) and peer.get_meta("links").is_empty(),"No link during POST")
+	await create_timer(2.6).timeout
 	check(leds.get_node("LinkLED").material_override.albedo_color!=Power.OFF and peer.get_meta("links").size()==1,"Server link")
 
 	var ports = kvm.get_node("Chassis/Ports")

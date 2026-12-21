@@ -1,6 +1,7 @@
 extends "res://scripts/server_unit.gd"
 ## Shares the bench, part handling, paste, lid and screw lifecycle with rack units.
 const PC := Hardware.PC
+const PC_BUTTON := Vector3(-0.151,0.130,0.209)
 const NAMES := {"motherboard":"Płyta główna","cpu":"Procesor","cooler":"Chłodzenie CPU",
 	"graphics":"PCIe ×16","psu0":"Zasilacz","sata":"SSD 2,5″",
 	"nvme":"M.2 NVMe","nic":"PCIe ×1 · LAN / Wi-Fi", "usb0":"USB-A tył 1", "usb1":"USB-A tył 2",
@@ -11,6 +12,7 @@ var station_keys: Node3D
 
 func build(type := "pc_mesh") -> void:
 	case_id = type
+	set_meta("running",false)
 	spec = PC.CASES[type]
 	height = 0.19
 	PcModel.chassis(self, type)
@@ -218,14 +220,45 @@ func target_label(id: String) -> String:
 		return "Wentylator %d" % (id.to_int() + 1)
 	return "RAM %d" % (id.to_int() + 1) if id.begins_with("ram") else NAMES.get(id, id)
 
+func refresh_status() -> void:
+	var led := get_node("Front/PowerLED") as MeshInstance3D
+	var tint := Power.OFF
+	if Power.live(self):
+		tint = Power.GREEN if post_passed() else Power.AMBER
+		if phase==Phase.TEST:
+			tint = Color("42bfff")
+		elif phase==Phase.RETRY:
+			tint = Color("ff5948")
+	led.material_override.albedo_color = tint
+
+func _over_button() -> bool:
+	var game := _game()
+	if not game or not game.player or game.held_device!="":
+		return false
+	var ray: RayCast3D = game.player.ray
+	var start := to_local(ray.global_position)
+	if start.z<=PC_BUTTON.z:
+		return false
+	var hit = Plane(Vector3.BACK,PC_BUTTON.z).intersects_segment(start,to_local(ray.to_global(ray.target_position)))
+	return hit!=null and hit.distance_to(PC_BUTTON)<0.016
+
 func part_prompt(part: Node) -> String:
 	if _loose_context:
-		return "[E] Weź " + spec.label if _held_type()=="" else "Najpierw odłóż sprzęt [Q]"
+		if _over_button():
+			return "[E] Zasilanie PC  |  "+power_status()
+		if _held_type()!="":
+			return "Najpierw odłóż sprzęt [Q]"
+		var action := "[E] Weź" if get_meta("wired",0)==0 else "Podłączone przewody"
+		return "%s · %s  |  %s  |  [T] Złącza i zasilanie" % [spec.label,power_status(),action]
 	if _held_type() != "" and _on_service_bench():
 		return get_parent().get_prompt()
 	return "[E] Serwisuj komputer    |    [R] Zabierz komputer"
 
 func part_interact(part: Node, actor: Node) -> void:
+	if _loose_context and _over_button():
+		var error := press_power()
+		_game()._message(error if error!="" else power_status())
+		return
 	if _loose_context and get_meta("wired",0)>0:
 		_game()._message("Najpierw odepnij przewody [T]")
 		return

@@ -8,6 +8,12 @@ const R2_CENTER_Y := -0.03
 const Power := preload("res://scripts/device_power.gd")
 const POWER_BUTTON := Vector3(-0.216, R2_CENTER_Y+0.030, 0.323)
 const MachineAudio := preload("res://scripts/machine_audio.gd")
+const Post := preload("res://scripts/post_codes.gd")
+enum Phase { OFF, TEST, READY, RETRY }
+signal boot_changed
+var phase := Phase.OFF
+var last_code := ""
+var _cycle: Tween
 var _audio: MachineAudio
 var case_id := "server"
 var height := 0.0875
@@ -438,17 +444,62 @@ func _build_controls() -> void:
 		Power.indicator(lamp)
 		lamp.name = ["PowerLED","RunLED","LinkLED"][i]
 
-func sync_audio() -> void:
-	var enabled := Power.online(self)
-	if not _audio and enabled:
+func post_passed() -> bool:
+	return phase==Phase.READY
+
+func sync_power() -> void:
+	if not Power.online(self):
+		if phase!=Phase.OFF:
+			if _cycle and _cycle.is_valid():
+				_cycle.kill()
+			_audio.set_running(false)
+			phase = Phase.OFF
+			last_code = ""
+			boot_changed.emit()
+		return
+	if phase==Phase.OFF:
+		_start_post()
+
+func _start_post() -> void:
+	if not _audio:
 		_audio = MachineAudio.new()
 		_audio.name = "MachineAudio"
 		add_child(_audio)
-	if _audio:
-		_audio.set_running(enabled)
+	phase = Phase.TEST
+	last_code = ""
+	_audio.set_running(true)
+	_cycle = create_tween()
+	_cycle.tween_interval(1.05 if case_id in Hardware.PC.CASES else 2.0)
+	_cycle.tween_callback(_check_post)
+	boot_changed.emit()
+
+func _check_post() -> void:
+	var result := Post.check(self)
+	last_code = Post.code(self,result)
+	var duration := _audio.beep(last_code)
+	_cycle = create_tween()
+	_cycle.tween_interval(duration)
+	_cycle.tween_callback(_finish_post.bind(result==Post.Result.OK))
+	boot_changed.emit()
+
+func _finish_post(passed: bool) -> void:
+	phase = Phase.READY if passed else Phase.RETRY
+	if not passed:
+		_audio.set_running(false)
+		_cycle = create_tween()
+		_cycle.tween_interval(1.6)
+		_cycle.tween_callback(_restart)
+	Power.refresh(_game().field.occupied)
+	boot_changed.emit()
+
+func _restart() -> void:
+	# Leave the power request latched during the pause. A button press or
+	# complete loss of input cancels the timer in sync_power().
+	phase = Phase.OFF
+	Power.refresh(_game().field.occupied)
 
 func refresh_status() -> void:
-	var running := Power.online(self)
+	var running := Power.online(self) and phase!=Phase.RETRY
 	var strip := get_node("FrontControls")
 	strip.get_node("PowerLED").material_override.albedo_color = Power.AMBER if Power.live(self) else Power.OFF
 	strip.get_node("RunLED").material_override.albedo_color = Power.GREEN if running else Power.OFF
@@ -458,7 +509,11 @@ func refresh_status() -> void:
 func power_status() -> String:
 	if not Power.live(self):
 		return "Brak zasilania"
-	return "Pracuje" if Power.online(self) else "Czuwanie"
+	match phase:
+		Phase.TEST: return "Test POST"
+		Phase.RETRY: return "Błąd POST • restart"
+		Phase.READY: return "POST OK • pracuje"
+	return "Czuwanie"
 
 func press_power() -> String:
 	if not Power.live(self):

@@ -144,7 +144,10 @@ static func chassis(p: Node3D, id: String) -> void:
 		if x==65:
 			preload("res://scripts/device_power.gd").indicator(rim,accent)
 		_disc(face, x, 151, 12, 9 if x == 65 else 3.5, 2, INK).rotation.x = PI / 2
-	_box(face, 65, 155, 14, 2, 8, 1, WHITE)
+	for i in 23:
+		var angle := 0.62+i*(TAU-1.24)/22
+		_box(face,65+sin(angle)*5,151+cos(angle)*5,13.4,1.35,1.25,0.5,WHITE).rotation.z = -angle
+	_box(face,65,154,13.4,1.5,6.6,0.5,WHITE)
 
 static func panel(p: Node3D, id: String) -> void:
 	var paint := _paint(id)

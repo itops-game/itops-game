@@ -20,6 +20,9 @@ static func live(unit: Node) -> bool:
 static func online(unit: Node) -> bool:
 	return is_instance_valid(unit) and live(unit) and unit.get_meta("running",true)
 
+static func ready(unit: Node) -> bool:
+	return online(unit) and (not unit.has_method("post_passed") or unit.post_passed())
+
 static func toggle(unit: Node, occupied: Dictionary) -> void:
 	var enabled: bool = not unit.get_meta("switch_on")
 	unit.set_meta("switch_on",enabled)
@@ -84,10 +87,12 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 			queue.append(unit)
 	_propagate(queue,outputs)
 	for unit in devices:
-		if unit.has_meta("running") and not live(unit):
-			unit.set_meta("running",false)
+		if unit.has_method("sync_power"):
+			if not live(unit):
+				unit.set_meta("running",false)
+			unit.sync_power()
 	for ends in ethernet:
-		if online(ends[0].unit) and online(ends[1].unit):
+		if ready(ends[0].unit) and ready(ends[1].unit):
 			for i in 2:
 				if _poe(ends[i],ends[1-i]):
 					ends[i].unit.get_meta("poe_ports")[ends[i].id] = true
@@ -134,8 +139,8 @@ static func _update_lights(unit: Node) -> void:
 	var bulb := unit.find_child("PowerLED",true,false) as MeshInstance3D
 	if bulb:
 		bulb.material_override.albedo_color = bulb.get_meta("on_color") if powered else OFF
-	if unit.has_method("sync_audio"):
-		unit.sync_audio()
+	if unit.get("device_type")=="monitor" and unit.has_method("refresh_video"):
+		unit.refresh_video()
 	if unit.has_meta("running"):
 		unit.refresh_status()
 	var chassis := unit.get_node_or_null("Chassis")

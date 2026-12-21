@@ -148,6 +148,14 @@ Na wyświetlaczu UPS-a **AC** oznacza pracę z sieci i ładowanie, a **BAT** pra
 
 ![Tył UPS-a Voltera V60 z trzema podłączonymi przewodami i wolnym wyjściem C13 pod napięciem](docs/pc/ups-output.jpg)
 
+### Włączanie komputera
+
+Podłącz zasilacz PC do prądu. Przyciskiem na przednim panelu włączysz i wyłączysz każdy komputer Deltor, Havron i Aeris. Wyceluj w przycisk i naciśnij **E** albo z pustą ręką naciśnij **T** na komputerze i kliknij przycisk w zbliżeniu. **F** przełącza między przodem i tyłem.
+
+Kolor pierścienia wskazuje stan komputera. Pomarańczowy oznacza czuwanie, niebieski test POST, zielony udany rozruch, a czerwony przerwę przed kolejną próbą. Na panelu zobaczysz też model płyty i sekwencję sygnałów.
+
+![Panel komputera Havron po udanym teście POST](docs/pc/pc-power.jpg)
+
 ### Włączanie serwera
 
 1. Zamontuj przynajmniej jeden zasilacz i podłącz go do prądu. **Pomarańczowa** dioda potwierdza, że do serwera dociera napięcie.
@@ -159,19 +167,34 @@ Na wyświetlaczu UPS-a **AC** oznacza pracę z sieci i ładowanie, a **BAT** pra
 
 ### Dźwięki urządzeń i sygnały POST
 
-Po włączeniu serwera wentylatory rozpędzają się, po czym w ciągu około sześciu sekund przechodzą na niższe obroty. Każda maszyna ma osobne źródło dźwięku 3D. Przy kilku pracujących serwerach robi się głośniej, a po odejściu od szafy szum słabnie. Komputer biurowy uruchamia się automatycznie po podłączeniu do prądu i pracuje ciszej. Przełączenie na drugi zasilacz lub zasilanie bateryjne bez przerwy w dopływie prądu nie powtarza rozruchu.
+Po włączeniu serwera wentylatory rozpędzają się, po czym w ciągu około sześciu sekund przechodzą na niższe obroty. Każda maszyna ma osobne źródło dźwięku 3D. Przy kilku pracujących serwerach robi się głośniej, a po odejściu od szafy szum słabnie. Komputer biurowy pracuje ciszej. Przełączenie na drugi zasilacz lub zasilanie bateryjne bez przerwy w dopływie prądu nie powtarza rozruchu.
 
-[Odsłuchaj próbkę MP3](docs/pc/audio-demo.mp3) z jednym serwerem, czterema serwerami, komputerem i pięcioma kodami POST w kolejności z tabeli. Nagranie jest podgłośnione dla łatwiejszego porównania.
+Po włączeniu komputer lub serwer sprawdza obecność płyty, głównego procesora, chłodzenia dla każdego zamontowanego procesora i minimum jednego modułu RAM. Po pierwszym wykrytym błędzie urządzenie wydaje sygnał, wyłącza wentylatory i po 1,6 s zaczyna test od nowa. **Przycisk zasilania zatrzymuje ponowne próby**, także podczas przerwy. W celu naprawy odepnij przewody i zabierz sprzęt na stół roboczy.
 
-| Sygnał | Znaczenie w grze |
-|---|---|
-| `·` | Podstawowe podzespoły są na miejscu |
-| `—` | Brak płyty głównej |
-| `— ·` | Brak głównego procesora |
-| `· ·` | Brak chłodzenia zamontowanego procesora |
-| `— · ·` | Brak pamięci RAM |
+Po udanym POST uaktywniają się LAN i wyjścia obrazu. Podłącz monitor do prądu i połącz go z komputerem lub serwerem przez HDMI albo VGA. Możesz również użyć zasilanej konsoli KVM. Ekran wyświetla przykładowy obraz pulpitu lub terminala. Gra nie uruchamia pełnego systemu operacyjnego.
 
-Długi sygnał trwa trzy razy dłużej od krótkiego. To uproszczone kody na potrzeby gry. Wskazują pierwszy wykryty brak przy rozruchu, bez blokowania zasilania czy symulowania pełnego BIOS-u.
+![Obraz na monitorze po zakończeniu testu](docs/pc/pc-monitor.jpg)
+
+### Poradnik POST w grze
+
+W magazynie na stole serwisowym po lewej stronie śrubokręta leży granatowa książka **POST**. Zabierz ją klawiszem **E**. Nie zajmuje ręki. Wyceluj w komputer lub serwer i naciśnij **B**, aby od razu otworzyć stronę jego płyty. Możesz też wybrać rodzinę z lewej strony, kółkiem myszy albo strzałkami. Kliknij wiersz lub naciśnij **1–5**, aby odsłuchać kod. **Spacja** powtarza dźwięk. **B** lub **Esc** zamyka książkę.
+
+![Poradnik obok śrubokręta na stole](docs/pc/post-book.jpg)
+
+![Spis płyt i kody z możliwością odsłuchu](docs/pc/post-guide.jpg)
+
+Kod zależy od płyty głównej. W komputerach OEM decyduje marka płyty Deltor lub Havron. Kropka oznacza krótki ton, kreska długi. Bez płyty głośnik obudowy zawsze wydaje jeden długi ton. To kody opracowane na potrzeby gry.
+
+| Rodzina | Modele płyt | POST OK | Brak CPU | Brak chłodzenia | Brak RAM |
+|---|---|---|---|---|---|
+| Serwer Velqiron | VX-4E, VQ-2D | `·` | `— ·` | `· ·` | `— · ·` |
+| Serwer Orvexa | OR-4S, OX-2D | `· ·` | `— —` | `— · ·` | `· —` |
+| PC OEM Deltor | DV4, DV5 | `·` | `· · —` | `· · ·` | `— —` |
+| PC OEM Havron | HO4, HO5 | `· ·` | `· —` | `— — ·` | `· · ·` |
+| PC ATX Velqiron | VL4, VL5 | `·` | `· · ·` | `— —` | `· · —` |
+| PC ATX Orvexa | OM4, OM5 | `· ·` | `— · ·` | `· — ·` | `— ·` |
+
+[Próbka MP3](docs/pc/audio-demo.mp3) zawiera dźwięki jednego serwera, czterech serwerów, komputera i pięć kodów serwera Velqiron. Nagranie jest podgłośnione dla łatwiejszego porównania.
 
 ### Konsole KVM i dostęp od tyłu szafy
 
@@ -185,7 +208,7 @@ Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z
 
 1. Stań z boku toru wysuwania, wyceluj w przód szafy i naciśnij **F**. Szafa stojąca wyjedzie na kółkach, a wisząca wysunie się na prowadnicach. Jeśli szafa naprzeciwko jest wysunięta, najpierw ją dosuń.
 2. Podejdź od tyłu. Klawiszem **E** zdejmij tylny panel, a **Q** odłóż go na podłogę.
-3. Naciśnij **T** i podłącz zasilanie do wejścia **C14** konsoli. Bez prądu można wysunąć i złożyć szufladę, ale ekran, wybór kanału i test USB pozostają wyłączone. Aby zobaczyć obraz, podłącz też zasilanie komputera lub włącz serwer. Doprowadź VGA i USB-A–USB-B z tego samego komputera do gniazd o tym samym numerze. Możesz też skorzystać ze skrótu bez kabli na wolnym kanale. Wyceluj w ponumerowaną parę gniazd. **E** przełącza między dostępnymi serwerami z tej szafy, komputerami biurowymi i pustym kanałem. Zmiana komputera rozłącza oba wtyki. **F** podłącza lub odłącza VGA, **R** robi to samo z USB-B. Gra symuluje połączenia i pokazuje wtyki przy konsoli. Przewodów między pomieszczeniami nie trzeba prowadzić.
+3. Naciśnij **T** i podłącz zasilanie do wejścia **C14** konsoli. Bez prądu można wysunąć i złożyć szufladę, ale ekran, wybór kanału i test USB pozostają wyłączone. Włącz komputer lub serwer i poczekaj na pomyślny POST. Doprowadź VGA i USB-A–USB-B z tego samego komputera do gniazd o tym samym numerze. Możesz też skorzystać ze skrótu bez kabli na wolnym kanale. Wyceluj w ponumerowaną parę gniazd. **E** przełącza między dostępnymi serwerami z tej szafy, komputerami biurowymi i pustym kanałem. Zmiana komputera rozłącza oba wtyki. **F** podłącza lub odłącza VGA, **R** robi to samo z USB-B. Gra symuluje połączenia i pokazuje wtyki przy konsoli. Przewodów między pomieszczeniami nie trzeba prowadzić.
 4. Podnieś panel klawiszem **E** i naciśnij **E** na jego szafie. Wróć przed szafę i użyj **F**, żeby dosunąć ją do ściany.
 5. Otwórz drzwi. **E** na konsoli wysuwa szufladę i podnosi ekran. Wyceluj w numer i naciśnij **E** albo użyj **F** i **R**, żeby przejść do następnego lub poprzedniego kanału. Aktywny przycisk i dioda świecą na turkusowo.
 6. VGA daje obraz z biurowego monitora lub przykładowy ekran terminala serwera. Po podłączeniu obu wtyków **E** na klawiaturze rozpoczyna test myszy i klawiszy. **Esc** kończy test. **E** na ekranie składa konsolę i odblokowuje drzwi.

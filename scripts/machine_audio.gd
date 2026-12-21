@@ -18,7 +18,7 @@ var _idle_level: float
 var running := false
 
 func _ready() -> void:
-	_pc = not get_parent().has_meta("running")
+	_pc = get_parent().case_id in get_parent().Hardware.PC.CASES
 	# Let a row of machines build up naturally but soften loud group starts.
 	if AudioServer.get_bus_index(BUS)<0:
 		AudioServer.add_bus()
@@ -67,24 +67,11 @@ func set_running(enabled: bool) -> void:
 	idle.play(randf_range(0.0,idle.stream.get_length()))
 	_sequence = create_tween().set_parallel(true)
 	_sequence.tween_property(idle,"volume_db",_idle_level,1.6 if _pc else 2.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	_sequence.tween_callback(_beep).set_delay(1.05 if _pc else 2.0)
 
-func _beep() -> void:
-	post.stream = _signal_clip(post_code(get_parent()))
+func beep(code: String) -> float:
+	post.stream = _signal_clip(code)
 	post.play()
-
-# These are in-game speaker codes, independent of BIOS vendors.
-static func post_code(unit: Node) -> String:
-	if not unit._occupied("motherboard"):
-		return "-"
-	if not unit._occupied("cpu"):
-		return "-."
-	if not unit._occupied("cooler") or (unit._slots.has("cpu2") and unit._occupied("cpu2") and not unit._occupied("cooler2")):
-		return ".."
-	for slot in unit._slots:
-		if slot.begins_with("ram") and unit._occupied(slot):
-			return "."
-	return "-.."
+	return post.stream.get_length()
 
 static func _signal_clip(code: String) -> AudioStreamWAV:
 	if _codes.has(code):
