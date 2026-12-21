@@ -177,22 +177,28 @@ Po udanym POST uaktywniają się LAN i wyjścia obrazu. Podłącz monitor do pr�
 
 ### Poradnik POST w grze
 
-W magazynie na stole serwisowym po lewej stronie śrubokręta leży granatowa książka **POST**. Zabierz ją klawiszem **E**. Nie zajmuje ręki. Wyceluj w komputer lub serwer i naciśnij **B**, aby od razu otworzyć stronę jego płyty. Możesz też wybrać rodzinę z lewej strony, kółkiem myszy albo strzałkami. Kliknij wiersz lub naciśnij **1–5**, aby odsłuchać kod. **Spacja** powtarza dźwięk. **B** lub **Esc** zamyka książkę.
+W magazynie znajdź szufladę z pomarańczową etykietą **POST** pod środkiem stołu roboczego. Stań o krok od stołu, wyceluj w uchwyt i naciśnij **E**. Następnie wyceluj w książkę i ponownie naciśnij **E**. Poradnik otworzy się i zostanie przy Tobie, nie zajmując ręki. Szufladę zamkniesz klawiszem **E**, celując w jej front.
 
-![Poradnik obok śrubokręta na stole](docs/pc/post-book.jpg)
+![Szuflada POST pod blatem](docs/pc/post-drawer.jpg)
+
+![Poradnik w wysuniętej szufladzie](docs/pc/post-book.jpg)
+
+Wyceluj w komputer lub serwer i naciśnij **B**, aby od razu otworzyć stronę jego płyty. Możesz też wybrać rodzinę z lewej strony, kółkiem myszy albo strzałkami. Kliknij wiersz lub naciśnij **1–5**, aby odsłuchać kod. **Spacja** powtarza dźwięk. **B** lub **Esc** zamyka książkę.
 
 ![Spis płyt i kody z możliwością odsłuchu](docs/pc/post-guide.jpg)
 
-Kod zależy od płyty głównej. W komputerach OEM decyduje marka płyty Deltor lub Havron. Kropka oznacza krótki ton, kreska długi. Bez płyty głośnik obudowy zawsze wydaje jeden długi ton. To kody opracowane na potrzeby gry.
+Kod zależy od płyty głównej. Płyty OEM nadają cztery tony. **Deltor** zaczyna od dwóch krótkich tonów, a **Havron** od długiego i krótkiego. Ostatnie dwa tony wskazują wynik testu. Kropka oznacza krótki ton, kreska długi. Bez płyty głośnik obudowy zawsze wydaje jeden długi ton. To kody opracowane na potrzeby gry.
 
 | Rodzina | Modele płyt | POST OK | Brak CPU | Brak chłodzenia | Brak RAM |
 |---|---|---|---|---|---|
 | Serwer Velqiron | VX-4E, VQ-2D | `·` | `— ·` | `· ·` | `— · ·` |
 | Serwer Orvexa | OR-4S, OX-2D | `· ·` | `— —` | `— · ·` | `· —` |
-| PC OEM Deltor | DV4, DV5 | `·` | `· · —` | `· · ·` | `— —` |
-| PC OEM Havron | HO4, HO5 | `· ·` | `· —` | `— — ·` | `· · ·` |
+| PC OEM Deltor | DV4, DV5 | `· · · ·` | `· · — ·` | `· · — —` | `· · · —` |
+| PC OEM Havron | HO4, HO5 | `— · · ·` | `— · — ·` | `— · — —` | `— · · —` |
 | PC ATX Velqiron | VL4, VL5 | `·` | `· · ·` | `— —` | `· · —` |
 | PC ATX Orvexa | OM4, OM5 | `· ·` | `— · ·` | `· — ·` | `— ·` |
+
+[Posłuchaj kodów OEM w MP3](docs/pc/post-oem.mp3). Najpierw usłyszysz Havron, a od 8,6 s Deltor. Dla każdej marki kolejność jest taka sama jak w tabeli. Po sygnale udanego rozruchu usłyszysz kolejno kody braku procesora, chłodzenia i pamięci RAM.
 
 [Próbka MP3](docs/pc/audio-demo.mp3) zawiera dźwięki jednego serwera, czterech serwerów, komputera i pięć kodów serwera Velqiron. Nagranie jest podgłośnione dla łatwiejszego porównania.
 

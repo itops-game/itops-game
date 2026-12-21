@@ -11,7 +11,7 @@ var _hud: CanvasLayer
 
 func _ready() -> void:
 	name = "PostBook"
-	collision_layer = 1
+	collision_layer = 0
 	collision_mask = 0
 	var col := CollisionShape3D.new()
 	col.shape = BoxShape3D.new()
@@ -40,6 +40,8 @@ func get_prompt() -> String:
 	return "[E] Weź poradnik POST   |   [B] Czytaj"
 
 func interact(_actor: Node) -> void:
+	if taken or not collision_layer:
+		return
 	taken = true
 	hide()
 	collision_layer = 0
@@ -59,7 +61,7 @@ func _input(event: InputEvent) -> void:
 				page = match_index
 		_open()
 	else:
-		game._message("Weź poradnik POST ze stołu w magazynie, obok śrubokręta [E]")
+		game._message("[E] Wysuń szufladę POST pod blatem stołu w magazynie i weź książkę")
 	get_viewport().set_input_as_handled()
 
 func _open() -> void:

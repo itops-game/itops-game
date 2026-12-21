@@ -122,7 +122,11 @@ func _draw() -> void:
 	var profile: Dictionary = Post.PROFILES[page]
 	_text(633,106,"KODY DŹWIĘKOWE    /    %02d" % (page+1),14,TEAL,true)
 	_text(631,149,profile.brand+"   /   "+profile.type,29,INK,true)
-	_text(634,177,"Kliknij wiersz, żeby odsłuchać sygnał.",16,MUTED)
+	if profile.type=="PC OEM":
+		var prefix := Post.marks(profile.codes[Post.Result.OK].left(2))
+		_text(634,177,"Pierwsze dwa tony ( %s ) oznaczają markę." % prefix,16,MUTED)
+	else:
+		_text(634,177,"Kliknij wiersz, żeby odsłuchać sygnał.",16,MUTED)
 	for i in Post.LABELS.size():
 		var y := _code(i).position.y
 		var active := row==i and speaker.playing
@@ -132,17 +136,17 @@ func _draw() -> void:
 		_text(639,y+36,str(i+1),15,MUTED)
 		var x := 661
 		for mark in profile.codes[i]:
-			var width := 21 if mark=="-" else 7
+			var width := 18 if mark=="-" else 6
 			_box(x,y+26,width,9,tint)
-			x += width+6
+			x += width+5
 		_text(749,y+26,Post.LABELS[i],17,INK,true)
 		_text(749,y+48,Post.ACTIONS[i],14,MUTED)
 		draw_circle(Vector2(1082,y+31),15,TEAL if active else INK)
 		draw_colored_polygon(PackedVector2Array([Vector2(1079,y+25),Vector2(1079,y+37),Vector2(1088,y+31)]),PAPER)
 		_box(632,y+65,471,1,RULE)
-	_box(635,550,7,9,ORANGE)
+	_box(635,550,6,9,ORANGE)
 	_text(651,560,"krótki",15,MUTED)
-	_box(721,550,21,9,ORANGE)
+	_box(721,550,18,9,ORANGE)
 	_text(753,560,"długi",15,MUTED)
 	_text(857,560,"Błąd powoduje restart.",15,TEAL,true)
 	_text(137,642,"←  →   Zmień płytę          1–5   Odsłuchaj kod          Spacja   Powtórz          B   Schowaj poradnik",17,PAPER)

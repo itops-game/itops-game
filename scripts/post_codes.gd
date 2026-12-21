@@ -12,11 +12,13 @@ const ACTIONS := [
 	"Zamontuj płytę na stole serwisowym."
 ]
 # With no board installed the case speaker gives the same long tone on all units.
+# Four tones identify OEM boards. The first pair identifies the brand,
+# the second pair identifies the result. The case-only tone is independent.
 const PROFILES := [
 	{"type":"Serwer","brand":"Velqiron","boards":["motherboard_v4","motherboard"],"codes":[".","-.","..","-..","-"]},
 	{"type":"Serwer","brand":"Orvexa","boards":["motherboard_o4","motherboard_amd"],"codes":["..","--","-..",".-","-"]},
-	{"type":"PC OEM","brand":"Deltor","boards":["dt_board4","dt_board5"],"codes":[".","..-","...","--","-"]},
-	{"type":"PC OEM","brand":"Havron","boards":["hv_board4","hv_board5"],"codes":["..",".-","--.","...","-"]},
+	{"type":"PC OEM","brand":"Deltor","boards":["dt_board4","dt_board5"],"codes":["....","..-.","..--","...-","-"]},
+	{"type":"PC OEM","brand":"Havron","boards":["hv_board4","hv_board5"],"codes":["-...","-.-.","-.--","-..-","-"]},
 	{"type":"PC ATX","brand":"Velqiron","boards":["pc_v4","pc_v5"],"codes":[".","...","--","..-","-"]},
 	{"type":"PC ATX","brand":"Orvexa","boards":["pc_o4","pc_o5"],"codes":["..","-..",".-.","-.","-"]}
 ]

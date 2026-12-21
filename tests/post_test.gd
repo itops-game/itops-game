@@ -9,10 +9,18 @@ func key_event(code: Key) -> InputEventKey:
 	return key
 
 func check_guide(rack):
-	var book = game._service_bench.get_node("PostBook")
-	var spot: Vector3 = book.global_position
-	var body = aim(spot+Vector3(0,0.64,0.56),spot)
-	check(body==book,"Pick up the manual from the bench")
+	var drawer = game._service_bench.get_node("PostDrawer")
+	var book = drawer.book
+	var front: Vector3 = drawer.global_position
+	var eye := front+Vector3(0,0.87,1.05)
+	check(aim(eye,front)==drawer,"Select the closed drawer from standing height")
+	book.interact(player)
+	check(not book.taken and not book.visible and not book.collision_layer,"Manual locked inside")
+	drawer.interact(player)
+	check(not book.collision_layer,"Cannot collect while opening")
+	await create_timer(0.55).timeout
+	var body = aim(eye,book.global_position)
+	check(body==book and book.visible,"Pick up the manual from the open drawer")
 	body.interact(player)
 	check(book.taken and book.reader and player.input_locked,"Book opens")
 	var boards := []
@@ -24,6 +32,10 @@ func check_guide(rack):
 			var pattern: String = profile.codes[j]
 			check(not codes.has(pattern),"Unique code per fault")
 			codes[pattern] = true
+			if profile.type=="PC OEM" and j!=Post.Result.BOARD:
+				for other in Post.PROFILES:
+					if other!=profile:
+						check(not pattern in other.codes,"Distinct OEM POST "+profile.brand+" "+pattern)
 			book.reader._play(j)
 			check(book.reader.speaker.stream==Sound._signal_clip(pattern),"Book and firmware use the same sound")
 		var probe = rack.DeviceFactory.make("server" if profile.type=="Serwer" else "pc_mesh")
@@ -46,9 +58,26 @@ func check_guide(rack):
 		for id in parts:
 			if parts[id].kind=="motherboard":
 				check(id in boards,"Missing from book "+id)
+	for id in ["dt_board4","dt_board5","hv_board4","hv_board5"]:
+		var oem: Dictionary = Post.PROFILES[Post.profile(id)]
+		var deltor: bool = id.begins_with("dt")
+		check(oem.brand==("Deltor" if deltor else "Havron"),"Correct OEM page "+id)
+		for j in Post.Result.BOARD:
+			check(oem.codes[j].begins_with(".." if deltor else "-."),"Brand prefix "+id)
 	check(boards.size()==12 and Post.PROFILES.size()==6,"All platforms")
 	book.reader._input(key_event(KEY_ESCAPE))
 	check(not book.reader and not player.input_locked,"Return from book")
+	player.input_locked = true
+	check(aim(eye,drawer.global_position)==drawer,"Aim at drawer to close")
+	drawer.interact(player)
+	await create_timer(0.55).timeout
+	check(drawer.global_position.is_equal_approx(front),"Drawer returned to cabinet")
+	drawer.interact(player)
+	await create_timer(0.55).timeout
+	check(drawer.opened and not book.visible and not book.collision_layer,"No duplicate manual")
+	drawer.interact(player)
+	await create_timer(0.55).timeout
+	player.input_locked = false
 	look_at_u(rack,22)
 	book._input(key_event(KEY_B))
 	check(book.reader.page==0,"Automatically open the aimed machine's page")
@@ -95,7 +124,7 @@ func run():
 	pair("vga",jack(server,"VGA OUT"),jack(kvm,"VGA IN"))
 	pair("hdmi",jack(pc,"HDMI OUT"),jack(monitor,"HDMI IN"))
 	await create_timer(0.7).timeout
-	check_guide(rack)
+	await check_guide(rack)
 	check(not Power.online(pc) and not lcd.albedo_texture,"No automatic boot")
 	var btn: Vector3 = pc.to_global(pc.PC_BUTTON)
 	var hit = aim(btn+pc.global_basis.z*0.63,btn)
@@ -104,7 +133,7 @@ func run():
 	server.press_power()
 	check(Power.online(pc) and not Power.ready(pc) and not lcd.albedo_texture,"PC performing POST")
 	await wait_phase(pc,pc.Phase.RETRY)
-	check(pc.phase==pc.Phase.RETRY and pc.last_code=="..." and not pc._audio.running,"OEM RAM failure and restart delay")
+	check(pc.phase==pc.Phase.RETRY and pc.last_code=="-..-" and not pc._audio.running,"OEM RAM failure and restart delay")
 	await wait_phase(server,server.Phase.RETRY)
 	check(server.phase==server.Phase.RETRY and server.last_code=="-.." and not server._audio.running,"Server RAM failure with different code")
 	check(not lcd.albedo_texture and not video.albedo_texture,"No video on failed POST")

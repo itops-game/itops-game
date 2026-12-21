@@ -192,7 +192,7 @@ func _check_ports(game: Node, rack: Node, slot: int) -> void:
 	var host = ports._sources()[0]
 	var host_feed = _plug_power(game,host)
 	host.press_power()
-	await create_timer(1.9).timeout
+	await create_timer(2.6).timeout
 	for i in 32:
 		var pair = ports.get_child(i)
 		for jack in ["VGA","USB_B"]:

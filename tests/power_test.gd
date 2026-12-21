@@ -122,7 +122,7 @@ func run():
 	pair("patch6a",b,jack(tower,"RJ45"))
 	check(Power.live(tower) and not Power.online(tower) and not peer.get_meta("links").has(b.id),"PC in standby")
 	tower.press_power()
-	await create_timer(1.9).timeout
+	await create_timer(2.6).timeout
 	check(peer.get_meta("links").has(b.id) and tower.find_child("PowerLED",true,false).material_override.albedo_color!=Power.OFF,"PC link and power")
 	disconnect_lead(jack(tower,"C14"))
 	check(peer.get_meta("links").is_empty(),"PC lost power")

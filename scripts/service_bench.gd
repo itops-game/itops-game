@@ -24,9 +24,9 @@ func _ready() -> void:
 	# In front of the lid mat, outside the server and component grid.
 	tools.position = Vector3(0.77, 0.006, 0.411)
 	add_child(tools)
-	var book := preload("res://scripts/post_book.gd").new()
-	book.position = Vector3(0.385,0.006,0.365)
-	add_child(book)
+	var drawer := preload("res://scripts/post_drawer.gd").new()
+	drawer.position = Vector3(-0.35,-0.23,0.52)
+	add_child(drawer)
 	for i in Hardware.Kit.TOOLS.size():
 		var dock := preload("res://scripts/tool_dock.gd").new()
 		dock.device_type = Hardware.Kit.TOOLS[i]
@@ -70,7 +70,7 @@ func get_prompt() -> String:
 		return "[E] Serwisuj %s   |   [R] Zabierz ze stołu" % Hardware.label_of(placed_server.case_id)
 	if Hardware.is_unit(held):
 		return "[E] Połóż %s na stole roboczym" % Hardware.label_of(held)
-	return "Stół roboczy — połóż tu komputer, serwer lub części"
+	return "Stół roboczy — połóż tu komputer, serwer lub części  |  Szuflada POST pod blatem"
 
 func interact(_actor: Node) -> void:
 	var g = get_tree().get_first_node_in_group("game")
