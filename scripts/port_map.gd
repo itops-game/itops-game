@@ -67,7 +67,7 @@ static func _computer(unit: Node3D, ports: Array) -> void:
 			var y: float = -0.03+0.025*unit.deck_scale
 			_add(ports,"RJ45",Vector3(-0.108,y,-0.32))
 			_add(ports,"VGA OUT",Vector3(-0.006,y,-0.323))
-			_add(ports,"HDMI OUT",Vector3(0.091,y,-0.32))
+			_add(ports,"HDMI OUT",Vector3(0.091,y,-0.329))
 			for x in [-0.065,-0.043]:
 				for side in [-1,1]:
 					_add(ports,"USB-A",Vector3(x,y+side*0.006*unit.deck_scale,-0.32))

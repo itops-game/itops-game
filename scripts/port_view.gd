@@ -2,6 +2,13 @@ extends Control
 ## A straight-on inspection camera keeps the working face clear of walls and doors.
 const Ports := preload("res://scripts/port_map.gd")
 const Power := preload("res://scripts/device_power.gd")
+# Half-size of the clickable connector faces in metres. Zoom should enlarge
+# their hit areas together with the model.
+const JACK_HALF_SIZE := {
+	"C14": Vector3(0.013,0.009,0), "RJ45": Vector3(0.007,0.006,0),
+	"VGA OUT": Vector3(0.014,0.006,0), "HDMI OUT": Vector3(0.008,0.004,0),
+	"USB-A": Vector3(0.007,0.0035,0), "I/O": Vector3(0.010,0.011,0)
+}
 const MINT := Color("58f3cf")
 const AMBER := Color("ffc269")
 const TEXT := Color("e2eeff")
@@ -32,6 +39,10 @@ func begin(controller: Node, device: Node3D, available: Array, preferred: Vector
 		if not faces.has(p.normal):
 			faces[p.normal] = []
 		faces[p.normal].append(p)
+	# A bare chassis has a power button but no real sockets. Keep an
+	# inspection view of the back without adding a fake jack to PortMap.
+	if unit.has_meta("running") and not faces.has(Vector3.FORWARD):
+		faces[Vector3.FORWARD] = [{"kind":"EMPTY","unit":unit,"normal":Vector3.FORWARD,"pos":Vector3(0,unit.height*0.5-0.03,-0.32)}]
 	title = unit.get_meta("network_id",unit.get_meta("device_type",""))
 	if unit.has_method("set_loose_context"):
 		title = unit.case_id
@@ -134,6 +145,11 @@ func _focus() -> void:
 		if port.normal==p.normal:
 			extent = extent.expand(model.basis * port.pos)
 	var width := maxf(0.20, maxf(extent.size.x+0.086,(extent.size.y*1.70+0.05)*preview.size.aspect()))
+	if unit.has_meta("running") and p.normal==Vector3.FORWARD:
+		# Include the whole rear panel even with only one off-centre PSU.
+		extent = extent.expand(model.basis*Vector3(0.242,unit.height-0.03,-0.32))
+		extent = extent.expand(model.basis*Vector3(-0.242,-0.03,-0.32))
+		width = maxf(0.525,(extent.size.y*1.65+0.015)*preview.size.aspect())
 	var focus := extent.get_center().lerp(center,clampf((zoom-1.0)*1.6,0.0,1.0))
 	cam.position = focus + Vector3.BACK*0.52
 	cam.fov = rad_to_deg(2*atan(width/zoom/1.04/preview.size.aspect()))
@@ -150,15 +166,18 @@ func _pick(pos: Vector2) -> int:
 	var best := -1
 	var distance := 34.0
 	for i in ports.size():
-		if ports[i].normal != ports[selected].normal:
+		if ports[i].kind=="EMPTY" or ports[i].normal != ports[selected].normal:
 			continue
 		var center := _screen(i)
 		if ports[i].kind=="POWER":
 			if center.distance_to(pos)<=_button_radius(i):
 				return i
 			continue
-		if ports[i].kind=="I/O":
-			var corner := cam.unproject_position(model.transform*ports[i].pos+Vector3(0.010,0.011,0))
+		if ports[i].kind=="I/O" or (unit.has_meta("running") and JACK_HALF_SIZE.has(ports[i].kind)):
+			var half_size: Vector3 = JACK_HALF_SIZE[ports[i].kind]
+			if ports[i].kind=="USB-A":
+				half_size.y *= unit.deck_scale
+			var corner := cam.unproject_position(model.transform*ports[i].pos+half_size)
 			var half := (center-corner).abs()
 			if Rect2(center-half,2*half).has_point(pos):
 				return i
@@ -175,6 +194,8 @@ func _choose(i: int) -> void:
 
 func _apply(remove: bool) -> void:
 	var p: Dictionary = ports[selected]
+	if p.kind=="EMPTY":
+		return
 	if p.kind=="POWER":
 		if not remove:
 			notice = unit.press_power()
@@ -245,7 +266,7 @@ func _draw() -> void:
 	draw_texture_rect(preview.get_texture(),Rect2(Vector2.ZERO,size),false)
 	for i in ports.size():
 		var p: Dictionary = ports[i]
-		if p.normal!=ports[selected].normal:
+		if p.kind=="EMPTY" or p.normal!=ports[selected].normal:
 			continue
 		var pos := _screen(i)
 		var taken: bool = field.occupied.has(p.id) or p.get("accessory","")!=""
@@ -272,10 +293,13 @@ func _draw() -> void:
 	draw_rect(Rect2(0,0,size.x,81),Color("0a1220"))
 	draw_rect(Rect2(0,size.y-112,size.x,112),Color("0a1220"))
 	var jack: Dictionary = ports[selected]
-	var status := "zajęte" if field.occupied.has(jack.id) else "wolne"
+	var empty: bool = jack.kind=="EMPTY"
+	var status := "zajęte" if field.occupied.has(jack.get("id","")) else "wolne"
 	var lead: String = game.device_label(game.held_device) if game.held_device!="" else "Przegląd złączy"
 	var powered := Power.live(unit)
-	if jack.get("accessory","")!="":
+	if empty:
+		status = "Brak złączy"
+	elif jack.get("accessory","")!="":
 		status = Ports.Hardware.label_of(jack.accessory)
 	elif jack.kind=="POWER":
 		status = unit.power_status()
@@ -310,14 +334,23 @@ func _draw() -> void:
 		draw_rect(face_button,MINT,false,1)
 		var other: Vector3 = faces.keys()[1] if faces.keys()[0]==jack.normal else faces.keys()[0]
 		draw_string(ThemeDB.fallback_font,face_button.position+Vector2(0,22),"[F]  "+_face_name(other),HORIZONTAL_ALIGNMENT_CENTER,face_button.size.x,16,TEXT)
-	var caption: String = {"I/O":"Listwa","POWER":"Zasilanie serwera"}.get(jack.kind,jack.label)
+	var caption: String = {"I/O":"Listwa","POWER":"Zasilanie serwera","EMPTY":"Obudowa"}.get(jack.kind,jack.get("label",""))
 	_line("%s    •    %s" % [caption,status],size.y-80,22,MINT)
 	var hint := "Kliknij złącze lub wybierz strzałkami. Kółko myszy zmienia przybliżenie."
 	if jack.kind=="POWER":
 		hint = "Pomarańczowa • zasilanie      Zielona • praca      Niebieska • połączenie LAN"
+	elif empty:
+		hint = "Na stole zamontuj płytę główną (LAN, VGA, HDMI, USB) i zasilacz (C14)."
+	elif unit.has_meta("running"):
+		if not unit._occupied("motherboard"):
+			hint = "Aby podłączyć LAN, VGA, HDMI lub USB, zamontuj płytę główną na stole."
+		elif not ports.any(func(p): return p.kind=="C14"):
+			hint = "Aby podłączyć zasilanie C14, zamontuj zasilacz na stole."
 	_line(notice if notice!="" else hint,size.y-48,17,AMBER if notice!="" else TEXT)
 	var browse := "[PgUp / PgDn] Urządzenie      " if unit.get_parent().has_method("aimed_slot") else ""
 	var controls := "[E] Przełącz listwę" if jack.kind=="I/O" else "[E] Wepnij      [R] Odłącz"
 	if jack.kind=="POWER":
 		controls = "[E] Wyłącz serwer" if Power.online(unit) else "[E] Włącz serwer"
+	if empty:
+		controls = "[F] Przycisk zasilania"
 	_line(browse+controls+"      [Esc] Wróć",size.y-18,16,TEXT)

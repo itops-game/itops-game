@@ -7,6 +7,8 @@ const ModelLib := preload("res://scripts/model_library.gd")
 const R2_CENTER_Y := -0.03
 const Power := preload("res://scripts/device_power.gd")
 const POWER_BUTTON := Vector3(-0.216, R2_CENTER_Y+0.030, 0.323)
+const MachineAudio := preload("res://scripts/machine_audio.gd")
+var _audio: MachineAudio
 var case_id := "server"
 var height := 0.0875
 var deck_scale := 1.0
@@ -436,6 +438,15 @@ func _build_controls() -> void:
 		Power.indicator(lamp)
 		lamp.name = ["PowerLED","RunLED","LinkLED"][i]
 
+func sync_audio() -> void:
+	var enabled := Power.online(self)
+	if not _audio and enabled:
+		_audio = MachineAudio.new()
+		_audio.name = "MachineAudio"
+		add_child(_audio)
+	if _audio:
+		_audio.set_running(enabled)
+
 func refresh_status() -> void:
 	var running := Power.online(self)
 	var strip := get_node("FrontControls")
@@ -692,6 +703,18 @@ func _rebuild_slot(id: String) -> void:
 		component.rotation.z = component_rotation(id)
 		component.position = component_offset(id, s.comp)
 		vr.add_child(component)
+		if id=="motherboard" and case_id in Hardware.CASES:
+			# The original mesh labels this position USB-C. Fit the actual
+			# HDMI socket to the board so it also comes off with the board.
+			var jack := Node3D.new()
+			jack.name = "HDMI"
+			vr.add_child(jack)
+			jack.position = Vector3(0.091,R2_CENTER_Y+0.023*deck_scale,-0.325)-s.pos
+			jack.rotation.y = PI
+			jack.scale.y = deck_scale
+			PcModel._box(jack,0,-4,0,36,30,3,Color("3c4859"))
+			PcModel._tag(jack,"HDMI",0,-13,1.8,6,Color.WHITE,true)
+			PcModel.hdmi_socket(jack)
 		if needs_screws(id):
 			_add_screw_heads(vr, id, float(s.get("screw", 1.0)))
 		if id in CPU_COOLERS and bool(s.get("paste", false)):
@@ -702,6 +725,15 @@ func _rebuild_slot(id: String) -> void:
 
 func _empty_visual(id: String, vr: Node3D) -> void:
 	if id == "motherboard":
+		# The GLB chassis includes the I/O plate. Blank it until the board is fitted.
+		var blank := Node3D.new()
+		blank.name = "BlankIO"
+		vr.add_child(blank)
+		blank.position = Vector3(0,R2_CENTER_Y+0.021*deck_scale,-0.325)-_slots[id].pos
+		blank.rotation.y = PI
+		blank.scale.y = deck_scale
+		PcModel._box(blank,0,0,0,232,39,3,Color("263443"))
+		PcModel._tag(blank,"I/O   •   BRAK PŁYTY GŁÓWNEJ",0,0,1.8,8,Color("c0cedf"),true)
 		for sx in [-0.12, 0.12]:
 			_box(vr, Vector3(0.010, 0.008, 0.34), Vector3(sx, 0.004, 0), Color(0.30, 0.31, 0.34), 0.6, 0.4)
 		for px in [-0.08, 0.0, 0.08]:

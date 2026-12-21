@@ -847,7 +847,7 @@ func server_prompt(dev: Node3D) -> String:
 	if extended_server and dev!=extended_server:
 		return "Najpierw wsuń wysunięty serwer"
 	var action := "[E] Wsuń  |  [R] Zdejmij" if dev==extended_server else "[E] Wysuń po szynach"
-	return "U%d · %s · %s  |  %s  |  [T] Panel" % [slots.find(dev)+1,_type_label(dev.case_id),dev.power_status(),action]
+	return "U%d · %s · %s  |  %s  |  [T] Złącza" % [slots.find(dev)+1,_type_label(dev.case_id),dev.power_status(),action]
 
 func use_server(dev: Node3D) -> void:
 	var g := get_tree().get_first_node_in_group("game")

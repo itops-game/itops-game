@@ -331,8 +331,11 @@ static func _video_outputs(p: Node3D) -> void:
 				for col in 5:
 					_disc(port, -5.6+col*2.6+(row%2)*0.9, row*2.4-0.4, 5, 0.78, 0.5, BLACK).rotation.x = PI/2
 		else:
-			_box(port, 0, 2, 2, 16, 7, 3, METAL)
-			_box(port, 0, 2, 3.5, 14, 5, 1, BLACK)
-			for side in [-1, 1]:
-				_box(port, side*6.6, 0, 4, 2, 2, 1, METAL).rotation.z = PI/4
-			_box(port, 0, 2, 4, 11, 1.2, 0.5, GOLD)
+			hdmi_socket(port)
+
+static func hdmi_socket(port: Node3D) -> void:
+	_box(port, 0, 2, 2, 16, 7, 3, METAL)
+	_box(port, 0, 2, 3.5, 14, 5, 1, BLACK)
+	for side in [-1, 1]:
+		_box(port, side*6.6, 0, 4, 2, 2, 1, METAL).rotation.z = PI/4
+	_box(port, 0, 2, 4, 11, 1.2, 0.5, GOLD)

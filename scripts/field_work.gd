@@ -186,7 +186,8 @@ func change_device(direction: int) -> void:
 	var device: Node3D = choices[posmod(choices.find(view.unit)+direction,choices.size())]
 	var side: Vector3 = view.ports[view.selected].normal
 	view.close()
-	open(device,side)
+	# Browsing from a front-facing switch should still land on server jacks.
+	open(device,Vector3.ZERO if device.has_meta("running") else side)
 
 func open(unit: Node3D, side := Vector3.ZERO) -> void:
 	if active or not unit:
@@ -197,7 +198,8 @@ func open(unit: Node3D, side := Vector3.ZERO) -> void:
 		game._message("Brak dostępnych złączy. Sprawdź osłonę i wyposażenie urządzenia")
 		return
 	if side == Vector3.ZERO:
-		side = Vector3.FORWARD if rack.has_method("aimed_slot") and rack._at_rear() else Vector3.BACK
+		var rear: bool = unit.has_meta("running") or (rack.has_method("aimed_slot") and rack._at_rear())
+		side = Vector3.FORWARD if rear else Vector3.BACK
 	view = View.new()
 	add_child(view)
 	view.begin(self,unit,ports,side)

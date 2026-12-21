@@ -107,6 +107,10 @@ Na **regale A** nad serwerami znajdziesz sześć półek z osprzętem.
 3. Kliknij port albo wybierz go strzałkami i naciśnij **E**. Turkus oznacza pasujące gniazdo, pomarańczowy zajęte gniazdo bez sygnału, a zielony aktywne połączenie lub wejście pod napięciem. W ten sam sposób podłącz drugi koniec. Po wyjściu z widoku **Q** anuluje niedokończone połączenie.
 4. Z pustą ręką użyj **T** i wybierz zajęty port. **R** wypnie oba końce i zwróci cały przewód do ręki. **Esc** zamknie widok.
 
+**Serwer** otwiera się w widoku tylnych złączy, także po przejściu ze switcha przez **PgUp** lub **PgDn**. Weź przewód, naciśnij **T** na serwerze i kliknij gniazdo. W razie potrzeby przybliż obraz kółkiem myszy. Płyta główna udostępnia LAN, VGA, HDMI i USB, a każdy zasilacz ma własne wejście C14. W pustej obudowie najpierw zamontuj te elementy na stole roboczym. Na regale A możesz też wybrać R2 lub G4 z oznaczeniem **GOTOWY**.
+
+![Tył serwera R2 z wybranym pierwszym wejściem C14](docs/pc/server-ports.jpg)
+
 | Przewód | Pasujące złącza |
 |---|---|
 | Patchcord kat. 5e, 6A, 7 lub 8 | Dwa porty RJ45, w tym LAN w komputerze, switchu, gnieździe ściennym lub punkcie dostępowym |
@@ -147,11 +151,27 @@ Na wyświetlaczu UPS-a **AC** oznacza pracę z sieci i ładowanie, a **BAT** pra
 ### Włączanie serwera
 
 1. Zamontuj przynajmniej jeden zasilacz i podłącz go do prądu. **Pomarańczowa** dioda potwierdza, że do serwera dociera napięcie.
-2. Wyceluj w okrągły przycisk po lewej stronie przedniego panelu i naciśnij **E**. Możesz też nacisnąć **T** na serwerze i kliknąć przycisk w zbliżeniu. Klawisz **F** zmienia stronę obudowy w tym widoku.
+2. Wyceluj w okrągły przycisk po lewej stronie przedniego panelu i naciśnij **E**. W zbliżeniu naciśnij **T**, potem **F**, żeby przejść na przód i kliknąć przycisk. Kolejne **F** wraca do złączy.
 3. **Zielona** dioda oznacza pracę serwera. **Niebieska** świeci, gdy serwer ma aktywne połączenie LAN. Ponowne naciśnięcie przycisku przełącza serwer w czuwanie i wyłącza sygnał VGA w KVM oraz połączenie LAN.
-4. Po utracie zasilania na wszystkich wejściach serwer wyłącza się. Gdy napięcie wróci, włącz go ponownie. Przycisk steruje zasilaniem bez symulacji testu POST.
+4. Po utracie zasilania na wszystkich wejściach serwer wyłącza się. Gdy napięcie wróci, włącz go ponownie.
 
 ![Przycisk i trzy świecące diody na przednim panelu R2](docs/pc/server-button.jpg)
+
+### Dźwięki urządzeń i sygnały POST
+
+Po włączeniu serwera wentylatory rozpędzają się, po czym w ciągu około sześciu sekund przechodzą na niższe obroty. Każda maszyna ma osobne źródło dźwięku 3D. Przy kilku pracujących serwerach robi się głośniej, a po odejściu od szafy szum słabnie. Komputer biurowy uruchamia się automatycznie po podłączeniu do prądu i pracuje ciszej. Przełączenie na drugi zasilacz lub zasilanie bateryjne bez przerwy w dopływie prądu nie powtarza rozruchu.
+
+[Odsłuchaj próbkę MP3](docs/pc/audio-demo.mp3) z jednym serwerem, czterema serwerami, komputerem i pięcioma kodami POST w kolejności z tabeli. Nagranie jest podgłośnione dla łatwiejszego porównania.
+
+| Sygnał | Znaczenie w grze |
+|---|---|
+| `·` | Podstawowe podzespoły są na miejscu |
+| `—` | Brak płyty głównej |
+| `— ·` | Brak głównego procesora |
+| `· ·` | Brak chłodzenia zamontowanego procesora |
+| `— · ·` | Brak pamięci RAM |
+
+Długi sygnał trwa trzy razy dłużej od krótkiego. To uproszczone kody na potrzeby gry. Wskazują pierwszy wykryty brak przy rozruchu, bez blokowania zasilania czy symulowania pełnego BIOS-u.
 
 ### Konsole KVM i dostęp od tyłu szafy
 
