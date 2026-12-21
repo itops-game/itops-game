@@ -16,9 +16,6 @@ var count: int
 var top: float
 var hover := -1
 var selected := 0
-var cursor: Label3D
-var _camera_pose: Transform3D
-var _saved_hint: String
 var physical := {}
 var hosts: Array[Node]
 var links: Array[int]
@@ -29,7 +26,6 @@ var keys: Array[MeshInstance3D] = []
 func build(model: RefCounted, drawer: Node3D) -> void:
 	name = "Ports"
 	add_to_group("kvm_ports")
-	set_process_input(false)
 	tray = drawer
 	count = model.spec.channels
 	top = model.h/2 + (count/COLS-1)*ROW/2
@@ -197,83 +193,12 @@ func select(i: int) -> void:
 	selected = posmod(i,count)
 	refresh()
 
-func test_input() -> void:
-	var game := get_tree().get_first_node_in_group("game")
-	if not has_power():
-		game._message("Brak zasilania KVM. Podłącz wejście C14 [T]")
-		return
-	if not Power.ready(hosts[selected]):
-		game._message("Włącz urządzenie na tym kanale i poczekaj na POST")
-		return
-	if (links[selected] & USB) == 0:
-		game._message("Brak USB na kanale %02d" % (selected+1))
-		return
-	if (links[selected] & VGA) == 0:
-		game._message("USB podłączone. Podłącz VGA, aby zobaczyć test")
-		return
-	var screen: MeshInstance3D = tray.get_node("LCD/Video")
-	cursor = Label3D.new()
-	cursor.text = "➤"
-	cursor.rotation.z = 2.2
-	cursor.pixel_size = 0.00034
-	cursor.position = hosts[selected].get_meta("kvm_cursor", Vector3(0,0,0.003))
-	screen.add_child(cursor)
-	_camera_pose = game.player.cam.transform
-	game.player.input_locked = true
-	game.player.cam.global_transform = screen.global_transform.orthonormalized().translated_local(Vector3(0,0,0.21))
-	_saved_hint = game.hud_hint.text
-	game.hud_hint.text = "KVM • Porusz myszą, kliknij lub naciśnij klawisz   |   [Esc] Zakończ test"
-	game.hud_prompt.hide()
-	game._crosshair.hide()
-	set_process_input(true)
-
-func _input(event: InputEvent) -> void:
-	if not cursor:
-		return
-	var host := hosts[selected]
-	if event is InputEventMouseMotion:
-		cursor.position.x = clampf(cursor.position.x+event.relative.x*0.00035,-0.175,0.175)
-		cursor.position.y = clampf(cursor.position.y-event.relative.y*0.00035,-0.069,0.098)
-		host.set_meta("kvm_cursor",cursor.position)
-	elif event is InputEventMouseButton:
-		cursor.modulate = CYAN if event.pressed else Color.WHITE
-	elif event is InputEventKey and event.pressed:
-		if host.bios and event.keycode==host.bios.setup_key:
-			_end_test()
-			get_tree().get_first_node_in_group("game").field.console.enter(host,self)
-		elif event.keycode == KEY_ESCAPE:
-			_end_test()
-			refresh()
-		else:
-			tray.get_node("LCD/Status").text = "CH %02d    /    USB    •    %s" % [selected+1,OS.get_keycode_string(event.keycode)]
-	get_viewport().set_input_as_handled()
-
-func _end_test() -> void:
-	var game := get_tree().get_first_node_in_group("game")
-	cursor.queue_free()
-	cursor = null
-	game.player.cam.transform = _camera_pose
-	game.hud_hint.text = _saved_hint
-	game.hud_prompt.show()
-	game._crosshair.show()
-	game.player.input_locked = false
-	set_process_input(false)
-
-func _video_texture(host: Node) -> Texture2D:
-	if host.bios:
-		return host.bios.get_texture()
-	if host.has_meta("video_source"):
-		return host.get_meta("video_source")
-	for slot in host.get_parent().get_children():
-		if slot.is_in_group("desk_slots") and slot.device_type == "monitor":
-			return slot.screen_material.albedo_texture
-	return preload("res://assets/textures/screen_term.png")
+func use_screen() -> void:
+	get_tree().get_first_node_in_group("game").field.session.open(self)
 
 func refresh() -> void:
 	var power := has_power()
 	var source := Power.ready(hosts[selected])
-	if cursor and (not power or not source or links[selected]!=(VGA|USB)):
-		_end_test()
 	for i in count:
 		var channel := get_child(i)
 		channel.get_node("VGA").visible = bool(links[i]&VGA) and not physical.has(i)
@@ -284,7 +209,7 @@ func refresh() -> void:
 	var video := power and source and bool(links[selected]&VGA)
 	var mat: StandardMaterial3D = tray.get_node("LCD/Video").material_override
 	mat.albedo_color = Color.WHITE if video else (DARK if power else Color.BLACK)
-	mat.albedo_texture = _video_texture(hosts[selected]) if video else null
+	mat.albedo_texture = hosts[selected].video_texture() if video else null
 	var label := "CH %02d   /   " % (selected+1)
 	if video:
 		label += _host(selected)

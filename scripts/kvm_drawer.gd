@@ -90,21 +90,29 @@ class ControlSurface extends StaticBody3D:
 			return -2
 		return -1
 
+	func use_screen() -> bool:
+		if keyboard and _key()!=-2:
+			return false
+		ports.use_screen()
+		return true
+
 	func get_prompt() -> String:
-		if not ports.has_power():
-			return "KVM bez zasilania  |  [T] Podłącz C14  |  [E] na ekranie zamyka szufladę"
 		var key := _key()
-		var action := "Wsuń" if key == -1 else ("Test USB" if key == -2 else "Kanał %02d" % (key+1))
-		return ports.status(ports.selected) + "\n[F/R] kanał   [E] " + action
+		var action := "[LPM / E] Użyj ekranu"
+		if keyboard and key!=-2:
+			action = "[E] Wsuń konsolę" if key<0 else "[E] Kanał %02d" % (key+1)
+		if not ports.has_power():
+			return "KVM bez zasilania   |   [T] Podłącz C14\n"+action
+		return ports.status(ports.selected)+"\n[F/R] kanał   "+action
 
 	func interact(_actor: Node) -> void:
+		if use_screen():
+			return
 		var key := _key()
 		if key == -1:
 			rack.toggle_kvm()
 		elif not ports.has_power():
 			get_tree().get_first_node_in_group("game")._message("Brak zasilania KVM [T]")
-		elif key == -2:
-			ports.test_input()
 		else:
 			ports.select(key)
 

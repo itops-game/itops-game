@@ -949,10 +949,10 @@ func _add_boss_desk(pos: Vector3, rot_y: float, dual := false) -> void:
 	for side in [-1,1]:
 		_add_collider(root,Vector3(0.11,0.70,1.04),Vector3(1.14*side,0.35,0))
 	if dual:
-		_desk_slot(root,"monitor",Vector3(-0.318,0.816,-0.22),0)
-		_desk_slot(root,"monitor",Vector3(0.318,0.816,-0.22),1)
+		_desk_slot(root,"monitor",Vector3(-0.318,0.816,-0.22))
+		_desk_slot(root,"monitor",Vector3(0.318,0.816,-0.22))
 	else:
-		_desk_slot(root,"monitor",Vector3(0,0.816,-0.22),2)
+		_desk_slot(root,"monitor",Vector3(0,0.816,-0.22))
 	_add_input_devices(root,hole,true,"pc_dt5" if dual else "pc_hv5")
 	# lamp and nameplate
 	_add_lamp(root, Vector3(-1.02, 0.818, -0.27))
@@ -1662,19 +1662,17 @@ func _add_desk(pos: Vector3, rot_y: float, lamp := false) -> void:
 		_mesh(root, Vector3(0.44, 0.24, 0.02), Vector3(0.5, 0.42 - i * 0.28, 0.325), Color(0.36, 0.27, 0.18), 0.1, 0.5)
 		_mesh(root, Vector3(0.14, 0.02, 0.03), Vector3(0.5, 0.42 - i * 0.28, 0.34), Color(0.7, 0.7, 0.72), 0.6, 0.3)
 
-	_desk_slot(root,"monitor",Vector3(0,0.795,-0.2),_mon_var)
+	_desk_slot(root,"monitor",Vector3(0,0.795,-0.2))
 	_mon_var += 1
 	_add_input_devices(root,hole,false,"pc_dt4" if _mon_var==1 else "pc_hv4")
 	if lamp:
 		_add_lamp(root, Vector3(0.62, 0.79, -0.28))
 
 
-func _desk_slot(parent: Node3D, type: String, pos: Vector3, variant := 0) -> DeskSlot:
+func _desk_slot(parent: Node3D, type: String, pos: Vector3) -> DeskSlot:
 	var slot := DeskSlot.new()
 	slot.position = pos
 	slot.device_type = type
-	if type == "monitor":
-		slot.screen_material = _screen_mat(variant)
 	parent.add_child(slot)
 	return slot
 
@@ -1699,29 +1697,11 @@ func _add_input_devices(parent: Node3D, hole: Vector3, executive: bool, pc_id: S
 	var receiver := _desk_slot(parent,"receiver",tower.position+Vector3(-0.068,0.151,0.207))
 	mouse.receiver = receiver
 	receiver.paired_mouse = mouse
-	for item in parent.get_children():
-		if item.is_in_group("desk_slots") and item.device_type=="monitor":
-			tower.set_meta("video_source",item.screen_material.albedo_texture)
-			break
 	tower.station_receiver = receiver
 	tower.station_keys = keys
 	keys.keyboard_host = tower
 	receiver.tower = tower
 	tower.install_into("usb2","receiver")
-
-func _screen_mat(variant: int) -> StandardMaterial3D:
-	var key := "screen_%d" % (variant % 3)
-	if _mat_cache.has(key):
-		return _mat_cache[key]
-	var mat := StandardMaterial3D.new()
-	if tex_screens.size() > 0:
-		var tex: Texture2D = tex_screens[variant % tex_screens.size()]
-		mat.albedo_texture = tex
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	else:
-		mat.albedo_color = Color("101a24")
-	_mat_cache[key] = mat
-	return mat
 
 func _add_lamp(root: Node3D, pos: Vector3) -> void:
 	var model := _spawn_model(MODEL_LAMP, root, pos, -108.0, 1.0)

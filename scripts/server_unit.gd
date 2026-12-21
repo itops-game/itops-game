@@ -13,6 +13,7 @@ enum Phase { OFF, TEST, READY, RETRY }
 signal boot_changed
 var phase := Phase.OFF
 var last_code := ""
+var desktop: SubViewport
 var bios: SubViewport
 var bios_settings := {}
 var post_history: Array[Dictionary] = []
@@ -452,6 +453,14 @@ func _build_controls() -> void:
 func post_passed() -> bool:
 	return phase==Phase.READY
 
+func video_texture() -> Texture2D:
+	if bios:
+		return bios.get_texture()
+	if not desktop:
+		desktop = preload("res://scripts/host_desktop.gd").new()
+		add_child(desktop)
+	return desktop.get_texture()
+
 func _clear_bios() -> void:
 	if bios:
 		bios.queue_free()
@@ -477,6 +486,9 @@ func sync_power() -> void:
 	if not Power.online(self):
 		if phase!=Phase.OFF:
 			_clear_bios()
+			if desktop:
+				desktop.queue_free()
+				desktop = null
 			if _cycle and _cycle.is_valid():
 				_cycle.kill()
 			_audio.set_running(false)

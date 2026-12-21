@@ -68,7 +68,7 @@ Na czterech biurkach znajdziesz pięć monitorów Nuvio M27 27″ oraz po jednej
 
 ![Przewód klawiatury w otworze blatu](docs/pc/keyboard-cable.jpg)
 
-**Mysz bezprzewodowa** potrzebuje odbiornika USB 2,4 GHz. Każde stanowisko zaczyna z odbiornikiem w przednim porcie komputera. Kucnij klawiszem **C**, wyceluj w port i naciśnij **R**, żeby go wyjąć. Z odbiornikiem w ręku naciśnij **E**, a następnie wybierz wolny port USB. Wskaźnik na myszy zgaśnie po odłączeniu. Aby sprawdzić działanie, wyceluj w mysz na biurku, naciśnij **E**, porusz kursorem na ekranie i kliknij. Wyjdziesz klawiszem **Esc**. Na stole serwisowym odbiornik pasuje też do tylnych portów USB-A komputerów PC.
+**Mysz bezprzewodowa** potrzebuje odbiornika USB 2,4 GHz. Każde stanowisko zaczyna z odbiornikiem w przednim porcie komputera. Kucnij klawiszem **C**, wyceluj w port i naciśnij **R**, żeby go wyjąć. Z odbiornikiem w ręku naciśnij **E**, a następnie wybierz wolny port USB. Wskaźnik na myszy zgaśnie po odłączeniu. Po podłączeniu monitora i uruchomieniu komputera wyceluj w mysz na biurku, naciśnij **E**, porusz kursorem na ekranie i kliknij. Wyjdziesz klawiszem **Esc**. Na stole serwisowym odbiornik pasuje też do tylnych portów USB-A komputerów PC.
 
 Monitory mają z tyłu wejścia VGA i HDMI. Podłącz kabel VGA 1,8 m lub HDMI 2 m, żeby wyświetlić obraz z wybranego komputera. Przed zmianą źródła odłącz poprzedni kabel wideo. Jeśli komputer stoi pod biurkiem, kabel obrazu biegnie przez przepust w blacie. Gdy oba urządzenia stoją na biurku, przewód pozostaje nad blatem.
 
@@ -199,9 +199,20 @@ Po udanym POST na ekranie pojawią się model płyty, wybrany dysk, klawisz BIOS
 
 ![Zarządzanie serwerem w BIOS-ie](docs/pc/bios-psu.jpg)
 
-Ustawienia i dziennik pozostają w tej sesji gry do demontażu płyty. Odłączenie ekranu lub utrata zasilania przerywa edycję i odrzuca niezapisane zmiany. Po zakończeniu rozruchu pojawia się przykładowy pulpit lub terminal. Gra symuluje wybór dysku startowego i nie ładuje systemu operacyjnego z jego zawartości.
+Ustawienia i dziennik pozostają w tej sesji gry do demontażu płyty. Odłączenie ekranu lub utrata zasilania przerywa edycję i odrzuca niezapisane zmiany. Po zakończeniu rozruchu pojawia się interaktywny pulpit. Gra symuluje wybór dysku startowego i nie ładuje systemu operacyjnego z jego zawartości.
 
-![Obraz na monitorze po zakończeniu rozruchu](docs/pc/pc-monitor.jpg)
+### Praca na monitorze i KVM
+
+Z pustymi rękami wyceluj w ekran i kliknij **lewym przyciskiem myszy** lub naciśnij **E**. Kamera przybliży się do ekranu. Dolny pasek pokazuje stan połączeń. **Esc** przywraca poprzedni widok i powiększenie.
+
+- Na biurku podłącz zasilanie monitora i przewód HDMI lub VGA do komputera. Klawiatura musi być na swoim miejscu z podłączonym przewodem. Do sterowania myszą potrzebujesz myszy na biurku i odbiornika USB w komputerze. Każde z tych urządzeń działa niezależnie.
+- Na wysuniętej konsoli KVM podłącz zasilanie, VGA i USB do właściwego kanału. W zbliżeniu użyj **PgUp / PgDn**, aby zmienić kanał. Samo VGA daje obraz. USB przesyła ruch myszy, kliknięcia i znaki z klawiatury.
+- W **Notatniku** pisz od razu po rozruchu. Użyj **Enter**, **Backspace**, strzałek lub kliknij w tekście, aby ustawić kursor. Kliknij **Sprzęt**, aby sprawdzić podzespoły i liczbę aktywnych połączeń LAN. **Tab** zmienia widok również bez myszy.
+- Każda maszyna ma własny notatnik. Gdy monitor i KVM pokazują tę samą maszynę, zobaczysz ten sam tekst na obu ekranach. Wyjście przez **Esc** i przełączanie kanałów zachowują tekst. Wyłączenie komputera lub serwera usuwa notatkę.
+
+![Notatnik na monitorze komputera](docs/pc/pc-monitor.jpg)
+
+![Informacje o sprzęcie](docs/pc/screen-info.jpg)
 
 ### Poradnik POST w grze
 
@@ -242,10 +253,12 @@ Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z
 
 1. Stań z boku toru wysuwania, wyceluj w przód szafy i naciśnij **F**. Szafa stojąca wyjedzie na kółkach, a wisząca wysunie się na prowadnicach. Jeśli szafa naprzeciwko jest wysunięta, najpierw ją dosuń.
 2. Podejdź od tyłu. Klawiszem **E** zdejmij tylny panel, a **Q** odłóż go na podłogę.
-3. Naciśnij **T** i podłącz zasilanie do wejścia **C14** konsoli. Bez prądu można wysunąć i złożyć szufladę, ale ekran, wybór kanału i test USB pozostają wyłączone. Włącz komputer lub serwer i poczekaj na pomyślny POST. Doprowadź VGA i USB-A–USB-B z tego samego komputera do gniazd o tym samym numerze. Możesz też skorzystać ze skrótu bez kabli na wolnym kanale. Wyceluj w ponumerowaną parę gniazd. **E** przełącza między dostępnymi serwerami z tej szafy, komputerami biurowymi i pustym kanałem. Zmiana komputera rozłącza oba wtyki. **F** podłącza lub odłącza VGA, **R** robi to samo z USB-B. Gra symuluje połączenia i pokazuje wtyki przy konsoli. Przewodów między pomieszczeniami nie trzeba prowadzić.
+3. Naciśnij **T** i podłącz zasilanie do wejścia **C14** konsoli. Bez prądu można wysunąć i złożyć szufladę, ale ekran, wybór kanału i obsługa USB pozostają wyłączone. Włącz komputer lub serwer i poczekaj na pomyślny POST. Doprowadź VGA i USB-A–USB-B z tego samego komputera do gniazd o tym samym numerze. Możesz też skorzystać ze skrótu bez kabli na wolnym kanale. Wyceluj w ponumerowaną parę gniazd. **E** przełącza między dostępnymi serwerami z tej szafy, komputerami biurowymi i pustym kanałem. Zmiana komputera rozłącza oba wtyki. **F** podłącza lub odłącza VGA, **R** robi to samo z USB-B. Gra symuluje połączenia i pokazuje wtyki przy konsoli. Przewodów między pomieszczeniami nie trzeba prowadzić.
 4. Podnieś panel klawiszem **E** i naciśnij **E** na jego szafie. Wróć przed szafę i użyj **F**, żeby dosunąć ją do ściany.
 5. Otwórz drzwi. **E** na konsoli wysuwa szufladę i podnosi ekran. Wyceluj w numer i naciśnij **E** albo użyj **F** i **R**, żeby przejść do następnego lub poprzedniego kanału. Aktywny przycisk i dioda świecą na turkusowo.
-6. VGA daje obraz z biurowego monitora lub przykładowy ekran terminala serwera. Po podłączeniu obu wtyków **E** na klawiaturze rozpoczyna test myszy i klawiszy. **Esc** kończy test. **E** na ekranie składa konsolę i odblokowuje drzwi.
+6. Kliknij ekran konsoli lub naciśnij **E** na ekranie albo klawiaturze. **PgUp / PgDn** zmieniają kanał w zbliżeniu. **Esc** pozwala odejść od konsoli. Aby ją złożyć, wyceluj w obudowę obok klawiatury lub w szafę i naciśnij **E**.
+
+![Praca na serwerze przez drugi kanał KVM](docs/pc/screen-kvm.jpg)
 
 ![32 ponumerowane pary VGA i USB-B z tyłu KVM17-32](docs/pc/kvm-rear.jpg)
 

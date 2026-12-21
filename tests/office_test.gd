@@ -73,18 +73,9 @@ func _check_accessories(game: Node) -> void:
 		check(player.ray.get_collider() == socket, "Crouched access to front USB")
 		socket.remove_item(player)
 		check(game.held_device == "receiver" and not mouse.device.get_node("Link").visible, "USB disconnect")
-		mouse._test_mouse()
-		check(mouse.cursor == null,"No mouse input without receiver")
+		check(not mouse.receiver_connected(),"No mouse input without receiver")
 		socket.interact(player)
-		mouse.interact(player)
-		check(mouse.cursor != null and player.input_locked, "USB reconnect")
-		if mouse.cursor:
-			var motion := InputEventMouseMotion.new()
-			motion.relative = Vector2(40,20)
-			mouse._input(motion)
-			check(mouse.cursor.position.x > 0 and mouse.cursor.position.y < 0, "Mouse movement")
-			mouse._end_test()
-			player.input_locked = true
+		check(mouse.receiver_connected(),"USB reconnect")
 		var point: Vector3 = desk.get_node("CablePassage").global_position
 		var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*0.075,point-Vector3.UP*0.18)
 		check(desk.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(),"Open cable passage")
@@ -203,8 +194,10 @@ func _check_ports(game: Node, rack: Node, slot: int) -> void:
 	rack.secondary_action()
 	check(ports.links[31]==ports.VGA and ports.selected==31, "Video only")
 	check(tray.get_node("LCD/Status").text.contains("BRAK USB"),"USB state")
-	ports.test_input()
-	check(ports.cursor==null,"USB required for keyboard")
+	ports.use_screen()
+	check(game.field.session.active and not game.field.session.keyboard,"VGA is view-only without USB")
+	game.field.session.close()
+	player.input_locked = true
 	rack.remove_item(player)
 	check(ports.links[31]==3 and ports.get_node("CH32/USB_B").visible,"USB patch")
 	if not rack.is_door_open():
@@ -223,19 +216,25 @@ func _check_ports(game: Node, rack: Node, slot: int) -> void:
 	check(ports.selected==0 and tray.get_node("LCD/Status").text.contains("BRAK SYGNAŁU"),"Wrap to disconnected channel")
 	surface.remove_item(player)
 	check(ports.selected==31 and ports.links[31]==3,"Restore channel 32")
-	ports.test_input()
-	check(ports.cursor!=null,"USB test")
+	var panel = tray.get_node("LCD/ControlSurface")
+	panel.interact(player)
+	check(game.field.session.active and game.field.session.mouse and game.field.session.keyboard,"Use connected KVM screen")
+	if host.bios:
+		host.finish_bios(false)
+	game.field.session.sync()
+	var start: Vector2 = host.desktop.pointer.position
 	var motion := InputEventMouseMotion.new()
 	motion.relative = Vector2(30,20)
-	ports._input(motion)
-	check(ports.cursor.position.x > 0 and ports.cursor.position.y < 0,"KVM mouse")
+	game.field.session.handle(motion)
+	check(host.desktop.pointer.position==start+motion.relative,"KVM mouse")
 	var key := InputEventKey.new()
 	key.pressed = true
 	key.keycode = KEY_A
-	ports._input(key)
-	check(tray.get_node("LCD/Status").text.ends_with("A"),"KVM keyboard")
+	key.unicode = 97
+	game.field.session.handle(key)
+	check(host.desktop.editor.text=="a","KVM types on selected host")
 	key.keycode = KEY_ESCAPE
-	ports._input(key)
+	game.field.session.handle(key)
 	player.input_locked = true
 	rack.toggle_kvm()
 	await create_timer(1.1).timeout

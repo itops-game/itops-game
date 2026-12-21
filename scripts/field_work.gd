@@ -10,6 +10,7 @@ var game: Node
 var player: Node3D
 var pending := {}
 var battery_time := 0.0
+var session := preload("res://scripts/screen_session.gd").new()
 var console := preload("res://scripts/bios_console.gd").new()
 var occupied := {}
 var view: Control
@@ -20,6 +21,7 @@ func _ready() -> void:
 	game = get_parent()
 	player = game.player
 	add_child(console)
+	add_child(session)
 	set_process(false)
 
 func _process(delta: float) -> void:
@@ -131,7 +133,7 @@ func place_pc(surface: Node3D) -> void:
 func target(body: Node) -> Node3D:
 	if not body:
 		return null
-	if body.get("ports") is Node and body.get("rack") and body.ports.has_method("test_input"):
+	if body.get("ports") is Node and body.get("rack") and body.ports.is_in_group("kvm_ports"):
 		return body.ports.get_parent().get_parent()
 	if body.is_in_group("receiver_ports"):
 		return body.tower
@@ -207,7 +209,7 @@ func open(unit: Node3D, side := Vector3.ZERO) -> void:
 	view.begin(self,unit,ports,side)
 
 func _input(event: InputEvent) -> void:
-	if console.handle(event):
+	if session.handle(event) or console.handle(event):
 		get_viewport().set_input_as_handled()
 		return
 	if active:
