@@ -106,6 +106,10 @@ static func has_console(id: String) -> bool:
 	return id in NETWORK and (NETWORK[id].tier == 3 or NETWORK[id].kind == "firewall")
 
 
+static func has_poe(id: String) -> bool:
+	return id in ["switch_office", "switch", "p16", "p24", "p48", "s12"]
+
+
 static func network_specs(id: String) -> String:
 	var spec: Dictionary = NETWORK[id]
 	if spec.kind == "kvm":
@@ -117,7 +121,7 @@ static func network_specs(id: String) -> String:
 	var suffix := "%d VA" % spec.va if spec.va else "%d×RJ45" % spec.ports
 	if spec.sfp:
 		suffix += " + %d×SFP%s" % [spec.sfp, "+" if spec.tier >= 2 else ""]
-	if id in ["switch_office", "switch", "p16", "p24", "p48", "s12"]:
+	if has_poe(id):
 		suffix += " PoE"
 	if id in ["router_home", "mesh"]:
 		suffix += " Wi-Fi 6"

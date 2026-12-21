@@ -10,7 +10,9 @@ const BANK_GAP := 0.095
 const Hardware := DeviceFactory.Hardware
 var shelf_id := "A"
 var items: Array[String] = []
-const STOCK := {"cord_dc": 8, "usb_ab": 8, "kvm": 2, "kvm16": 2, "kvm32": 2, "rack_shelf": 4, "vga": 4, "hdmi": 4, "monitor": 2, "keyboard": 2, "mouse": 2, "anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
+const STOCK := {
+	"cord_pc": 16, "cord_rack": 16, "cord_ups": 4, "cord_heavy": 4, "cord_dc": 8,
+	"usb_ab": 8, "kvm": 2, "kvm16": 2, "kvm32": 2, "rack_shelf": 4, "vga": 4, "hdmi": 4, "monitor": 2, "keyboard": 2, "mouse": 2, "anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
 	"sata": 3, "gpu": 2, "psu": 2, "cooler": 2, "paste": 12, "lan_socket": 2}
 var row_step := 0.39
 var counts: Array[int] = []

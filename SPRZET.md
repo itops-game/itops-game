@@ -66,7 +66,7 @@ Na czterech biurkach znajdziesz pięć monitorów Nuvio M27 27″ oraz po jednej
 
 **Mysz bezprzewodowa** potrzebuje odbiornika USB 2,4 GHz. Każde stanowisko zaczyna z odbiornikiem w przednim porcie komputera. Kucnij klawiszem **C**, wyceluj w port i naciśnij **R**, żeby go wyjąć. Włóż odbiornik klawiszem **E**. Wskaźnik na myszy zgaśnie po odłączeniu. Aby sprawdzić działanie, wyceluj w mysz na biurku, naciśnij **E**, porusz kursorem na ekranie i kliknij. Wyjdziesz klawiszem **Esc**. Na stole serwisowym odbiornik pasuje też do tylnych portów USB-A komputerów PC.
 
-Monitory mają z tyłu wejścia VGA i HDMI. Kable VGA 1,8 m i HDMI 2 m można przenosić i odkładać. Gra wyświetla zawartość ekranu przypisaną do stanowiska. Podłączanie kabli i przesyłanie obrazu nie są jeszcze dostępne.
+Monitory mają z tyłu wejścia VGA i HDMI. Podłącz kabel VGA 1,8 m lub HDMI 2 m, żeby wyświetlić obraz z wybranego komputera. Przed zmianą źródła odłącz poprzedni kabel wideo.
 
 ## Osprzęt instalacyjny i narzędzia
 
@@ -80,7 +80,7 @@ Na **regale A** nad płytami i zasilaczami OEM znajdziesz pięć półek z osprz
 | 4 | Szpule skrętki po 100 m i patchcordy. Niebieskie to kat. 5e U/UTP, zielone 6A F/UTP, pomarańczowe 7 S/FTP, fioletowe 8 S/FTP |
 | 5 | Kołki rozporowe 6×30 mm, wtyki RJ45, pendrive, obie karty Wi-Fi, monitor, klawiaturę i mysz |
 | 6 | Punkty dostępowe Wi-Fi, przewody VGA, HDMI i USB-A–USB-B oraz półkę rack Keystone S300 |
-| 7 | Zasilacze DC do małych urządzeń i konsole Straton KVM17 na 8, 16 i 32 kanały |
+| 7 | Zasilacze DC do małych urządzeń, przewody E/F–C19 do UPS-ów i konsole Straton KVM17 na 8, 16 i 32 kanały |
 | 8 | Maskownice 20×12 mm (0,5 i 1 m), 40×25 i 60×40 mm (1 i 2 m) oraz 90×60 mm (1,5 i 2 m) |
 
 **Gniazda ścienne.** Weź podwójne gniazdo 230 V lub LAN. Wyceluj w wolne miejsce na pełnej ścianie i naciśnij **E**. Możesz też wybrać istniejącą maskownicę, która mieści do czterech modułów. Po odłączeniu przewodów klawisz **E** zdejmuje lub zakłada osłonę, a **R** zabiera całe gniazdo.
@@ -96,9 +96,9 @@ Na **regale A** nad płytami i zasilaczami OEM znajdziesz pięć półek z osprz
 
 ### Podłączanie kabli
 
-1. Weź przewód, wyceluj w urządzenie i użyj **E** lub **T**. Otwórz przednie drzwi szafy, aby dostać się do przednich złączy. Do gniazd z tyłu zdejmij tylny panel.
-2. W widoku złączy kółko myszy zmienia przybliżenie od 1× do 5×. Klawisze **PgUp** i **PgDn** zmieniają urządzenie oglądane z tej samej strony szafy. Numer U widać u góry.
-3. Kliknij port albo wybierz go strzałkami i naciśnij **E**. Turkus oznacza pasujący typ złącza, pomarańczowy oznacza zajęty port. W ten sam sposób podłącz drugi koniec. Po wyjściu z widoku **Q** anuluje niedokończone połączenie.
+1. Weź przewód, wyceluj w urządzenie i użyj **E** lub **T**. Przy szafie otwórz drzwi. Gra pokaże stronę z wolnym gniazdem pasującym do przewodu, jeśli takie gniazdo jest dostępne.
+2. W widoku złączy wciśnij **F** lub kliknij przycisk w prawym górnym rogu, żeby zmienić stronę urządzenia. Możesz tak podłączyć zasilanie z tyłu switcha bez obchodzenia szafy. Kółko myszy zmienia przybliżenie od 1× do 5×. **PgUp** i **PgDn** wybierają inne urządzenie w szafie.
+3. Kliknij port albo wybierz go strzałkami i naciśnij **E**. Turkus oznacza pasujące gniazdo, pomarańczowy zajęte gniazdo bez sygnału, a zielony aktywne połączenie lub wejście pod napięciem. W ten sam sposób podłącz drugi koniec. Po wyjściu z widoku **Q** anuluje niedokończone połączenie.
 4. Z pustą ręką użyj **T** i wybierz zajęty port. **R** wypnie oba końce i zwróci cały przewód do ręki. **Esc** zamknie widok.
 
 | Przewód | Pasujące złącza |
@@ -108,12 +108,23 @@ Na **regale A** nad płytami i zasilaczami OEM znajdziesz pięć półek z osprz
 | USB-A–USB-B | USB-A komputera lub serwera i USB-B konsoli KVM |
 | Zasilający PC | 230 V i wejście IEC C14 |
 | Zasilający rack | Wyjście C13 i wejście C14 |
+| Zasilający UPS z gniazdka | 230 V i wejście C20 |
 | Zasilający UPS | Wyjście C19 i wejście C20 |
 | Zasilacz DC | Gniazdo 230 V i wejście DC małego urządzenia |
 
-Gra sprawdza typ złącza, zajętość portu oraz odległość między końcami przewodu. Połączenia pokazują wtyki i przebieg kabli. Gra nie symuluje przepływu prądu ani pakietów sieciowych.
+Gra sprawdza typ złącza, zajętość portu oraz odległość między końcami przewodu. Połączenia pokazują wtyki i przebieg kabli. Złącza SFP, SFP+ i CONSOLE można obejrzeć w zbliżeniu. W magazynie nie ma jeszcze do nich przewodów.
 
-![Zbliżenie portu RJ45 numer 13 w switchu Straton X48](docs/pc/port-zoom.jpg)
+### Zasilanie i diody
+
+1. Doprowadź zasilanie z gniazdka ściennego 230 V bezpośrednio do urządzenia lub przez listwę i UPS. Jeśli urządzenie ma dwa wejścia, każda tylna dioda pokazuje stan swojego wejścia. Po odłączeniu jednego źródła drugie nadal zasila urządzenie.
+2. Połącz dwa zasilane urządzenia skrętką. Nad wtykiem zaświeci się zielona dioda **LINK**. Po odpięciu kabla lub utracie zasilania po dowolnej stronie dioda zgaśnie. Sam patch panel lub gniazdo LAN nie daje sygnału.
+3. Podłącz punkt dostępowy do zasilanego switcha z **PoE**. Włączy się kontrolka AP, a przy porcie switcha obok zielonej diody zapali się pomarańczowa dioda PoE.
+
+Gra pokazuje dostępność zasilania i stan fizycznego łącza. Nie symuluje ruchu pakietów, zużycia energii ani czasu pracy UPS-a na baterii.
+
+![Dwa wejścia zasilania z tyłu Straton X48, pierwsze pod napięciem](docs/pc/switch-power.jpg)
+
+![Zielona dioda LINK przy porcie 13 switcha Straton X48](docs/pc/switch-link.jpg)
 
 ### Konsole KVM i dostęp od tyłu szafy
 
@@ -153,7 +164,7 @@ Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z
 3. Wyrównaj i przytnij żyły.
 4. Zaciśnij dwa wtyki RJ45.
 
-Gotowy patchcord trafia na regał. Gra odejmuje dwa wtyki i odpowiednią długość przewodu ze szpuli po ostatnim kroku. Kategoria 5e i 8 zużywa po 1 m, 6A zużywa 2 m, a 7 zużywa 3 m. Maskownice z półki można przenosić. Gra nie symuluje jeszcze ich montażu na ścianach, wiercenia, pomiarów, przesyłania sygnału ani zasilania.
+Gotowy patchcord trafia na regał. Gra odejmuje dwa wtyki i odpowiednią długość przewodu ze szpuli po ostatnim kroku. Kategoria 5e i 8 zużywa po 1 m, 6A zużywa 2 m, a 7 zużywa 3 m. Maskownice z półki można przenosić. Gra nie symuluje jeszcze ich montażu na ścianach, wiercenia ani pomiarów.
 
 ## Serwery rack
 
@@ -269,7 +280,7 @@ Na etykiecie w magazynie sprawdzisz, czy urządzenie wymaga półki S300, czy mo
 
 Większość urządzeń zajmuje 1U. Patch panel K48, switch P48 i UPS-y V15 oraz V30 zajmują 2U. Router Mesh i UPS V60 wymagają 3U. Anteny routera Nuvio Air i pionowa obudowa UPS-a V700 wymagają po 4U. W szafach 4U i 6U mieszczą się urządzenia z regału C poza głębokimi V30 i V60. Konsola KVM wymaga głębszej szafy.
 
-Wszystkie firewalle i modele sieciowe dla dużych firm, w tym AP Straton AX7, mają niebieskie złącze **CONSOLE**. W zależności od modelu jest to port szeregowy RJ45 lub USB-C. Port konsolowy nie zwiększa liczby portów LAN. Gra pokazuje złącza i oznaczenia na modelach 3D. Nie symuluje terminala, przepływu danych, zasięgu Wi-Fi, zasilania PoE ani pracy baterii.
+Wszystkie firewalle i modele sieciowe dla dużych firm, w tym AP Straton AX7, mają niebieskie złącze **CONSOLE**. W zależności od modelu jest to port szeregowy RJ45 lub USB-C. Port konsolowy nie zwiększa liczby portów LAN. Gra pokazuje złącza i oznaczenia na modelach 3D. Nie symuluje terminala, przepływu danych, zasięgu Wi-Fi ani pracy baterii.
 
 ## Szafy rack 19″ w serwerowni
 

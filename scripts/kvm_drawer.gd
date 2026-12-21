@@ -24,6 +24,7 @@ static func build(body: Node3D, spec: Dictionary) -> void:
 		_box(tray,side*206,18,-230,5,24,454,METAL)
 		_box(tray,side*62,21,5,8,11,11,METAL)
 	_box(tray,0,21,12,132,11,6,SLATE)
+	preload("res://scripts/device_power.gd").indicator(_box(tray,79,21,1,6,6,2,SLATE))
 	_tag(tray,"STRATON   /   KVM 17-%02d" % count,-133,21,0.6,9,WHITE,true)
 	for i in count:
 		var y := 21.0 + ((count/8-1)*0.5-i/8)*8.0

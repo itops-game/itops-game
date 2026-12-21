@@ -251,7 +251,7 @@ func refresh() -> void:
 		channel.get_node("VGA").visible = bool(links[i]&VGA) and not physical.has(i)
 		channel.get_node("USB_B").visible = bool(links[i]&USB) and not physical.has(i)
 		var color := CYAN if i==selected else (Color("ffa54c") if links[i] else OFF)
-		lights[i].material_override.albedo_color = color
+		lights[i].material_override.albedo_color = color if get_parent().get_parent().get_meta("powered",false) else OFF
 		keys[i].material_override.albedo_color = Color("147578") if i==selected else OFF
 	var video := bool(links[selected]&VGA)
 	var mat: StandardMaterial3D = tray.get_node("LCD/Video").material_override

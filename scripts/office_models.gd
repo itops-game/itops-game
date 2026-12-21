@@ -19,7 +19,7 @@ static func _monitor(p: Node3D) -> void:
 	_box(p,0,282,0,615,358,29,INK)
 	_box(p,0,111,15,614,17,4,SLATE)
 	_tag(p,"N U V I O",0,111,17.4,8,WHITE,true)
-	_box(p,285,111,17,8,3,2,ACCENT)
+	preload("res://scripts/device_power.gd").indicator(_box(p,285,111,17,8,3,2,ACCENT),ACCENT)
 	for i in 4:
 		_box(p,233+i*11,103,7,7,3,7,METAL)
 	_box(p,0,14,92,208,3,2,METAL)

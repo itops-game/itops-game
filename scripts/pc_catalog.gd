@@ -61,7 +61,7 @@ const OEM_SHELF := [
 	"reel5e", "reel6a", "reel7", "reel8", "patch5e", "patch6a", "patch7", "patch8",
 	"anchors", "rj45", "flash", "wifi_pcie", "wifi_usb", "monitor", "keyboard", "mouse",
 	"ap_nuvio", "ap_klynt", "ap_lunera", "ap_straton", "vga", "hdmi", "rack_shelf", "usb_ab",
-	"", "", "cord_dc", "kvm", "kvm16", "kvm32", "", "",
+	"", "cord_heavy", "cord_dc", "kvm", "kvm16", "kvm32", "", "",
 	"duct20s", "duct20", "duct40", "duct40l", "duct", "duct60l", "duct90", "duct90l",
 ]
 const ATX_SHELF := [

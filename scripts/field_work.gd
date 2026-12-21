@@ -1,5 +1,6 @@
 extends Node
 ## First person placement, lead ownership and the focused connector view.
+const Power := preload("res://scripts/device_power.gd")
 const Ports := preload("res://scripts/port_map.gd")
 const Hardware := Ports.Hardware
 const Factory := preload("res://scripts/device_factory.gd")
@@ -149,10 +150,8 @@ func rack_choices(rack: Node) -> Array:
 		var device: Node3D = rack.load_at(i) if rack.load_at(i) else rack.slots[i]
 		if not device or device in choices:
 			continue
-		for port in Ports.ports_for(device):
-			if (port.normal.z<0)==rack._at_rear():
-				choices.append(device)
-				break
+		if not Ports.ports_for(device).is_empty():
+			choices.append(device)
 	return choices
 
 func change_device(direction: int) -> void:
@@ -163,28 +162,23 @@ func change_device(direction: int) -> void:
 	if choices.size()<2:
 		return
 	var device: Node3D = choices[posmod(choices.find(view.unit)+direction,choices.size())]
+	var side: Vector3 = view.ports[view.selected].normal
 	view.close()
-	open(device)
+	open(device,side)
 
-func open(unit: Node3D) -> void:
+func open(unit: Node3D, side := Vector3.ZERO) -> void:
 	if active or not unit:
 		return
 	var ports := Ports.ports_for(unit)
 	var rack: Node = unit.get_parent()
-	if rack.has_method("aimed_slot"):
-		var rear: bool = rack._at_rear()
-		ports = ports.filter(func(p): return (p.normal.z<0)==rear)
-		if ports.is_empty():
-			var choices := rack_choices(rack)
-			if not choices.is_empty():
-				open(choices.front())
-				return
 	if ports.is_empty():
-		game._message("Brak dostępnych złączy. Sprawdź drugą stronę lub załóż osłonę gniazda")
+		game._message("Brak dostępnych złączy. Sprawdź osłonę i wyposażenie urządzenia")
 		return
+	if side == Vector3.ZERO:
+		side = Vector3.FORWARD if rack.has_method("aimed_slot") and rack._at_rear() else Vector3.BACK
 	view = View.new()
 	add_child(view)
-	view.begin(self,unit,ports)
+	view.begin(self,unit,ports,side)
 
 func _input(event: InputEvent) -> void:
 	if active:
@@ -263,6 +257,7 @@ func attach(port: Dictionary) -> String:
 				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 				mat.albedo_texture = other.get_meta("video_source",preload("res://assets/textures/screen_term.png"))
 				p.unit.device.get_node("Screen").material_override = mat
+		Power.refresh(occupied)
 		pending = {}
 		game.held_device = ""
 		game._update_held()
@@ -284,6 +279,7 @@ func unplug(p: Dictionary) -> String:
 		if port.unit.is_in_group("desk_slots") and port.kind.ends_with(" IN"):
 			port.unit.device.get_node("Screen").material_override = port.unit.screen_material
 		port.plug.queue_free()
+	Power.refresh(occupied,wire.ends)
 	game.held_device = wire.cable
 	wire.queue_free()
 	game._update_held()

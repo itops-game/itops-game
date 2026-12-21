@@ -159,8 +159,8 @@ func run():
 	field.change_device(-1)
 	await process_frame
 	view = field.view
-	check(view.unit==large and view.ports.size()==48,"Browse full-width switch")
-	for i in 48:
+	check(view.unit==large and view.ports.filter(func(p): return p.kind=="RJ45").size()==48,"Browse full-width switch")
+	for i in view.ports.size():
 		var xy = view._screen(i)
 		check(view.get_rect().has_point(xy) and view._pick(xy)==i,"Pick switch jack "+str(i))
 	view._apply(false)

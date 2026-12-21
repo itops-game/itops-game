@@ -59,13 +59,15 @@ static func make(id: String) -> Node3D:
 		_box(body, Vector3(0.120, 0.151, 0.004), Vector3(0, 0, 0.015), Color("bdcbd5"))
 		_box(body, Vector3(0.115, 0.146, 0.004), Vector3(0, 0, 0.018), WHITE)
 		_box(body, Vector3(0.071, 0.004, 0.002), Vector3(0, 0.046, 0.021), led)
+		preload("res://scripts/device_power.gd").indicator(body.get_child(-1),led)
 		for i in 12:
 			_box(body, Vector3(0.003, 0.016, 0.001), Vector3((i - 5.5) * 0.007, -0.049, 0.020), INK)
 	else:
 		_disc(body, r - 0.006, -0.009, 0.012, ink)
 		_disc(body, r - 0.002, 0.001, 0.016, paint)
 		var ring := r * (0.68 if id == "ap_lunera" else 0.90)
-		_disc(body, ring, 0.011, 0.006, led, true)
+		_disc(body, ring, 0.011, 0.006, led)
+		preload("res://scripts/device_power.gd").indicator(body.get_child(-1),led)
 		_disc(body, ring - 0.004, 0.016, 0.008, paint)
 		for i in 36:
 			var angle := TAU * i / 36

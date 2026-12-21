@@ -2,6 +2,7 @@ extends RefCounted
 ## Model space in millimetres. Y=0 sits on the desk, Z=0 is the front panel.
 ## Batch contacts, vents and front-panel components into one MultiMesh per finish.
 const Hardware := preload("res://scripts/hardware.gd")
+const Power := preload("res://scripts/device_power.gd")
 const Rails := preload("res://scripts/rails_factory.gd")
 const INK := Color("0b1019")
 const BLACK := Color("1d242e")
@@ -21,7 +22,6 @@ var w: float
 var h: float
 var d: float
 var tier: int
-var port_index := 0
 var jacks: Array[Dictionary] = []
 
 func build(id: String, mounted: bool) -> Node3D:
@@ -32,6 +32,9 @@ func build(id: String, mounted: bool) -> Node3D:
 	tier = spec.tier
 	var root := Node3D.new()
 	root.name = id
+	root.set_meta("network_id",id)
+	root.set_meta("electrical",spec.kind not in ["shelf","patch"])
+	root.set_meta("poe",Hardware.has_poe(id))
 	root.add_child(body)
 	body.name = "Chassis"
 	body.scale = Vector3.ONE * 0.001
@@ -87,6 +90,13 @@ func build(id: String, mounted: bool) -> Node3D:
 		_console(id)
 	if spec.kind == "kvm":
 		_jack("C14",198,h/2,-d-4)
+	if root.get_meta("electrical"):
+		# Pilot light by each power inlet, including independent redundant feeds.
+		for jack in jacks:
+			if jack.kind in Power.INLETS:
+				var pos: Vector3 = body.transform.affine_inverse()*jack.pos
+				jack.pilot = batches.get("pilots",[]).size()
+				_box(pos.x-19,pos.y,pos.z,4,3,1.2,GREEN,0,"pilots")
 	_flush()
 	root.set_meta("jacks",jacks)
 	return root
@@ -109,7 +119,8 @@ func _flush() -> void:
 		mat.vertex_color_is_srgb = true
 		mat.roughness = 0.74
 		mat.metallic_specular = 0.15
-		if finish == "lights":
+		var indicator: bool = finish in ["lights","links","pilots"]
+		if indicator:
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		elif finish == "metal":
 			mat.metallic = 0.43
@@ -122,7 +133,9 @@ func _flush() -> void:
 		for i in mm.instance_count:
 			var item: Array = batches[finish][i]
 			mm.set_instance_transform(i, item[0])
-			mm.set_instance_color(i, item[1])
+			mm.set_instance_color(i, Power.OFF if indicator else item[1])
+		if finish=="lights":
+			inst.set_meta("on_colors",batches[finish].map(func(item): return item[1]))
 		inst.name = finish
 		inst.multimesh = mm
 		inst.material_override = mat
@@ -174,7 +187,6 @@ func _shell(paint: Color, face: Color, height: float) -> void:
 		_box(w / 2 - 18, 10, -d - 2, 3, 3, 1, STEEL)
 
 func _rj(x: float, y: float, trim: Color, passive := false) -> void:
-	port_index += 1
 	_jack("RJ45",x,y,3)
 	_box(x, y, 1, 15.0, 13.0, 3, trim, 0, "metal")
 	_box(x, y + 0.6, 2.6, 12.6, 8.6, 0.6, INK)
@@ -182,8 +194,9 @@ func _rj(x: float, y: float, trim: Color, passive := false) -> void:
 	for i in 8:
 		_box(x - 3.5 + i, y + 3.6, 3.0, 0.48, 1.8, 0.3, GOLD, 0, "metal")
 	if not passive:
-		_lamp(x - 5.3, y - 5, 2.8, GREEN if port_index % 3 else BLACK, 2.1, 1.1)
-		_lamp(x + 5.3, y - 5, 2.8, ORANGE if port_index % 4 == 1 else BLACK, 2.1, 1.1)
+		jacks[-1].led = batches.get("links",[]).size()
+		for offset in [-5.45,5.45]:
+			_box(x+offset,y+5.45,3.2,3.45,2.1,1.25,Power.OFF,0,"links")
 
 # Serial management jacks are independent of the Ethernet port banks.
 # The shallowest faceplates use a USB-C console.
@@ -203,6 +216,7 @@ func _console(id: String) -> void:
 	var slim := id in ["firewall_home", "switch_core", "patch_core"]
 	var usb := slim or id in ["safe", "firewall_office"]
 	var depth := 3.0 if id == "p48" else 1.0
+	_jack("CONSOLE USB-C" if usb else "CONSOLE RJ45",x,y,depth+2)
 	if usb:
 		_box(x, y, depth, 13, 6, 2, BLUE)
 		_box(x, y, depth + 1, 10, 4, 1, INK)
@@ -224,6 +238,7 @@ func _fiber(right: float, y: float) -> void:
 	for i in spec.sfp:
 		var x: float = right - (i % columns) * 17
 		var cy := y if spec.sfp == 1 else y + (6 if i < columns else -6)
+		_jack("SFP+" if tier>=2 else "SFP",x,cy,4)
 		_box(x, cy, 1, 15.5, 10.5, 4, STEEL, 0, "metal")
 		_box(x, cy, 3.1, 13.8, 8.0, 1, INK)
 		_box(x, cy - 2.5, 3.7, 11, 1, 0.5, ICE if tier >= 2 else GOLD)
@@ -245,7 +260,7 @@ func _mesh_router() -> void:
 	for i in 12:
 		_box(-44 + i * 8, 122, -55, 4, 2, 78, STEEL)
 	_box(0, 31, -1.5, 76, 24, 4, INK)
-	_lamp(0, 94, -2.0, GREEN, 47, 2.5)
+	_lamp(0, 94, -1.35, GREEN, 47, 2.5)
 	_text("NUVIO", 0, 79, -1.5, 13, BLACK)
 	_box(0,12,-d,11,10,3,INK)
 	_jack("DC",0,12,-d-2)
@@ -378,6 +393,7 @@ func _router() -> void:
 		_shell(WHITE, WHITE, h)
 		_box(-w / 2 + 11, 17, 0.7, 9, 34, 2, RED)
 		_box(14, 16, 0.4, 111, 21, 1, BLACK)
+		_lamp(-67,9,1,GREEN,10,2.4)
 	else:
 		_shell(WHITE if tier == 2 else STEEL, Color("cdd5de") if tier == 2 else Color("174968"), h)
 		_display(-184, 21, 44, "10G" if tier == 2 else "100G", ICE)
@@ -406,6 +422,7 @@ func _switch() -> void:
 	if tier == 0:
 		_box(0, 12, 0.4, 101, 19, 1, Color("37495a"))
 		_text(spec.model, 0, 25, 1, 6, BLACK)
+		_lamp(-58,12,1,GREEN,5,3)
 	elif tier == 1:
 		_text(spec.model, -91, 20, 1, 9)
 		_text("PoE+", -90, 9, 1, 6, GOLD)
@@ -417,6 +434,7 @@ func _switch() -> void:
 	else:
 		_box(-26, 21, 0.4, 380, 40, 1, BLACK)
 		_text(spec.model, 181, 5, 1, 6.5)
+		_lamp(-214,22,1.6,GREEN,4,8)
 	var cols: int = spec.ports / 2 if tier >= 2 else spec.ports
 	for i in spec.ports:
 		var col: int = i % cols

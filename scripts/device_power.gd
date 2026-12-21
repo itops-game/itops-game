@@ -1,0 +1,116 @@
+extends RefCounted
+## Rebuild from wall outlets after a completed connection changes. A disconnected
+## loop of power strips cannot act as a source, even if it used to be energized.
+const INLETS := ["C14","C20","DC"]
+const OFF := Color("162330")
+const GREEN := Color("4dff77")
+const AMBER := Color("ffae25")
+
+static func indicator(mesh: MeshInstance3D, tint := GREEN) -> void:
+	mesh.name = "PowerLED"
+	mesh.set_meta("on_color",tint)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = OFF
+	mesh.material_override = mat
+
+static func live(unit: Node) -> bool:
+	return unit.get("device_type")=="power_socket" or unit.get_meta("powered",false)
+
+static func electrical(unit: Node) -> bool:
+	return unit.get_meta("electrical",false) or unit.has_method("set_loose_context") or unit.get("device_type") in ["monitor","power_socket"] or unit.is_in_group("ap_mounts")
+
+static func _poe(source: Dictionary, receiver: Dictionary) -> bool:
+	return source.unit.get_meta("poe",false) and receiver.unit.is_in_group("ap_mounts")
+
+static func refresh(occupied: Dictionary, removed := []) -> void:
+	var devices := {}
+	var ethernet := []
+	var outputs := {}
+	for p in removed:
+		devices[p.unit] = true
+	for key in occupied:
+		var ends: Array = occupied[key].ends
+		var a: Dictionary = ends[0]
+		var b: Dictionary = ends[1]
+		if key!=a.id:
+			continue
+		devices[a.unit] = true
+		devices[b.unit] = true
+		var src := a
+		var dst := b
+		if a.kind=="RJ45":
+			ethernet.append(ends)
+			if _poe(b,a):
+				src = b
+				dst = a
+			elif not _poe(a,b):
+				continue
+		elif a.kind in INLETS:
+			src = b
+			dst = a
+		elif b.kind not in INLETS:
+			continue
+		if not outputs.has(src.unit):
+			outputs[src.unit] = []
+		outputs[src.unit].append(dst)
+
+	var queue: Array[Node] = []
+	for device in devices:
+		device.set_meta("powered",false)
+		device.set_meta("feeds",{})
+		device.set_meta("links",{})
+		device.set_meta("poe_ports",{})
+		if live(device):
+			queue.append(device)
+	while not queue.is_empty():
+		var source := queue.pop_back() as Node
+		for input in outputs.get(source,[]):
+			input.unit.get_meta("feeds")[input.id] = true
+			if not live(input.unit):
+				input.unit.set_meta("powered",true)
+				queue.append(input.unit)
+	for ends in ethernet:
+		if live(ends[0].unit) and live(ends[1].unit):
+			for i in 2:
+				if _poe(ends[i],ends[1-i]):
+					ends[i].unit.get_meta("poe_ports")[ends[i].id] = true
+			for p in ends:
+				p.unit.get_meta("links")[p.id] = true
+	for device in devices:
+		_update_lights(device)
+
+static func _update_lights(unit: Node) -> void:
+	var powered := live(unit)
+	var bulb := unit.find_child("PowerLED",true,false) as MeshInstance3D
+	if bulb:
+		bulb.material_override.albedo_color = bulb.get_meta("on_color") if powered else OFF
+	var chassis := unit.get_node_or_null("Chassis")
+	if not chassis:
+		return
+	var kvm := chassis.get_node_or_null("Ports")
+	if kvm:
+		kvm.refresh()
+	var power := chassis.get_node_or_null("lights") as MultiMeshInstance3D
+	if power:
+		var colors: Array = power.get_meta("on_colors")
+		for i in colors.size():
+			power.multimesh.set_instance_color(i,colors[i] if powered else OFF)
+	var leds := chassis.get_node_or_null("links") as MultiMeshInstance3D
+	var pilots := chassis.get_node_or_null("pilots") as MultiMeshInstance3D
+	if not leds and not pilots:
+		return
+	# Two lenses per data jack. The left reports carrier, the right PoE.
+	var jacks: Array = unit.get_meta("jacks")
+	for i in jacks.size():
+		var key := "%d/%d" % [unit.get_instance_id(),i]
+		if jacks[i].has("pilot"):
+			var fed: bool = unit.get_meta("feeds").has(key)
+			pilots.multimesh.set_instance_color(jacks[i].pilot,GREEN if fed else OFF)
+		if not jacks[i].has("led"):
+			continue
+		var n: int = jacks[i].led
+		var up: bool = unit.get_meta("links").has(key)
+		var poe: bool = up and unit.get_meta("poe",false) and unit.get_meta("poe_ports",{}).has(key)
+		leds.multimesh.set_instance_color(n,GREEN if up else OFF)
+		leds.multimesh.set_instance_color(n+1,AMBER if poe else OFF)

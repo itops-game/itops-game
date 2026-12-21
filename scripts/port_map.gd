@@ -4,7 +4,7 @@ const Hardware := preload("res://scripts/hardware.gd")
 const ENDS := {
 	"patch5e":["RJ45","RJ45"], "patch6a":["RJ45","RJ45"], "patch7":["RJ45","RJ45"], "patch8":["RJ45","RJ45"],
 	"vga":["VGA OUT","VGA IN"], "hdmi":["HDMI OUT","HDMI IN"], "usb_ab":["USB-A","USB-B"],
-	"cord_pc":["230 V","C14"], "cord_rack":["C13","C14"], "cord_ups":["C19","C20"], "cord_dc":["230 V","DC"]
+	"cord_heavy":["230 V","C20"], "cord_pc":["230 V","C14"], "cord_rack":["C13","C14"], "cord_ups":["C19","C20"], "cord_dc":["230 V","DC"]
 }
 const LENGTH := {"patch5e":1.0,"patch6a":2.0,"patch7":3.0,"patch8":1.0,"vga":1.8,"hdmi":2.0,"usb_ab":2.0}
 
@@ -34,6 +34,8 @@ static func ports_for(unit: Node3D) -> Array:
 	elif unit.get("device_type") in Hardware.ACCESS_POINTS:
 		var r: float = Hardware.ACCESS_POINTS[unit.device_type].diameter/2
 		_add(result,"RJ45",Vector3(0,-r,0.036),Vector3.DOWN)
+		if Hardware.has_console(unit.device_type):
+			_add(result,"CONSOLE USB-C",Vector3(0,-0.051,0.058),Vector3.BACK)
 	var counts := {}
 	for i in result.size():
 		var p: Dictionary = result[i]
@@ -73,6 +75,8 @@ static func _computer(unit: Node3D, ports: Array) -> void:
 		elif id in ["nic","pcie"] and Hardware.kind(slot.comp)=="nic":
 			for jack in slot.visual.find_children("RJ45*","Node3D",true,false):
 				_add(ports,"RJ45",unit.to_local(jack.global_position))
+			for jack in slot.visual.find_children("SFP*","Node3D",true,false):
+				_add(ports,Hardware.part(slot.comp).connector,unit.to_local(jack.global_position))
 
 static func world(port: Dictionary) -> Vector3:
 	return port.unit.to_global(port.pos)

@@ -397,6 +397,8 @@ func _build_chassis() -> void:
 	else:
 		_build_chassis_shell()
 	_build_chassis_pickup()
+	var power_button := _box(self,Vector3(0.004,0.009,0.002),Vector3(-0.217,R2_CENTER_Y+0.022,0.3155),Color.BLACK)
+	preload("res://scripts/device_power.gd").indicator(power_button)
 
 
 func _build_chassis_shell() -> void:

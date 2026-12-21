@@ -139,7 +139,10 @@ static func chassis(p: Node3D, id: String) -> void:
 		_box(face, -68 + i * 29, 149, 12, 15, 2, 1, accent)
 	_box(face, -8, 151, 10, 16, 6, 4, SLATE)
 	for x in [15, 34, 65]:
-		_disc(face, x, 151, 10, 12 if x == 65 else 5, 4, accent if x == 65 else METAL).rotation.x = PI / 2
+		var rim := _disc(face, x, 151, 10, 12 if x == 65 else 5, 4, accent if x == 65 else METAL)
+		rim.rotation.x = PI/2
+		if x==65:
+			preload("res://scripts/device_power.gd").indicator(rim,accent)
 		_disc(face, x, 151, 12, 9 if x == 65 else 3.5, 2, INK).rotation.x = PI / 2
 	_box(face, 65, 155, 14, 2, 8, 1, WHITE)
 

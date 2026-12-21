@@ -278,6 +278,9 @@ func _network_devices() -> void:
 	root.add_child(shelf)
 	var extras := Storage.new()
 	root.add_child(extras)
+	for lead in ["cord_pc","cord_rack","cord_heavy","cord_ups","cord_dc"]:
+		var index := extras.items.find(lead)
+		_check(index>=0 and extras.counts[index]>=2,"Stock for multiple devices: "+lead)
 	var shallow := Rack.new()
 	shallow.units = 4
 	shallow.wall_mounted = true
@@ -310,6 +313,13 @@ func _network_devices() -> void:
 		_check(Hardware.label_of(id).contains(spec.model), "Device label: " + id)
 		tiers[spec.kind] = tiers.get(spec.kind, 0) | (1 << spec.tier)
 		var loose := Factory.make(id)
+		var jacks: Array = loose.get_meta("jacks")
+		var active: bool = spec.kind not in ["shelf","patch"]
+		_check(loose.has_node("Chassis/pilots")==active,"Power inlet indicator: "+id)
+		_check(jacks.filter(func(p): return p.kind=="RJ45").size()==spec.get("ports",0),"LAN jacks: "+id)
+		_check(jacks.filter(func(p): return p.kind.begins_with("SFP")).size()==spec.get("sfp",0),"Fiber jacks: "+id)
+		if active and spec.get("ports",0)>0:
+			_check(loose.get_node("Chassis/links").multimesh.instance_count==2*spec.ports,"Link LED pairs: "+id)
 		if spec.kind == "pdu":
 			var outlets := loose.get_node("Chassis").find_children("Outlet*", "Node3D", false, false)
 			_check(outlets.size() == spec.outlets, "PDU outlet count: " + id)

@@ -1,13 +1,17 @@
 extends Control
 ## A straight-on inspection camera keeps the working face clear of walls and doors.
 const Ports := preload("res://scripts/port_map.gd")
+const Power := preload("res://scripts/device_power.gd")
 const MINT := Color("58f3cf")
 const AMBER := Color("ffc269")
 const TEXT := Color("e2eeff")
 var field: Node
 var game: Node
 var unit: Node3D
+var faces := {}
 var ports: Array
+var face_button: Rect2
+var last_slot := {}
 var selected := 0
 var zoom := 1.0
 var mode: int
@@ -19,12 +23,15 @@ var title := ""
 var overlay: CanvasLayer
 var saved_hud: CanvasLayer
 
-func begin(controller: Node, device: Node3D, available: Array) -> void:
+func begin(controller: Node, device: Node3D, available: Array, preferred: Vector3) -> void:
 	field = controller
 	game = field.game
 	unit = device
-	ports = available
-	title = unit.get_meta("device_type","")
+	for p in available:
+		if not faces.has(p.normal):
+			faces[p.normal] = []
+		faces[p.normal].append(p)
+	title = unit.get_meta("network_id",unit.get_meta("device_type",""))
 	if unit.has_method("set_loose_context"):
 		title = unit.case_id
 	elif unit.get("device_type"):
@@ -73,11 +80,40 @@ func begin(controller: Node, device: Node3D, available: Array) -> void:
 			child.free()
 		model.add_child(copy)
 		copy.transform = unit.global_transform.affine_inverse()*source.global_transform
-	for i in ports.size():
-		if Ports.accepts(game.held_device,field.pending,ports[i]) and not field.occupied.has(ports[i].id):
-			selected = i
-			break
+	# Keep the approach side unless only the other face accepts the held plug.
+	var side: Vector3 = preferred if faces.has(preferred) else faces.keys()[0]
+	if not _fits_any(faces[side]):
+		for key in faces:
+			if _fits_any(faces[key]):
+				side = key
+				break
+	_show_face(side)
+
+func _compatible(p: Dictionary) -> bool:
+	return Ports.accepts(game.held_device,field.pending,p) and not field.occupied.has(p.id)
+
+func _fits_any(items: Array) -> bool:
+	return items.any(_compatible)
+
+func _show_face(side: Vector3) -> void:
+	ports = faces[side]
+	zoom = 1.0
+	notice = ""
+	selected = last_slot.get(side,maxi(0,ports.find_custom(_compatible)))
 	_focus()
+
+func _flip() -> void:
+	if faces.size()<=1:
+		return
+	var current: Vector3 = ports[selected].normal
+	last_slot[current] = selected
+	var sides := faces.keys()
+	_show_face(sides[(sides.find(current)+1)%sides.size()])
+
+func _face_name(side: Vector3) -> String:
+	if side==Vector3.DOWN:
+		return "SPÓD"
+	return "TYŁ" if side==Vector3.FORWARD else "PRZÓD"
 
 func _focus() -> void:
 	var p: Dictionary = ports[selected]
@@ -132,6 +168,7 @@ func handle(event: InputEvent) -> void:
 			KEY_LEFT,KEY_A: _choose(selected-1)
 			KEY_E,KEY_ENTER: _apply(false)
 			KEY_R: _apply(true)
+			KEY_F: _flip()
 			KEY_PAGEUP: field.change_device(1)
 			KEY_PAGEDOWN: field.change_device(-1)
 	elif event is InputEventMouseMotion:
@@ -145,6 +182,9 @@ func handle(event: InputEvent) -> void:
 			zoom = clampf(zoom*(1.3 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.0/1.3),1.0,5.0)
 			_focus()
 		elif event.button_index==MOUSE_BUTTON_LEFT:
+			if faces.size()>1 and face_button.has_point(event.position):
+				_flip()
+				return
 			var i := _pick(event.position)
 			if i>=0:
 				selected = i
@@ -174,8 +214,16 @@ func _draw() -> void:
 		var taken: bool = field.occupied.has(p.id)
 		var ok := Ports.accepts(game.held_device,field.pending,p)
 		var tint := AMBER if taken else (MINT if ok else TEXT)
+		if unit.get_meta("links",{}).has(p.id) or unit.get_meta("feeds",{}).has(p.id):
+			tint = Color("57ff88")
 		if i==selected:
-			draw_arc(pos,clampf(size.x*0.018*zoom,15,62),0,TAU,48,tint,3,true)
+			var radius := clampf(size.x*0.018*zoom,15,62)
+			# Leave the top corners of the RJ45 jack clear for the two LEDs.
+			if p.kind=="RJ45":
+				draw_arc(pos,radius,-0.36,PI+0.36,36,tint,3,true)
+				draw_arc(pos,radius,1.39*PI,1.61*PI,12,tint,3,true)
+			else:
+				draw_arc(pos,radius,0,TAU,48,tint,3,true)
 		else:
 			draw_circle(pos,3,tint)
 	draw_rect(Rect2(0,0,size.x,81),Color("0a1220"))
@@ -183,8 +231,27 @@ func _draw() -> void:
 	var jack: Dictionary = ports[selected]
 	var status := "zajęte" if field.occupied.has(jack.id) else "wolne"
 	var lead: String = game.device_label(game.held_device) if game.held_device!="" else "Przegląd złączy"
-	_line(title,33,21,TEXT)
-	_line("%s    /    %.1f×" % [lead,zoom],62,17,MINT)
+	var powered := Power.live(unit)
+	if jack.kind=="RJ45" and field.occupied.has(jack.id):
+		status = "LINK" if unit.get_meta("links",{}).has(jack.id) else "wpięte • brak sygnału"
+		if unit.get_meta("poe_ports",{}).has(jack.id):
+			status += " • PoE"
+	elif jack.kind.begins_with("CONSOLE") or jack.kind.begins_with("SFP"):
+		status = "tylko podgląd"
+	elif jack.kind in Power.INLETS:
+		status += " • " + ("pod napięciem" if unit.get_meta("feeds",{}).has(jack.id) else "bez napięcia")
+	_line(title,30,20,TEXT)
+	_line("%s    /    %s    /    %.1f×" % [_face_name(jack.normal),lead,zoom],62,16,MINT)
+	if Power.electrical(unit):
+		var color := MINT if powered else Color("8ba1b7")
+		draw_circle(Vector2(24,56),5,color)
+		draw_string(ThemeDB.fallback_font,Vector2(38,62),"ZASILANIE" if powered else "BRAK ZASILANIA",HORIZONTAL_ALIGNMENT_LEFT,-1,15,color)
+	if faces.size()>1:
+		face_button = Rect2(size.x-157,40,137,32)
+		draw_rect(face_button,Color("19364b"))
+		draw_rect(face_button,MINT,false,1)
+		var other: Vector3 = faces.keys()[1] if faces.keys()[0]==jack.normal else faces.keys()[0]
+		draw_string(ThemeDB.fallback_font,face_button.position+Vector2(0,22),"[F]  "+_face_name(other),HORIZONTAL_ALIGNMENT_CENTER,face_button.size.x,16,TEXT)
 	_line("%s    •    %s" % [jack.label,status],size.y-80,22,MINT)
 	_line(notice if notice!="" else "Kliknij złącze lub wybierz strzałkami. Kółko myszy zmienia przybliżenie.",size.y-48,17,AMBER if notice!="" else TEXT)
 	var browse := "[PgUp / PgDn] Urządzenie      " if unit.get_parent().has_method("aimed_slot") else ""

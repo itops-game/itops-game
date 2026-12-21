@@ -14,7 +14,7 @@ static func plug(p: Dictionary,id: String) -> Node3D:
 	p.unit.add_child(root)
 	root.position = p.pos
 	root.basis = Basis(Quaternion(Vector3.BACK,p.normal))
-	var size: Vector2 = {"RJ45":Vector2(12,10),"USB-A":Vector2(14,7),"USB-B":Vector2(11,11),"DC":Vector2(8,8),"230 V":Vector2(33,33)}.get(p.kind,Vector2(26,17))
+	var size: Vector2 = {"RJ45":Vector2(11.6,8.2),"USB-A":Vector2(14,7),"USB-B":Vector2(11,11),"DC":Vector2(8,8),"230 V":Vector2(33,33)}.get(p.kind,Vector2(26,17))
 	if id=="vga":
 		size = Vector2(30,14)
 		for x in [-12,12]:
@@ -24,7 +24,7 @@ static func plug(p: Dictionary,id: String) -> Node3D:
 	Kit._box(root,0,0,3,size.x*0.87,size.y*0.85,6,Kit.METAL)
 	Kit._box(root,0,0,12,size.x,size.y,16,color(id))
 	for i in 4:
-		Kit._disc(root,0,0,21+i*3,4.3-i*0.36,2.6,color(id)).rotation.x = PI/2
+		Kit._disc(root,0,0,21+i*3,4.0-i*0.36,2.6,color(id).darkened(0.13 if i%2 else 0.0)).rotation.x = PI/2
 	return root
 
 func build(id: String, first: Dictionary, second: Dictionary) -> void:

@@ -44,6 +44,7 @@ const ITEMS := {
 	"cord_pc": "Zasilanie PC · E/F → C13",
 	"cord_rack": "Serwer · C14 → C13",
 	"cord_ups": "UPS · C20 → C19",
+	"cord_heavy": "Zasilanie UPS · E/F → C19",
 	"wifi_pcie": "Wi-Fi 6E · PCIe ×1",
 	"wifi_usb": "Wi-Fi 6 · USB-A",
 	"flash": "Pendrive USB 3.2 · 64 GB",
@@ -190,7 +191,7 @@ static func _cable(p: Node3D, id: String) -> void:
 			_plug(p,x,71,color)
 		else:
 			var end := id.get_slice("_",1)
-			var label: String = {"pc":"E/F","rack":"C14","ups":"C20"}[end] if side<0 else ("C19" if end=="ups" else "C13")
+			var label: String = {"pc":"E/F","heavy":"E/F","rack":"C14","ups":"C20"}[end] if side<0 else ("C19" if end in ["ups","heavy"] else "C13")
 			_box(p,x,57,3,26,34,19,INK)
 			_box(p,x,74,3,30,7,23,BLACK)
 			_tag(p,label,x,58,14,8,WHITE,true)
@@ -199,7 +200,7 @@ static func _cable(p: Node3D, id: String) -> void:
 				for k in [-1,1]:
 					_disc(p,x+k*9,88,3,2.4,19,METAL)
 			else:
-				var heavy := end == "ups"
+				var heavy := end in ["ups","heavy"]
 				_box(p,x,82,3,30 if heavy else 26,12,18,SLATE)
 				_box(p,x,88,3,27 if heavy else 23,1,15,BLACK if side<0 else METAL)
 				for k in [-1,0,1]:
