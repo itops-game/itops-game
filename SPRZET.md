@@ -169,7 +169,9 @@ Kolor pierścienia wskazuje stan komputera. Pomarańczowy oznacza czuwanie, nieb
 
 Po włączeniu serwera wentylatory rozpędzają się, po czym w ciągu około sześciu sekund przechodzą na niższe obroty. Każda maszyna ma osobne źródło dźwięku 3D. Przy kilku pracujących serwerach robi się głośniej, a po odejściu od szafy szum słabnie. Komputer biurowy pracuje ciszej. Przełączenie na drugi zasilacz lub zasilanie bateryjne bez przerwy w dopływie prądu nie powtarza rozruchu.
 
-Po włączeniu komputer lub serwer sprawdza obecność płyty, głównego procesora, chłodzenia dla każdego zamontowanego procesora i minimum jednego modułu RAM. Po pierwszym wykrytym błędzie urządzenie wydaje sygnał, wyłącza wentylatory i po 1,6 s zaczyna test od nowa. **Przycisk zasilania zatrzymuje ponowne próby**, także podczas przerwy. W celu naprawy odepnij przewody i zabierz sprzęt na stół roboczy.
+Bez płyty głównej urządzenie nie rozpoczyna POST, nie wydaje sygnałów i nie ponawia rozruchu. Po włączeniu komputer lub serwer sprawdza główny procesor, dodatkowy procesor (jeśli jest zamontowany), chłodzenie każdego CPU, RAM i dyski. Do startu potrzebny jest przynajmniej jeden moduł RAM i jeden dysk. Gra wykrywa HDD, SSD oraz NVMe na płycie lub karcie rozszerzeń. Puste sanki, adaptery i karty bez dysków nie wystarczą.
+
+**Brak części i jej awaria mają ten sam kod.** Jeżeli któryś z zamontowanych modułów RAM lub dysków zgłasza awarię, POST sygnalizuje błąd nawet wtedy, gdy pozostałe działają. Części nie psują się samoczynnie. Po pierwszym wykrytym błędzie urządzenie wydaje sygnał, wyłącza wentylatory i po 1,6 s zaczyna test od nowa. **Przycisk zasilania zatrzymuje ponowne próby**, także podczas przerwy. W celu naprawy odepnij przewody i zabierz sprzęt na stół roboczy.
 
 Po udanym POST uaktywniają się LAN i wyjścia obrazu. Podłącz monitor do prądu i połącz go z komputerem lub serwerem przez HDMI albo VGA. Możesz również użyć zasilanej konsoli KVM. Ekran wyświetla przykładowy obraz pulpitu lub terminala. Gra nie uruchamia pełnego systemu operacyjnego.
 
@@ -187,18 +189,18 @@ Wyceluj w komputer lub serwer i naciśnij **B**, aby od razu otworzyć stronę j
 
 ![Spis płyt i kody z możliwością odsłuchu](docs/pc/post-guide.jpg)
 
-Kod zależy od płyty głównej. Płyty OEM nadają cztery tony. **Deltor** zaczyna od dwóch krótkich tonów, a **Havron** od długiego i krótkiego. Ostatnie dwa tony wskazują wynik testu. Kropka oznacza krótki ton, kreska długi. Bez płyty głośnik obudowy zawsze wydaje jeden długi ton. To kody opracowane na potrzeby gry.
+Kod zależy od płyty głównej. **Deltor** zaczyna od dwóch krótkich tonów, a **Havron** od długiego i krótkiego. Obie marki nadają pięć tonów przy problemie z dyskiem i cztery w pozostałych przypadkach. Kropka oznacza krótki ton, kreska długi. To kody opracowane na potrzeby gry.
 
-| Rodzina | Modele płyt | POST OK | Brak CPU | Brak chłodzenia | Brak RAM |
-|---|---|---|---|---|---|
-| Serwer Velqiron | VX-4E, VQ-2D | `·` | `— ·` | `· ·` | `— · ·` |
-| Serwer Orvexa | OR-4S, OX-2D | `· ·` | `— —` | `— · ·` | `· —` |
-| PC OEM Deltor | DV4, DV5 | `· · · ·` | `· · — ·` | `· · — —` | `· · · —` |
-| PC OEM Havron | HO4, HO5 | `— · · ·` | `— · — ·` | `— · — —` | `— · · —` |
-| PC ATX Velqiron | VL4, VL5 | `·` | `· · ·` | `— —` | `· · —` |
-| PC ATX Orvexa | OM4, OM5 | `· ·` | `— · ·` | `· — ·` | `— ·` |
+| Rodzina | Modele płyt | POST OK | CPU | Chłodzenie | RAM | Dysk |
+|---|---|---|---|---|---|---|
+| Serwer Velqiron | VX-4E, VQ-2D | `·` | `— ·` | `· ·` | `— · ·` | `· — —` |
+| Serwer Orvexa | OR-4S, OX-2D | `· ·` | `— —` | `— · ·` | `· —` | `— — ·` |
+| PC OEM Deltor | DV4, DV5 | `· · · ·` | `· · — ·` | `· · — —` | `· · · —` | `· · — · ·` |
+| PC OEM Havron | HO4, HO5 | `— · · ·` | `— · — ·` | `— · — —` | `— · · —` | `— · — · ·` |
+| PC ATX Velqiron | VL4, VL5 | `·` | `· · ·` | `— —` | `· · —` | `— · —` |
+| PC ATX Orvexa | OM4, OM5 | `· ·` | `— · ·` | `· — ·` | `— ·` | `— — —` |
 
-[Posłuchaj kodów OEM w MP3](docs/pc/post-oem.mp3). Najpierw usłyszysz Havron, a od 8,6 s Deltor. Dla każdej marki kolejność jest taka sama jak w tabeli. Po sygnale udanego rozruchu usłyszysz kolejno kody braku procesora, chłodzenia i pamięci RAM.
+[Posłuchaj kodów OEM w MP3](docs/pc/post-oem.mp3). Najpierw usłyszysz Havron, a od 10,8 s Deltor. Dla każdej marki po sygnale udanego rozruchu usłyszysz kolejno kody problemów z procesorem, chłodzeniem, pamięcią RAM i dyskiem.
 
 [Próbka MP3](docs/pc/audio-demo.mp3) zawiera dźwięki jednego serwera, czterech serwerów, komputera i pięć kodów serwera Velqiron. Nagranie jest podgłośnione dla łatwiejszego porównania.
 

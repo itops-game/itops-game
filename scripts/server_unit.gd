@@ -377,6 +377,7 @@ func fit_stock_build() -> void:
 		for i in 6:
 			build["gpu%d" % i] = "gpu_px"
 	for slot in build:
+		_slots[slot].erase("faulty")
 		_slots[slot].comp = build[slot]
 		if slot in CPU_COOLERS:
 			_slots[slot].paste = true
@@ -448,6 +449,8 @@ func post_passed() -> bool:
 	return phase==Phase.READY
 
 func sync_power() -> void:
+	if not Post.can_start(self):
+		set_meta("running",false)
 	if not Power.online(self):
 		if phase!=Phase.OFF:
 			if _cycle and _cycle.is_valid():
@@ -475,6 +478,9 @@ func _start_post() -> void:
 
 func _check_post() -> void:
 	var result := Post.check(self)
+	if result==Post.Result.INACTIVE:
+		Power.refresh(_game().field.occupied)
+		return
 	last_code = Post.code(self,result)
 	var duration := _audio.beep(last_code)
 	_cycle = create_tween()
@@ -518,6 +524,8 @@ func power_status() -> String:
 func press_power() -> String:
 	if not Power.live(self):
 		return "Brak napięcia. Sprawdź zasilacz i przewód zasilający"
+	if not get_meta("running") and not Post.can_start(self):
+		return "Sprawdź płytę główną na stole serwisowym"
 	set_meta("running",not get_meta("running"))
 	Power.refresh(_game().field.occupied)
 	return ""
@@ -1060,6 +1068,7 @@ func install_into(slot_id: String, t: String) -> bool:
 	if missing_tool(slot_id) or t == "paste" or not candidate_slots(t).has(slot_id):
 		return false
 	var s: Dictionary = _slots[slot_id]
+	s.erase("faulty")
 	s.comp = t
 	s.unscrewing = false
 	s.screw = 0.0 if needs_screws(slot_id) else 1.0
@@ -1080,6 +1089,7 @@ func take_out(slot_id: String) -> String:
 	if _removal_blocker(slot_id) != "":
 		return ""
 	var t: String = s.comp
+	s.erase("faulty")
 	# Removing a drive leaves its reusable carrier installed.
 	s.comp = Hardware.CARRIERS.get(Hardware.kind(t), "") if slot_id.begins_with("bay") else ""
 	s.screw = 1.0

@@ -32,7 +32,7 @@ func check_guide(rack):
 			var pattern: String = profile.codes[j]
 			check(not codes.has(pattern),"Unique code per fault")
 			codes[pattern] = true
-			if profile.type=="PC OEM" and j!=Post.Result.BOARD:
+			if profile.type=="PC OEM":
 				for other in Post.PROFILES:
 					if other!=profile:
 						check(not pattern in other.codes,"Distinct OEM POST "+profile.brand+" "+pattern)
@@ -41,6 +41,7 @@ func check_guide(rack):
 		var probe = rack.DeviceFactory.make("server" if profile.type=="Serwer" else "pc_mesh")
 		for id in profile.boards:
 			probe._slots.motherboard.comp = id
+			probe._slots.nvme.comp = ""
 			probe._slots.cpu.comp = ""
 			probe._slots.cooler.comp = ""
 			probe._slots.ram0.comp = ""
@@ -50,6 +51,16 @@ func check_guide(rack):
 			probe._slots.cooler.comp = "cooler"
 			check(Post.diagnose(probe)==profile.codes[Post.Result.RAM],"Missing RAM on "+id)
 			probe._slots.ram0.comp = "ram"
+			check(Post.diagnose(probe)==profile.codes[Post.Result.DISK],"Missing disk on "+id)
+			probe._slots.nvme.comp = "nvme1" if profile.type=="Serwer" else "pc_m2_512"
+			for slot in ["cpu","cooler","ram0","nvme"]:
+				probe._slots[slot].faulty = true
+				var fault: String = Post.diagnose(probe)
+				probe._slots[slot].erase("faulty")
+				var part: String = probe._slots[slot].comp
+				probe._slots[slot].comp = ""
+				check(fault==Post.diagnose(probe),"Same signal for absent or faulty "+slot+" on "+id)
+				probe._slots[slot].comp = part
 			check(Post.diagnose(probe)==profile.codes[Post.Result.OK],"Working board "+id)
 			check(Post.profile(id)==i and not id in boards,"One profile per board "+id)
 			boards.append(id)
@@ -62,7 +73,7 @@ func check_guide(rack):
 		var oem: Dictionary = Post.PROFILES[Post.profile(id)]
 		var deltor: bool = id.begins_with("dt")
 		check(oem.brand==("Deltor" if deltor else "Havron"),"Correct OEM page "+id)
-		for j in Post.Result.BOARD:
+		for j in Post.LABELS.size():
 			check(oem.codes[j].begins_with(".." if deltor else "-."),"Brand prefix "+id)
 	check(boards.size()==12 and Post.PROFILES.size()==6,"All platforms")
 	book.reader._input(key_event(KEY_ESCAPE))
@@ -83,6 +94,29 @@ func check_guide(rack):
 	check(book.reader.page==0,"Automatically open the aimed machine's page")
 	book.reader._input(key_event(KEY_B))
 	player.input_locked = true
+
+func check_drives(rack):
+	var server = rack.DeviceFactory.make("server_gpu")
+	server.fit_stock_build()
+	var expected := {"cpu2":"-.","cooler2":"..","ram9":"-..","bay1":".--"}
+	for slot in expected:
+		server._slots[slot].faulty = true
+		check(Post.diagnose(server)==expected[slot],"Fault in secondary part "+slot)
+		server._slots[slot].erase("faulty")
+	server._slots.nvme.comp = ""
+	server._slots.bay0.comp = "hdd_sled"
+	server._slots.bay1.comp = "ssd_adapter"
+	server._slots.pcie.comp = "nvme_card"
+	check(Post.check(server)==Post.Result.DISK,"Empty carriers and expansion cards are not disks")
+	for drive in ["hdd4","ssd1","hdd","ssd"]:
+		server._slots.bay0.comp = drive
+		check(Post.check(server)==Post.Result.OK,"Bay drive "+drive)
+	server._slots.bay0.comp = ""
+	for slot in server.M2_SLOTS:
+		server._slots[slot].comp = "nvme4"
+		check(Post.check(server)==Post.Result.OK,"Expansion drive "+slot)
+		server._slots[slot].comp = ""
+	server.free()
 
 func wait_phase(unit: Node, expected: int) -> void:
 	var deadline := create_timer(5.5)
@@ -124,7 +158,12 @@ func run():
 	pair("vga",jack(server,"VGA OUT"),jack(kvm,"VGA IN"))
 	pair("hdmi",jack(pc,"HDMI OUT"),jack(monitor,"HDMI IN"))
 	await create_timer(0.7).timeout
+	check_drives(rack)
 	await check_guide(rack)
+	pc._slots.motherboard.comp = ""
+	pc.press_power()
+	check(not Power.online(pc) and not pc._audio and pc.phase==pc.Phase.OFF and pc.last_code.is_empty(),"No boot or retry without board")
+	pc._slots.motherboard.comp = "hv_board4"
 	check(not Power.online(pc) and not lcd.albedo_texture,"No automatic boot")
 	var btn: Vector3 = pc.to_global(pc.PC_BUTTON)
 	var hit = aim(btn+pc.global_basis.z*0.63,btn)
@@ -148,6 +187,17 @@ func run():
 	await create_timer(3.2).timeout
 	check(not Power.online(pc) and not Power.online(server) and not pc._audio.running and not server._audio.running,"Button and loss of power cancel retries")
 	pc._slots.ram0.comp = "pc_ram4_8"
+	pc._slots.nvme.comp = ""
+	pc.press_power()
+	await wait_phase(pc,pc.Phase.RETRY)
+	check(pc.last_code=="-.-.." and not lcd.albedo_texture,"No disk prevents video and triggers retry")
+	pc._slots.sata.comp = "pc_ssd1"
+	pc._slots.sata.faulty = true
+	await wait_phase(pc,pc.Phase.TEST)
+	await wait_phase(pc,pc.Phase.RETRY)
+	check(pc.last_code=="-.-.." and pc._audio.post.stream==Sound._signal_clip("-.-.."),"Faulty disk uses same beep")
+	pc.press_power()
+	pc._slots.sata.erase("faulty")
 	server._slots.ram0.comp = "ram5_64"
 	pair("cord_rack",jack(ups,"C13"),jack(server,"C14"))
 	field.open(pc)

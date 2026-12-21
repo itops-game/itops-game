@@ -117,7 +117,7 @@ func run():
 	Power.tick(field.occupied,800)
 	check(not gpu._audio.running and not pc._audio.running,"Power loss silences all loads")
 
-	check(bare.Post.diagnose(bare)=="-" and server.Post.diagnose(server)==".","No board and ready codes")
+	check(bare.Post.diagnose(bare).is_empty() and server.Post.diagnose(server)==".","No POST without board, normal signal when ready")
 	bare._slots.motherboard.comp = "motherboard"
 	check(bare.Post.diagnose(bare)=="-.","CPU code")
 	bare._slots.cpu.comp = "cpu"
