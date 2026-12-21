@@ -21,36 +21,42 @@ func _ready() -> void:
 
 func _build_leaf() -> void:
 	var mesh := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(width, height, thickness)
-	mesh.mesh = bm
-	mesh.position = Vector3(width * 0.5, height * 0.5, 0.0)
+	# One inset pane, separate stiles and rails. No overlapping frame faces.
+	var edge := 0.024 if is_rack else 0.09
+	var middle := Vector2(width - 2*edge, height - 2*edge)
+	if is_glass:
+		var pane := QuadMesh.new()
+		pane.size = middle
+		mesh.mesh = pane
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		var core := BoxMesh.new()
+		core.size = Vector3(middle.x,middle.y,thickness*0.68)
+		mesh.mesh = core
+	mesh.position = Vector3(width*0.5,height*0.5,0)
 	mesh.material_override = _leaf_material()
 	add_child(mesh)
-
-	var frame := Color(0.14, 0.15, 0.17)
-	if is_rack:
-		for y in [0.012, height - 0.012]:
-			_strip(Vector3(width, 0.024, thickness + 0.012), Vector3(width * 0.5, y, 0.0), frame)
-		for x in [0.012, width - 0.012]:
-			_strip(Vector3(0.024, height, thickness + 0.012), Vector3(x, height * 0.5, 0.0), frame)
-	else:
-		_strip(Vector3(width, 0.09, thickness + 0.012), Vector3(width * 0.5, 0.055, 0.0), frame)
-		_strip(Vector3(width, 0.11, thickness + 0.012), Vector3(width * 0.5, height - 0.055, 0.0), frame)
-		_strip(Vector3(0.09, height, thickness + 0.012), Vector3(0.045, height * 0.5, 0.0), frame)
-		_strip(Vector3(0.09, height, thickness + 0.012), Vector3(width - 0.045, height * 0.5, 0.0), frame)
+	var frame := Color("242e3b")
+	for x in [edge/2, width-edge/2]:
+		_strip(Vector3(edge,height,thickness),Vector3(x,height/2,0),frame)
+	for y in [edge/2,height-edge/2]:
+		_strip(Vector3(middle.x,edge,thickness),Vector3(width/2,y,0),frame)
 	var hmat := StandardMaterial3D.new()
 	hmat.albedo_color = Color(0.80, 0.73, 0.46)
-	hmat.metallic = 0.9
-	hmat.roughness = 0.28
-	var handle := MeshInstance3D.new()
-	var hb := BoxMesh.new()
-	hb.size = Vector3(0.019, minf(0.14, height * 0.44), 0.027) if is_rack else Vector3(0.035, 0.17, 0.035)
-	handle.mesh = hb
-	handle.position = Vector3(width - (0.021 if is_rack else 0.15), height * 0.5, thickness * 0.5 + 0.02)
-	handle.material_override = hmat
-	add_child(handle)
-
+	hmat.metallic_specular = 0.1
+	hmat.roughness = 0.78
+	for side in ([1] if is_rack else [-1,1]):
+		var handle := MeshInstance3D.new()
+		var hb := BoxMesh.new()
+		var reach := 0.021 if is_rack else 0.055
+		var x := width - edge/2
+		hb.size = Vector3(0.014 if is_rack else 0.026,minf(0.18,height*0.44),0.018)
+		handle.mesh = hb
+		handle.position = Vector3(x,height/2,side*(thickness/2+reach))
+		handle.material_override = hmat
+		add_child(handle)
+		for dy in [-1,1]:
+			_strip(Vector3(hb.size.x,0.015,reach),Vector3(x,height/2+dy*hb.size.y*0.39,side*(thickness+reach)/2),frame)
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
 	bs.size = Vector3(width, height, thickness)
@@ -64,12 +70,13 @@ func _leaf_material() -> StandardMaterial3D:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.albedo_color = Color(0.55, 0.72, 0.86, 0.24)
 		m.metallic = 0.0
-		m.metallic_specular = 0.2
-		m.roughness = 0.08
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.render_priority = 2
 	else:
 		m.albedo_color = Color(0.27, 0.21, 0.16)
-		m.metallic = 0.1
-		m.roughness = 0.55
+		m.metallic_specular = 0.0
+		m.roughness = 0.92
 	return m
 
 func _strip(size: Vector3, pos: Vector3, color: Color) -> void:
@@ -80,8 +87,8 @@ func _strip(size: Vector3, pos: Vector3, color: Color) -> void:
 	m.position = pos
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.metallic = 0.4
-	mat.roughness = 0.5
+	mat.metallic_specular = 0.0
+	mat.roughness = 0.9
 	m.material_override = mat
 	add_child(m)
 
@@ -94,7 +101,7 @@ func get_prompt() -> String:
 		return get_parent().get_prompt()
 	if is_open and close_blocked:
 		return close_blocked_text + " [E]"
-	return "Zamknij drzwi [E]" if is_open else "Otworz drzwi [E]"
+	return "Zamknij drzwi [E]" if is_open else "Otwórz drzwi [E]"
 
 func interact(_actor: Node) -> void:
 	if is_open and close_blocked:

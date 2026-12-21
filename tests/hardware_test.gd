@@ -289,7 +289,7 @@ func _network_devices() -> void:
 	var tiers := {}
 	for id in Hardware.NETWORK:
 		var spec: Dictionary = Hardware.NETWORK[id]
-		if spec.kind in ["pdu","shelf"]:
+		if spec.kind in ["pdu","shelf","kvm"]:
 			_check(extras.items.count(id) == 1 and Hardware.units(id) == 1, "Rack accessory on shelf A: " + id)
 			_check(not Hardware.network_specs(id).contains("RJ45"), "Unexpected rack accessory network ports")
 		else:
@@ -313,7 +313,7 @@ func _network_devices() -> void:
 		var span := Hardware.units(id)
 		var slot := rack.first_free_no_rails(id)
 		_check(slot == rack.units - span and not rack.fits(id, slot + 1), "Upper bound: " + id)
-		_check(shallow.fits(id, 0) == (id not in ["ups", "ups_core"]), "Cabinet depth: " + id)
+		_check(shallow.fits(id, 0) == (id not in ["ups", "ups_core", "kvm"]), "Cabinet depth: " + id)
 		var device := rack.install_device(id, slot)
 		_check(device != null and rack.slots.count(device) == span, "U reservation: " + id)
 		_check_holes(rack, "Front", rack.units - span)
@@ -329,7 +329,7 @@ func _network_devices() -> void:
 		_check(rack.detach_device() == device and rack.free_slots() == rack.units, "Unmount: " + id)
 		device.free()
 	for kind in Hardware.NET_NAMES:
-		_check(tiers.get(kind, 0) == {"shelf": 2, "pdu": 6}.get(kind, 15), "Missing segment: " + kind)
+		_check(tiers.get(kind, 0) == {"shelf": 2, "pdu": 6, "kvm": 4}.get(kind, 15), "Missing segment: " + kind)
 	_check(Hardware.units("ups_core") == 3 and Hardware.units("patch_core") == 2, "Multi-U chassis")
 	_check(Hardware.units("router_home") == 4, "Antenna clearance")
 	_check(rack.install_rails(7) and rack.first_free_no_rails("ups_core") == 4, "Skip obstructed range")
@@ -567,3 +567,4 @@ func _desktop_ports(pc: Factory.PcUnit) -> void:
 	_check(pc.take_out("nic") == "wifi_pcie", "Return Wi-Fi card")
 	_check(pc._removal_blocker("motherboard") != "", "Unplug USB before removing board")
 	_check(pc.take_out("usb0") == "wifi_usb" and pc.take_out("usb1") == "flash", "Unplug USB devices")
+	_check(pc.install_into("usb0","receiver") and pc.take_out("usb0") == "receiver", "USB mouse receiver")

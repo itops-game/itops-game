@@ -52,6 +52,13 @@ func build(id: String, mounted: bool) -> Node3D:
 					var z := d * 0.5 - body.position.z * 1000 + 2
 					_box(side * 238, centre_y, z, 41, upper * 1000 - 43, 4, STEEL)
 	match id:
+		"kvm":
+			_box(0,1,-d/2,w,2,d,BLACK)
+			_box(0,42,-d/2,w,2,d,BLACK)
+			_box(0,21,-d+3,w,40,6,INK)
+			for side in [-1,1]:
+				_box(side*214,21,-d/2,10,42,d,STEEL,0,"metal")
+			preload("res://scripts/kvm_drawer.gd").build(body)
 		"rack_shelf": _shelf()
 		"pdu_eu", "pdu_iec": _pdu()
 		"mesh": _mesh_router()

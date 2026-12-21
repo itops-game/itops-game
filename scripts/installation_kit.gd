@@ -1,19 +1,34 @@
 extends "res://scripts/pc_model.gd"
 ## Installation stock and tools. Geometry uses the same millimetre helpers as the PC models.
 const Office := preload("res://scripts/office_models.gd")
+# Width, depth and stock length in millimetres.
+const DUCTS := {
+	"duct20s": Vector3(20,12,500), "duct20": Vector3(20,12,1000),
+	"duct40": Vector3(40,25,1000), "duct40l": Vector3(40,25,2000),
+	"duct": Vector3(60,40,1000), "duct60l": Vector3(60,40,2000),
+	"duct90": Vector3(90,60,1500), "duct90l": Vector3(90,60,2000),
+}
 const ITEMS := {
+	"receiver": "Odbiornik myszy · USB 2,4 GHz",
 	"monitor": "Monitor Nuvio M27 · 27″",
 	"keyboard": "Klawiatura kompaktowa",
 	"mouse": "Mysz optyczna",
 	"hdmi": "Kabel HDMI · 2 m",
 	"vga": "Kabel VGA · 1,8 m",
 	"anchors": "Kołki rozporowe 6×30 mm",
-	"duct": "Maskownica kablowa 1 m",
+	"duct20s": "Maskownica 20×12 mm · 0,5 m",
+	"duct20": "Maskownica 20×12 mm · 1 m",
+	"duct40": "Maskownica 40×25 mm · 1 m",
+	"duct40l": "Maskownica 40×25 mm · 2 m",
+	"duct": "Maskownica 60×40 mm · 1 m",
+	"duct60l": "Maskownica 60×40 mm · 2 m",
+	"duct90": "Maskownica 90×60 mm · 1,5 m",
+	"duct90l": "Maskownica 90×60 mm · 2 m",
 	"rj45": "Wtyk RJ45 · 8P8C",
 	"lan_socket": "Gniazdo LAN 2×RJ45",
 	"power_socket": "Gniazdo 2×230 V",
 	"drill": "Wiertarka akumulatorowa",
-	"crimper": "Zaciskarka RJ45",
+	"crimper": "Zaciskarka RJ45 · 3 w 1",
 	"krone": "Nóż Krone · LSA",
 	"tester": "Tester okablowania RJ45",
 	"reel5e": "Skrętka kat. 5e · U/UTP",
@@ -32,7 +47,7 @@ const ITEMS := {
 	"flash": "Pendrive USB 3.2 · 64 GB",
 }
 const TOOLS := ["drill", "crimper", "krone", "tester"]
-const DEVICES := ["wifi_pcie", "wifi_usb", "flash"]
+const DEVICES := ["wifi_pcie", "wifi_usb", "flash", "receiver"]
 const COLORS := {"5e": Color("2389f8"), "6a": Color("12d4a0"), "7": Color("f89932"), "8": Color("bc70fd")}
 const ORANGE := Color("fb8a19")
 const BLUE := Color("1388cc")
@@ -44,12 +59,23 @@ static func model(id: String, folded := false) -> Node3D:
 	root.name = id
 	if id in Office.TYPES:
 		Office.build(root, id)
+		if id == "keyboard" and folded:
+			for i in 4:
+				_loop(root,44,6,-108,38+i*3,1.5,INK)
+				root.get_child(-1).rotation.x = 0
+			_disc(root,0,6,-86,2,40,INK).rotation.x = PI/2
+			_disc(root,102,6,-108,2,32,INK).rotation.z = PI/2
+			_box(root,126,6,-108,18,8,15,BLACK)
+			_box(root,140,6,-108,12,4,12,METAL)
+			_box(root,44,6,-151,12,8,17,MINT)
 	elif id in ["hdmi", "vga"]:
 		_video_cable(root, id == "vga")
 	elif id.begins_with("reel"):
 		_reel(root, id.trim_prefix("reel"))
 	elif id.begins_with("patch") or id.begins_with("cord_"):
 		_cable(root, id)
+	elif id in DUCTS:
+		_duct(root, DUCTS[id])
 	elif id in TOOLS:
 		_tool(root, id)
 	elif id in DEVICES:
@@ -63,13 +89,13 @@ static func display(id: String, extent: float) -> Node3D:
 	var holder := Node3D.new()
 	var item := model(id, true)
 	holder.add_child(item)
-	if id in ["wifi_usb", "flash"]:
+	if id in ["wifi_usb", "flash", "receiver"]:
 		item.rotation.x = -PI/2
 	elif id in ["keyboard", "mouse", "wifi_pcie"]:
 		item.rotation.x = PI/2
 	elif id.begins_with("reel"):
 		item.rotation_degrees = Vector3(12, -30, 0)
-	elif id == "duct":
+	elif id in DUCTS:
 		item.rotation_degrees = Vector3(-24, -16, 0)
 	var bounds := AABB()
 	for mesh in item.find_children("*", "MeshInstance3D", true, false):
@@ -188,6 +214,14 @@ static func _peripheral(p: Node3D, id: String, folded: bool) -> void:
 			_box(hinge,37*side if folded else 37,0,0,75,8,9,INK)
 			_box(hinge,70*side if folded else 70,0,0,9,9,10,BLUE)
 		return
+	if id == "receiver":
+		_box(p,0,0,6,12,4,12,METAL)
+		for x in [-3,3]:
+			_box(p,x,2,6,2,0.5,2,INK)
+		_box(p,0,0,-4,15,7,9,INK)
+		_box(p,0,0,-8,15,7,1.5,MINT)
+		_tag(p,"2.4G",0,3.6,-4,3.5,WHITE)
+		return
 	var wifi := id=="wifi_usb"
 	var length_mm := 27 if wifi else 47
 	var c := MINT if wifi else ORANGE
@@ -220,15 +254,6 @@ static func _fittings(p: Node3D, id: String) -> void:
 			_disc(p,18,16,0,4,3,METAL)
 			for i in 12:
 				_disc(p,18,6-2*i,0,2.2,0.75,GOLD)
-		"duct":
-			_box(p,0,0,-15,1000,60,4,WHITE)
-			for side in [-1,1]:
-				_box(p,0,side*28,0,1000,4,32,WHITE)
-				_box(p,135,side*29,23,730,4,12,METAL)
-			for i in 4:
-				_round(p,-450+i*60,0,-12,6,3,SLATE)
-			_box(p,135,0,28,730,62,5,WHITE)
-			_box(p,135,-23,31,730,2,1,METAL)
 		"rj45":
 			_plug(p,0,0,BLUE,true)
 		"lan_socket","power_socket":
@@ -271,18 +296,27 @@ static func _tool(p: Node3D, id: String) -> void:
 				_box(p,-191+i*5,66,3,2,7,2,INK).rotation.z = -0.45
 		"crimper":
 			for side in [-1,1]:
-				_box(p,side*19,-24,0,12,126,11,METAL).rotation.z = side*0.32
-				_box(p,side*31,-61,0,21,86,18,BLUE).rotation.z = side*0.32
-				for i in 5:
-					_box(p,side*(30+i*3),-58-i*9,10,19,4,3,INK).rotation.z = side*0.32
-			_box(p,0,60,0,63,61,17,SLATE)
-			_round(p,0,27,0,14,24,BLACK)
-			_round(p,0,27,0,7,27,METAL)
-			for x in [-14,14]:
-				_box(p,x,69,9,22,17,3,BLACK)
-				for i in 8:
-					_box(p,x-7+i*2,74,11,1,6,2,GOLD)
-			_tag(p,"8P       6P",0,46,10,9,WHITE,true)
+				_box(p,side*16,-37,0,12,125,14,METAL).rotation.z = side*0.29
+				_box(p,side*26,-73,0,22,82,20,BLUE).rotation.z = side*0.29
+				for i in 6:
+					_box(p,side*(21+i*2.7),-58-i*9,10,19,4,3,INK).rotation.z = side*0.29
+			_box(p,0,45,0,64,78,18,SLATE)
+			_box(p,0,72,0,68,34,21,BLACK)
+			_box(p,0,73,11,30,22,3,INK)
+			for i in 8:
+				_box(p,-10.5+i*3,78,13,1.6,10,2,GOLD)
+			_tag(p,"8P8C",0,59,12,7,WHITE,true)
+			_round(p,0,7,0,14,24,BLACK)
+			_round(p,0,7,0,7,27,METAL)
+			# Stripper with a round guide and a separate straight flush cutter.
+			_box(p,-18,36,10,24,25,3,INK)
+			_round(p,-18,36,13,9,3,METAL)
+			_round(p,-18,36,15,5,3,BLACK)
+			_box(p,16,36,10,28,21,3,INK)
+			for i in [-1,1]:
+				_box(p,16,36+i*5,13,26,6,3,METAL).rotation.z = i*0.09
+			_tag(p,"STRIP",-18,19,12,6,ORANGE,true)
+			_tag(p,"CUT",18,19,12,6,ORANGE,true)
 		"krone":
 			_box(p,0,-12,0,26,119,19,WHITE)
 			_box(p,0,43,0,29,21,21,ORANGE)
@@ -339,3 +373,16 @@ static func _video_cable(p: Node3D, vga: bool) -> void:
 			_box(p,x,86,2,12,1,3,INK)
 			for i in 10:
 				_box(p,x-5.4+1.2*i,86.6,2,0.5,0.5,1.5,GOLD)
+
+static func _duct(p: Node3D, size: Vector3) -> void:
+	var w := size.x
+	var d := size.y
+	var length_mm := size.z
+	_box(p,0,0,-d/2+1,length_mm,w,2,WHITE)
+	for side in [-1,1]:
+		_box(p,0,side*(w/2-1),0,length_mm,2,d-2,WHITE)
+		_box(p,0,side*(w/2-2),d/2-2,length_mm,4,2,METAL)
+	for i in 4:
+		_round(p,length_mm*(-0.45+i*0.06),0,-d/2+2,minf(5,w/5),1,SLATE)
+	_box(p,length_mm*0.135,0,d/2,length_mm*0.73,w,2,WHITE)
+	_box(p,length_mm*0.135,-w*0.4,d/2+1,length_mm*0.73,1,1,METAL)

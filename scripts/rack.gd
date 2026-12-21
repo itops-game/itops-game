@@ -46,6 +46,8 @@ var last_slot := -1
 var last_type := ""
 var sliding := false
 var _slide_tween: Tween
+var open_kvm: Node3D
+var _kvm_tween: Tween
 var _mats := {}
 var wheels_unlocked := false
 var _wheel_tween: Tween
@@ -536,6 +538,8 @@ func remove_item(_actor: Node = null) -> bool:
 	return remove_item_direct() != ""
 
 func detach_device() -> Node3D:
+	if is_instance_valid(open_kvm):
+		return null
 	if not is_instance_valid(last_device):
 		return null
 	if _slide_tween and _slide_tween.is_valid():
@@ -583,8 +587,47 @@ func refresh_door_block() -> void:
 	if _door == null:
 		return
 	var lid_block := _last_server_lid_open()
-	_door.close_blocked = sliding or lid_block
+	_door.close_blocked = sliding or lid_block or is_instance_valid(open_kvm)
 	_door.close_blocked_text = "Zamknij pokrywę i wsuń serwer do szafy, aby zamknąć drzwi" if lid_block else "Wsuń urządzenie do szafy, aby zamknąć drzwi"
+
+func _kvm_target() -> Node3D:
+	if is_instance_valid(open_kvm):
+		return open_kvm
+	if not is_door_open() or sliding:
+		return null
+	var g := get_tree().get_first_node_in_group("game")
+	if g and g.player and g.player.ray.get_collider() == self:
+		var y := to_local(g.player.ray.get_collision_point()).y
+		var idx := floori((y - slot_base) / SLOT_H)
+		if idx >= 0 and idx < slots.size() and is_instance_valid(slots[idx]):
+			if slots[idx].get_meta("device_type") == "kvm":
+				return slots[idx]
+	return last_device if last_type == "kvm" else null
+
+func toggle_kvm() -> void:
+	var unit := _kvm_target()
+	if unit == null or (_kvm_tween and _kvm_tween.is_running()):
+		return
+	var tray := unit.get_node("Chassis/Drawer")
+	var lcd := tray.get_node("LCD")
+	var runners := unit.get_node("Chassis/Runners")
+	_kvm_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	if not is_instance_valid(open_kvm):
+		open_kvm = unit
+		preload("res://scripts/kvm_drawer.gd").add_controls(self,tray)
+		refresh_door_block()
+		_kvm_tween.tween_property(tray,"position:z",486.0,0.55)
+		_kvm_tween.parallel().tween_property(runners,"position:z",243.0,0.55)
+		_kvm_tween.tween_property(lcd,"rotation:x",-PI/2,0.42)
+	else:
+		_kvm_tween.tween_property(lcd,"rotation:x",0.0,0.42)
+		_kvm_tween.tween_property(tray,"position:z",0.0,0.55)
+		_kvm_tween.parallel().tween_property(runners,"position:z",0.0,0.55)
+		_kvm_tween.tween_callback(func():
+			tray.get_node("ControlSurface").queue_free()
+			lcd.get_node("ControlSurface").queue_free()
+			open_kvm = null
+			refresh_door_block())
 
 func toggle_slide() -> String:
 	if last_device == null or not is_instance_valid(last_device):
@@ -610,6 +653,10 @@ func toggle_slide() -> String:
 func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
 	var held: bool = g != null and g.held_device != ""
+	if is_instance_valid(open_kvm):
+		return "[E] Złóż ekran i wsuń konsolę KVM"
+	if not held and _kvm_target():
+		return "[E] Wysuń konsolę KVM" + ("   |   [R] Odkręć" if last_type == "kvm" else "")
 	var wheel_hint := "" if wall_mounted else "  |  [F] kółka"
 	if held and g.held_device in Hardware.ACCESS_POINTS:
 		return "Zamocuj AP w uchwycie na ścianie lub suficie"
@@ -659,6 +706,9 @@ func get_prompt() -> String:
 
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")
+	if is_instance_valid(open_kvm) or (g and g.held_device == "" and _kvm_target()):
+		toggle_kvm()
+		return
 	if g != null and g.held_device == "side_panel":
 		if g.has_method("install_held_side_panel"):
 			g.install_held_side_panel(self)

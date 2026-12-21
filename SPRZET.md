@@ -58,26 +58,37 @@ Każda płyta OEM i ATX ma **VGA, HDMI i dwa porty USB-A**. Na stole roboczym na
 
 Na czterech biurkach znajdziesz pięć monitorów Nuvio M27 27″ oraz po jednej klawiaturze i myszy. Wyceluj w urządzenie i naciśnij **R**, żeby je zabrać. W pustym miejscu pojawi się podpis. Wyceluj w niego i naciśnij **E** lub **Q**, żeby odłożyć pasujący sprzęt. Możesz też przynieść drugi egzemplarz z regału A.
 
+**Klawiatura przewodowa** łączy się z komputerem pod biurkiem. Przewód biegnie przez przepust w blacie i znika razem z klawiaturą po jej zdjęciu.
+
+![Przewód klawiatury w otworze blatu](docs/pc/keyboard-cable.jpg)
+
+**Mysz bezprzewodowa** potrzebuje odbiornika USB 2,4 GHz. Każde stanowisko zaczyna z odbiornikiem w przednim porcie komputera. Kucnij klawiszem **C**, wyceluj w port i naciśnij **R**, żeby go wyjąć. Włóż odbiornik klawiszem **E**. Wskaźnik na myszy zgaśnie po odłączeniu. Aby sprawdzić działanie, wyceluj w mysz na biurku, naciśnij **E**, porusz kursorem na ekranie i kliknij. Wyjdziesz klawiszem **Esc**. Na stole serwisowym odbiornik pasuje też do tylnych portów USB-A komputerów PC.
+
 Monitory mają z tyłu wejścia VGA i HDMI. Kable VGA 1,8 m i HDMI 2 m można przenosić i odkładać. Gra wyświetla zawartość ekranu przypisaną do stanowiska. Podłączanie kabli i przesyłanie obrazu nie są jeszcze dostępne.
 
 ## Osprzęt instalacyjny i narzędzia
 
-Na **regale A** nad płytami i zasilaczami OEM znajdziesz cztery półki z osprzętem.
+Na **regale A** nad płytami i zasilaczami OEM znajdziesz pięć półek z osprzętem.
 
 ![Regał A ze szpulami, przewodami, listwami i osprzętem](docs/pc/installation-stock.jpg)
 
 | Półka od dołu | Co na niej znajdziesz |
 |---|---|
-| 3 | Dwie listwy rackowe 1U, przewody zasilające PC (E/F–C13), serwera (C14–C13) i UPS-a (C20–C19), podwójne gniazda 230 V i RJ45 oraz maskownicę 1 m |
+| 3 | Dwie listwy rackowe 1U, przewody zasilające PC (E/F–C13), serwera (C14–C13) i UPS-a (C20–C19), podwójne gniazda 230 V i RJ45 oraz zapasowe odbiorniki myszy USB |
 | 4 | Szpule skrętki po 100 m i patchcordy. Niebieskie to kat. 5e U/UTP, zielone 6A F/UTP, pomarańczowe 7 S/FTP, fioletowe 8 S/FTP |
 | 5 | Kołki rozporowe 6×30 mm, wtyki RJ45, pendrive, obie karty Wi-Fi, monitor, klawiaturę i mysz |
-| 6 | Punkty dostępowe Wi-Fi, przewody VGA i HDMI oraz półkę rack Keystone S300 |
+| 6 | Punkty dostępowe Wi-Fi, przewody VGA i HDMI, półkę rack Keystone S300 i konsolę KVM |
+| 7 | Maskownice 20×12 mm (0,5 i 1 m), 40×25 i 60×40 mm (1 i 2 m) oraz 90×60 mm (1,5 i 2 m) |
 
 **Gniazda ścienne** montujesz na istniejących kanałach kablowych w biurze. Trzymając gniazdo, wyceluj w wolny odcinek maskownicy i naciśnij **E**. Na jednym kanale mieszczą się cztery moduły. Wyceluj w gniazdo i naciśnij **R**, żeby je zabrać.
 
 **Półkę Keystone S300** o głębokości 300 mm zamontujesz w szafach 19″, także ściennych. Weź śrubokręt ze stołu, wybierz wolne 1U i przykręć oba uchwyty. Półkę można zdjąć po odkręceniu śrub. Gra nie obsługuje jeszcze stawiania na niej luźnych urządzeń.
 
 ![Perforowana półka S300 nad listwą P10 w szafie ściennej](docs/pc/rack-shelf.jpg)
+
+**Konsola Straton KVM17** zajmuje 1U i ma 530 mm głębokości. Wybierz szafę 9U lub większą i przykręć uchwyty tak jak w listwie PDU. Otwórz drzwi, wyceluj w konsolę i naciśnij **E**. Szuflada wyjedzie, a ekran się podniesie. Ponowne **E** na klawiaturze lub ekranie schowa konsolę. Dopiero wtedy można zamknąć drzwi i odkręcić uchwyty. Ekran pokazuje przykładową sesję terminala. Przełączanie między serwerami nie jest symulowane.
+
+![Wysunięta konsola Straton KVM17 w szafie ściennej](docs/pc/kvm.jpg)
 
 **Listwy zasilające** Voltera P8 (8 gniazd Schuko) i P10 (10 gniazd IEC C13) przykręcisz bezpośrednio do szafy rack. Każda zajmuje 1U.
 
@@ -87,7 +98,14 @@ Na **regale A** nad płytami i zasilaczami OEM znajdziesz cztery półki z osprz
 
 ![Uchwyty z narzędziami przy stole roboczym](docs/pc/installation-tools.jpg)
 
-Przewody, szpule, wtyki, kołki, luźna maskownica i nowe narzędzia są przenośnymi modelami 3D. Gra nie symuluje wiercenia, zarabiania przewodów, pomiarów, przesyłania sygnału ani zasilania.
+**Zaciskarka 3 w 1** pozwala przygotować patchcord na regale A. Weź ją z uchwytu, wyceluj w szpulę i wykonaj cztery czynności klawiszem **E**.
+
+1. Odmierz i odetnij odcinek kabla.
+2. Ściągnij izolację.
+3. Wyrównaj i przytnij żyły.
+4. Zaciśnij dwa wtyki RJ45.
+
+Gotowy patchcord trafia na regał. Gra odejmuje dwa wtyki i odpowiednią długość przewodu ze szpuli po ostatnim kroku. Kategoria 5e i 8 zużywa po 1 m, 6A zużywa 2 m, a 7 zużywa 3 m. Maskownice z półki można przenosić. Gra nie symuluje jeszcze ich montażu na ścianach, wiercenia, pomiarów, przesyłania sygnału ani zasilania.
 
 ## Serwery rack
 
@@ -171,7 +189,7 @@ Dyski M.2 NVMe montuje się bez sanek i adapterów 2,5″.
 
 ## Punkty dostępowe Wi-Fi
 
-Na najwyższej półce regału **A** znajdziesz cztery modele z wejściem PoE.
+Na szóstej półce regału **A** znajdziesz cztery modele z wejściem PoE.
 
 | Model | Wi-Fi | Port RJ45 |
 |---|---|---|
@@ -180,7 +198,7 @@ Na najwyższej półce regału **A** znajdziesz cztery modele z wejściem PoE.
 | Lunera Arc | 6E | 2,5 Gb/s |
 | Straton AX7 | 7 | 10 Gb/s |
 
-Weź urządzenie i wyceluj w okrągły uchwyt z napisem **AP**. Dwa uchwyty są na zewnętrznych ścianach serwerowni i magazynu, a dwa na suficie biura. Naciśnij **E**, żeby zatrzasnąć urządzenie w uchwycie. Aby je zdjąć, zwolnij ręce i naciśnij **R**.
+Uchwyty z napisem **AP** pojawiają się po wzięciu urządzenia do ręki. Wyceluj w wybrany uchwyt. Dwa uchwyty są na zewnętrznych ścianach serwerowni i magazynu, a dwa na suficie biura. Naciśnij **E**, żeby zatrzasnąć urządzenie w uchwycie. Aby je zdjąć, zwolnij ręce i naciśnij **R**.
 
 ## Regał C · sprzęt sieciowy i UPS-y
 
@@ -201,7 +219,7 @@ Wyceluj w model, żeby zobaczyć jego parametry, sugerowaną wielkość instalac
 
 Gra dodaje półkę montażową do modeli biurkowych. Wybierz wolne miejsca bez szyn i przykręć uchwyty śrubokrętem. Klawisz **R** rozpoczyna demontaż.
 
-Większość urządzeń zajmuje 1U. Patch panel K48, switch P48 i UPS-y V15 oraz V30 zajmują 2U. Router Mesh i UPS V60 wymagają 3U. Anteny routera Nuvio Air i pionowa obudowa UPS-a V700 wymagają po 4U. W szafach 4U i 6U mieszczą się wszystkie modele poza głębokimi V30 i V60.
+Większość urządzeń zajmuje 1U. Patch panel K48, switch P48 i UPS-y V15 oraz V30 zajmują 2U. Router Mesh i UPS V60 wymagają 3U. Anteny routera Nuvio Air i pionowa obudowa UPS-a V700 wymagają po 4U. W szafach 4U i 6U mieszczą się urządzenia z regału C poza głębokimi V30 i V60. Konsola KVM wymaga głębszej szafy.
 
 Wszystkie firewalle i modele sieciowe dla dużych firm, w tym AP Straton AX7, mają niebieskie złącze **CONSOLE**. W zależności od modelu jest to port szeregowy RJ45 lub USB-C. Port konsolowy nie zwiększa liczby portów LAN. Gra pokazuje złącza i oznaczenia na modelach 3D. Nie symuluje terminala, przepływu danych, zasięgu Wi-Fi, zasilania PoE ani pracy baterii.
 

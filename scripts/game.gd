@@ -16,6 +16,7 @@ const ServiceBenchScript := preload("res://scripts/service_bench.gd")
 
 
 const MODEL_LAMP := preload("res://assets/models/desk_lamp.glb")
+const DeskDetails := preload("res://scripts/desk_details.gd")
 const DeskSlot := preload("res://scripts/desk_slot.gd")
 const MODEL_PLANT := preload("res://assets/models/plant_monstera.glb")
 const MODEL_BOOK_ROW := preload("res://assets/models/book_row.glb")
@@ -30,7 +31,6 @@ const MODEL_BOX := preload("res://assets/external/cardboard_box_01/model.gltf")
 const MODEL_BOOKSHELF := preload("res://assets/external/wooden_bookshelf_worn/model.gltf")
 const MODEL_POT := preload("res://assets/external/potted_plant_01/model.gltf")
 const MODEL_DRAWER := preload("res://assets/external/drawer_cabinet/model.gltf")
-const MODEL_POWERBOX := preload("res://assets/external/power_box_01/model.gltf")
 
 # assets from the user's Fab download (converted to GLB)
 const FAB_CHAIR := preload("res://assets/external/fab/office_chair.glb")
@@ -74,6 +74,7 @@ var _svc_orbit_pitch := 1.0
 var _svc_orbit_dist := 0.95
 var _svc_front := false
 var _svc_rear := false
+var reel_metres := {}
 var _svc_interior_rot := 0.0
 var _svc_rmb_active := false
 var _svc_rmb_moved := 0.0
@@ -131,9 +132,6 @@ var mat_wall: StandardMaterial3D
 var mat_ceiling: StandardMaterial3D
 
 var tex_screens: Array = []
-var tex_poster_net: Texture2D
-var tex_poster_safety: Texture2D
-var tex_poster_logo: Texture2D
 var tex_sign: Texture2D
 var tex_city_windows: Texture2D
 var tex_city_skyline: Texture2D
@@ -268,9 +266,6 @@ func _process(delta: float) -> void:
 		_tighten_screw(amount)
 
 func _load_textures() -> void:
-	tex_poster_net = _try_load("res://assets/textures/poster_network.png")
-	tex_poster_safety = _try_load("res://assets/textures/poster_safety.png")
-	tex_poster_logo = _try_load("res://assets/textures/poster_logo.png")
 	tex_sign = _try_load("res://assets/textures/sign_serverroom.png")
 	for name in ["city_windows.png", "city_windows_b.png", "city_windows_c.png", "city_windows_d.png"]:
 		var t := _try_load("res://assets/textures/%s" % name)
@@ -601,8 +596,6 @@ func _build_office() -> void:
 	_add_room_sign("TWOJE BIURO", Vector3(0.8, 2.98, -7.90), 0.0, 1.3)
 	_add_clock(Vector3(2.90, 2.30, -7.935))
 	_add_credenza(Vector3(5.77,0,-7.65),0.0,2.4)
-	_add_poster(Vector3(5.30,1.79,-7.979),tex_poster_logo,Vector2(0.76,0.95))
-	_add_poster(Vector3(6.24,1.79,-7.979),tex_poster_net,Vector2(0.76,0.95))
 	_add_water_cooler(Vector3(7.88, 0.0, -7.48))
 	_add_extinguisher(Vector3(-7.55, 0.0, -2.33))
 
@@ -691,8 +684,8 @@ func _build_server_room() -> void:
 	_box_mat(Vector3(1.0, ROOM_H - 2.1, 0.2), Vector3(-4.1, (ROOM_H + 2.1) * 0.5, -2.6), mat_wall)
 
 	# doorway frame
-	_box(Vector3(0.08, 2.1, 0.26), Vector3(-4.6, 1.05, -2.6), frame, 0.4, 0.5)
-	_box(Vector3(0.08, 2.1, 0.26), Vector3(-3.6, 1.05, -2.6), frame, 0.4, 0.5)
+	_box(Vector3(0.08, 2.06, 0.26), Vector3(-4.6, 1.03, -2.6), frame, 0.4, 0.5)
+	_box(Vector3(0.08, 2.06, 0.26), Vector3(-3.6, 1.03, -2.6), frame, 0.4, 0.5)
 	_box(Vector3(1.08, 0.08, 0.26), Vector3(-4.1, 2.1, -2.6), frame, 0.4, 0.5)
 
 	# interactive door
@@ -723,9 +716,9 @@ func _build_server_room() -> void:
 	sb.size = Vector2(1.55, 0.9)
 	screen.mesh = sb
 	screen.position = Vector3(-4.35, 1.9, -7.9)
-	if tex_screens.size() > 1:
+	if tex_screens.size() > 2:
 		var smat := StandardMaterial3D.new()
-		smat.albedo_texture = tex_screens[1]
+		smat.albedo_texture = tex_screens[2]
 		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		smat.albedo_color = Color(1.05, 1.05, 1.05)
 		screen.material_override = smat
@@ -741,10 +734,6 @@ func _build_server_room() -> void:
 	_box(Vector3(0.3, 0.45, 0.95), Vector3(-3.55, 2.6, -6.6), Color(0.7, 0.71, 0.73), 0.2, 0.6)
 	for i in range(5):
 		_box(Vector3(0.02, 0.02, 0.8), Vector3(-3.705, 2.46 + i * 0.05, -6.6), Color(0.38, 0.38, 0.4))
-
-	# distribution board
-	_add_power_box(Vector3(-3.43, 1.65, -6.2), -90.0, 1.0)
-	_add_poster(Vector3(-3.421,1.65,-5.70),tex_poster_safety,Vector2(0.28,0.35),"x")
 
 	# Opposing rows leave a clear aisle for sliding and removing equipment.
 	var names := ["RACK A1", "RACK A2", "RACK B1", "RACK B2"]
@@ -787,8 +776,8 @@ func _build_offices() -> void:
 	_box_mat(Vector3(0.15, ph - 2.1, 1.1), Vector3(3.2, (ph + 2.1) * 0.5, 3.85), mat_wall)
 	_box_mat(Vector3(0.15, ph, 3.6), Vector3(3.2, ph * 0.5, 6.2), mat_wall)
 	# door frame + interactive glass door
-	_box(Vector3(0.24, 2.1, 0.08), Vector3(3.2, 1.05, 3.3), frame, 0.4, 0.5)
-	_box(Vector3(0.24, 2.1, 0.08), Vector3(3.2, 1.05, 4.4), frame, 0.4, 0.5)
+	_box(Vector3(0.24, 2.06, 0.08), Vector3(3.2, 1.03, 3.3), frame, 0.4, 0.5)
+	_box(Vector3(0.24, 2.06, 0.08), Vector3(3.2, 1.03, 4.4), frame, 0.4, 0.5)
 	_box(Vector3(0.24, 0.08, 1.18), Vector3(3.2, 2.1, 3.85), frame, 0.4, 0.5)
 	var door = DoorScript.new()
 	door.width = 1.1
@@ -805,8 +794,6 @@ func _build_offices() -> void:
 	_add_boss_desk(Vector3(6.75, 0.014, 5.4), 90.0)
 	_add_chair(Vector3(8.02, 0.014, 5.4), -90.0)
 	_add_bookshelf(Vector3(5.42, 0.0, 2.66), 0.0)
-	_add_outlets(Vector3(3.276, 1.10, 5.40), 90.0, 1.0)
-	_add_outlets(Vector3(2.98, 1.15, -7.999), 0.0, 1.0)
 
 	# ---- employee desks on the left wall ----
 	for dz in [-0.9, 1.3]:
@@ -817,11 +804,8 @@ func _build_offices() -> void:
 	_add_player_office()
 
 	# Wall trunking and LAN sockets
-	var back_trunk = _add_trunking(Vector3(0.8, 1.55, -7.90), 0.0, 3.2)
-	_mount_socket(back_trunk)
-	_mount_socket(back_trunk)
-	var side_trunk = _add_trunking(Vector3(-8.995, 1.43, 0.05), 90.0, 4.35)
-	_mount_socket(side_trunk)
+	_add_trunking(Vector3(0.8, 1.55, -7.90), 0.0, 3.2)
+	_add_trunking(Vector3(-8.995, 1.43, 0.05), 90.0, 4.35)
 
 func _build_storage() -> void:
 	var ph := ROOM_H
@@ -841,8 +825,8 @@ func _build_storage() -> void:
 	_box_mat(Vector3(0.15, ph - 2.1, 1.1), Vector3(-3.4, (ph + 2.1) * 0.5, 3.85), mat_wall)
 	_box_mat(Vector3(0.15, ph, 3.6), Vector3(-3.4, ph * 0.5, 6.2), mat_wall)
 	# door frame
-	_box(Vector3(0.24, 2.1, 0.08), Vector3(-3.4, 1.05, 3.3), frame, 0.4, 0.5)
-	_box(Vector3(0.24, 2.1, 0.08), Vector3(-3.4, 1.05, 4.4), frame, 0.4, 0.5)
+	_box(Vector3(0.24, 2.06, 0.08), Vector3(-3.4, 1.03, 3.3), frame, 0.4, 0.5)
+	_box(Vector3(0.24, 2.06, 0.08), Vector3(-3.4, 1.03, 4.4), frame, 0.4, 0.5)
 	_box(Vector3(0.24, 0.08, 1.18), Vector3(-3.4, 2.1, 3.85), frame, 0.4, 0.5)
 	var door = DoorScript.new()
 	door.width = 1.1
@@ -869,9 +853,7 @@ func _build_storage() -> void:
 	network.rotation.y = -PI * 0.5
 	add_child(network)
 	_add_room_sign("C   /   SIEĆ I UPS", Vector3(-4.10, 2.86, 5.84), -90.0, 1.42)
-	_add_room_sign("MAGAZYN", Vector3(-8.72, 2.91, 5.15), 90.0, 1.25)
 	_add_storage_details()
-	_add_outlets(Vector3(-4.22, 1.30, 2.476), 0.0, 1.0)
 	_panel_light(Vector3(-6.2, ROOM_H - 0.02, 5.0))
 
 func _add_storage_details() -> void:
@@ -941,11 +923,10 @@ func _add_boss_desk(pos: Vector3, rot_y: float, dual := false) -> void:
 	var wood_dark := Color(0.17, 0.10, 0.06)
 	var wood_edge := Color(0.38, 0.25, 0.14)
 	var steel := Color(0.12, 0.12, 0.14)
-	# top with edge banding
-	_mesh(root, Vector3(2.52, 0.075, 1.20), Vector3(0, 0.760, 0), wood, 0.02, 0.33)
-	_mesh(root, Vector3(2.56, 0.020, 1.24), Vector3(0, 0.718, 0), wood_edge, 0.05, 0.30)
-	_mesh(root, Vector3(2.36, 0.016, 1.10), Vector3(0, 0.804, 0), wood_dark, 0.0, 0.42)
-	_mesh(root, Vector3(2.44, 0.006, 1.16), Vector3(0, 0.813, 0), wood_edge, 0.05, 0.30)
+	var hole := Vector3(-0.65,0.816,-0.36)
+	DeskDetails.top(self,root,Vector3(2.56,0.020,1.24),Vector3(0,0.718,0),wood_edge,hole)
+	DeskDetails.top(self,root,Vector3(2.52,0.079,1.20),Vector3(0,0.7675,0),wood,hole)
+	DeskDetails.top(self,root,Vector3(2.44,0.009,1.16),Vector3(0,0.8115,0),wood_edge,hole)
 	# legs and feet
 	for lx in [-1.16, 1.16]:
 		_mesh(root, Vector3(0.075, 0.70, 1.02), Vector3(lx, 0.36, 0), steel, 0.55, 0.42)
@@ -961,30 +942,19 @@ func _add_boss_desk(pos: Vector3, rot_y: float, dual := false) -> void:
 		var y := 0.62 - i * 0.175
 		_mesh(root, Vector3(0.55, 0.145, 0.020), Vector3(0.80, y, 0.485), wood, 0.0, 0.4)
 		_mesh(root, Vector3(0.18, 0.014, 0.022), Vector3(0.80, y + 0.040, 0.500), Color(0.66, 0.67, 0.70), 0.8, 0.28)
-	# desktop grommet and tray
-	_cyl(root, 0.052, 0.014, Vector3(0.51, 0.816, -0.41), Color(0.055, 0.055, 0.065))
-	_mesh(root, Vector3(1.55, 0.035, 0.34), Vector3(-0.15, 0.685, -0.26), Color(0.09, 0.10, 0.12), 0.2, 0.6)
+	_mesh(root,Vector3(1.05,0.035,0.24),Vector3(0.06,0.685,-0.26),Color("202934"))
+	_add_collider(root,Vector3(0.62,0.56,0.52),Vector3(0.80,0.43,0.22))
+	for side in [-1,1]:
+		_add_collider(root,Vector3(0.11,0.70,1.04),Vector3(1.14*side,0.35,0))
 	if dual:
 		_desk_slot(root,"monitor",Vector3(-0.318,0.816,-0.22),0)
 		_desk_slot(root,"monitor",Vector3(0.318,0.816,-0.22),1)
 	else:
 		_desk_slot(root,"monitor",Vector3(0,0.816,-0.22),2)
-	_add_input_devices(root,Vector3(0,0.816,0.14))
-	# papers, notebook, pen cup, mug
-	_mesh(root, Vector3(0.28, 0.010, 0.36), Vector3(-0.70, 0.821, 0.22), Color(0.93, 0.93, 0.90), 0.0, 0.4)
-	_mesh(root, Vector3(0.25, 0.008, 0.32), Vector3(-0.69, 0.830, 0.21), Color(0.88, 0.89, 0.86), 0.0, 0.4)
-	_mesh(root, Vector3(0.24, 0.020, 0.31), Vector3(0.68, 0.826, 0.15), Color(0.10, 0.13, 0.20), 0.1, 0.5)
-	_cyl(root, 0.045, 0.105, Vector3(0.93, 0.8685, 0.08), Color(0.92, 0.92, 0.90))
-	_cyl(root, 0.052, 0.060, Vector3(-0.98, 0.846, 0.03), Color(0.16, 0.18, 0.22))
-	for i in range(3):
-		_cyl(root, 0.006, 0.16, Vector3(-0.98 + (i - 1) * 0.020, 0.93, 0.03), Color(0.15 + i * 0.2, 0.18, 0.30), 0.0)
-	# phone
-	_mesh(root, Vector3(0.24, 0.045, 0.18), Vector3(0.95, 0.8385, -0.22), Color(0.08, 0.09, 0.11), 0.3, 0.45)
-	_mesh(root, Vector3(0.20, 0.035, 0.055), Vector3(0.95, 0.875, -0.27), Color(0.12, 0.13, 0.15), 0.35, 0.4)
+	_add_input_devices(root,hole,true,"pc_dt5" if dual else "pc_hv5")
 	# lamp and nameplate
 	_add_lamp(root, Vector3(-1.02, 0.818, -0.27))
 	_add_nameplate(root,Vector3(0.90,0.8435,0.43),"TY" if dual else "DYREKTOR")
-	_add_collider(root, Vector3(2.56, 0.82, 1.24), Vector3(0, 0.41, 0))
 
 func _add_bookshelf(pos: Vector3, rot_y: float) -> void:
 	var model := _spawn_single(FAB_BOOKCASE, "bookcase tall", pos, rot_y, 1.0)
@@ -1013,13 +983,6 @@ func _add_cupboard(pos: Vector3, rot_y: float, model_scale := 0.6) -> void:
 	for c in model.find_children("*", "MeshInstance3D", true, false):
 		(c as MeshInstance3D).material_override = wood
 	_add_collider(self, Vector3(0.9 * model_scale, 1.7 * model_scale, 0.6 * model_scale), pos + Vector3(0, 0.85 * model_scale, 0))
-
-func _add_outlets(pos: Vector3, rot_y: float, model_scale := 1.0) -> void:
-	var plate := Hardware.Kit.model("power_socket")
-	plate.rotation.y = deg_to_rad(rot_y)
-	plate.scale = Vector3.ONE * model_scale
-	plate.position = pos + plate.basis * Vector3(0,0,0.022)
-	add_child(plate)
 
 func _add_file_cabinet(pos: Vector3, rot_y: float) -> void:
 	var root := Node3D.new()
@@ -1697,34 +1660,19 @@ func _add_nameplate(parent: Node3D, pos: Vector3, title: String) -> void:
 	lb.modulate = Color(0.07, 0.06, 0.05)
 	root.add_child(lb)
 
-func _add_poster(pos: Vector3, tex: Texture2D, size: Vector2, axis := "z") -> void:
-	if tex == null:
-		return
-	var m := MeshInstance3D.new()
-	var face := QuadMesh.new()
-	face.size = size
-	m.mesh = face
-	if axis == "x":
-		m.rotation.y = -PI/2
-	m.position = pos
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.roughness = 0.55
-	m.material_override = mat
-	add_child(m)
-
 func _add_desk(pos: Vector3, rot_y: float, lamp := false) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	root.rotation.y = deg_to_rad(rot_y)
 	add_child(root)
 
-	_mesh(root, Vector3(1.75, 0.06, 0.88), Vector3(0, 0.75, 0), Color(0.45, 0.30, 0.18), 0.0, 0.45)
-	_mesh(root, Vector3(1.72, 0.02, 0.85), Vector3(0, 0.785, 0), Color(0.34, 0.22, 0.13), 0.0, 0.45)
+	var hole := Vector3(-0.57,0.795,-0.29)
+	DeskDetails.top(self,root,Vector3(1.75,0.06,0.88),Vector3(0,0.75,0),Color("7e5233"),hole)
+	DeskDetails.top(self,root,Vector3(1.72,0.015,0.85),Vector3(0,0.7875,0),Color("663f24"),hole)
 	_mesh(root, Vector3(1.79, 0.018, 0.022), Vector3(0, 0.735, 0.442), Color(0.26, 0.17, 0.10), 0.0, 0.5)
 	_mesh(root, Vector3(0.012, 0.02, 0.86), Vector3(0.883, 0.735, 0), Color(0.30, 0.19, 0.11), 0.0, 0.5)
-	_cyl(root, 0.048, 0.014, Vector3(0.50, 0.792, -0.20), Color(0.055, 0.055, 0.065))
-	_mesh(root, Vector3(1.3, 0.028, 0.30), Vector3(0.0, 0.695, -0.20), Color(0.09, 0.10, 0.12), 0.2, 0.6)
+	_mesh(root,Vector3(0.90,0.028,0.24),Vector3(0.06,0.702,-0.20),Color("202934"))
+	_add_collider(root,Vector3(0.5,0.62,0.6),Vector3(0.5,0.31,0.02))
 	for lx in [-0.8, 0.8]:
 		for lz in [-0.38, 0.38]:
 			_mesh(root, Vector3(0.06, 0.75, 0.06), Vector3(lx, 0.375, lz), Color(0.13, 0.13, 0.15), 0.5, 0.5)
@@ -1736,31 +1684,40 @@ func _add_desk(pos: Vector3, rot_y: float, lamp := false) -> void:
 
 	_desk_slot(root,"monitor",Vector3(0,0.795,-0.2),_mon_var)
 	_mon_var += 1
-	_add_input_devices(root,Vector3(0,0.795,0.13))
-	var tower := DeviceFactory.PcUnit.PcModel.shell("pc_dt4" if _mon_var==1 else "pc_hv4")
-	tower.rotation.z = -PI/2
-	tower.position = Vector3(-0.70,0.208,0.02)
-	root.add_child(tower)
-	_cyl(root,0.04,0.10,Vector3(0.62,0.845,0.12),Color(0.85,0.86,0.88))
-	_mesh(root,Vector3(0.20,0.006,0.28),Vector3(-0.44,0.798,0.15),Color(0.86,0.88,0.92))
+	_add_input_devices(root,hole,false,"pc_dt4" if _mon_var==1 else "pc_hv4")
 	if lamp:
 		_add_lamp(root, Vector3(0.62, 0.79, -0.28))
 
-	_add_collider(root, Vector3(1.75, 0.795, 0.88), Vector3(0, 0.3975, 0))
 
-func _desk_slot(parent: Node3D, type: String, pos: Vector3, variant := 0) -> void:
+func _desk_slot(parent: Node3D, type: String, pos: Vector3, variant := 0) -> DeskSlot:
 	var slot := DeskSlot.new()
 	slot.position = pos
 	slot.device_type = type
 	if type == "monitor":
 		slot.screen_material = _screen_mat(variant)
 	parent.add_child(slot)
+	return slot
 
-func _add_input_devices(parent: Node3D, pos: Vector3) -> void:
+func _add_input_devices(parent: Node3D, hole: Vector3, executive: bool, pc_id: String) -> void:
+	var pos := Vector3(0,hole.y,0.14 if executive else 0.13)
+	DeskDetails.rim(parent,hole)
+	DeskDetails.accessories(parent,hole.y,executive)
 	_mesh(parent, Vector3(0.60,0.004,0.24),pos + Vector3(0.045,0.002,0),Color("172332"),0.0,0.93)
 	_mesh(parent, Vector3(0.60,0.001,0.003),pos + Vector3(0.045,0.004,0.117),Color("38aaa3"))
-	_desk_slot(parent,"keyboard",pos + Vector3(-0.035,0.004,0))
-	_desk_slot(parent,"mouse",pos + Vector3(0.235,0.004,0.01))
+	var keys := _desk_slot(parent,"keyboard",pos + Vector3(-0.035,0.004,0))
+	var mouse := _desk_slot(parent,"mouse",pos + Vector3(0.235,0.004,0.01))
+	var tower := DeviceFactory.PcUnit.PcModel.shell(pc_id)
+	tower.rotation.z = -PI/2
+	tower.position = Vector3(hole.x-0.065,0.208,0.25 if executive else 0.13)
+	parent.add_child(tower)
+	_add_collider(parent,Vector3(0.19,0.408,0.405),tower.position+Vector3(0.065,0,0))
+	var rear := tower.position + Vector3(0.045,0.117,-0.195)
+	_mesh(parent,Vector3(0.024,0.015,0.015),rear,Color("282f38"))
+	keys.cable = DeskDetails.keyboard_lead(parent,keys.position+Vector3(0,0.006,-0.066),hole,rear)
+	var receiver := _desk_slot(parent,"receiver",tower.position+Vector3(-0.003,0.151,0.207))
+	mouse.receiver = receiver
+	receiver.paired_mouse = mouse
+	mouse.update_mouse()
 
 func _screen_mat(variant: int) -> StandardMaterial3D:
 	var key := "screen_%d" % (variant % 3)
@@ -1802,9 +1759,6 @@ func _add_chair(pos: Vector3, rot_y: float) -> void:
 func _add_plant(pos: Vector3) -> void:
 	var model := _spawn_model(MODEL_POT, self, pos, randf() * 360.0, 0.95)
 	model.name = "PlantPotted"
-
-func _add_power_box(pos: Vector3, rot_y: float, s := 1.0) -> void:
-	_spawn_model(MODEL_POWERBOX, self, pos, rot_y, s)
 
 func _add_clock(pos: Vector3) -> void:
 	var root := Node3D.new()
@@ -2985,6 +2939,9 @@ func _on_rack_interacted(rack: Node) -> void:
 	if held_device == "side_panel":
 		install_held_side_panel(rack)
 		return
+	if is_instance_valid(rack.open_kvm):
+		_message("Najpierw wsuń konsolę KVM [E]")
+		return
 	if not rack.is_door_open():
 		_message("Otwórz najpierw drzwi szafy")
 		return
@@ -3019,6 +2976,8 @@ func _on_prompt_changed(text: String) -> void:
 		hud_prompt.text = text
 
 func _update_held() -> void:
+	for mount in get_tree().get_nodes_in_group("ap_mounts"):
+		mount.preview(held_device in Hardware.ACCESS_POINTS)
 	if is_instance_valid(hud_held):
 		var label := "—"
 		if held_device != "":
@@ -3079,7 +3038,7 @@ func _spawn_held_visual(type: String) -> void:
 		edge = 0.069
 		root.add_child(grip)
 	elif type in Hardware.Kit.ITEMS:
-		var item := Hardware.Kit.display(type, 0.245 if type not in ["rj45", "flash", "wifi_usb"] else 0.115)
+		var item := Hardware.Kit.display(type, 0.245 if type not in ["rj45", "flash", "wifi_usb", "receiver"] else 0.115)
 		root.add_child(item)
 		item.rotation.x = -0.32
 		item.position.y = 0.056
@@ -3220,6 +3179,9 @@ func _drop_held() -> void:
 	if type != "" and type != "side_panel" and player.ray != null:
 		var target = player.ray.get_collider()
 		var desk_return: bool = target is DeskSlot and target.device_type == type and not target.device.visible
+		if type == "crimper" and target is StorageScript:
+			_message("Zaciskarkę odłóż na uchwyt nad stołem")
+			return
 		if desk_return or target is StorageScript or (target is Node and target.is_in_group("tool_docks")):
 			target.interact(player)
 			return
@@ -3292,6 +3254,9 @@ func request_remove(rack: Node) -> bool:
 		return false
 	if held_device != "":
 		_message("Najpierw odłóż trzymane (Q)")
+		return false
+	if is_instance_valid(rack.open_kvm):
+		_message("Najpierw wsuń konsolę KVM [E]")
 		return false
 	if not rack.is_door_open():
 		_message("Otwórz najpierw drzwi szafy")
@@ -3404,7 +3369,7 @@ func _mount_distance() -> float:
 
 
 func _start_mount_mode(rack: Node) -> void:
-	if mount_active or held_device == "" or rack == null:
+	if mount_active or held_device == "" or rack == null or is_instance_valid(rack.open_kvm):
 		return
 	if not is_instance_valid(rack):
 		return

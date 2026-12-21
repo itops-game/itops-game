@@ -47,7 +47,7 @@ func _build() -> void:
 		add_child(r)
 		_label = "Szyny montażowe"
 	elif device_type in DeviceFactory.Hardware.Kit.ITEMS and bench_area == Vector2.ZERO:
-		var extent: float = {"duct":0.38, "monitor":0.615, "keyboard":0.31, "mouse":0.115}.get(device_type,0.20)
+		var extent: float = {"monitor":0.615, "keyboard":0.31, "mouse":0.115}.get(device_type,0.38 if device_type in DeviceFactory.Hardware.Kit.DUCTS else 0.20)
 		var model := DeviceFactory.Hardware.Kit.display(device_type, extent)
 		var size: Vector3 = model.get_meta("size")
 		if device_type != "monitor":

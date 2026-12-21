@@ -10,10 +10,15 @@ const BANK_GAP := 0.095
 const Hardware := DeviceFactory.Hardware
 var shelf_id := "A"
 var items: Array[String] = []
-const STOCK := {"rack_shelf": 4, "vga": 4, "hdmi": 4, "monitor": 2, "keyboard": 2, "mouse": 2, "anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
+const STOCK := {"kvm": 2, "rack_shelf": 4, "vga": 4, "hdmi": 4, "monitor": 2, "keyboard": 2, "mouse": 2, "anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
 	"sata": 3, "gpu": 2, "psu": 2, "cooler": 2, "paste": 12, "lan_socket": 2}
 var row_step := 0.39
 var counts: Array[int] = []
+const CRIMP_ACTIONS := ["Odmierz i odetnij", "Ściągnij izolację", "Wyrównaj i przytnij żyły", "Zaciśnij dwa wtyki RJ45"]
+const PATCH_LENGTH := {"reel5e":1, "reel6a":2, "reel7":3, "reel8":1}
+
+var _working_reel := ""
+var _crimp_step := 0
 var _tags: Array[Label3D] = []
 var _stored_servers := {}
 var length := 4.4
@@ -235,7 +240,9 @@ func _refresh_cell(i: int, highlight := false) -> void:
 		_item_root.add_child(r)
 		node = r
 	elif type in Hardware.Kit.ITEMS:
-		var extent := 0.355 if type in ["monitor","keyboard","duct"] else (0.12 if type in ["flash","wifi_usb","rj45","mouse"] else 0.22)
+		var extent := 0.355 if type in ["monitor","keyboard"] else (0.12 if type in ["receiver","flash","wifi_usb","rj45","mouse"] else 0.22)
+		if type in Hardware.Kit.DUCTS:
+			extent = 0.17 + Hardware.Kit.DUCTS[type].z * 0.000127
 		node = Hardware.Kit.display(type, extent)
 		var size: Vector3 = node.get_meta("size")
 		node.position = pos + Vector3(0, 0.105, 0.08)
@@ -348,6 +355,8 @@ func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
 	if g == null:
 		return ""
+	if g.held_device == "crimper" and shelf_id == "A":
+		return _crimp_prompt(g)
 	if g.held_device in Hardware.Kit.TOOLS:
 		return "Narzędzia odłóż na uchwyt przy stole roboczym"
 	if g.held_device == "side_panel":
@@ -369,6 +378,8 @@ func get_prompt() -> String:
 			var unit = _stored_servers[idx]
 			info += " · %d GB RAM · %d W" % [unit.installed_total("gb"),unit.installed_total("watts")]
 		return "[E] Weź %s · %s" % [pc.label,info]
+	if items[idx] in PATCH_LENGTH:
+		return "[E] Weź %s · pozostało %d m" % [_label(items[idx]),g.reel_metres.get(items[idx],100)]
 	if items[idx] in Hardware.ACCESS_POINTS:
 		return "[E] Weź %s · %s" % [_label(items[idx]), Hardware.SEGMENTS[Hardware.ACCESS_POINTS[items[idx]].tier]]
 	if items[idx] in Hardware.NETWORK:
@@ -379,6 +390,9 @@ func get_prompt() -> String:
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")
 	if g == null:
+		return
+	if g.held_device == "crimper" and shelf_id == "A":
+		_crimp(g)
 		return
 	if g.held_device in Hardware.Kit.TOOLS:
 		g._message("Narzędzia odłóż na uchwyt przy stole roboczym")
@@ -410,6 +424,8 @@ func interact(_actor: Node) -> void:
 		g._message("Nie celujesz w żaden przedmiot")
 		return
 	var type: String = items[idx]
+	if type == _working_reel:
+		_crimp_step = 0
 	counts[idx] -= 1
 	if counts[idx] == 0:
 		items[idx] = ""
@@ -427,3 +443,51 @@ func interact(_actor: Node) -> void:
 
 func _address(index: int) -> String:
 	return "szafka %s, półka %d od dołu, miejsce %d" % [shelf_id, index / columns + 1, index % columns + 1]
+
+# Reserve materials only at the last step. Taking a spool away cancels the job.
+func _crimp_prompt(g: Node) -> String:
+	var i := _aimed_index()
+	if i < 0 or items[i] not in PATCH_LENGTH:
+		return "Zaciskarka · wyceluj w szpulę skrętki na regale A"
+	var reel := items[i]
+	var stage := _crimp_step if reel == _working_reel else 0
+	return "[E] %d/4 · %s · %d m · na szpuli %d m" % [stage+1, CRIMP_ACTIONS[stage], PATCH_LENGTH[reel], g.reel_metres.get(reel,100)]
+
+func _crimp(g: Node) -> void:
+	var i := _aimed_index()
+	if i < 0 or items[i] not in PATCH_LENGTH:
+		g._message(_crimp_prompt(g))
+		return
+	var reel := items[i]
+	var patch := reel.replace("reel","patch")
+	var plugs := items.find("rj45")
+	var target := items.find(patch)
+	if target < 0:
+		target = items.find("")
+	if target < 0:
+		g._message("Zwolnij miejsce na patchcord na regale A")
+		return
+	if plugs < 0 or counts[plugs] < 2:
+		g._message("Potrzebne dwa wtyki RJ45 na regale A")
+		return
+	var remaining: int = g.reel_metres.get(reel,100)
+	if remaining < PATCH_LENGTH[reel]:
+		g._message("Za mało przewodu na szpuli")
+		return
+	if _working_reel != reel:
+		_working_reel = reel
+		_crimp_step = 0
+	_crimp_step += 1
+	if _crimp_step < CRIMP_ACTIONS.size():
+		g._message(_crimp_prompt(g))
+		return
+	_crimp_step = 0
+	g.reel_metres[reel] = remaining - PATCH_LENGTH[reel]
+	counts[plugs] -= 2
+	if counts[plugs] == 0:
+		items[plugs] = ""
+	items[target] = patch
+	counts[target] += 1
+	_refresh_cell(plugs)
+	_refresh_cell(target,true)
+	g._message("Gotowe · " + _label(patch) + " · " + _address(target))

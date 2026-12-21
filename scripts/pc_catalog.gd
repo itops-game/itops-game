@@ -57,10 +57,11 @@ const PARTS := {
 const OEM_SHELF := [
 	"pc_dt4", "pc_dt4", "pc_dt5", "pc_dt5", "pc_hv4", "pc_hv4", "pc_hv5", "pc_hv5",
 	"dt_board4", "dt_power4", "dt_board5", "dt_power5", "hv_board4", "hv_power4", "hv_board5", "hv_power5",
-	"pdu_eu", "pdu_iec", "cord_pc", "cord_rack", "cord_ups", "power_socket", "lan_socket", "duct",
+	"pdu_eu", "pdu_iec", "cord_pc", "cord_rack", "cord_ups", "power_socket", "lan_socket", "receiver",
 	"reel5e", "reel6a", "reel7", "reel8", "patch5e", "patch6a", "patch7", "patch8",
 	"anchors", "rj45", "flash", "wifi_pcie", "wifi_usb", "monitor", "keyboard", "mouse",
-	"ap_nuvio", "ap_klynt", "ap_lunera", "ap_straton", "vga", "hdmi", "rack_shelf", "",
+	"ap_nuvio", "ap_klynt", "ap_lunera", "ap_straton", "vga", "hdmi", "rack_shelf", "kvm",
+	"duct20s", "duct20", "duct40", "duct40l", "duct", "duct60l", "duct90", "duct90l",
 ]
 const ATX_SHELF := [
 	"pc_mesh", "pc_mesh", "pc_mesh", "pc_mesh", "pc_frost", "pc_frost", "pc_frost", "pc_frost",

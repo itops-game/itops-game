@@ -102,6 +102,11 @@ func _ready() -> void:
 	col.shape = shape
 	col.position.z = 0.0325
 	add_child(col)
+	preview(false)
+
+func preview(placing: bool) -> void:
+	visible = placing or device_type != ""
+	collision_layer = 1 if visible else 0
 
 func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
@@ -109,7 +114,7 @@ func get_prompt() -> String:
 		return "[R] Zdejmij " + Hardware.label_of(device_type) if g.held_device == "" else "Najpierw odłóż sprzęt [Q]"
 	if g.held_device in Hardware.ACCESS_POINTS:
 		return "[E] Zamocuj " + Hardware.label_of(g.held_device)
-	return "Uchwyt AP · weź punkt dostępowy z górnej półki regału A"
+	return "Uchwyt AP · weź punkt dostępowy z szóstej półki regału A"
 
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")

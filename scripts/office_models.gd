@@ -20,6 +20,10 @@ static func _monitor(p: Node3D) -> void:
 	_box(p,0,111,15,614,17,4,SLATE)
 	_tag(p,"N U V I O",0,111,17.4,8,WHITE,true)
 	_box(p,285,111,17,8,3,2,ACCENT)
+	for i in 4:
+		_box(p,233+i*11,103,7,7,3,7,METAL)
+	_box(p,0,14,92,208,3,2,METAL)
+	_box(p,0,74,-24,24,16,4,INK)
 	var panel := QuadMesh.new()
 	panel.size = Vector2(0.598,0.336)
 	var surface := _mesh(p,panel,Vector3(0,287,16.5),BLACK)
@@ -44,6 +48,8 @@ static func _keyboard(p: Node3D) -> void:
 	_box(p,0,6,0,310,12,116,INK)
 	_box(p,0,6,58,306,2,1,SLATE)
 	_box(p,146,12,0,5,2,2,ACCENT)
+	for i in 5:
+		_disc(p,0,6,-58-i*2,5-i*0.45,2,SLATE).rotation.x = PI/2
 	# Batch the raised keys. Each top samples its own legend in the 660 × 240 atlas.
 	var faces := SurfaceTool.new()
 	faces.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -95,6 +101,11 @@ static func _mouse(p: Node3D) -> void:
 		m.scale = Vector3(spec[3],spec[4],spec[5])
 	_disc(p,0,31,-31,9,7,INK).rotation.z = PI/2
 	_disc(p,0,31,-31,9.3,2,ACCENT).rotation.z = PI/2
-	_box(p,0,40,9,4,1,10,ACCENT)
+	_box(p,0,40,9,4,1,10,ACCENT).name = "Link"
+	for i in 6:
+		_box(p,0,39.6-i*0.3,-33+i,7,0.6,0.45,SLATE)
+	for side in [-1,1]:
+		for i in 5:
+			_box(p,side*30,14,6+i*3,1,3,1,INK)
 	for i in 2:
 		_box(p,-31,19,i*14-9,3,5,11,BLACK)
