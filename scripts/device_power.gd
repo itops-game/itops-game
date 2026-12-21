@@ -17,6 +17,9 @@ static func indicator(mesh: MeshInstance3D, tint := GREEN) -> void:
 static func live(unit: Node) -> bool:
 	return unit.get("device_type")=="power_socket" or unit.get_meta("powered",false)
 
+static func online(unit: Node) -> bool:
+	return is_instance_valid(unit) and live(unit) and unit.get_meta("running",true)
+
 static func toggle(unit: Node, occupied: Dictionary) -> void:
 	var enabled: bool = not unit.get_meta("switch_on")
 	unit.set_meta("switch_on",enabled)
@@ -69,15 +72,22 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 		device.set_meta("poe_ports",{})
 		if live(device):
 			queue.append(device)
-	while not queue.is_empty():
-		var source := queue.pop_back() as Node
-		for input in outputs.get(source,[]):
-			input.unit.get_meta("feeds")[input.id] = true
-			if input.unit.get_meta("switch_on",true) and not live(input.unit):
-				input.unit.set_meta("powered",true)
-				queue.append(input.unit)
+	# Resolve mains first. Battery-fed loops must never recharge themselves.
+	_propagate(queue,outputs)
+	for unit in devices:
+		if not unit.has_meta("capacity"):
+			continue
+		var grid := live(unit)
+		unit.set_meta("grid",grid)
+		if not grid and outputs.has(unit) and unit.get_meta("charge")>0:
+			unit.set_meta("powered",true)
+			queue.append(unit)
+	_propagate(queue,outputs)
+	for unit in devices:
+		if unit.has_meta("running") and not live(unit):
+			unit.set_meta("running",false)
 	for ends in ethernet:
-		if live(ends[0].unit) and live(ends[1].unit):
+		if online(ends[0].unit) and online(ends[1].unit):
 			for i in 2:
 				if _poe(ends[i],ends[1-i]):
 					ends[i].unit.get_meta("poe_ports")[ends[i].id] = true
@@ -86,11 +96,46 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 	for device in devices:
 		_update_lights(device)
 
+static func _propagate(queue: Array[Node], outputs: Dictionary) -> void:
+	while not queue.is_empty():
+		var source := queue.pop_back() as Node
+		for input in outputs.get(source,[]):
+			input.unit.get_meta("feeds")[input.id] = true
+			if input.unit.get_meta("switch_on",true) and not live(input.unit):
+				input.unit.set_meta("powered",true)
+				queue.append(input.unit)
+
+static func percent(ups: Node) -> int:
+	return ceili(100.0*ups.get_meta("charge")/ups.get_meta("capacity"))
+
+static func tick(occupied: Dictionary, seconds: float) -> void:
+	var seen := {}
+	var expired := false
+	for wire in occupied.values():
+		for p in wire.ends:
+			var unit: Node = p.unit
+			if seen.has(unit) or not unit.has_meta("capacity"):
+				continue
+			seen[unit] = true
+			var charge: float = unit.get_meta("charge")
+			if unit.get_meta("grid",false):
+				charge = minf(unit.get_meta("capacity"),charge+seconds)
+			elif live(unit):
+				charge = maxf(0.0,charge-seconds)
+				expired = expired or charge==0.0
+			if charge!=unit.get_meta("charge"):
+				unit.set_meta("charge",charge)
+				_update_lights(unit)
+	if expired:
+		refresh(occupied)
+
 static func _update_lights(unit: Node) -> void:
 	var powered := live(unit)
 	var bulb := unit.find_child("PowerLED",true,false) as MeshInstance3D
 	if bulb:
 		bulb.material_override.albedo_color = bulb.get_meta("on_color") if powered else OFF
+	if unit.has_meta("running"):
+		unit.refresh_status()
 	var chassis := unit.get_node_or_null("Chassis")
 	if not chassis:
 		return
@@ -102,11 +147,21 @@ static func _update_lights(unit: Node) -> void:
 	var kvm := chassis.get_node_or_null("Ports")
 	if kvm:
 		kvm.refresh()
+	var panel := chassis.get_node_or_null("UPSStatus") as Label3D
+	var mains: bool = unit.get_meta("grid",false)
+	if panel:
+		panel.text = (("AC " if mains else "BAT ")+str(percent(unit))+"%") if powered else ""
+		panel.modulate = GREEN if mains else AMBER
 	var power := chassis.get_node_or_null("lights") as MultiMeshInstance3D
 	if power:
 		var colors: Array = power.get_meta("on_colors")
 		for i in colors.size():
-			power.multimesh.set_instance_color(i,colors[i] if powered else OFF)
+			var color: Color = colors[i]
+			if panel:
+				color = GREEN if mains else AMBER
+				if i<9 and i*100>=percent(unit)*9:
+					color = OFF
+			power.multimesh.set_instance_color(i,color if powered else OFF)
 	var leds := chassis.get_node_or_null("links") as MultiMeshInstance3D
 	var pilots := chassis.get_node_or_null("pilots") as MultiMeshInstance3D
 	if not leds and not pilots:

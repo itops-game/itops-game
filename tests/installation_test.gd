@@ -189,7 +189,7 @@ func run():
 	pair("vga",jack(tower,"VGA OUT"),jack(kvm,"VGA IN",8))
 	pair("usb_ab",jack(kvm,"USB-B",8),jack(tower,"USB-A",1))
 	var sw = kvm.get_node("Chassis/Ports")
-	check(sw.selected==8 and sw.links[8]==3 and sw.hosts[8]==tower,"KVM physical pair")
+	check(sw.selected==0 and sw.links[8]==3 and sw.hosts[8]==tower,"Unpowered KVM retains wiring without selecting the channel")
 	field.unplug(jack(tower,"USB-A",1))
 	check(sw.links[8]==1,"Keep VGA when USB removed")
 	game.held_device = ""

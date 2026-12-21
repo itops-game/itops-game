@@ -127,14 +127,31 @@ Gra sprawdza typ złącza, zajętość portu oraz odległość między końcami 
 ![Włączona listwa z aktywnymi wyjściami 230 V](docs/pc/pdu-switch.jpg)
 
 1. Doprowadź zasilanie z gniazdka ściennego 230 V bezpośrednio do urządzenia lub przez listwę i UPS. Jeśli urządzenie ma dwa wejścia, każda tylna dioda pokazuje stan swojego wejścia. Po odłączeniu jednego źródła drugie nadal zasila urządzenie.
-2. Połącz dwa zasilane urządzenia skrętką. Nad wtykiem zaświeci się zielona dioda **LINK**. Po odpięciu kabla lub utracie zasilania po dowolnej stronie dioda zgaśnie. Sam patch panel lub gniazdo LAN nie daje sygnału.
+2. Połącz dwa włączone urządzenia skrętką. Nad wtykiem zaświeci się zielona dioda **LINK**. Po odpięciu kabla lub utracie zasilania po dowolnej stronie dioda zgaśnie. Sam patch panel lub gniazdo LAN nie daje sygnału.
 3. Podłącz punkt dostępowy do zasilanego switcha z **PoE**. Włączy się kontrolka AP, a przy porcie switcha obok zielonej diody zapali się pomarańczowa dioda PoE.
 
-Gra pokazuje dostępność zasilania i stan fizycznego łącza. Nie symuluje ruchu pakietów, zużycia energii ani czasu pracy UPS-a na baterii.
+Gra pokazuje dostępność zasilania i stan fizycznego łącza. Nie symuluje ruchu pakietów ani poboru mocy.
 
 ![Dwa wejścia zasilania z tyłu Straton X48, pierwsze pod napięciem](docs/pc/switch-power.jpg)
 
 ![Zielona dioda LINK przy porcie 13 switcha Straton X48](docs/pc/switch-link.jpg)
+
+### Zasilanie z UPS-a
+
+Podłącz UPS Voltera do gniazdka 230 V. V700, V10 i V15 mają wejście **C14**, a V30 i V60 mają wejście **C20**. Przewodem rackowym połącz wyjście **C13** UPS-a z wejściem **C14** zasilacza serwera, konsoli KVM albo listwy. Jeżeli używasz listwy, włącz też jej czerwony przełącznik.
+
+Na wyświetlaczu UPS-a **AC** oznacza pracę z sieci i ładowanie, a **BAT** pracę z baterii. Klawiszem **T** sprawdzisz poziom naładowania i napięcie na wybranym wyjściu. Nowo zamontowany UPS ma pełną baterię i zasila podłączony sprzęt również bez zasilania sieciowego. Czas podtrzymania w grze wynosi od 2 do 10 minut zależnie od modelu, niezależnie od obciążenia. Po rozładowaniu podłącz UPS do prądu.
+
+![Tył UPS-a Voltera V60 z trzema podłączonymi przewodami i wolnym wyjściem C13 pod napięciem](docs/pc/ups-output.jpg)
+
+### Włączanie serwera
+
+1. Zamontuj przynajmniej jeden zasilacz i podłącz go do prądu. **Pomarańczowa** dioda potwierdza, że do serwera dociera napięcie.
+2. Wyceluj w okrągły przycisk po lewej stronie przedniego panelu i naciśnij **E**. Możesz też nacisnąć **T** na serwerze i kliknąć przycisk w zbliżeniu. Klawisz **F** zmienia stronę obudowy w tym widoku.
+3. **Zielona** dioda oznacza pracę serwera. **Niebieska** świeci, gdy serwer ma aktywne połączenie LAN. Ponowne naciśnięcie przycisku przełącza serwer w czuwanie i wyłącza sygnał VGA w KVM oraz połączenie LAN.
+4. Po utracie zasilania na wszystkich wejściach serwer wyłącza się. Gdy napięcie wróci, włącz go ponownie. Przycisk steruje zasilaniem bez symulacji testu POST.
+
+![Przycisk i trzy świecące diody na przednim panelu R2](docs/pc/server-button.jpg)
 
 ### Konsole KVM i dostęp od tyłu szafy
 
@@ -148,7 +165,7 @@ Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z
 
 1. Stań z boku toru wysuwania, wyceluj w przód szafy i naciśnij **F**. Szafa stojąca wyjedzie na kółkach, a wisząca wysunie się na prowadnicach. Jeśli szafa naprzeciwko jest wysunięta, najpierw ją dosuń.
 2. Podejdź od tyłu. Klawiszem **E** zdejmij tylny panel, a **Q** odłóż go na podłogę.
-3. Aby ręcznie podłączyć KVM, użyj **T**. Doprowadź VGA i USB-A–USB-B z tego samego komputera do gniazd o tym samym numerze. Możesz też skorzystać ze skrótu bez kabli na wolnym kanale. Wyceluj w ponumerowaną parę gniazd. **E** przełącza między dostępnymi serwerami z tej szafy, komputerami biurowymi i pustym kanałem. Zmiana komputera rozłącza oba wtyki. **F** podłącza lub odłącza VGA, **R** robi to samo z USB-B. Gra symuluje połączenia i pokazuje wtyki przy konsoli. Przewodów między pomieszczeniami nie trzeba prowadzić.
+3. Naciśnij **T** i podłącz zasilanie do wejścia **C14** konsoli. Bez prądu można wysunąć i złożyć szufladę, ale ekran, wybór kanału i test USB pozostają wyłączone. Aby zobaczyć obraz, podłącz też zasilanie komputera lub włącz serwer. Doprowadź VGA i USB-A–USB-B z tego samego komputera do gniazd o tym samym numerze. Możesz też skorzystać ze skrótu bez kabli na wolnym kanale. Wyceluj w ponumerowaną parę gniazd. **E** przełącza między dostępnymi serwerami z tej szafy, komputerami biurowymi i pustym kanałem. Zmiana komputera rozłącza oba wtyki. **F** podłącza lub odłącza VGA, **R** robi to samo z USB-B. Gra symuluje połączenia i pokazuje wtyki przy konsoli. Przewodów między pomieszczeniami nie trzeba prowadzić.
 4. Podnieś panel klawiszem **E** i naciśnij **E** na jego szafie. Wróć przed szafę i użyj **F**, żeby dosunąć ją do ściany.
 5. Otwórz drzwi. **E** na konsoli wysuwa szufladę i podnosi ekran. Wyceluj w numer i naciśnij **E** albo użyj **F** i **R**, żeby przejść do następnego lub poprzedniego kanału. Aktywny przycisk i dioda świecą na turkusowo.
 6. VGA daje obraz z biurowego monitora lub przykładowy ekran terminala serwera. Po podłączeniu obu wtyków **E** na klawiaturze rozpoczyna test myszy i klawiszy. **Esc** kończy test. **E** na ekranie składa konsolę i odblokowuje drzwi.
@@ -296,7 +313,7 @@ Na etykiecie w magazynie sprawdzisz, czy urządzenie wymaga półki S300, czy mo
 
 Większość urządzeń zajmuje 1U. Patch panel K48, switch P48 i UPS-y V15 oraz V30 zajmują 2U. Router Mesh i UPS V60 wymagają 3U. Anteny routera Nuvio Air i pionowa obudowa UPS-a V700 wymagają po 4U. W szafach 4U i 6U mieszczą się urządzenia z regału C poza głębokimi V30 i V60. Konsola KVM wymaga głębszej szafy.
 
-Wszystkie firewalle i modele sieciowe dla dużych firm, w tym AP Straton AX7, mają niebieskie złącze **CONSOLE**. W zależności od modelu jest to port szeregowy RJ45 lub USB-C. Port konsolowy nie zwiększa liczby portów LAN. Gra pokazuje złącza i oznaczenia na modelach 3D. Nie symuluje terminala, przepływu danych, zasięgu Wi-Fi ani pracy baterii.
+Wszystkie firewalle i modele sieciowe dla dużych firm, w tym AP Straton AX7, mają niebieskie złącze **CONSOLE**. W zależności od modelu jest to port szeregowy RJ45 lub USB-C. Port konsolowy nie zwiększa liczby portów LAN. Gra pokazuje złącza i oznaczenia na modelach 3D. Nie symuluje terminala, przepływu danych ani zasięgu Wi-Fi.
 
 ## Szafy rack 19″ w serwerowni
 
@@ -311,5 +328,11 @@ Wózek z szynami stoi przy prawej ścianie. Klawisz **F** wysuwa szafę na kół
 Weź śrubokręt ze stołu roboczego w magazynie i otwórz drzwi szafy. Wysokość montażu wybierzesz kółkiem myszy lub klawiszami **W** i **S**. Zatwierdź pozycję klawiszem **E**. Przytrzymaj **E** lub lewy przycisk myszy, żeby dokręcić śruby po lewej, a potem po prawej stronie.
 
 Poziom szyn wyznacza dolną krawędź serwera. Dla 4U na szynach U12 zostaw wolne U12–U15. Przy wyborze pozycji gra pomija miejsca, w których obudowa kolidowałaby z innym sprzętem lub szynami.
+
+Otwórz drzwi i z pustymi rękami wyceluj w wybrane urządzenie. Podpowiedź wskazuje jego dolny numer U. Przy urządzeniach na uszach **R** rozpoczyna odkręcanie wskazanego sprzętu. Potrzebujesz śrubokręta ze stołu roboczego.
+
+Na panelu serwera poza przyciskiem zasilania **E** wysuwa lub wsuwa serwer na szynach. Po wysunięciu możesz też wycelować w pokrywę i użyć **E**, żeby go wsunąć. Żeby zdjąć serwer, odepnij przewody, wysuń go do końca i naciśnij **R**. Pokrywę można zdjąć na stole roboczym. Klawisz **R** na pustych szynach pozwala je odkręcić.
+
+![Serwer R2 wysunięty po szynach z szafy z kilkoma urządzeniami](docs/pc/server-slide.jpg)
 
 Uchwyty zasłaniają otwory na całej wysokości zamontowanego sprzętu. Po wyjęciu serwera dolny poziom pozostaje zasłonięty do chwili odkręcenia szyn.

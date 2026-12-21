@@ -45,6 +45,7 @@ var last_device: Node3D = null
 var last_slot := -1
 var last_type := ""
 var sliding := false
+var extended_server: Node3D
 var _slide_tween: Tween
 var open_kvm: Node3D
 var _kvm_tween: Tween
@@ -360,7 +361,7 @@ func secondary_action() -> void:
 		toggle_wheels()
 
 func toggle_wheels() -> void:
-	if is_instance_valid(open_kvm) or sliding:
+	if is_instance_valid(open_kvm) or is_instance_valid(extended_server):
 		return
 	if _wheel_tween and _wheel_tween.is_running():
 		return
@@ -522,11 +523,26 @@ var shelf_loads := {}
 
 func aimed_slot() -> int:
 	var g := get_tree().get_first_node_in_group("game")
-	if not g or not g.player or g.player.ray.get_collider() != self:
+	if not g or not g.player:
+		return -1
+	var hit: Node = g.player.ray.get_collider()
+	if hit!=self:
+		if hit and hit.get("server") and hit.server.get_parent()==self:
+			return slots.find(hit.server)
 		return -1
 	var p := to_local(g.player.ray.get_collision_point())
 	var i := floori((p.y-slot_base)/SLOT_H)
 	return i if i >= 0 and i < units else -1
+
+func action_slot() -> int:
+	var i := aimed_slot()
+	if i>=0:
+		return i
+	# Non-player calls (scene setup and diagnostics) do not always have a ray.
+	var g := get_tree().get_first_node_in_group("game")
+	if g and g.player and g.player.ray.get_collider()==self:
+		return -1
+	return last_slot if is_instance_valid(last_device) else last_rail_slot
 
 func shelf_at(i: int) -> int:
 	if i < 0 or i >= units or not is_instance_valid(slots[i]):
@@ -600,7 +616,6 @@ func register_device(dev: Node3D, type: String, slot: int) -> void:
 	last_device = dev
 	last_slot = slot
 	last_type = type
-	sliding = false
 	if type in Hardware.CASES:
 		_attach_slide_rails(dev)
 	print("[ITOps] rack ", rack_name, ": ", type, " w U", slot + 1)
@@ -677,9 +692,11 @@ func mount(type: String) -> bool:
 		return false
 	return install_device(type, slot) != null
 
-func remove_item(_actor: Node = null) -> bool:
+func remove_item(_actor: Node = null, target_slot := -2) -> bool:
 	var game := get_tree().get_first_node_in_group("game")
-	var i := shelf_at(aimed_slot())
+	if target_slot==-2:
+		target_slot = aimed_slot()
+	var i := shelf_at(target_slot)
 	if game and game.held_device == "" and is_door_open() and not _at_rear() and shelf_loads.has(i):
 		game.held_device = take_load(i)
 		if game.held_device == "":
@@ -694,20 +711,21 @@ func remove_item(_actor: Node = null) -> bool:
 		return ports != null
 	var g := get_tree().get_first_node_in_group("game")
 	if g != null and g.has_method("request_remove"):
-		return g.request_remove(self)
+		return g.request_remove(self,target_slot)
 	return remove_item_direct() != ""
 
-func detach_device() -> Node3D:
-	if is_instance_valid(open_kvm):
+func detach_device(dev: Node3D = last_device) -> Node3D:
+	if is_instance_valid(open_kvm) or not is_instance_valid(dev):
 		return null
-	if not is_instance_valid(last_device):
+	var slot := slots.find(dev)
+	if slot<0 or dev.has_meta("on_shelf") or shelf_loads.has(slot) or dev.get_meta("wired",0)>0:
 		return null
-	if _slide_tween and _slide_tween.is_valid():
-		_slide_tween.kill()
-	var dev := last_device
-	if shelf_loads.has(last_slot) or dev.get_meta("wired",0)>0:
-		return null
-	if last_type in Hardware.CASES:
+	if dev==extended_server:
+		if _slide_tween and _slide_tween.is_valid():
+			_slide_tween.kill()
+		extended_server = null
+		sliding = false
+	if dev.get_meta("device_type") in Hardware.CASES:
 		for unit in slots:
 			if is_instance_valid(unit) and Hardware.is_kvm(unit.get_meta("device_type")):
 				unit.get_node("Chassis/Ports").disconnect_host(dev)
@@ -719,57 +737,47 @@ func detach_device() -> Node3D:
 	if rails:
 		dev.remove_child(rails)
 		rails.queue_free()
-	last_device = null
-	last_slot = -1
-	last_type = ""
-	# Restore access to the previous device after removing the last one.
-	for i in slots.size():
-		if is_instance_valid(slots[i]) and not slots[i].has_meta("on_shelf"):
-			last_device = slots[i]
-			last_type = last_device.get_meta("device_type")
-			last_slot = i
-			break
-	sliding = false
+	if last_device==dev:
+		last_device = null
+		last_slot = -1
+		last_type = ""
+		for i in slots.size():
+			if is_instance_valid(slots[i]) and not slots[i].has_meta("on_shelf"):
+				last_device = slots[i]
+				last_type = last_device.get_meta("device_type")
+				last_slot = i
+				break
 	refresh_door_block()
 	return dev
 
-func remove_item_direct() -> String:
-	var type := last_type
-	var dev := detach_device()
+func remove_item_direct(target: Node3D = last_device) -> String:
+	var dev := detach_device(target)
 	if dev == null:
 		return ""
+	var type: String = dev.get_meta("device_type")
 	dev.queue_free()
 	var game := get_tree().get_first_node_in_group("game")
 	if game:
 		game._message("Zdjęto %s z %s" % [_type_label(type), rack_name])
 	return type
 
-func _last_server_lid_open() -> bool:
-	if last_type not in Hardware.CASES or last_device == null or not is_instance_valid(last_device):
-		return false
-	return last_device.has_method("is_lid_open") and last_device.is_lid_open()
-
 func refresh_door_block() -> void:
-	if _door == null:
-		return
-	var lid_block := _last_server_lid_open()
-	_door.close_blocked = sliding or lid_block or is_instance_valid(open_kvm)
-	_door.close_blocked_text = "Zamknij pokrywę i wsuń serwer do szafy, aby zamknąć drzwi" if lid_block else "Wsuń urządzenie do szafy, aby zamknąć drzwi"
+	if _door:
+		_door.close_blocked = is_instance_valid(extended_server) or is_instance_valid(open_kvm)
+		_door.close_blocked_text = "Wsuń urządzenie do szafy, aby zamknąć drzwi"
 
 func _kvm_target() -> Node3D:
 	if is_instance_valid(open_kvm):
 		return open_kvm
-	if not is_door_open() or sliding:
+	if not is_door_open() or is_instance_valid(extended_server):
 		return null
-	var g := get_tree().get_first_node_in_group("game")
-	if g and g.player and g.player.ray.get_collider() == self and not _at_rear():
-		var y := to_local(g.player.ray.get_collision_point()).y
-		var idx := floori((y - slot_base) / SLOT_H)
-		if idx >= 0 and idx < slots.size() and is_instance_valid(slots[idx]):
-			if Hardware.is_kvm(slots[idx].get_meta("device_type")):
-				return slots[idx]
-		return null
-	return last_device if Hardware.is_kvm(last_type) else null
+	if _at_rear():
+		var ports := _rear_ports()
+		return ports.get_parent().get_parent() if ports else null
+	var i := action_slot()
+	if i>=0 and slots[i] and Hardware.is_kvm(slots[i].get_meta("device_type")):
+		return slots[i]
+	return null
 
 func toggle_kvm() -> void:
 	var unit := _kvm_target()
@@ -796,26 +804,68 @@ func toggle_kvm() -> void:
 			open_kvm = null
 			refresh_door_block())
 
-func toggle_slide() -> String:
-	if last_device == null or not is_instance_valid(last_device):
+func toggle_slide(dev: Node3D = last_device) -> String:
+	if not dev or dev.get_meta("device_type","") not in Hardware.CASES or not has_rails(slots.find(dev)):
 		return ""
-	if sliding and _last_server_lid_open():
-		var g := get_tree().get_first_node_in_group("game")
-		if g != null:
-			g._message("Zamknij pokrywę serwera, aby wsunąć go do szafy")
+	if is_instance_valid(open_kvm) or (extended_server and extended_server!=dev):
 		return ""
-	if _slide_tween and _slide_tween.is_valid():
-		_slide_tween.kill()
-	var target_z := device_z(last_type)
-	var state := "in"
-	if not sliding:
-		target_z = device_z(last_type) + 0.62
-		state = "out"
-	sliding = state == "out"
+	if _slide_tween and _slide_tween.is_running():
+		return ""
+	var target_z := device_z(dev.case_id) + (0.0 if sliding else 0.62)
+	var g := get_tree().get_first_node_in_group("game")
+	if g and not g.field.can_move(dev,global_basis.z*(target_z-dev.position.z)):
+		g._message("Przewód jest za krótki. Odepnij go [T]")
+		return ""
+	sliding = not sliding
+	extended_server = dev
 	refresh_door_block()
 	_slide_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_slide_tween.tween_property(last_device, "position:z", target_z, 0.45)
-	return state
+	_slide_tween.tween_property(dev,"position:z",target_z,0.45)
+	if not sliding:
+		_slide_tween.tween_callback(func():
+			extended_server = null
+			refresh_door_block())
+	return "out" if sliding else "in"
+
+func _over_power(dev: Node3D) -> bool:
+	var game := get_tree().get_first_node_in_group("game")
+	if not game or not game.player:
+		return false
+	var ray: RayCast3D = game.player.ray
+	var center: Vector3 = dev.POWER_BUTTON
+	var hit = Plane(Vector3.BACK,center.z).intersects_segment(dev.to_local(ray.global_position),dev.to_local(ray.to_global(ray.target_position)))
+	return hit!=null and hit.distance_to(center)<0.009
+
+func server_prompt(dev: Node3D) -> String:
+	var game := get_tree().get_first_node_in_group("game")
+	if game and game.held_device!="":
+		return get_prompt()
+	if _over_power(dev):
+		return "[E] Zasilanie serwera  |  "+dev.power_status()
+	if open_kvm:
+		return "Najpierw wsuń konsolę KVM [E]"
+	if extended_server and dev!=extended_server:
+		return "Najpierw wsuń wysunięty serwer"
+	var action := "[E] Wsuń  |  [R] Zdejmij" if dev==extended_server else "[E] Wysuń po szynach"
+	return "U%d · %s · %s  |  %s  |  [T] Panel" % [slots.find(dev)+1,_type_label(dev.case_id),dev.power_status(),action]
+
+func use_server(dev: Node3D) -> void:
+	var g := get_tree().get_first_node_in_group("game")
+	if not g or not is_door_open():
+		return
+	if g.held_device!="":
+		interacted.emit(self)
+		return
+	if _over_power(dev):
+		var error: String = dev.press_power()
+		g._message(error if error!="" else dev.power_status())
+		return
+	if open_kvm or (extended_server and dev!=extended_server):
+		g._message(server_prompt(dev))
+		return
+	var state := toggle_slide(dev)
+	if state!="":
+		g._message(("Wysunięto " if state=="out" else "Wsunięto ")+_type_label(dev.case_id))
 
 func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
@@ -833,8 +883,10 @@ func get_prompt() -> String:
 	if is_door_open() and held and Hardware.shelf_candidate(g.held_device) and (i >= 0 or Hardware.needs_tray(g.held_device)):
 		var error := shelf_error(g.held_device,i)
 		return error if error != "" else "[E] Postaw na półce bez uszu"
-	if not held and _kvm_target():
-		return "[E] Wysuń konsolę KVM" + ("   |   [R] Odkręć" if Hardware.is_kvm(last_type) else "")
+	if not held:
+		var console := _kvm_target()
+		if console:
+			return "U%d · [E] Wysuń konsolę KVM  |  [R] Odkręć  |  [T] Złącza" % (slots.find(console)+1)
 	var wheel_hint := "  |  [F] uchwyt serwisowy" if wall_mounted else "  |  [F] kółka"
 	if held and g.held_device in Hardware.ACCESS_POINTS:
 		return "Zamocuj AP w uchwycie na ścianie lub suficie"
@@ -866,16 +918,16 @@ func get_prompt() -> String:
 		if Hardware.needs_ears(g.held_device):
 			return "[E] Załóż uszy montażowe • " + Hardware.NETWORK[g.held_device].model
 		return "[E] Zamontuj %s · %dU" % [g.device_label(g.held_device), Hardware.units(g.held_device)]
-	if last_device != null and is_instance_valid(last_device):
-		if last_type not in Hardware.CASES:
-			return "[R] Odkręć i zdejmij %s z %s" % [_type_label(last_type), rack_name]
-		if sliding and _last_server_lid_open():
-			return "[E] Zamknij pokrywę serwera (%s)" % rack_name
-		if sliding:
-			return "[E] Wsuń %s do %s  |  [R] Zdejmij" % [_type_label(last_type), rack_name]
-		return "[E] Wysuń %s z %s po szynach" % [_type_label(last_type), rack_name]
-	if has_any_rails():
-		return "[R] Odkręć i zdejmij szyny montażowe z %s" % rack_name
+	var u := aimed_slot()
+	if u>=0:
+		var device: Node3D = slots[u]
+		if device:
+			var kind: String = device.get_meta("device_type")
+			if kind in Hardware.CASES:
+				return server_prompt(device)
+			return "[R] Odkręć %s · U%d  |  [T] Złącza" % [_type_label(kind),slots.find(device)+1]
+		if has_rails(u):
+			return "[R] Odkręć szyny · U%d" % (u+1)
 	if _door:
 		return "[E] Zamknij drzwi %s | wolne sloty: %d/%d" % [rack_name, free_slots(), units] + wheel_hint
 	return "%s - wolne sloty: %d/%d" % [rack_name, free_slots(), units] + wheel_hint
@@ -901,21 +953,15 @@ func interact(_actor: Node) -> void:
 	if g.held_device != "":
 		interacted.emit(self)
 		return
-	if last_device != null and is_instance_valid(last_device):
-		if last_type not in Hardware.CASES:
-			g._message("Urzadzenie na uszach - nacisnij [R], aby je zdjac")
-			return
-		if sliding and _last_server_lid_open():
-			if last_device.has_method("set_lid") and not last_device.set_lid(false):
-				g._message(last_device.loose_part_hint())
-				return
-			g._message("Zamknięto pokrywę serwera")
-			return
-		var state := toggle_slide()
-		if state == "out":
-			g._message("Wysunieto %s po szynach" % _type_label(last_type))
-		elif state == "in":
-			g._message("Wsunieto %s do szafy" % _type_label(last_type))
+	var u := aimed_slot()
+	if u>=0 and slots[u]:
+		if slots[u].get_meta("device_type") in Hardware.CASES:
+			use_server(slots[u])
+		else:
+			g._message(get_prompt())
+		return
+	if u>=0 and has_rails(u):
+		g._message(get_prompt())
 		return
 	if _door:
 		_door.interact(null)

@@ -3238,7 +3238,7 @@ func _message(text: String) -> void:
 	_msg_tween.tween_property(hud_msg, "modulate:a", 0.0, 0.8)
 
 # --------------------------------------------------- rails & device mounting
-func request_remove(rack: Node) -> bool:
+func request_remove(rack: Node, slot := -2) -> bool:
 	if rack == null or not is_instance_valid(rack):
 		return false
 	if held_device != "":
@@ -3250,22 +3250,30 @@ func request_remove(rack: Node) -> bool:
 	if not rack.is_door_open():
 		_message("Otwórz najpierw drzwi szafy")
 		return false
-	if rack.last_device != null and is_instance_valid(rack.last_device):
-		if rack.shelf_loads.has(rack.last_slot):
+	if slot==-2:
+		slot = rack.action_slot()
+	if slot<0 or slot>=rack.units:
+		_message("Wyceluj w urządzenie lub szyny")
+		return false
+	var target: Node3D = rack.slots[slot]
+	if target:
+		slot = rack.slots.find(target)
+		var type: String = target.get_meta("device_type")
+		if target.has_meta("on_shelf") or rack.shelf_loads.has(slot):
 			_message("Zdejmij urządzenie z półki [R]")
 			return false
-		if rack.last_device.get_meta("wired",0)>0:
+		if target.get_meta("wired",0)>0:
 			_message("Odepnij przewody [T]")
 			return false
-		if rack.last_type in Hardware.CASES:
-			if not rack.sliding:
-				_message("Wysuń serwer po szynach [E], aby go zdjąć")
+		if type in Hardware.CASES:
+			if rack.extended_server!=target or not rack.sliding:
+				_message("Wysuń ten serwer po szynach [E], aby go zdjąć")
 				return false
-			if rack.last_device.has_method("is_lid_open") and rack.last_device.is_lid_open():
-				_message("Zamknij pokrywę serwera, aby go zdjąć")
+			if rack._slide_tween and rack._slide_tween.is_running():
+				_message("Poczekaj na wysunięcie serwera")
 				return false
-			var server: Node3D = rack.detach_device()
-			if server == null:
+			var server: Node3D = rack.detach_device(target)
+			if not server:
 				return false
 			_carry_server(server)
 			_message("Zdjęto serwer z szafy. Połóż go na stole roboczym [E].")
@@ -3273,21 +3281,13 @@ func request_remove(rack: Node) -> bool:
 		if not has_screwdriver:
 			_message("Weź śrubokręt ze stołu roboczego w magazynie")
 			return false
-		_begin_service(rack, "ears", rack.last_type, rack.last_slot, rack.last_device)
+		_begin_service(rack,"ears",type,slot,target)
 		return true
-	if rack.has_any_rails():
+	if rack.has_rails(slot):
 		if not has_screwdriver:
 			_message("Weź śrubokręt ze stołu roboczego w magazynie")
 			return false
-		var slot: int = rack.last_rail_slot
-		var r = rack.rail_slots.get(slot)
-		if r == null or not is_instance_valid(r):
-			return false
-		var slot_dev = rack.slots[slot] if slot >= 0 and slot < rack.slots.size() else null
-		if slot_dev != null and is_instance_valid(slot_dev) and slot_dev.has_method("is_lid_open") and slot_dev.is_lid_open():
-			_message("Zamknij pokrywę serwera, aby odkręcić szyny")
-			return false
-		_begin_service(rack, "rails", "rails", slot, r)
+		_begin_service(rack,"rails","rails",slot,rack.rail_slots[slot])
 		return true
 	_message("Nie ma nic do zdjęcia")
 	return false
@@ -3331,6 +3331,7 @@ func _finish_remove() -> void:
 	var kind = mount_kind
 	var type = mount_type
 	var slot = mount_slot
+	var target := mount_visual
 	mount_active = false
 	mount_removing = false
 	_screwing = false
@@ -3344,11 +3345,16 @@ func _finish_remove() -> void:
 		mount_ghost.queue_free()
 	mount_ghost = null
 	_hide_mount_hud()
-	if is_instance_valid(rack):
-		if kind == "rails":
-			rack.remove_rails(slot)
-		else:
-			rack.remove_item_direct()
+	var removed := false
+	if is_instance_valid(rack) and is_instance_valid(target):
+		if kind=="rails":
+			removed = rack.rail_slots.get(slot)==target and rack.remove_rails(slot)
+		elif rack.slots[slot]==target:
+			removed = rack.remove_item_direct(target)==type
+	if not removed:
+		_restore_player_view(0.5)
+		_message("Nie udało się zdjąć wybranego urządzenia")
+		return
 	held_device = type
 	_update_held()
 	_restore_player_view(0.5)

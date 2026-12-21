@@ -83,6 +83,9 @@ static func _computer(unit: Node3D, ports: Array) -> void:
 			for jack in slot.visual.find_children("SFP*","Node3D",true,false):
 				_add(ports,Hardware.part(slot.comp).connector,unit.to_local(jack.global_position))
 
+	if not pc:
+		_add(ports,"POWER",unit.POWER_BUTTON,Vector3.BACK)
+
 static func world(port: Dictionary) -> Vector3:
 	return port.unit.to_global(port.pos)
 

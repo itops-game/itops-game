@@ -64,7 +64,7 @@ static func build(body: Node3D, spec: Dictionary) -> void:
 	status.rotation.x = PI/2
 	var mat := display.material_override as StandardMaterial3D
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_box(lid,0,-6,13,64,2,4,Color("39d6cd"))
+	_box(lid,0,-6,13,64,2,4,Color("39d6cd")).name = "Bar"
 
 
 # The key grid, keyboard and screen share one interaction layer.
@@ -90,6 +90,8 @@ class ControlSurface extends StaticBody3D:
 		return -1
 
 	func get_prompt() -> String:
+		if not ports.has_power():
+			return "KVM bez zasilania  |  [T] Podłącz C14  |  [E] na ekranie zamyka szufladę"
 		var key := _key()
 		var action := "Wsuń" if key == -1 else ("Test USB" if key == -2 else "Kanał %02d" % (key+1))
 		return ports.status(ports.selected) + "\n[F/R] kanał   [E] " + action
@@ -98,6 +100,8 @@ class ControlSurface extends StaticBody3D:
 		var key := _key()
 		if key == -1:
 			rack.toggle_kvm()
+		elif not ports.has_power():
+			get_tree().get_first_node_in_group("game")._message("Brak zasilania KVM [T]")
 		elif key == -2:
 			ports.test_input()
 		else:

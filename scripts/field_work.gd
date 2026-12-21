@@ -9,6 +9,7 @@ const Lead := preload("res://scripts/patch_lead.gd")
 var game: Node
 var player: Node3D
 var pending := {}
+var battery_time := 0.0
 var occupied := {}
 var view: Control
 var active: bool:
@@ -18,6 +19,15 @@ func _ready() -> void:
 	game = get_parent()
 	player = game.player
 	set_process(false)
+
+func _process(delta: float) -> void:
+	battery_time += delta
+	if battery_time<1.0:
+		return
+	Power.tick(occupied,battery_time)
+	battery_time = 0.0
+	if active:
+		view.queue_redraw()
 
 func context(body: Node, use: bool) -> String:
 	var held: String = game.held_device
@@ -119,6 +129,8 @@ func place_pc(surface: Node3D) -> void:
 func target(body: Node) -> Node3D:
 	if not body:
 		return null
+	if body.get("ports") is Node and body.get("rack") and body.ports.has_method("test_input"):
+		return body.ports.get_parent().get_parent()
 	if body.is_in_group("receiver_ports"):
 		return body.tower
 	if body.has_method("aimed_slot"):
@@ -132,6 +144,8 @@ func target(body: Node) -> Node3D:
 			return load_unit
 		if body.slots[i]:
 			return body.slots[i]
+		if not body._at_rear():
+			return null
 		# Rear panels are recessed, so the first collision can be several U away.
 		var nearest: Node3D
 		var distance := INF
@@ -282,6 +296,7 @@ func attach(port: Dictionary) -> String:
 				mat.albedo_texture = other.get_meta("video_source",preload("res://assets/textures/screen_term.png"))
 				p.unit.device.get_node("Screen").material_override = mat
 		Power.refresh(occupied)
+		set_process(true)
 		pending = {}
 		game.held_device = ""
 		game._update_held()
@@ -310,6 +325,7 @@ func unplug(p: Dictionary) -> String:
 			port.unit.device.get_node("Screen").material_override = port.unit.screen_material
 		port.plug.queue_free()
 	Power.refresh(occupied,wire.ends)
+	set_process(not occupied.is_empty())
 	game.held_device = wire.cable
 	wire.queue_free()
 	game._update_held()
@@ -320,8 +336,8 @@ func can_move(rack: Node, motion: Vector3) -> bool:
 	for wire in occupied.values():
 		var a: Dictionary = wire.ends[0]
 		var b: Dictionary = wire.ends[1]
-		var moves_a := rack.is_ancestor_of(a.unit)
-		var moves_b := rack.is_ancestor_of(b.unit)
+		var moves_a: bool = rack==a.unit or rack.is_ancestor_of(a.unit)
+		var moves_b: bool = rack==b.unit or rack.is_ancestor_of(b.unit)
 		if moves_a==moves_b:
 			continue
 		var delta := Ports.world(a)-Ports.world(b)+(motion if moves_a else -motion)

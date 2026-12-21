@@ -33,6 +33,11 @@ func build(id: String, mounted: bool) -> Node3D:
 	var root := Node3D.new()
 	root.name = id
 	root.set_meta("network_id",id)
+	if spec.kind=="ups":
+		# Simplified reserve time in game seconds, separate for each physical unit.
+		var capacity := maxf(120.0,float(spec.va)/10.0)
+		root.set_meta("capacity",capacity)
+		root.set_meta("charge",capacity)
 	root.set_meta("electrical",spec.kind not in ["shelf","patch"])
 	root.set_meta("poe",Hardware.has_poe(id))
 	root.add_child(body)
@@ -247,7 +252,10 @@ func _fiber(right: float, y: float) -> void:
 func _display(x: float, y: float, width: float, title: String, accent: Color) -> void:
 	_box(x, y, 1, width, 26, 3, BLACK)
 	_box(x, y, 2.6, width - 4, 22, 1, INK)
-	_text(title, x, y + 4, 3.4, 7, accent)
+	var display := _text(title, x, y + 4, 3.4, 7, accent)
+	if spec.kind=="ups":
+		display.name = "UPSStatus"
+		display.text = ""
 	for i in 9:
 		_lamp(x + (i - 4) * (width - 10) / 9, y - 5, 3.3, accent if i < 7 else STEEL, (width - 13) / 9, 3.0)
 

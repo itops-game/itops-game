@@ -142,6 +142,10 @@ func _focus() -> void:
 func _screen(i: int) -> Vector2:
 	return cam.unproject_position(model.transform*ports[i].pos)
 
+func _button_radius(i: int) -> float:
+	var edge := cam.unproject_position(model.transform*ports[i].pos+Vector3.RIGHT*0.0075)
+	return maxf(16.0,_screen(i).distance_to(edge))
+
 func _pick(pos: Vector2) -> int:
 	var best := -1
 	var distance := 34.0
@@ -149,6 +153,10 @@ func _pick(pos: Vector2) -> int:
 		if ports[i].normal != ports[selected].normal:
 			continue
 		var center := _screen(i)
+		if ports[i].kind=="POWER":
+			if center.distance_to(pos)<=_button_radius(i):
+				return i
+			continue
 		if ports[i].kind=="I/O":
 			var corner := cam.unproject_position(model.transform*ports[i].pos+Vector3(0.010,0.011,0))
 			var half := (center-corner).abs()
@@ -167,6 +175,12 @@ func _choose(i: int) -> void:
 
 func _apply(remove: bool) -> void:
 	var p: Dictionary = ports[selected]
+	if p.kind=="POWER":
+		if not remove:
+			notice = unit.press_power()
+			_copy_model()
+			queue_redraw()
+		return
 	if p.kind=="I/O":
 		if not remove:
 			Power.toggle(unit,field.occupied)
@@ -237,12 +251,16 @@ func _draw() -> void:
 		var taken: bool = field.occupied.has(p.id) or p.get("accessory","")!=""
 		var ok := Ports.accepts(game.held_device,field.pending,p)
 		var tint := AMBER if taken else (MINT if ok else TEXT)
+		if p.kind=="POWER":
+			tint = MINT if Power.online(unit) else AMBER
 		if p.kind=="I/O":
 			tint = MINT if unit.get_meta("switch_on") else Color("ff6266")
 		if unit.get_meta("links",{}).has(p.id) or unit.get_meta("feeds",{}).has(p.id):
 			tint = Color("57ff88")
 		if i==selected:
 			var radius := clampf(size.x*0.018*zoom,15,62)
+			if p.kind=="POWER":
+				radius = _button_radius(i)
 			# Leave the top corners of the RJ45 jack clear for the two LEDs.
 			if p.kind=="RJ45":
 				draw_arc(pos,radius,-0.36,PI+0.36,36,tint,3,true)
@@ -259,9 +277,11 @@ func _draw() -> void:
 	var powered := Power.live(unit)
 	if jack.get("accessory","")!="":
 		status = Ports.Hardware.label_of(jack.accessory)
+	elif jack.kind=="POWER":
+		status = unit.power_status()
 	elif jack.kind=="I/O":
 		status = "WŁĄCZONA" if unit.get_meta("switch_on") else "WYŁĄCZONA"
-	elif jack.kind in ["230 V","C13"] and unit.has_meta("switch_on"):
+	elif jack.kind in ["230 V","C13","C19"]:
 		status += " • " + ("230 V" if powered else "bez napięcia")
 	elif jack.kind=="RJ45" and field.occupied.has(jack.id):
 		status = "LINK" if unit.get_meta("links",{}).has(jack.id) else "wpięte • brak sygnału"
@@ -277,6 +297,9 @@ func _draw() -> void:
 		var color := MINT if powered else Color("8ba1b7")
 		draw_circle(Vector2(24,56),5,color)
 		var power_text := "ZASILANIE" if powered else "BRAK ZASILANIA"
+		if unit.has_meta("capacity"):
+			var source := "SIEĆ" if unit.get_meta("grid",false) else ("BATERIA" if powered else "UPS WYŁ.")
+			power_text = "%s · %d%%" % [source,Power.percent(unit)]
 		if unit.has_meta("switch_on"):
 			var supply: bool = not unit.get_meta("feeds",{}).is_empty()
 			power_text = "WYJŚCIA 230 V" if powered else ("WYJŚCIA WYŁ." if supply else "BRAK ZASILANIA")
@@ -287,9 +310,14 @@ func _draw() -> void:
 		draw_rect(face_button,MINT,false,1)
 		var other: Vector3 = faces.keys()[1] if faces.keys()[0]==jack.normal else faces.keys()[0]
 		draw_string(ThemeDB.fallback_font,face_button.position+Vector2(0,22),"[F]  "+_face_name(other),HORIZONTAL_ALIGNMENT_CENTER,face_button.size.x,16,TEXT)
-	var caption: String = "Listwa" if jack.kind=="I/O" else jack.label
+	var caption: String = {"I/O":"Listwa","POWER":"Zasilanie serwera"}.get(jack.kind,jack.label)
 	_line("%s    •    %s" % [caption,status],size.y-80,22,MINT)
-	_line(notice if notice!="" else "Kliknij złącze lub wybierz strzałkami. Kółko myszy zmienia przybliżenie.",size.y-48,17,AMBER if notice!="" else TEXT)
+	var hint := "Kliknij złącze lub wybierz strzałkami. Kółko myszy zmienia przybliżenie."
+	if jack.kind=="POWER":
+		hint = "Pomarańczowa • zasilanie      Zielona • praca      Niebieska • połączenie LAN"
+	_line(notice if notice!="" else hint,size.y-48,17,AMBER if notice!="" else TEXT)
 	var browse := "[PgUp / PgDn] Urządzenie      " if unit.get_parent().has_method("aimed_slot") else ""
 	var controls := "[E] Przełącz listwę" if jack.kind=="I/O" else "[E] Wepnij      [R] Odłącz"
+	if jack.kind=="POWER":
+		controls = "[E] Wyłącz serwer" if Power.online(unit) else "[E] Włącz serwer"
 	_line(browse+controls+"      [Esc] Wróć",size.y-18,16,TEXT)

@@ -5,6 +5,8 @@ const PcModel := preload("res://scripts/pc_model.gd")
 const PartScript := preload("res://scripts/server_part.gd")
 const ModelLib := preload("res://scripts/model_library.gd")
 const R2_CENTER_Y := -0.03
+const Power := preload("res://scripts/device_power.gd")
+const POWER_BUTTON := Vector3(-0.216, R2_CENTER_Y+0.030, 0.323)
 var case_id := "server"
 var height := 0.0875
 var deck_scale := 1.0
@@ -377,10 +379,8 @@ func set_interactive(v: bool) -> void:
 	for p in _all_parts:
 		if is_instance_valid(p):
 			p.interactive = v
-			if p == _chassis_body:
-				p.collision_layer = 1 if (v and _loose_context) else 0
-			else:
-				p.collision_layer = 1 if v else 0
+			p.collision_layer = 1 if v else 0
+	_refresh_chassis_layer()
 
 
 func set_loose_context(v: bool) -> void:
@@ -390,7 +390,8 @@ func set_loose_context(v: bool) -> void:
 
 func _refresh_chassis_layer() -> void:
 	if is_instance_valid(_chassis_body):
-		_chassis_body.collision_layer = 1 if (_interactive and _loose_context) else 0
+		var mounted := get_parent()!=null and get_parent().has_method("use_server")
+		_chassis_body.collision_layer = 1 if _interactive and (_loose_context or mounted) else 0
 
 
 func drop_loose_server(world_pos: Vector3, rot_y: float) -> void:
@@ -414,9 +415,46 @@ func _build_chassis() -> void:
 	else:
 		_build_chassis_shell()
 	_build_chassis_pickup()
-	var power_button := _box(self,Vector3(0.004,0.009,0.002),Vector3(-0.217,R2_CENTER_Y+0.022,0.3155),Color.BLACK)
-	preload("res://scripts/device_power.gd").indicator(power_button)
+	_build_controls()
 
+func _build_controls() -> void:
+	set_meta("running",false)
+	var strip := Node3D.new()
+	strip.name = "FrontControls"
+	strip.position = POWER_BUTTON
+	add_child(strip)
+	_box(strip,Vector3(0.016,0.038,0.006),Vector3(0,-0.009,-0.005),Color("263443"))
+	_cyl(strip,0.0068,0.002,Vector3(0,0,-0.001),Color("71849a"),Vector3(90,0,0),32)
+	_cyl(strip,0.0057,0.001,Vector3.ZERO,Color("141c28"),Vector3(90,0,0),32)
+	# Broken ring and vertical stroke form the power symbol on the button.
+	for i in 21:
+		var angle := 0.7+i*(TAU-1.4)/20
+		_box(strip,Vector3(0.001,0.0007,0.0003),Vector3(sin(angle)*0.003,cos(angle)*0.003,0.0006),Color.WHITE).rotation.z = -angle
+	_box(strip,Vector3(0.0009,0.0042,0.0003),Vector3(0,0.002,0.0006),Color.WHITE)
+	for i in 3:
+		var lamp := _box(strip,Vector3(0.008,0.0028,0.001),Vector3(0,-0.011-i*0.006,-0.0015),Power.OFF)
+		Power.indicator(lamp)
+		lamp.name = ["PowerLED","RunLED","LinkLED"][i]
+
+func refresh_status() -> void:
+	var running := Power.online(self)
+	var strip := get_node("FrontControls")
+	strip.get_node("PowerLED").material_override.albedo_color = Power.AMBER if Power.live(self) else Power.OFF
+	strip.get_node("RunLED").material_override.albedo_color = Power.GREEN if running else Power.OFF
+	var link: bool = not get_meta("links",{}).is_empty()
+	strip.get_node("LinkLED").material_override.albedo_color = Color("31cbff") if running and link else Power.OFF
+
+func power_status() -> String:
+	if not Power.live(self):
+		return "Brak zasilania"
+	return "Pracuje" if Power.online(self) else "Czuwanie"
+
+func press_power() -> String:
+	if not Power.live(self):
+		return "Brak napięcia. Sprawdź zasilacz i przewód zasilający"
+	set_meta("running",not get_meta("running"))
+	Power.refresh(_game().field.occupied)
+	return ""
 
 func _build_chassis_shell() -> void:
 	var shell := Color(0.20, 0.21, 0.24)
@@ -448,12 +486,12 @@ func _build_chassis_shell() -> void:
 
 
 func _build_chassis_pickup() -> void:
-	# front-bezel pickup body (only collides while the server lies loose)
+	# The front bezel handles pickup on the floor and sliding in a rack.
 	_chassis_body = PartScript.new()
 	_chassis_body.slot_id = "chassis"
 	_chassis_body.server = self
 	_chassis_body.chassis_only_when_loose = true
-	_chassis_body.position = Vector3(0, height * 0.5 + R2_CENTER_Y, 0.333)
+	_chassis_body.position = Vector3(0, height * 0.5 + R2_CENTER_Y, 0.319)
 	add_child(_chassis_body)
 	var ccol := CollisionShape3D.new()
 	var cbs := BoxShape3D.new()
@@ -1146,9 +1184,8 @@ func part_prompt(part: Node) -> String:
 	if not _on_service_bench():
 		if _loose_context:
 			return "[E] Weź " + label_of(case_id) + " na stół roboczy" if held == "" else "Odłóż trzymane (Q), aby wziąć serwer"
-		var rack := get_parent()
-		if id == "lid" and rack != null and rack.has_method("detach_device") and rack.last_device == self and rack.sliding:
-			return "[R] Zdejmij serwer  |  " + BENCH_HINT
+		if get_parent().has_method("server_prompt"):
+			return get_parent().server_prompt(self)
 		return BENCH_HINT
 	if id == "lid":
 		if g == null or not bool(g.get("service_active")):

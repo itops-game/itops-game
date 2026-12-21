@@ -1,5 +1,6 @@
 extends Node3D
 ## Rear geometry and hit testing share one grid in chassis millimetres.
+const Power := preload("res://scripts/device_power.gd")
 const Hardware := preload("res://scripts/hardware.gd")
 const COLS := 8
 const PITCH := 48.0
@@ -154,7 +155,9 @@ func set_patch(i: int, host: Node, kind: String, plugged: bool) -> void:
 		if not links[i]:
 			physical.erase(i)
 			hosts[i] = null
-	select(i)
+	if has_power():
+		selected = i
+	refresh()
 
 func patch(port: int) -> void:
 	if physical.has(hover):
@@ -162,7 +165,8 @@ func patch(port: int) -> void:
 		return
 	if hover < 0:
 		return
-	selected = hover
+	if has_power():
+		selected = hover
 	if port == 0:
 		var sources := _sources()
 		var next := sources.find(hosts[hover])+1
@@ -183,12 +187,23 @@ func disconnect_host(host: Node) -> void:
 		links[i] = 0
 		refresh()
 
+func has_power() -> bool:
+	return Power.live(get_parent().get_parent())
+
 func select(i: int) -> void:
+	if not has_power():
+		return
 	selected = posmod(i,count)
 	refresh()
 
 func test_input() -> void:
 	var game := get_tree().get_first_node_in_group("game")
+	if not has_power():
+		game._message("Brak zasilania KVM. Podłącz wejście C14 [T]")
+		return
+	if not Power.online(hosts[selected]):
+		game._message("Włącz komputer lub serwer na tym kanale")
+		return
 	if (links[selected] & USB) == 0:
 		game._message("Brak USB na kanale %02d" % (selected+1))
 		return
@@ -223,19 +238,22 @@ func _input(event: InputEvent) -> void:
 		cursor.modulate = CYAN if event.pressed else Color.WHITE
 	elif event is InputEventKey and event.pressed:
 		if event.keycode == KEY_ESCAPE:
-			var game := get_tree().get_first_node_in_group("game")
-			cursor.queue_free()
-			cursor = null
-			game.player.cam.transform = _camera_pose
-			game.hud_hint.text = _saved_hint
-			game.hud_prompt.show()
-			game._crosshair.show()
-			game.player.input_locked = false
-			set_process_input(false)
+			_end_test()
 			refresh()
 		else:
 			tray.get_node("LCD/Status").text = "CH %02d    /    USB    •    %s" % [selected+1,OS.get_keycode_string(event.keycode)]
 	get_viewport().set_input_as_handled()
+
+func _end_test() -> void:
+	var game := get_tree().get_first_node_in_group("game")
+	cursor.queue_free()
+	cursor = null
+	game.player.cam.transform = _camera_pose
+	game.hud_hint.text = _saved_hint
+	game.hud_prompt.show()
+	game._crosshair.show()
+	game.player.input_locked = false
+	set_process_input(false)
 
 func _video_texture(host: Node) -> Texture2D:
 	if host.has_meta("video_source"):
@@ -246,16 +264,20 @@ func _video_texture(host: Node) -> Texture2D:
 	return preload("res://assets/textures/screen_term.png")
 
 func refresh() -> void:
+	var power := has_power()
+	var source := Power.online(hosts[selected])
+	if cursor and (not power or not source or links[selected]!=(VGA|USB)):
+		_end_test()
 	for i in count:
 		var channel := get_child(i)
 		channel.get_node("VGA").visible = bool(links[i]&VGA) and not physical.has(i)
 		channel.get_node("USB_B").visible = bool(links[i]&USB) and not physical.has(i)
 		var color := CYAN if i==selected else (Color("ffa54c") if links[i] else OFF)
-		lights[i].material_override.albedo_color = color if get_parent().get_parent().get_meta("powered",false) else OFF
-		keys[i].material_override.albedo_color = Color("147578") if i==selected else OFF
-	var video := bool(links[selected]&VGA)
+		lights[i].material_override.albedo_color = color if power else OFF
+		keys[i].material_override.albedo_color = Color("147578") if power and i==selected else OFF
+	var video := power and source and bool(links[selected]&VGA)
 	var mat: StandardMaterial3D = tray.get_node("LCD/Video").material_override
-	mat.albedo_color = Color.WHITE if video else DARK
+	mat.albedo_color = Color.WHITE if video else (DARK if power else Color.BLACK)
 	mat.albedo_texture = _video_texture(hosts[selected]) if video else null
 	var label := "CH %02d   /   " % (selected+1)
 	if video:
@@ -266,4 +288,5 @@ func refresh() -> void:
 			label += "   •   BRAK USB"
 	else:
 		label += "BRAK SYGNAŁU VGA"
-	tray.get_node("LCD/Status").text = label
+	tray.get_node("LCD/Status").text = label if power else ""
+	tray.get_node("LCD/Bar").visible = power

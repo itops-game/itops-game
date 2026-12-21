@@ -168,11 +168,28 @@ func _check_rear(game: Node) -> void:
 		await create_timer(1.0).timeout
 		check(is_equal_approx(start,rack.position.z),"Return rack to home")
 
+func _plug_power(game,unit):
+	var ports = preload("res://scripts/port_map.gd")
+	var socket = game.SocketScript.new()
+	socket.device_type = "power_socket"
+	game.add_child(socket)
+	socket.global_position = unit.global_position+Vector3(0.75,0,0)
+	var feed = ports.ports_for(socket)[0]
+	game.held_device = "cord_pc"
+	check(game.field.attach(feed)=="","Connect mains")
+	check(game.field.attach(ports.ports_for(unit).filter(func(p): return p.kind=="C14")[0])=="","Connect C14")
+	return feed
+
 func _check_ports(game: Node, rack: Node, slot: int) -> void:
 	var player = game.player
 	var unit = rack.install_device("kvm32",slot)
 	var ports = unit.get_node("Chassis/Ports")
 	var tray = unit.get_node("Chassis/Drawer")
+	check(tray.get_node("LCD/Status").text.is_empty(),"No unpowered LCD")
+	ports.select(5)
+	check(ports.selected==0,"No channel selection without power")
+	var kvm_feed = _plug_power(game,unit)
+	var host_feed = _plug_power(game,ports._sources()[0])
 	for i in 32:
 		var pair = ports.get_child(i)
 		for jack in ["VGA","USB_B"]:
@@ -227,5 +244,10 @@ func _check_ports(game: Node, rack: Node, slot: int) -> void:
 		check(ports.hosts[9]==server and ports.links[9]==ports.VGA, "Rack server as source")
 		rack.detach_device().free()
 		check(ports.hosts[9]==null and ports.links[9]==0 and ports.links[31]==3,"Disconnect only removed host")
+	for feed in [host_feed,kvm_feed]:
+		game.field.unplug(feed)
+		game.held_device = ""
+		game._update_held()
+		feed.unit.queue_free()
 	rack.detach_device().free()
 	rack.toggle_door()

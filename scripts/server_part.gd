@@ -17,14 +17,24 @@ func get_prompt() -> String:
 	return ""
 
 func interact(actor: Node) -> void:
+	if server and server.get_parent().has_method("use_server"):
+		server.get_parent().use_server(server)
+		return
 	if server != null and server.has_method("part_interact"):
 		server.part_interact(self, actor)
+
+func secondary_action() -> void:
+	if server and server.get_parent().has_method("use_server"):
+		server.get_parent().secondary_action()
 
 func remove_item(actor: Node) -> void:
 	if not interactive or server == null:
 		return
+	var rack := server.get_parent()
+	if rack.has_method("aimed_slot"):
+		rack.remove_item(actor,rack.slots.find(server))
+		return
 	if slot_id != "lid" and server.case_id not in server.Hardware.PC.CASES:
 		return
-	var parent := server.get_parent()
-	if server._on_service_bench() or (parent.has_method("detach_device") and parent.last_device == server):
-		parent.remove_item(actor)
+	if server._on_service_bench():
+		server.get_parent().remove_item(actor)

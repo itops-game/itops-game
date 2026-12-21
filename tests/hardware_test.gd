@@ -108,6 +108,10 @@ func _platform(board: String) -> void:
 func _case(id: String) -> void:
 	var server = Factory.make(id)
 	root.add_child(server)
+	var ports := preload("res://scripts/port_map.gd").ports_for(server)
+	_check(ports.size()==1 and ports[0].kind=="POWER" and ports[0].normal==Vector3.BACK,"Front button "+id)
+	for led in ["PowerLED","RunLED","LinkLED"]:
+		_check(server.has_node("FrontControls/"+led),id+" "+led)
 	server.set_loose_context(true)
 	_check(not server.set_lid(true) and not server.service_detach_lid(), "Floor lid: " + id)
 	server.set_loose_context(false)
