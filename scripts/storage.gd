@@ -10,7 +10,7 @@ const BANK_GAP := 0.095
 const Hardware := DeviceFactory.Hardware
 var shelf_id := "A"
 var items: Array[String] = []
-const STOCK := {"anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
+const STOCK := {"rack_shelf": 4, "vga": 4, "hdmi": 4, "monitor": 2, "keyboard": 2, "mouse": 2, "anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
 	"sata": 3, "gpu": 2, "psu": 2, "cooler": 2, "paste": 12, "lan_socket": 2}
 var row_step := 0.39
 var counts: Array[int] = []
@@ -235,7 +235,7 @@ func _refresh_cell(i: int, highlight := false) -> void:
 		_item_root.add_child(r)
 		node = r
 	elif type in Hardware.Kit.ITEMS:
-		var extent := 0.38 if type == "duct" else (0.12 if type in ["flash", "wifi_usb", "rj45"] else 0.22)
+		var extent := 0.355 if type in ["monitor","keyboard","duct"] else (0.12 if type in ["flash","wifi_usb","rj45","mouse"] else 0.22)
 		node = Hardware.Kit.display(type, extent)
 		var size: Vector3 = node.get_meta("size")
 		node.position = pos + Vector3(0, 0.105, 0.08)

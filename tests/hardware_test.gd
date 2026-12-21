@@ -289,9 +289,9 @@ func _network_devices() -> void:
 	var tiers := {}
 	for id in Hardware.NETWORK:
 		var spec: Dictionary = Hardware.NETWORK[id]
-		if spec.kind == "pdu":
-			_check(extras.items.count(id) == 1 and Hardware.units(id) == 1, "Shelf A PDU: " + id)
-			_check(not Hardware.network_specs(id).contains("RJ45"), "PDU network ports")
+		if spec.kind in ["pdu","shelf"]:
+			_check(extras.items.count(id) == 1 and Hardware.units(id) == 1, "Rack accessory on shelf A: " + id)
+			_check(not Hardware.network_specs(id).contains("RJ45"), "Unexpected rack accessory network ports")
 		else:
 			var cell := shelf.items.find(id)
 			var brand := Hardware.network_brand(id)
@@ -329,7 +329,7 @@ func _network_devices() -> void:
 		_check(rack.detach_device() == device and rack.free_slots() == rack.units, "Unmount: " + id)
 		device.free()
 	for kind in Hardware.NET_NAMES:
-		_check(tiers.get(kind, 0) == (6 if kind == "pdu" else 15), "Missing segment: " + kind)
+		_check(tiers.get(kind, 0) == {"shelf": 2, "pdu": 6}.get(kind, 15), "Missing segment: " + kind)
 	_check(Hardware.units("ups_core") == 3 and Hardware.units("patch_core") == 2, "Multi-U chassis")
 	_check(Hardware.units("router_home") == 4, "Antenna clearance")
 	_check(rack.install_rails(7) and rack.first_free_no_rails("ups_core") == 4, "Skip obstructed range")

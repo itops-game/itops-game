@@ -52,9 +52,17 @@ Każda płyta OEM i ATX ma **VGA, HDMI i dwa porty USB-A**. Na stole roboczym na
 * Po wybraniu **adaptera Wi-Fi 6 USB** albo **pendrive’a 64 GB** gra pokaże tył komputera. Kliknij jeden z dwóch portów lub wybierz go z listy. Możesz korzystać z obu portów jednocześnie, również z zamontowaną kartą PCIe.
 * Przed demontażem płyty wyjmij kartę i oba urządzenia USB.
 
+## Wyposażenie biurek
+
+![Stanowisko gracza z dwoma monitorami Nuvio M27](docs/pc/office-desk.jpg)
+
+Na czterech biurkach znajdziesz pięć monitorów Nuvio M27 27″ oraz po jednej klawiaturze i myszy. Wyceluj w urządzenie i naciśnij **R**, żeby je zabrać. W pustym miejscu pojawi się podpis. Wyceluj w niego i naciśnij **E** lub **Q**, żeby odłożyć pasujący sprzęt. Możesz też przynieść drugi egzemplarz z regału A.
+
+Monitory mają z tyłu wejścia VGA i HDMI. Kable VGA 1,8 m i HDMI 2 m można przenosić i odkładać. Gra wyświetla zawartość ekranu przypisaną do stanowiska. Podłączanie kabli i przesyłanie obrazu nie są jeszcze dostępne.
+
 ## Osprzęt instalacyjny i narzędzia
 
-Na **regale A** nad płytami i zasilaczami OEM znajdziesz trzy półki z osprzętem.
+Na **regale A** nad płytami i zasilaczami OEM znajdziesz cztery półki z osprzętem.
 
 ![Regał A ze szpulami, przewodami, listwami i osprzętem](docs/pc/installation-stock.jpg)
 
@@ -62,9 +70,14 @@ Na **regale A** nad płytami i zasilaczami OEM znajdziesz trzy półki z osprzę
 |---|---|
 | 3 | Dwie listwy rackowe 1U, przewody zasilające PC (E/F–C13), serwera (C14–C13) i UPS-a (C20–C19), podwójne gniazda 230 V i RJ45 oraz maskownicę 1 m |
 | 4 | Szpule skrętki po 100 m i patchcordy. Niebieskie to kat. 5e U/UTP, zielone 6A F/UTP, pomarańczowe 7 S/FTP, fioletowe 8 S/FTP |
-| 5 | Kołki rozporowe 6×30 mm, wtyki RJ45, pendrive i obie karty Wi-Fi |
+| 5 | Kołki rozporowe 6×30 mm, wtyki RJ45, pendrive, obie karty Wi-Fi, monitor, klawiaturę i mysz |
+| 6 | Punkty dostępowe Wi-Fi, przewody VGA i HDMI oraz półkę rack Keystone S300 |
 
 **Gniazda ścienne** montujesz na istniejących kanałach kablowych w biurze. Trzymając gniazdo, wyceluj w wolny odcinek maskownicy i naciśnij **E**. Na jednym kanale mieszczą się cztery moduły. Wyceluj w gniazdo i naciśnij **R**, żeby je zabrać.
+
+**Półkę Keystone S300** o głębokości 300 mm zamontujesz w szafach 19″, także ściennych. Weź śrubokręt ze stołu, wybierz wolne 1U i przykręć oba uchwyty. Półkę można zdjąć po odkręceniu śrub. Gra nie obsługuje jeszcze stawiania na niej luźnych urządzeń.
+
+![Perforowana półka S300 nad listwą P10 w szafie ściennej](docs/pc/rack-shelf.jpg)
 
 **Listwy zasilające** Voltera P8 (8 gniazd Schuko) i P10 (10 gniazd IEC C13) przykręcisz bezpośrednio do szafy rack. Każda zajmuje 1U.
 

@@ -43,6 +43,7 @@ const ACCESS_POINTS := {
 	"ap_straton": {"model": "Straton AX7", "wifi": "Wi-Fi 7", "speed": "10", "tier": 3, "diameter": 0.220},
 }
 const NETWORK := {
+	"rack_shelf": {"kind": "shelf", "model": "Keystone S300", "tier": 1, "mm": Vector3(438, 43, 300)},
 	"pdu_eu": {"kind": "pdu", "model": "Voltera P8", "tier": 1, "mm": Vector3(438, 43, 74), "ports": 0, "sfp": 0, "va": 0, "outlets": 8, "socket": "Schuko"},
 	"pdu_iec": {"kind": "pdu", "model": "Voltera P10", "tier": 2, "mm": Vector3(438, 43, 87), "ports": 0, "sfp": 0, "va": 0, "outlets": 10, "socket": "IEC C13"},
 	"ups_home": {"kind": "ups", "model": "Voltera V700", "tier": 0, "mm": Vector3(120, 155, 251), "ports": 0, "sfp": 0, "va": 700},
@@ -86,7 +87,7 @@ const NETWORK := {
 	"s12": {"kind": "switch", "model": "Lunera S12", "tier": 1, "mm": Vector3(303, 36, 184), "ports": 12, "sfp": 2, "va": 0},
 	"g8": {"kind": "firewall", "model": "Lunera G8", "tier": 2, "mm": Vector3(438, 42, 275), "ports": 8, "sfp": 2, "va": 0},
 }
-const NET_NAMES := {"pdu": "Listwa PDU", "ups": "UPS", "patch": "Patch panel", "firewall": "Firewall", "switch": "Switch", "router": "Router"}
+const NET_NAMES := {"shelf": "Półka rack", "pdu": "Listwa PDU", "ups": "UPS", "patch": "Patch panel", "firewall": "Firewall", "switch": "Switch", "router": "Router"}
 
 static func network_brand(id: String) -> String:
 	return NETWORK[id].model.get_slice(" ", 0)
@@ -100,6 +101,8 @@ static func has_console(id: String) -> bool:
 
 static func network_specs(id: String) -> String:
 	var spec: Dictionary = NETWORK[id]
+	if spec.kind == "shelf":
+		return "19″ · 1U · 300 mm"
 	if spec.kind == "pdu":
 		return "%d× %s · 230 V" % [spec.outlets, spec.socket]
 	var suffix := "%d VA" % spec.va if spec.va else "%d×RJ45" % spec.ports

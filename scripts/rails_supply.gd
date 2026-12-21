@@ -29,16 +29,28 @@ func _ready() -> void:
 	_part(Vector3(0.72, 0.03, 0.88), Vector3(0, 0.40, 0), steel)
 	for lx in [-0.34, 0.34]:
 		for lz in [-0.42, 0.42]:
-			_part(Vector3(0.045, 0.40, 0.045), Vector3(lx, 0.22, lz), steel)
-	for lx in [-0.37, 0.37]:
+			_part(Vector3(0.045, 0.62, 0.045), Vector3(lx, 0.40, lz), steel)
+			var wheel := MeshInstance3D.new()
+			var tire := CylinderMesh.new()
+			tire.top_radius = 0.045
+			tire.bottom_radius = 0.045
+			tire.height = 0.032
+			wheel.mesh = tire
+			wheel.rotation.z = PI/2
+			wheel.position = Vector3(lx,0.045,lz)
+			var rubber := StandardMaterial3D.new()
+			rubber.albedo_color = dark
+			wheel.material_override = rubber
+			add_child(wheel)
+	for lx in [-0.34, 0.34]:
 		_part(Vector3(0.04, 0.06, 0.88), Vector3(lx, 0.72, 0), blue)
 	# cardboard crate on the lower deck
-	_part(Vector3(0.55, 0.30, 0.60), Vector3(0.02, 0.26, 0.06), Color(0.46, 0.31, 0.17))
+	_part(Vector3(0.55, 0.25, 0.60), Vector3(0.02, 0.25, 0.06), Color(0.46, 0.31, 0.17))
 
 	_build_stock()
 
 	var lb := Label3D.new()
-	lb.text = "SZYNY MONTAZOWE"
+	lb.text = "SZYNY MONTAŻOWE"
 	lb.font_size = 40
 	lb.pixel_size = 0.0019
 	lb.position = Vector3(0, 0.98, 0.46)

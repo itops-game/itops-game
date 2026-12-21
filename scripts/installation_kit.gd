@@ -1,6 +1,12 @@
 extends "res://scripts/pc_model.gd"
 ## Installation stock and tools. Geometry uses the same millimetre helpers as the PC models.
+const Office := preload("res://scripts/office_models.gd")
 const ITEMS := {
+	"monitor": "Monitor Nuvio M27 · 27″",
+	"keyboard": "Klawiatura kompaktowa",
+	"mouse": "Mysz optyczna",
+	"hdmi": "Kabel HDMI · 2 m",
+	"vga": "Kabel VGA · 1,8 m",
 	"anchors": "Kołki rozporowe 6×30 mm",
 	"duct": "Maskownica kablowa 1 m",
 	"rj45": "Wtyk RJ45 · 8P8C",
@@ -36,7 +42,11 @@ const T568B := [WHITE, ORANGE, WHITE, BLUE, WHITE, Color("25883f"), WHITE, Color
 static func model(id: String, folded := false) -> Node3D:
 	var root := Node3D.new()
 	root.name = id
-	if id.begins_with("reel"):
+	if id in Office.TYPES:
+		Office.build(root, id)
+	elif id in ["hdmi", "vga"]:
+		_video_cable(root, id == "vga")
+	elif id.begins_with("reel"):
 		_reel(root, id.trim_prefix("reel"))
 	elif id.begins_with("patch") or id.begins_with("cord_"):
 		_cable(root, id)
@@ -55,7 +65,7 @@ static func display(id: String, extent: float) -> Node3D:
 	holder.add_child(item)
 	if id in ["wifi_usb", "flash"]:
 		item.rotation.x = -PI/2
-	elif id == "wifi_pcie":
+	elif id in ["keyboard", "mouse", "wifi_pcie"]:
 		item.rotation.x = PI/2
 	elif id.begins_with("reel"):
 		item.rotation_degrees = Vector3(12, -30, 0)
@@ -298,3 +308,34 @@ static func _tool(p: Node3D, id: String) -> void:
 					_tag(p,str(i+1) if i<8 else "G",x-3,30-i*8,18,6,WHITE,true)
 			_box(p,-43,0,17,9,29,2,SLATE)
 			_box(p,-43,6,20,8,12,6,ORANGE)
+
+static func _video_cable(p: Node3D, vga: bool) -> void:
+	var color := BLUE if vga else ORANGE
+	var gauge := 3.8 if vga else 3.1
+	for i in 4:
+		_loop(p,0,0,i*1.5,58+i*gauge*2,gauge,BLACK)
+	for side in [-1,1]:
+		var x: float = side*(58+gauge*2)
+		_box(p,0,side*(58+3*gauge),2,18,8*gauge+4,18,color)
+		_tag(p,"VGA" if vga else "HDMI",0,side*(58+3*gauge),11.5,5,WHITE,true)
+		_disc(p,x,23,2,gauge,46,BLACK)
+		for j in 4:
+			_disc(p,x,45+3*j,2,gauge+1+j*0.6,2.4,INK)
+		if vga:
+			_disc(p,x,24,2,8,21,INK)
+			_box(p,x,66,2,33,24,15,BLUE)
+			_box(p,x,78,2,32,3,14,METAL)
+			_box(p,x,83,2,19,8,10,SLATE)
+			_box(p,x,87,2,17,1,8,INK)
+			for k in [-1,1]:
+				_disc(p,x+13*k,57,2,4,22,SLATE)
+				_disc(p,x+13*k,82,2,1.8,8,METAL)
+			for i in 15:
+				_disc(p,x+(i%5-2)*2.8+(i/5%2)*0.8,89,2+(i/5-1)*2.4,0.65,4,GOLD)
+		else:
+			_box(p,x,65,2,20,22,10,SLATE)
+			_box(p,x,72,2,21,4,11,ORANGE)
+			_box(p,x,81,2,15,10,5,GOLD)
+			_box(p,x,86,2,12,1,3,INK)
+			for i in 10:
+				_box(p,x-5.4+1.2*i,86.6,2,0.5,0.5,1.5,GOLD)

@@ -27,7 +27,7 @@ func _ready() -> void:
 		col.position.y = bs.size.y * 0.5
 	elif device_type in DeviceFactory.Hardware.Kit.ITEMS:
 		var size: Vector3 = get_child(0).get_meta("size")
-		bs.size = Vector3(maxf(size.x, 0.15), maxf(size.z, 0.06), maxf(size.y, 0.15))
+		bs.size = Vector3(maxf(size.x, 0.15), maxf(size.y, 0.06), maxf(size.z, 0.15))
 		col.position.y = bs.size.y * 0.5
 	elif DeviceFactory.Hardware.is_part(device_type):
 		bs.size = Vector3(0.34, 0.10, 0.34)
@@ -47,9 +47,14 @@ func _build() -> void:
 		add_child(r)
 		_label = "Szyny montażowe"
 	elif device_type in DeviceFactory.Hardware.Kit.ITEMS and bench_area == Vector2.ZERO:
-		var model := DeviceFactory.Hardware.Kit.display(device_type, 0.38 if device_type == "duct" else 0.20)
-		model.rotation.x = -PI/2
-		model.position.y = model.get_meta("size").z * 0.5
+		var extent: float = {"duct":0.38, "monitor":0.615, "keyboard":0.31, "mouse":0.115}.get(device_type,0.20)
+		var model := DeviceFactory.Hardware.Kit.display(device_type, extent)
+		var size: Vector3 = model.get_meta("size")
+		if device_type != "monitor":
+			model.rotation.x = -PI/2
+			size = Vector3(size.x,size.z,size.y)
+			model.set_meta("size",size)
+		model.position.y = size.y * 0.5
 		add_child(model)
 		_label = _device_label(device_type)
 	elif DeviceFactory.Hardware.is_part(device_type):

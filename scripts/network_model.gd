@@ -52,6 +52,7 @@ func build(id: String, mounted: bool) -> Node3D:
 					var z := d * 0.5 - body.position.z * 1000 + 2
 					_box(side * 238, centre_y, z, 41, upper * 1000 - 43, 4, STEEL)
 	match id:
+		"rack_shelf": _shelf()
 		"pdu_eu", "pdu_iec": _pdu()
 		"mesh": _mesh_router()
 		"v10": _slim_ups()
@@ -524,3 +525,20 @@ func _pdu() -> void:
 				_box(x+pin*7, 27 if pin == 0 else 21, 5, 3, 6, 1, BLACK)
 			_text("%02d" % (i+1), x, 6, 1, 5, WHITE)
 	_lamp(-157, 21, 2, GREEN, 3, 4)
+
+func _shelf() -> void:
+	# Continuous load-bearing ribs around open ventilation slots.
+	for side in [-1,1]:
+		_box(side*217,h/2,-d/2,4,h,d,BLACK)
+		_box(side*217,h-1,-d/2,4,2,d,STEEL,0,"metal")
+		_box(side*208,2,-d/2,14,4,d,BLACK)
+	_box(0,7,-2,430,14,4,BLACK)
+	_box(0,8,-d+2,430,16,4,BLACK)
+	for row in 4:
+		_box(0,2,-15-row*90,402,4,30,BLACK)
+	for i in 26:
+		_box(-195+i*15.6,2,-d/2,12,4,240,BLACK)
+	_box(0,7,0,100,12,1,INK)
+	_text("KEYSTONE   /   S300",0,7,1,7)
+	for side in [-1,1]:
+		_box(side*195,7,0,26,3,1,ICE)
