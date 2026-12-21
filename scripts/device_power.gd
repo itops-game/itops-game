@@ -23,6 +23,9 @@ static func online(unit: Node) -> bool:
 static func ready(unit: Node) -> bool:
 	return online(unit) and (not unit.has_method("post_passed") or unit.post_passed())
 
+static func _lan_ready(unit: Node) -> bool:
+	return ready(unit) and (not unit.has_method("post_passed") or unit.bios_settings.get("lan",true))
+
 static func toggle(unit: Node, occupied: Dictionary) -> void:
 	var enabled: bool = not unit.get_meta("switch_on")
 	unit.set_meta("switch_on",enabled)
@@ -92,7 +95,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 				unit.set_meta("running",false)
 			unit.sync_power()
 	for ends in ethernet:
-		if ready(ends[0].unit) and ready(ends[1].unit):
+		if _lan_ready(ends[0].unit) and _lan_ready(ends[1].unit):
 			for i in 2:
 				if _poe(ends[i],ends[1-i]):
 					ends[i].unit.get_meta("poe_ports")[ends[i].id] = true

@@ -10,6 +10,7 @@ var game: Node
 var player: Node3D
 var pending := {}
 var battery_time := 0.0
+var console := preload("res://scripts/bios_console.gd").new()
 var occupied := {}
 var view: Control
 var active: bool:
@@ -18,6 +19,7 @@ var active: bool:
 func _ready() -> void:
 	game = get_parent()
 	player = game.player
+	add_child(console)
 	set_process(false)
 
 func _process(delta: float) -> void:
@@ -205,6 +207,9 @@ func open(unit: Node3D, side := Vector3.ZERO) -> void:
 	view.begin(self,unit,ports,side)
 
 func _input(event: InputEvent) -> void:
+	if console.handle(event):
+		get_viewport().set_input_as_handled()
+		return
 	if active:
 		view.handle(event)
 		get_viewport().set_input_as_handled()

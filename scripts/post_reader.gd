@@ -31,7 +31,7 @@ func _entry(i: int) -> Rect2:
 	return Rect2(77,212+i*58,470,52)
 
 func _code(i: int) -> Rect2:
-	return Rect2(632,194+i*68,471,63)
+	return Rect2(632,189+i*58,471,55)
 
 func _turn(i: int) -> void:
 	speaker.stop()
@@ -55,7 +55,7 @@ func _input(event: InputEvent) -> void:
 			KEY_UP: _play(row-1)
 			KEY_DOWN: _play(row+1)
 			KEY_SPACE, KEY_ENTER: _play(row)
-			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5: _play(event.keycode-KEY_1)
+			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6: _play(event.keycode-KEY_1)
 	elif event is InputEventMouse:
 		var point: Vector2 = (event.position-size/2)/_scale_factor()+DESIGN/2
 		hover = -1
@@ -133,20 +133,20 @@ func _draw() -> void:
 		if active or hover==10+i:
 			draw_rect(_code(i),Color("e6eee5"))
 		var tint := TEAL if i==0 else ORANGE
-		_text(639,y+36,str(i+1),15,MUTED)
+		_text(639,y+32,str(i+1),15,MUTED)
 		var x := 661
 		for mark in profile.codes[i]:
 			var width := 18 if mark=="-" else 6
-			_box(x,y+26,width,9,tint)
+			_box(x,y+23,width,9,tint)
 			x += width+5
-		_text(749,y+26,Post.LABELS[i],17,INK,true)
-		_text(749,y+48,Post.ACTIONS[i],14,MUTED)
+		_text(749,y+23,Post.LABELS[i],17,INK,true)
+		_text(749,y+44,Post.ACTIONS[i],14,MUTED)
 		draw_circle(Vector2(1082,y+31),15,TEAL if active else INK)
 		draw_colored_polygon(PackedVector2Array([Vector2(1079,y+25),Vector2(1079,y+37),Vector2(1088,y+31)]),PAPER)
-		_box(632,y+65,471,1,RULE)
+		_box(632,y+56,471,1,RULE)
 	_box(635,550,6,9,ORANGE)
 	_text(651,560,"krótki",15,MUTED)
 	_box(721,550,18,9,ORANGE)
 	_text(753,560,"długi",15,MUTED)
 	_text(857,560,"Błąd powoduje restart.",15,TEAL,true)
-	_text(137,642,"←  →   Zmień płytę          1–5   Odsłuchaj kod          Spacja   Powtórz          B   Schowaj poradnik",17,PAPER)
+	_text(137,642,"←  →   Zmień płytę          1–6   Odsłuchaj kod          Spacja   Powtórz          B   Schowaj poradnik",17,PAPER)

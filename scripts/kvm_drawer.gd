@@ -58,7 +58,8 @@ static func build(body: Node3D, spec: Dictionary) -> void:
 	var display := _mesh(lid,panel,Vector3(0,-6,135),WHITE)
 	display.name = "Video"
 	display.rotation.x = PI/2
-	_box(lid,0,-7,42,366,1,26,INK)
+	var strip := _box(lid,0,-7,42,366,1,26,INK)
+	strip.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var status := _tag(lid,"",0,-8,42,11,Color("67ffda"),true)
 	status.name = "Status"
 	status.rotation.x = PI/2

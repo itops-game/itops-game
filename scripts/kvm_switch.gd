@@ -28,6 +28,7 @@ var keys: Array[MeshInstance3D] = []
 
 func build(model: RefCounted, drawer: Node3D) -> void:
 	name = "Ports"
+	add_to_group("kvm_ports")
 	set_process_input(false)
 	tray = drawer
 	count = model.spec.channels
@@ -237,7 +238,10 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		cursor.modulate = CYAN if event.pressed else Color.WHITE
 	elif event is InputEventKey and event.pressed:
-		if event.keycode == KEY_ESCAPE:
+		if host.bios and event.keycode==host.bios.setup_key:
+			_end_test()
+			get_tree().get_first_node_in_group("game").field.console.enter(host,self)
+		elif event.keycode == KEY_ESCAPE:
 			_end_test()
 			refresh()
 		else:
@@ -256,6 +260,8 @@ func _end_test() -> void:
 	set_process_input(false)
 
 func _video_texture(host: Node) -> Texture2D:
+	if host.bios:
+		return host.bios.get_texture()
 	if host.has_meta("video_source"):
 		return host.get_meta("video_source")
 	for slot in host.get_parent().get_children():
@@ -284,6 +290,8 @@ func refresh() -> void:
 		label += _host(selected)
 		if links[selected]&USB:
 			label += "   •   USB OK"
+			if hosts[selected].bios:
+				label = "CH %02d   /   %s   •   USB OK   [%s] BIOS" % [selected+1,hosts[selected].bios.model,hosts[selected].bios.key_label]
 		else:
 			label += "   •   BRAK USB"
 	else:

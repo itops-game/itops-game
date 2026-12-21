@@ -13,6 +13,10 @@ enum Phase { OFF, TEST, READY, RETRY }
 signal boot_changed
 var phase := Phase.OFF
 var last_code := ""
+var bios: SubViewport
+var bios_settings := {}
+var post_history: Array[Dictionary] = []
+var _lost_supply := false
 var _cycle: Tween
 var _audio: MachineAudio
 var case_id := "server"
@@ -448,11 +452,31 @@ func _build_controls() -> void:
 func post_passed() -> bool:
 	return phase==Phase.READY
 
+func _clear_bios() -> void:
+	if bios:
+		bios.queue_free()
+		bios = null
+
+func finish_bios(reboot: bool) -> void:
+	_clear_bios()
+	if reboot:
+		_audio.set_running(false)
+		phase = Phase.OFF
+	Power.refresh(_game().field.occupied)
+	boot_changed.emit()
+
 func sync_power() -> void:
+	if not Power.live(self):
+		_lost_supply = true
+	elif _lost_supply:
+		_lost_supply = false
+		if bios_settings.get("restore",false):
+			set_meta("running",true)
 	if not Post.can_start(self):
 		set_meta("running",false)
 	if not Power.online(self):
 		if phase!=Phase.OFF:
+			_clear_bios()
 			if _cycle and _cycle.is_valid():
 				_cycle.kill()
 			_audio.set_running(false)
@@ -470,7 +494,7 @@ func _start_post() -> void:
 		add_child(_audio)
 	phase = Phase.TEST
 	last_code = ""
-	_audio.set_running(true)
+	_audio.set_running(true,bios_settings.get("fans",1))
 	_cycle = create_tween()
 	_cycle.tween_interval(1.05 if case_id in Hardware.PC.CASES else 2.0)
 	_cycle.tween_callback(_check_post)
@@ -482,6 +506,10 @@ func _check_post() -> void:
 		Power.refresh(_game().field.occupied)
 		return
 	last_code = Post.code(self,result)
+	if case_id in Hardware.CASES:
+		post_history.push_front({"time":Time.get_time_string_from_system(),"code":last_code,"result":result})
+		if post_history.size()>32:
+			post_history.pop_back()
 	var duration := _audio.beep(last_code)
 	_cycle = create_tween()
 	_cycle.tween_interval(duration)
@@ -490,7 +518,10 @@ func _check_post() -> void:
 
 func _finish_post(passed: bool) -> void:
 	phase = Phase.READY if passed else Phase.RETRY
-	if not passed:
+	if passed:
+		bios = preload("res://scripts/bios.gd").new()
+		add_child(bios)
+	else:
 		_audio.set_running(false)
 		_cycle = create_tween()
 		_cycle.tween_interval(1.6)
@@ -518,7 +549,10 @@ func power_status() -> String:
 	match phase:
 		Phase.TEST: return "Test POST"
 		Phase.RETRY: return "Błąd POST • restart"
-		Phase.READY: return "POST OK • pracuje"
+		Phase.READY:
+			if bios:
+				return "POST OK • [%s] BIOS" % bios.key_label
+			return "POST OK • pracuje"
 	return "Czuwanie"
 
 func press_power() -> String:
@@ -1089,6 +1123,9 @@ func take_out(slot_id: String) -> String:
 	if _removal_blocker(slot_id) != "":
 		return ""
 	var t: String = s.comp
+	if slot_id=="motherboard":
+		bios_settings.clear()
+		post_history.clear()
 	s.erase("faulty")
 	# Removing a drive leaves its reusable carrier installed.
 	s.comp = Hardware.CARRIERS.get(Hardware.kind(t), "") if slot_id.begins_with("bay") else ""

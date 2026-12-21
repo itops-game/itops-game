@@ -44,7 +44,10 @@ func _ready() -> void:
 func refresh_video() -> void:
 	var signal_ok := Power.live(self) and Power.ready(video_host)
 	_display.albedo_color = Color.WHITE if signal_ok else Color("060b10")
-	_display.albedo_texture = video_host.get_meta("video_source",preload("res://assets/textures/screen_term.png")) if signal_ok else null
+	if signal_ok and video_host.bios:
+		_display.albedo_texture = video_host.bios.get_texture()
+	else:
+		_display.albedo_texture = video_host.get_meta("video_source",preload("res://assets/textures/screen_term.png")) if signal_ok else null
 
 func _set_occupied(value: bool) -> void:
 	device.visible = value
@@ -78,6 +81,8 @@ func get_prompt() -> String:
 		if tower._occupied("usb2"):
 			return "[T] Złącza   |   [R] Zabierz "+Kit.ITEMS[tower._slots.usb2.comp]
 		return "[T] Złącza   |   [E] Włóż odbiornik USB"
+	if device.visible and device_type=="monitor" and Power.live(self) and Power.ready(video_host) and video_host.bios:
+		return "%s   |   [%s] BIOS" % [video_host.bios.model,video_host.bios.key_label]
 	if device.visible and device_type == "mouse" and g.held_device == "":
 		return "[E] Test myszy   |   [R] Zabierz mysz" if receiver_connected() else "Brak odbiornika USB pod biurkiem   |   [R] Zabierz mysz"
 	if device.visible:

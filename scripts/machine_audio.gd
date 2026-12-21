@@ -36,7 +36,6 @@ func _ready() -> void:
 	# De-correlate the individual rotors, including machines on the same PDU.
 	var speed := randf_range(0.956,1.044)
 	boot.pitch_scale = speed
-	idle.pitch_scale = speed
 
 func _player(label: String, clip: AudioStream, level: float) -> AudioStreamPlayer3D:
 	var player := AudioStreamPlayer3D.new()
@@ -51,7 +50,7 @@ func _player(label: String, clip: AudioStream, level: float) -> AudioStreamPlaye
 	add_child(player)
 	return player
 
-func set_running(enabled: bool) -> void:
+func set_running(enabled: bool, fans := 1) -> void:
 	if enabled==running:
 		return
 	running = enabled
@@ -62,11 +61,12 @@ func set_running(enabled: bool) -> void:
 		idle.stop()
 		post.stop()
 		return
+	idle.pitch_scale = [0.87,1.0,1.12][fans] * boot.pitch_scale
 	boot.play()
 	idle.volume_db = -65
 	idle.play(randf_range(0.0,idle.stream.get_length()))
 	_sequence = create_tween().set_parallel(true)
-	_sequence.tween_property(idle,"volume_db",_idle_level,1.6 if _pc else 2.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_sequence.tween_property(idle,"volume_db",_idle_level+(fans-1)*3.0,1.6 if _pc else 2.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func beep(code: String) -> float:
 	post.stream = _signal_clip(code)

@@ -2,29 +2,31 @@ extends RefCounted
 ## Both the speaker and the printed guide use this table. Identify the board
 ## itself, including the OEM product line, independently of the installed CPU.
 const Hardware := preload("res://scripts/hardware.gd")
-enum Result { INACTIVE = -1, OK, CPU, COOLER, RAM, DISK }
+enum Result { INACTIVE = -1, OK, CPU, COOLER, RAM, DISK, GPU }
 const LABELS := [
 	"Test zakończony pomyślnie",
 	"Procesor • brak lub awaria",
 	"Chłodzenie • brak lub awaria",
 	"RAM • brak lub awaria",
-	"Dysk • brak lub awaria"
+	"Dysk • brak lub awaria",
+	"Awaria karty graficznej"
 ]
 const ACTIONS := [
 	"Sprawdź obraz na monitorze lub KVM.",
 	"Sprawdź CPU i główne gniazdo.",
 	"Sprawdź chłodzenie każdego CPU.",
 	"Sprawdź moduły DIMM po kolei.",
-	"Sprawdź dyski HDD, SSD i NVMe."
+	"Sprawdź dyski HDD, SSD i NVMe.",
+	"Wyjmij wadliwą kartę i ponów test."
 ]
 # OEM codes start with two tones identifying the board brand.
 const PROFILES := [
-	{"type":"Serwer","brand":"Velqiron","boards":["motherboard_v4","motherboard"],"codes":[".","-.","..","-..",".--"]},
-	{"type":"Serwer","brand":"Orvexa","boards":["motherboard_o4","motherboard_amd"],"codes":["..","--","-..",".-","--."]},
-	{"type":"PC OEM","brand":"Deltor","boards":["dt_board4","dt_board5"],"codes":["....","..-.","..--","...-","..-.."]},
-	{"type":"PC OEM","brand":"Havron","boards":["hv_board4","hv_board5"],"codes":["-...","-.-.","-.--","-..-","-.-.."]},
-	{"type":"PC ATX","brand":"Velqiron","boards":["pc_v4","pc_v5"],"codes":[".","...","--","..-","-.-"]},
-	{"type":"PC ATX","brand":"Orvexa","boards":["pc_o4","pc_o5"],"codes":["..","-..",".-.","-.","---"]}
+	{"type":"Serwer","brand":"Velqiron","boards":["motherboard_v4","motherboard"],"codes":[".","-.","..","-..",".--","---"]},
+	{"type":"Serwer","brand":"Orvexa","boards":["motherboard_o4","motherboard_amd"],"codes":["..","--","-..",".-","--.","-.-"]},
+	{"type":"PC OEM","brand":"Deltor","boards":["dt_board4","dt_board5"],"codes":["....","..-.","..--","...-","..-..","...-."]},
+	{"type":"PC OEM","brand":"Havron","boards":["hv_board4","hv_board5"],"codes":["-...","-.-.","-.--","-..-","-.-..","-..-."]},
+	{"type":"PC ATX","brand":"Velqiron","boards":["pc_v4","pc_v5"],"codes":[".","...","--","..-","-.-",".--"]},
+	{"type":"PC ATX","brand":"Orvexa","boards":["pc_o4","pc_o5"],"codes":["..","-..",".-.","-.","---","--."]}
 ]
 
 static func profile(board: String) -> int:
@@ -58,6 +60,7 @@ static func check(unit: Node) -> Result:
 	var has_ram := false
 	var has_disk := false
 	var disk_fault := false
+	var gpu_fault := false
 	for id in unit._slots:
 		if not unit._occupied(id):
 			continue
@@ -66,9 +69,10 @@ static func check(unit: Node) -> Result:
 			if slot.get("faulty",false):
 				return Result.RAM
 			has_ram = true
-		elif Hardware.kind(slot.comp) in ["hdd","ssd","sata","nvme"]:
-			if id in unit.M2_SLOTS and not unit._dep_ok(id):
-				continue
+		elif Hardware.kind(slot.comp)=="gpu":
+			if slot.get("faulty",false):
+				gpu_fault = true
+		elif is_disk(unit,id):
 			has_disk = true
 			if slot.get("faulty",false):
 				disk_fault = true
@@ -76,7 +80,12 @@ static func check(unit: Node) -> Result:
 		return Result.RAM
 	if not has_disk or disk_fault:
 		return Result.DISK
+	if gpu_fault:
+		return Result.GPU
 	return Result.OK
+
+static func is_disk(unit: Node, id: String) -> bool:
+	return Hardware.kind(unit._slots[id].comp) in ["hdd","ssd","sata","nvme"] and (id not in unit.M2_SLOTS or unit._dep_ok(id))
 
 static func code(unit: Node, result: Result) -> String:
 	var index := profile(unit._slots.motherboard.comp)

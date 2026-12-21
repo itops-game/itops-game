@@ -161,7 +161,7 @@ Kolor pierścienia wskazuje stan komputera. Pomarańczowy oznacza czuwanie, nieb
 1. Zamontuj przynajmniej jeden zasilacz i podłącz go do prądu. **Pomarańczowa** dioda potwierdza, że do serwera dociera napięcie.
 2. Wyceluj w okrągły przycisk po lewej stronie przedniego panelu i naciśnij **E**. W zbliżeniu naciśnij **T**, potem **F**, żeby przejść na przód i kliknąć przycisk. Kolejne **F** wraca do złączy.
 3. **Zielona** dioda oznacza pracę serwera. **Niebieska** świeci, gdy serwer ma aktywne połączenie LAN. Ponowne naciśnięcie przycisku przełącza serwer w czuwanie i wyłącza sygnał VGA w KVM oraz połączenie LAN.
-4. Po utracie zasilania na wszystkich wejściach serwer wyłącza się. Gdy napięcie wróci, włącz go ponownie.
+4. Po utracie zasilania na wszystkich wejściach serwer wyłącza się. Domyślnie po powrocie napięcia serwer czeka na naciśnięcie przycisku. W BIOS-ie można włączyć automatyczny start.
 
 ![Przycisk i trzy świecące diody na przednim panelu R2](docs/pc/server-button.jpg)
 
@@ -171,11 +171,37 @@ Po włączeniu serwera wentylatory rozpędzają się, po czym w ciągu około sz
 
 Bez płyty głównej urządzenie nie rozpoczyna POST, nie wydaje sygnałów i nie ponawia rozruchu. Po włączeniu komputer lub serwer sprawdza główny procesor, dodatkowy procesor (jeśli jest zamontowany), chłodzenie każdego CPU, RAM i dyski. Do startu potrzebny jest przynajmniej jeden moduł RAM i jeden dysk. Gra wykrywa HDD, SSD oraz NVMe na płycie lub karcie rozszerzeń. Puste sanki, adaptery i karty bez dysków nie wystarczą.
 
-**Brak części i jej awaria mają ten sam kod.** Jeżeli któryś z zamontowanych modułów RAM lub dysków zgłasza awarię, POST sygnalizuje błąd nawet wtedy, gdy pozostałe działają. Części nie psują się samoczynnie. Po pierwszym wykrytym błędzie urządzenie wydaje sygnał, wyłącza wentylatory i po 1,6 s zaczyna test od nowa. **Przycisk zasilania zatrzymuje ponowne próby**, także podczas przerwy. W celu naprawy odepnij przewody i zabierz sprzęt na stół roboczy.
+**Karta graficzna jest opcjonalna.** Wystarczy wbudowane wyjście VGA lub HDMI. POST sprawdza każdą zamontowaną kartę, także w uniwersalnym slocie PCIe i we wszystkich sześciu gniazdach serwera G4. Uszkodzona karta powoduje błąd GPU. Po jej wyjęciu sprzęt może uruchomić się bez dodatkowej grafiki.
 
-Po udanym POST uaktywniają się LAN i wyjścia obrazu. Podłącz monitor do prądu i połącz go z komputerem lub serwerem przez HDMI albo VGA. Możesz również użyć zasilanej konsoli KVM. Ekran wyświetla przykładowy obraz pulpitu lub terminala. Gra nie uruchamia pełnego systemu operacyjnego.
+Procesor, chłodzenie, RAM i dysk mają po jednym kodzie błędu. **Ten sam sygnał oznacza brak danej części lub jej awarię.** Jeżeli któryś z zamontowanych modułów RAM lub dysków zgłasza awarię, POST sygnalizuje błąd nawet wtedy, gdy pozostałe działają. Części nie psują się samoczynnie. Po pierwszym wykrytym błędzie urządzenie wydaje sygnał, wyłącza wentylatory i po 1,6 s zaczyna test od nowa. **Przycisk zasilania zatrzymuje ponowne próby**, także podczas przerwy. W celu naprawy odepnij przewody i zabierz sprzęt na stół roboczy.
 
-![Obraz na monitorze po zakończeniu testu](docs/pc/pc-monitor.jpg)
+### BIOS i ekran startowy
+
+Podłącz zasilany monitor przez HDMI albo VGA. W przypadku [konsoli KVM](docs/pc/bios-kvm.jpg) wybierz kanał z przewodem VGA i kablem USB-A–USB-B podłączonymi do tej samej maszyny. VGA przesyła obraz, USB pozwala używać klawiatury.
+
+Po udanym POST na ekranie pojawią się model płyty, wybrany dysk, klawisz BIOS-u i licznik czasu. Domyślnie masz **8 sekund**. Wyceluj w monitor, KVM lub urządzenie i naciśnij klawisz producenta. Działa on też w widoku złączy **T**. Jeśli czas minął, wyłącz urządzenie i włącz je ponownie.
+
+![Ekran startowy Havron HO5](docs/pc/bios-start.jpg)
+
+| Producent płyty | Klawisz | BIOS komputerów | BIOS serwerów |
+|---|---|---|---|
+| Deltor | **F2** | [DV4 i DV5](docs/pc/bios-deltor.jpg) | — |
+| Havron | **F10** | [HO4 i HO5](docs/pc/bios-havron.jpg) | — |
+| Velqiron | **Del** | [VL4 i VL5](docs/pc/bios-velqiron.jpg) | [VX-4E i VQ-2D](docs/pc/bios-vq-rack.jpg) |
+| Orvexa | **F1** | [OM4 i OM5](docs/pc/bios-orvexa.jpg) | [OR-4S i OX-2D](docs/pc/bios-ox-rack.jpg) |
+
+**← →** zmieniają zakładki, a **↑ ↓** wybierają pozycję. **Enter** lub **+ / −** zmieniają wartość. **F9** przywraca ustawienia domyślne, **F10** zapisuje i restartuje, **Esc** wychodzi bez zapisu. Potwierdź operację klawiszem **Enter** albo anuluj ją klawiszem **Esc**.
+
+- W **System**, **CPU i RAM**, **Dyski** i **PCIe** sprawdzisz zamontowane części.
+- W **Rozruch** wybierzesz pierwszy dysk, logo producenta lub tekstowy ekran POST i czas na wejście do BIOS-u. Po wyjęciu wybranego dysku gra wybiera pierwszy dostępny dysk.
+- W **Urządzenia** na PC lub **Zarządzanie** na serwerze zmienisz profil dźwięku wentylatorów, włączysz lub wyłączysz LAN i ustawisz automatyczny start po powrocie zasilania.
+- Wersje serwerowe pokazują też drugie gniazdo CPU, stan zasilania każdego PSU i dostępność zasilania rezerwowego. Zakładka **Dziennik** zawiera 32 ostatnie wyniki POST z godziną i kodem dźwiękowym.
+
+![Zarządzanie serwerem w BIOS-ie](docs/pc/bios-psu.jpg)
+
+Ustawienia i dziennik pozostają w tej sesji gry do demontażu płyty. Odłączenie ekranu lub utrata zasilania przerywa edycję i odrzuca niezapisane zmiany. Po zakończeniu rozruchu pojawia się przykładowy pulpit lub terminal. Gra symuluje wybór dysku startowego i nie ładuje systemu operacyjnego z jego zawartości.
+
+![Obraz na monitorze po zakończeniu rozruchu](docs/pc/pc-monitor.jpg)
 
 ### Poradnik POST w grze
 
@@ -185,24 +211,24 @@ W magazynie znajdź szufladę z pomarańczową etykietą **POST** pod środkiem 
 
 ![Poradnik w wysuniętej szufladzie](docs/pc/post-book.jpg)
 
-Wyceluj w komputer lub serwer i naciśnij **B**, aby od razu otworzyć stronę jego płyty. Możesz też wybrać rodzinę z lewej strony, kółkiem myszy albo strzałkami. Kliknij wiersz lub naciśnij **1–5**, aby odsłuchać kod. **Spacja** powtarza dźwięk. **B** lub **Esc** zamyka książkę.
+Wyceluj w komputer lub serwer i naciśnij **B**, aby od razu otworzyć stronę jego płyty. Możesz też wybrać rodzinę z lewej strony, kółkiem myszy albo strzałkami. Kliknij wiersz lub naciśnij **1–6**, aby odsłuchać kod. **Spacja** powtarza dźwięk. **B** lub **Esc** zamyka książkę.
 
 ![Spis płyt i kody z możliwością odsłuchu](docs/pc/post-guide.jpg)
 
-Kod zależy od płyty głównej. **Deltor** zaczyna od dwóch krótkich tonów, a **Havron** od długiego i krótkiego. Obie marki nadają pięć tonów przy problemie z dyskiem i cztery w pozostałych przypadkach. Kropka oznacza krótki ton, kreska długi. To kody opracowane na potrzeby gry.
+Kod zależy od płyty głównej. **Deltor** zaczyna od dwóch krótkich tonów, a **Havron** od długiego i krótkiego. Obie marki nadają pięć tonów przy problemie z dyskiem lub kartą graficzną i cztery w pozostałych przypadkach. Kropka oznacza krótki ton, kreska długi. To kody opracowane na potrzeby gry.
 
-| Rodzina | Modele płyt | POST OK | CPU | Chłodzenie | RAM | Dysk |
-|---|---|---|---|---|---|---|
-| Serwer Velqiron | VX-4E, VQ-2D | `·` | `— ·` | `· ·` | `— · ·` | `· — —` |
-| Serwer Orvexa | OR-4S, OX-2D | `· ·` | `— —` | `— · ·` | `· —` | `— — ·` |
-| PC OEM Deltor | DV4, DV5 | `· · · ·` | `· · — ·` | `· · — —` | `· · · —` | `· · — · ·` |
-| PC OEM Havron | HO4, HO5 | `— · · ·` | `— · — ·` | `— · — —` | `— · · —` | `— · — · ·` |
-| PC ATX Velqiron | VL4, VL5 | `·` | `· · ·` | `— —` | `· · —` | `— · —` |
-| PC ATX Orvexa | OM4, OM5 | `· ·` | `— · ·` | `· — ·` | `— ·` | `— — —` |
+| Rodzina | Modele płyt | POST OK | CPU | Chłodzenie | RAM | Dysk | Awaria GPU |
+|---|---|---|---|---|---|---|---|
+| Serwer Velqiron | VX-4E, VQ-2D | `·` | `— ·` | `· ·` | `— · ·` | `· — —` | `— — —` |
+| Serwer Orvexa | OR-4S, OX-2D | `· ·` | `— —` | `— · ·` | `· —` | `— — ·` | `— · —` |
+| PC OEM Deltor | DV4, DV5 | `· · · ·` | `· · — ·` | `· · — —` | `· · · —` | `· · — · ·` | `· · · — ·` |
+| PC OEM Havron | HO4, HO5 | `— · · ·` | `— · — ·` | `— · — —` | `— · · —` | `— · — · ·` | `— · · — ·` |
+| PC ATX Velqiron | VL4, VL5 | `·` | `· · ·` | `— —` | `· · —` | `— · —` | `· — —` |
+| PC ATX Orvexa | OM4, OM5 | `· ·` | `— · ·` | `· — ·` | `— ·` | `— — —` | `— — ·` |
 
-[Posłuchaj kodów OEM w MP3](docs/pc/post-oem.mp3). Najpierw usłyszysz Havron, a od 10,8 s Deltor. Dla każdej marki po sygnale udanego rozruchu usłyszysz kolejno kody problemów z procesorem, chłodzeniem, pamięcią RAM i dyskiem.
+[Posłuchaj kodów OEM w MP3](docs/pc/post-oem.mp3). Najpierw usłyszysz Havron, a od 12,9 s Deltor. Dla każdej marki po sygnale udanego rozruchu usłyszysz kolejno kody problemów z procesorem, chłodzeniem, pamięcią RAM, dyskiem i kartą graficzną.
 
-[Próbka MP3](docs/pc/audio-demo.mp3) zawiera dźwięki jednego serwera, czterech serwerów, komputera i pięć kodów serwera Velqiron. Nagranie jest podgłośnione dla łatwiejszego porównania.
+[Próbka MP3](docs/pc/audio-demo.mp3) zawiera dźwięki jednego serwera, czterech serwerów, komputera i sześć kodów serwera Velqiron. Nagranie jest podgłośnione dla łatwiejszego porównania.
 
 ### Konsole KVM i dostęp od tyłu szafy
 
