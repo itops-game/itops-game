@@ -160,10 +160,10 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 		var platform: String = server.spec.line
 		if not board.is_empty():
 			platform += "   ·   %s   ·   DDR%d" % [board.socket,board.ddr]
-			_ports.text += "\nVGA  ·  HDMI  ·  USB-A ×2"
+			_ports.text += "\nVGA  ·  HDMI  ·  USB-A ×4"
 			if server._slots.nic.comp == "wifi_pcie":
 				_ports.text += "\nWi-Fi 6E · PCIe"
-			if server._slots.usb0.comp == "wifi_usb" or server._slots.usb1.comp == "wifi_usb":
+			if server.has_usb("wifi_usb"):
 				_ports.text += "\nWi-Fi 6 · USB"
 		_summary.text = platform + "\n%d rdzeni   ·   %d GB RAM\nZasilacz   ·   %d W" % [server.installed_total("cores"),server.installed_total("gb"),server.installed_total("watts")]
 	var vram: int = server.installed_total("gb", "gpu")
@@ -180,6 +180,9 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 	_help.text = "LPM  montuj / wyjmij      PPM  anuluj      Kółko  zoom      F  wróć do wnętrza" if front else "LPM  montuj / wyjmij      PPM  anuluj / obracaj      Kółko  zoom      A / D  obróć obudowę"
 	if desktop and front and not rear:
 		_help.text = "F  pokaż tylny panel i porty USB"
+	if desktop and server.Hardware.kind(held)=="usb":
+		_view.text = "[F]  Przód · USB" if rear else "[F]  Tył · USB"
+		_help.text = "F  zmień stronę komputera      LPM  włóż urządzenie USB"
 	_action.disabled = not holding or busy
 	_cover.disabled = holding or busy
 	_cover.text = "Załóż pokrywę" if opened else "Zdejmij pokrywę"

@@ -2,7 +2,9 @@
 
 ![Od lewej Deltor Office 510, Havron Desk 440, Aeris Mesh i Aeris Frost w grze](docs/pc/pc-towers.jpg)
 
-Na **regale A** stoją gotowe komputery OEM. Półkę wyżej znajdziesz pasujące płyty główne i zasilacze. **Regał B** mieści puste obudowy ATX i wspólne części do wszystkich komputerów PC. Nad obudowami są kolejno części DDR4 i DDR5. Na regale **C** znajdziesz sprzęt sieciowy i UPS-y.
+Na **regale A** stoją gotowe komputery OEM, a nad nimi serwery do samodzielnego montażu i dwa gotowe zestawy. Na **regale B** znajdziesz części serwerowe, a na **regale C** sprzęt sieciowy i UPS-y.
+
+**Zbliżenie podczas chodzenia** działa także z przedmiotem w ręku. Obróć kółko myszy, by zmienić powiększenie od 1× do 5×. Kliknięcie kółka przywraca zwykły widok. W trybie montażu w szafie kółko nadal wybiera wysokość urządzenia.
 
 ## Gotowe komputery OEM
 
@@ -19,7 +21,9 @@ Pozostałe części możesz przekładać między komputerami OEM i ATX. Procesor
 
 Przykładowo w Deltorze Office 510 możesz zamontować procesor Velqiron VL5 12C, pamięć DDR5 z Havrona Desk 540, kartę Nova 16 GB i kartę sieciową SFP+. Wyjęty procesor Velqiron VL5 pasuje też do standardowej płyty VL5.
 
-## Własny komputer ATX
+## Zgodność części ATX
+
+Puste obudowy ATX i luźne części PC nie są wystawione w magazynie. Możesz nadal demontować gotowe komputery OEM i przekładać ich zgodne części. Poniżej opisano modele zachowane w projekcie.
 
 Obudowy **Aeris Mesh** i **Aeris Frost** mają po cztery gniazda RAM, miejsce na kartę graficzną, kartę sieciową, dysk M.2, SSD 2,5″, zasilacz ATX oraz dwa przednie wentylatory 120 mm. Obie przyjmują każdą z czterech standardowych płyt. Chłodzenie Cool 120 dobierz do marki procesora.
 
@@ -42,15 +46,15 @@ Do wyboru są karty Nova 6, 8, 12 i 16 GB, zasilacze Volt 450, 650 i 850 W, dysk
 4. Aby zdjąć część, najedź na nią i naciśnij **R** lub kliknij jej nazwę na prawej liście. Przytrzymaj **E** albo lewy przycisk myszy, jeśli trzeba ją odkręcić. Przed wyjęciem CPU zdejmij chłodzenie. Przed wyjęciem płyty zdejmij wszystkie podłączone do niej części.
 5. Klawisz **F** przełącza kolejno widok wnętrza, przodu i tyłu komputera. Załóż panel boczny, wyjdź klawiszem **Esc** i zabierz komputer klawiszem **R**. Po zwrocie na półkę gra zachowuje konfigurację tego egzemplarza w bieżącej sesji.
 
-## Tylny panel PC i Wi-Fi
+## Przednie i tylne USB komputera
 
-Każda płyta OEM i ATX ma **VGA, HDMI i dwa porty USB-A**. Na stole roboczym naciśnij **F** dwa razy, aby obejrzeć tył komputera. Kółkiem myszy przybliżysz złącza.
+Każdy PC z zamontowaną płytą ma dwa porty USB-A z przodu oraz dwa z tyłu. Z tyłu są też VGA, HDMI i LAN.
 
-![Deltor Office 510 z antenami Wi-Fi, pendrivem i adapterem USB obok HDMI i VGA](docs/pc/pc-rear.jpg)
+1. Weź pendrive, adapter Wi-Fi USB, odbiornik myszy lub przewód USB-A–USB-B do KVM. Wyceluj w komputer i naciśnij **E** lub **T**. Możesz zostawić obudowę zamkniętą.
+2. **F** zmienia stronę komputera. Kliknij wolne gniazdo albo wybierz je strzałkami i naciśnij **E**. Port klawiatury zwolnisz, zabierając klawiaturę z biurka.
+3. Z pustą ręką użyj **T** i wybierz **R** na zajętym porcie, żeby wyjąć akcesorium lub odpiąć kabel. Na stole roboczym **F** z akcesorium USB w ręku zmienia widok między przednimi a tylnymi portami.
 
-* W gnieździe **PCIe ×1** zamontujesz kartę Wi-Fi 6E z dwiema antenami lub kartę przewodową. Karta Wi-Fi pozostawia wolne wbudowane gniazdo RJ45.
-* Po wybraniu **adaptera Wi-Fi 6 USB** albo **pendrive’a 64 GB** gra pokaże tył komputera. Kliknij jeden z dwóch portów lub wybierz go z listy. Możesz korzystać z obu portów jednocześnie, również z zamontowaną kartą PCIe.
-* Przed demontażem płyty wyjmij kartę i oba urządzenia USB.
+![Odbiornik myszy i pendrive w przednich portach Deltora](docs/pc/front-usb.jpg)
 
 ## Wyposażenie biurek
 
@@ -64,13 +68,15 @@ Na czterech biurkach znajdziesz pięć monitorów Nuvio M27 27″ oraz po jednej
 
 ![Przewód klawiatury w otworze blatu](docs/pc/keyboard-cable.jpg)
 
-**Mysz bezprzewodowa** potrzebuje odbiornika USB 2,4 GHz. Każde stanowisko zaczyna z odbiornikiem w przednim porcie komputera. Kucnij klawiszem **C**, wyceluj w port i naciśnij **R**, żeby go wyjąć. Włóż odbiornik klawiszem **E**. Wskaźnik na myszy zgaśnie po odłączeniu. Aby sprawdzić działanie, wyceluj w mysz na biurku, naciśnij **E**, porusz kursorem na ekranie i kliknij. Wyjdziesz klawiszem **Esc**. Na stole serwisowym odbiornik pasuje też do tylnych portów USB-A komputerów PC.
+**Mysz bezprzewodowa** potrzebuje odbiornika USB 2,4 GHz. Każde stanowisko zaczyna z odbiornikiem w przednim porcie komputera. Kucnij klawiszem **C**, wyceluj w port i naciśnij **R**, żeby go wyjąć. Z odbiornikiem w ręku naciśnij **E**, a następnie wybierz wolny port USB. Wskaźnik na myszy zgaśnie po odłączeniu. Aby sprawdzić działanie, wyceluj w mysz na biurku, naciśnij **E**, porusz kursorem na ekranie i kliknij. Wyjdziesz klawiszem **Esc**. Na stole serwisowym odbiornik pasuje też do tylnych portów USB-A komputerów PC.
 
-Monitory mają z tyłu wejścia VGA i HDMI. Podłącz kabel VGA 1,8 m lub HDMI 2 m, żeby wyświetlić obraz z wybranego komputera. Przed zmianą źródła odłącz poprzedni kabel wideo.
+Monitory mają z tyłu wejścia VGA i HDMI. Podłącz kabel VGA 1,8 m lub HDMI 2 m, żeby wyświetlić obraz z wybranego komputera. Przed zmianą źródła odłącz poprzedni kabel wideo. Jeśli komputer stoi pod biurkiem, kabel obrazu biegnie przez przepust w blacie. Gdy oba urządzenia stoją na biurku, przewód pozostaje nad blatem.
+
+![Kabel VGA i przewód klawiatury w przepuście](docs/pc/desk-vga.jpg)
 
 ## Osprzęt instalacyjny i narzędzia
 
-Na **regale A** nad płytami i zasilaczami OEM znajdziesz pięć półek z osprzętem.
+Na **regale A** nad serwerami znajdziesz sześć półek z osprzętem.
 
 ![Regał A ze szpulami, przewodami, listwami i osprzętem](docs/pc/installation-stock.jpg)
 
@@ -78,7 +84,7 @@ Na **regale A** nad płytami i zasilaczami OEM znajdziesz pięć półek z osprz
 |---|---|
 | 3 | Dwie listwy rackowe 1U, przewody zasilające PC (E/F–C13), serwera (C14–C13) i UPS-a (C20–C19), podwójne gniazda 230 V i RJ45 oraz zapasowe odbiorniki myszy USB |
 | 4 | Szpule skrętki po 100 m i patchcordy. Niebieskie to kat. 5e U/UTP, zielone 6A F/UTP, pomarańczowe 7 S/FTP, fioletowe 8 S/FTP |
-| 5 | Kołki rozporowe 6×30 mm, wtyki RJ45, pendrive, obie karty Wi-Fi, monitor, klawiaturę i mysz |
+| 5 | Kołki rozporowe 6×30 mm, wtyki RJ45, pendrive, adapter Wi-Fi USB, monitor, klawiaturę i mysz |
 | 6 | Punkty dostępowe Wi-Fi, przewody VGA, HDMI i USB-A–USB-B oraz półkę rack Keystone S300 |
 | 7 | Zasilacze DC do małych urządzeń, przewody E/F–C19 do UPS-ów i konsole Straton KVM17 na 8, 16 i 32 kanały |
 | 8 | Maskownice 20×12 mm (0,5 i 1 m), 40×25 i 60×40 mm (1 i 2 m) oraz 90×60 mm (1,5 i 2 m) |
@@ -115,6 +121,10 @@ Na **regale A** nad płytami i zasilaczami OEM znajdziesz pięć półek z osprz
 Gra sprawdza typ złącza, zajętość portu oraz odległość między końcami przewodu. Połączenia pokazują wtyki i przebieg kabli. Złącza SFP, SFP+ i CONSOLE można obejrzeć w zbliżeniu. W magazynie nie ma jeszcze do nich przewodów.
 
 ### Zasilanie i diody
+
+**Listwy Voltera P8 i P10 są początkowo wyłączone.** Podłącz zasilanie do tylnego wejścia C14. Wyceluj w listwę i naciśnij **T**. Na przednim panelu kliknij czerwony przełącznik **I/O** lub wybierz go strzałkami i naciśnij **E**. Po włączeniu zasilanej listwy zapali się zielona kontrolka. Ponowne kliknięcie odcina napięcie na wszystkich wyjściach bez odpinania przewodów.
+
+![Włączona listwa z aktywnymi wyjściami 230 V](docs/pc/pdu-switch.jpg)
 
 1. Doprowadź zasilanie z gniazdka ściennego 230 V bezpośrednio do urządzenia lub przez listwę i UPS. Jeśli urządzenie ma dwa wejścia, każda tylna dioda pokazuje stan swojego wejścia. Po odłączeniu jednego źródła drugie nadal zasila urządzenie.
 2. Połącz dwa zasilane urządzenia skrętką. Nad wtykiem zaświeci się zielona dioda **LINK**. Po odpięciu kabla lub utracie zasilania po dowolnej stronie dioda zgaśnie. Sam patch panel lub gniazdo LAN nie daje sygnału.
@@ -168,7 +178,13 @@ Gotowy patchcord trafia na regał. Gra odejmuje dwa wtyki i odpowiednią długo�
 
 ## Serwery rack
 
-Regały A i B są obecnie przeznaczone na komputery PC. Poniższe informacje dotyczą modeli serwerowych zachowanych w projekcie. Zasilacze serwerowe wsuwasz i wyjmujesz bez śrubokręta.
+Na drugiej półce regału **A** jest pięć obudów do złożenia od podstaw. Dwa dodatkowe serwery mają fabrycznie zamontowane części. R2 ma 128 GB RAM i dwa zasilacze 800 W. G4 ma 256 GB RAM, dwa procesory, sześć kart GPU i cztery zasilacze 1600 W. Można je rozebrać na stole roboczym. Zasilacze serwerowe wsuwasz i wyjmujesz bez śrubokręta.
+
+![Serwery nad gotowymi komputerami OEM](docs/pc/server-stock.jpg)
+
+Na regale **B** od dołu znajdziesz zasilacze, wentylatory, pastę i mocowania dysków, wyżej platformy Velqiron i Orvexa, RAM, dyski, karty sieciowe oraz dwa rzędy kart graficznych.
+
+![Regał B z częściami do serwerów](docs/pc/server-parts.jpg)
 
 ## Płyty, procesory i pamięć
 

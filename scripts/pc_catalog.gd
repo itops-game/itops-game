@@ -53,22 +53,3 @@ const PARTS := {
 	"pc_fan": {"line": "ATX", "kind": "fan", "label": "Air 120 Black"},
 	"pc_fan_w": {"line": "ATX", "kind": "fan", "label": "Air 120 Frost"},
 }
-
-const OEM_SHELF := [
-	"pc_dt4", "pc_dt4", "pc_dt5", "pc_dt5", "pc_hv4", "pc_hv4", "pc_hv5", "pc_hv5",
-	"dt_board4", "dt_power4", "dt_board5", "dt_power5", "hv_board4", "hv_power4", "hv_board5", "hv_power5",
-	"pdu_eu", "pdu_iec", "cord_pc", "cord_rack", "cord_ups", "power_socket", "lan_socket", "receiver",
-	"reel5e", "reel6a", "reel7", "reel8", "patch5e", "patch6a", "patch7", "patch8",
-	"anchors", "rj45", "flash", "wifi_pcie", "wifi_usb", "monitor", "keyboard", "mouse",
-	"ap_nuvio", "ap_klynt", "ap_lunera", "ap_straton", "vga", "hdmi", "rack_shelf", "usb_ab",
-	"", "cord_heavy", "cord_dc", "kvm", "kvm16", "kvm32", "", "",
-	"duct20s", "duct20", "duct40", "duct40l", "duct", "duct60l", "duct90", "duct90l",
-]
-const ATX_SHELF := [
-	"pc_mesh", "pc_mesh", "pc_mesh", "pc_mesh", "pc_frost", "pc_frost", "pc_frost", "pc_frost",
-	"pc_v4", "pc_v4_4", "pc_v4_6", "pc_ram4_8", "pc_o4", "pc_o4_4", "pc_o4_6", "pc_ram4_16",
-	"pc_v5", "pc_v5_8", "pc_v5_12", "pc_ram5_16", "pc_o5", "pc_o5_8", "pc_o5_12", "pc_ram5_32",
-	"pc_vcool", "pc_ocool", "paste", "pc_fan", "pc_fan_w", "pc_power450", "pc_power650", "pc_power850",
-	"pc_gfx6", "pc_gfx8", "pc_gfx12", "pc_gfx16", "pc_m2_512", "pc_m2_1", "pc_m2_2", "lan_socket",
-	"nic", "nic25", "nic10", "nic_sfp", "nic_sfp10", "nic_sfp25", "pc_ssd1", "pc_ssd2",
-]

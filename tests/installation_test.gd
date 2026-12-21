@@ -38,6 +38,63 @@ func pair(id: String, first: Dictionary, second: Dictionary):
 	var wire = field.occupied[first.id]
 	check(wire.mesh.get_surface_count()==1,"Cable mesh "+id)
 
+func check_desk_wiring():
+	for tower in get_nodes_in_group("kvm_hosts"):
+		if not tower.get("station_keys"):
+			continue
+		var desk = tower.get_parent()
+		var hole: Vector3 = desk.get_node("CablePassage").position
+		for screen in desk.get_children():
+			if not screen.is_in_group("desk_slots") or screen.device_type!="monitor":
+				continue
+			for cable in ["vga","hdmi"]:
+				var input := jack(screen,cable.to_upper()+" IN")
+				var output := jack(tower,cable.to_upper()+" OUT")
+				if cable=="vga":
+					pair(cable,input,output)
+				else:
+					pair(cable,output,input)
+				var wire = field.occupied[input.id]
+				var path: PackedVector3Array = wire.route(wire.previous)
+				var crossings := 0
+				for i in range(1,path.size()):
+					var a: Vector3 = desk.to_local(path[i-1])-hole
+					var b: Vector3 = desk.to_local(path[i])-hole
+					for y in [0.0,-0.04,-0.07]:
+						if minf(a.y,b.y)<=y and maxf(a.y,b.y)>y:
+							var p := a.lerp(b,(y-a.y)/(b.y-a.y))
+							check(absf(p.x)<0.046 and absf(p.z)<0.026,"Cable inside passage "+cable)
+							crossings += 1
+				check(crossings==3,"Cross tabletop once")
+				field.unplug(input)
+				game.held_device = ""
+		var receiver := jack(tower,"USB-A",2)
+		check(receiver.accessory=="receiver" and receiver.normal==Vector3.BACK,"Front receiver")
+		game.held_device = "flash"
+		field.open(tower,Vector3.BACK)
+		var view = field.view
+		check(view.ports.size()==2 and view.ports[view.selected].slot=="usb3","Front USB auto-select")
+		check(field.attach(receiver)!="","Occupied receiver socket")
+		view._apply(false)
+		check(tower._slots.usb3.comp=="flash" and not field.pending,"Hotplug flash")
+		check(field.unplug(jack(tower,"USB-A",3))=="" and game.held_device=="flash","Recover flash")
+		game.held_device = ""
+		field.unplug(receiver)
+		check(not tower.station_receiver.paired_mouse.receiver_connected(),"Receiver removed")
+		field.attach(jack(tower,"USB-A",3))
+		check(tower.station_receiver.paired_mouse.receiver_connected(),"Receiver working in other port")
+		field.unplug(jack(tower,"USB-A",3))
+		field.attach(jack(tower,"USB-A",2))
+	var fov: float = player.cam.fov
+	for i in 12:
+		player._zoom(MOUSE_BUTTON_WHEEL_UP)
+	check(player.look_zoom==5.0 and player.cam.fov<fov,"Walk zoom")
+	player._zoom(MOUSE_BUTTON_WHEEL_DOWN)
+	check(player.look_zoom<5.0,"Zoom out")
+	player._zoom(MOUSE_BUTTON_MIDDLE)
+	check(is_equal_approx(player.cam.fov,fov),"Reset walk zoom")
+	player.input_locked = true
+
 func run():
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
@@ -47,6 +104,7 @@ func run():
 	player.input_locked = true
 	await physics_frame
 	await physics_frame
+	check_desk_wiring()
 	for i in range(4,8):
 		var rack = game._racks[i]
 		rack.toggle_wheels()
@@ -85,6 +143,14 @@ func run():
 	check(surface.get_meta("surface","")=="desk","Desktop ray")
 	field.context(surface,true)
 	check(game.held_device=="" and is_equal_approx(tower.global_position.y,target.y+0.208),"Desktop placement")
+	var monitor = desk.get_children().filter(func(node): return node.is_in_group("desk_slots") and node.device_type=="monitor")[0]
+	var monitor_in := jack(monitor,"VGA IN")
+	pair("vga",jack(tower,"VGA OUT"),monitor_in)
+	var desktop_wire = field.occupied[monitor_in.id]
+	for p in desktop_wire.route(desktop_wire.previous):
+		check(desk.to_local(p).y>desk.get_meta("top_y"),"Both devices above desktop")
+	field.unplug(monitor_in)
+	game.held_device = ""
 	await physics_frame
 	check(aim(tower.global_position+Vector3(0.06,0.1,0.8),tower.global_position+Vector3.RIGHT*0.06).get("server")==tower,"Reach placed computer")
 	tower.part_interact(tower._chassis_body,player)
@@ -121,10 +187,10 @@ func run():
 	field.unplug(jack(ups,"C19"))
 	tower.global_position = rack.to_global(Vector3(0.79,1,0))
 	pair("vga",jack(tower,"VGA OUT"),jack(kvm,"VGA IN",8))
-	pair("usb_ab",jack(kvm,"USB-B",8),jack(tower,"USB-A"))
+	pair("usb_ab",jack(kvm,"USB-B",8),jack(tower,"USB-A",1))
 	var sw = kvm.get_node("Chassis/Ports")
 	check(sw.selected==8 and sw.links[8]==3 and sw.hosts[8]==tower,"KVM physical pair")
-	field.unplug(jack(tower,"USB-A"))
+	field.unplug(jack(tower,"USB-A",1))
 	check(sw.links[8]==1,"Keep VGA when USB removed")
 	game.held_device = ""
 	field.unplug(jack(tower,"VGA OUT"))

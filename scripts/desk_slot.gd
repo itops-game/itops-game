@@ -10,6 +10,8 @@ var hit := CollisionShape3D.new()
 
 var receiver: Node
 var paired_mouse: Node
+var tower: Node3D
+var keyboard_host: Node3D
 var cable: Node3D
 var cursor: Label3D
 var _camera_pose: Transform3D
@@ -45,24 +47,48 @@ func _set_occupied(value: bool) -> void:
 		size = Vector3(0.32,0.03,0.21)
 	hit.shape.size = size
 	if device_type == "receiver":
-		hit.position = Vector3(0.064,-0.022,0)
+		hit.position = Vector3(0.045,-0.022,0)
 		return
 	hit.position.y = 0.282 if device_type=="monitor" and value else size.y*0.5
+
+func sync_receiver() -> void:
+	# The physical accessory now lives in a PC slot. Keep this shortcut for the mouse.
+	device.hide()
+	marker.visible = not tower._occupied("usb2")
+	paired_mouse.update_mouse()
+
+func receiver_connected() -> bool:
+	return is_instance_valid(receiver) and receiver.is_visible_in_tree() and is_instance_valid(receiver.tower) and receiver.tower.has_usb("receiver")
 
 func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
 	var label: String = Kit.ITEMS[device_type]
+	if tower:
+		if tower._occupied("usb2"):
+			return "[T] Złącza   |   [R] Zabierz "+Kit.ITEMS[tower._slots.usb2.comp]
+		return "[T] Złącza   |   [E] Włóż odbiornik USB"
 	if device.visible and device_type == "mouse" and g.held_device == "":
-		return "[E] Test myszy   |   [R] Zabierz mysz" if receiver.device.is_visible_in_tree() else "Brak odbiornika USB pod biurkiem   |   [R] Zabierz mysz"
+		return "[E] Test myszy   |   [R] Zabierz mysz" if receiver_connected() else "Brak odbiornika USB pod biurkiem   |   [R] Zabierz mysz"
 	if device.visible:
 		return "[R] Zabierz " + label if g.held_device == "" else "Miejsce zajęte · " + label
 	return "[E / Q] Odłóż " + label if g.held_device == device_type else "Miejsce na sprzęt · " + label
 
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")
-	if device.visible and device_type == "mouse" and g.held_device == "":
+	if tower:
+		if g.field.usb_in_use(tower,"usb2"):
+			g._message("Odłącz przewód z przedniego USB [T]")
+		elif g.held_device=="receiver" and tower.install_into("usb2","receiver"):
+			g.held_device = ""
+			g._update_held()
+		else:
+			g._message(get_prompt())
+	elif device.visible and device_type == "mouse" and g.held_device == "":
 		_test_mouse()
 	elif not device.visible and g.held_device == device_type:
+		if keyboard_host and cable.get_meta("connected",true) and (keyboard_host._occupied("usb0") or g.field.usb_in_use(keyboard_host,"usb0")):
+			g._message("Zwolnij pierwszy tylny port USB dla klawiatury")
+			return
 		g.held_device = ""
 		_set_occupied(true)
 		g._update_held()
@@ -74,7 +100,10 @@ func remove_item(_actor: Node) -> void:
 	if get_meta("wired",0)>0:
 		g._message("Najpierw odepnij przewody [T]")
 		return
-	if device.visible and g.held_device == "":
+	if tower and g.held_device=="":
+		g.held_device = tower.take_out("usb2")
+		g._update_held()
+	elif device.visible and g.held_device == "":
 		g.held_device = device_type
 		_set_occupied(false)
 		g._update_held()
@@ -82,15 +111,15 @@ func remove_item(_actor: Node) -> void:
 		g._message(get_prompt())
 
 func update_mouse() -> void:
-	var active: bool = is_instance_valid(receiver) and receiver.device.is_visible_in_tree()
+	var active := receiver_connected()
 	device.get_node("Link").visible = active
 	if not active and cursor:
 		_end_test()
 
 func _test_mouse() -> void:
 	var g := get_tree().get_first_node_in_group("game")
-	if not receiver.device.is_visible_in_tree():
-		g._message("Podłącz odbiornik do przedniego USB komputera pod biurkiem")
+	if not receiver_connected():
+		g._message("Podłącz odbiornik do USB komputera pod biurkiem")
 		return
 	for slot in get_parent().get_children():
 		if slot is StaticBody3D and slot.is_in_group("desk_slots") and slot.device_type == "monitor" and slot.device.visible:

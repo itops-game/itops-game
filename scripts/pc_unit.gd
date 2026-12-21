@@ -3,7 +3,8 @@ extends "res://scripts/server_unit.gd"
 const PC := Hardware.PC
 const NAMES := {"motherboard":"Płyta główna","cpu":"Procesor","cooler":"Chłodzenie CPU",
 	"graphics":"PCIe ×16","psu0":"Zasilacz","sata":"SSD 2,5″",
-	"nvme":"M.2 NVMe","nic":"PCIe ×1 · LAN / Wi-Fi", "usb0":"USB-A 1", "usb1":"USB-A 2"}
+	"nvme":"M.2 NVMe","nic":"PCIe ×1 · LAN / Wi-Fi", "usb0":"USB-A tył 1", "usb1":"USB-A tył 2",
+	"usb2":"USB-A przód 1", "usb3":"USB-A przód 2"}
 var spec: Dictionary
 var station_receiver: Node3D
 var station_keys: Node3D
@@ -48,7 +49,7 @@ func drop_loose_server(world_pos: Vector3, rot_y: float) -> void:
 	rotate_object_local(Vector3.BACK, -PI / 2)
 	global_position.y = world_pos.y + 0.208
 	if station_receiver:
-		station_receiver.global_transform = Transform3D(Basis(Vector3.UP,rot_y),global_position).translated_local(Vector3(-0.003,0.151,0.207))
+		station_receiver.global_transform = Transform3D(Basis(Vector3.UP,rot_y),global_position).translated_local(Vector3(-0.068,0.151,0.207))
 		station_receiver.show()
 		station_receiver.collision_layer = 1
 		station_receiver.paired_mouse.update_mouse()
@@ -81,6 +82,17 @@ func _define_slots() -> void:
 	for i in 2:
 		_add_slot("usb%d" % i, Vector3(-0.114 + i * 0.023, 0.003, -0.197), Vector3(0, 0, -0.012), Vector3(0.018, 0.009, 0.032), "usb")
 
+		var front := "usb%d" % (i+2)
+		var socket := Vector3(-0.151,-0.003+i*0.029,0.207)
+		_add_slot(front,socket,Vector3(0,0,0.012),Vector3(0.010,0.021,0.032),"usb")
+		_slots[front].visual.rotation = Vector3(0,PI,PI/2)
+
+func has_usb(item: String) -> bool:
+	for i in 4:
+		if _slots["usb%d" % i].comp==item:
+			return true
+	return false
+
 func component_rotation(id: String) -> float:
 	return -PI / 2 if id == "nic" else 0.0
 
@@ -92,6 +104,8 @@ func component_offset(id: String, type: String) -> Vector3:
 func _rebuild_slot(id: String) -> void:
 	super._rebuild_slot(id)
 	var slot: Dictionary = _slots[id]
+	if id.begins_with("usb") and station_receiver:
+		station_receiver.sync_receiver()
 	if id == "graphics":
 		var length_m: float = PC.PARTS[slot.comp].length_mm * 0.001 if _occupied(id) else 0.10
 		slot.collision.position = Vector3(0, 0.057 if _occupied(id) else 0.002, length_m / 2)
@@ -140,7 +154,7 @@ func network_ports() -> Dictionary:
 	return counts
 
 func _board_part(id: String) -> bool:
-	return id in ["graphics", "usb0", "usb1"] or super._board_part(id)
+	return id=="graphics" or id.begins_with("usb") or super._board_part(id)
 
 func _platform_matches(t: String) -> bool:
 	if t == "paste" or t in Hardware.Kit.DEVICES or Hardware.kind(t) == "nic":
@@ -175,15 +189,15 @@ func install_block_reason(t: String) -> String:
 		if t not in PC.PARTS:
 			return "Wybierz część do komputera PC"
 		if spec.line == "ATX":
-			return "Wybierz płytę ATX z regału B" if kind == "motherboard" else "Wybierz zasilacz ATX z regału B"
+			return "Wybierz płytę ATX" if kind == "motherboard" else "Wybierz zasilacz ATX"
 		var required: String = spec.build.motherboard if kind == "motherboard" else spec.build.psu0
 		return "%s wymaga części %s" % [spec.label, label_of(required)]
 	if kind in ["cpu","ram","cooler","nvme","gpu","nic","wifi_pcie","usb","paste"] and not _secured("motherboard"):
 		return "Najpierw zamontuj i przykręć płytę główną"
 	if kind in ["nic", "wifi_pcie"] and _occupied("nic"):
 		return "Gniazdo PCIe ×1 zajmuje " + label_of(_slots.nic.comp)
-	if kind == "usb" and _occupied("usb0") and _occupied("usb1"):
-		return "Oba tylne porty USB-A są zajęte"
+	if kind == "usb" and candidate_slots(t).is_empty():
+		return "Wszystkie porty USB-A są zajęte"
 	if kind == "cpu" and not _accepts("cpu", t):
 		return "Płyta wymaga procesora z podstawką " + str(_board().socket)
 	if kind == "ram" and not _accepts("ram0", t):

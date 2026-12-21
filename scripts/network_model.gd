@@ -539,10 +539,26 @@ func _pdu() -> void:
 	_shell(INK, BLACK, h)
 	_box(-185, 21, 1, 50, 37, 2, INK)
 	_text(spec.model, -185, 35, 2.3, 6, WHITE)
-	_box(-185, 19, 3, 20, 20, 4, STEEL)
-	_box(-185, 19, 6, 16, 17, 3, RED)
-	_text("I", -185, 23, 8, 6, WHITE)
-	_text("O", -185, 15, 8, 5, WHITE)
+	_box(-185,19,3,24,24,5,STEEL)
+	_box(-185,19,6,21,22,3,BLACK)
+	var rocker := Node3D.new()
+	rocker.name = "Rocker"
+	rocker.position = Vector3(-185,19,8)
+	rocker.rotation.x = deg_to_rad(13)
+	body.add_child(rocker)
+	var button := MeshInstance3D.new()
+	button.name = "Key"
+	button.mesh = BoxMesh.new()
+	button.mesh.size = Vector3(17,19,5)
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Color("961525")
+	button.material_override = red
+	rocker.add_child(button)
+	for mark in ["I","O"]:
+		var label := _text(mark,0,4.7 if mark=="I" else -4.7,2.7,7,WHITE)
+		label.reparent(rocker,false)
+	_jack("I/O",-185,19,11)
+	body.get_parent().set_meta("switch_on",false)
 	var step: float = 370.0 / spec.outlets
 	for i in spec.outlets:
 		var x: float = -155.0 + step * (i + 0.5)

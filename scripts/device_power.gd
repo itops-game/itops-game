@@ -17,6 +17,12 @@ static func indicator(mesh: MeshInstance3D, tint := GREEN) -> void:
 static func live(unit: Node) -> bool:
 	return unit.get("device_type")=="power_socket" or unit.get_meta("powered",false)
 
+static func toggle(unit: Node, occupied: Dictionary) -> void:
+	var enabled: bool = not unit.get_meta("switch_on")
+	unit.set_meta("switch_on",enabled)
+	unit.get_node("Chassis/Rocker").rotation.x = deg_to_rad(-13 if enabled else 13)
+	refresh(occupied)
+
 static func electrical(unit: Node) -> bool:
 	return unit.get_meta("electrical",false) or unit.has_method("set_loose_context") or unit.get("device_type") in ["monitor","power_socket"] or unit.is_in_group("ap_mounts")
 
@@ -67,7 +73,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 		var source := queue.pop_back() as Node
 		for input in outputs.get(source,[]):
 			input.unit.get_meta("feeds")[input.id] = true
-			if not live(input.unit):
+			if input.unit.get_meta("switch_on",true) and not live(input.unit):
 				input.unit.set_meta("powered",true)
 				queue.append(input.unit)
 	for ends in ethernet:
@@ -88,6 +94,11 @@ static func _update_lights(unit: Node) -> void:
 	var chassis := unit.get_node_or_null("Chassis")
 	if not chassis:
 		return
+	var key_mesh := chassis.get_node_or_null("Rocker/Key") as MeshInstance3D
+	if key_mesh:
+		var red := key_mesh.material_override as StandardMaterial3D
+		red.emission_enabled = powered
+		red.emission = Color("ff1824")
 	var kvm := chassis.get_node_or_null("Ports")
 	if kvm:
 		kvm.refresh()

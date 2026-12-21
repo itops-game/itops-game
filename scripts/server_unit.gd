@@ -355,6 +355,23 @@ func build(type := "server") -> void:
 	_rebuild_all()
 
 
+func fit_stock_build() -> void:
+	var build := {"motherboard":"motherboard","cpu":"cpu","cooler":"cooler",
+		"ram0":"ram5_64","ram1":"ram5_64","nvme":"nvme","bay0":"ssd1","bay1":"ssd1"}
+	for i in 6:
+		build["fan%d" % i] = "fan"
+	for i in Hardware.CASES[case_id].psus:
+		build["psu%d" % i] = "psu1600" if case_id=="server_gpu" else "psu"
+	if case_id=="server_gpu":
+		build.merge({"cpu2":"cpu","cooler2":"cooler","ram8":"ram5_64","ram9":"ram5_64"})
+		for i in 6:
+			build["gpu%d" % i] = "gpu_px"
+	for slot in build:
+		_slots[slot].comp = build[slot]
+		if slot in CPU_COOLERS:
+			_slots[slot].paste = true
+		_rebuild_slot(slot)
+
 func set_interactive(v: bool) -> void:
 	_interactive = v
 	for p in _all_parts:

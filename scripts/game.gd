@@ -1696,7 +1696,7 @@ func _add_input_devices(parent: Node3D, hole: Vector3, executive: bool, pc_id: S
 	tower.set_interactive(true)
 	var rear := tower.position + Vector3(0.003,0.114,-0.199)
 	keys.cable = DeskDetails.keyboard_lead(parent,keys.position+Vector3(0,0.006,-0.066),hole,rear)
-	var receiver := _desk_slot(parent,"receiver",tower.position+Vector3(-0.003,0.151,0.207))
+	var receiver := _desk_slot(parent,"receiver",tower.position+Vector3(-0.068,0.151,0.207))
 	mouse.receiver = receiver
 	receiver.paired_mouse = mouse
 	for item in parent.get_children():
@@ -1705,7 +1705,9 @@ func _add_input_devices(parent: Node3D, hole: Vector3, executive: bool, pc_id: S
 			break
 	tower.station_receiver = receiver
 	tower.station_keys = keys
-	mouse.update_mouse()
+	keys.keyboard_host = tower
+	receiver.tower = tower
+	tower.install_into("usb2","receiver")
 
 func _screen_mat(variant: int) -> StandardMaterial3D:
 	var key := "screen_%d" % (variant % 3)
@@ -1918,7 +1920,7 @@ func _build_hud() -> void:
 	hud_hint.offset_right = -18
 	hud_hint.offset_bottom = 42
 	_style(hud_hint, 16, Color(0.85, 0.9, 1.0))
-	hud_hint.text = "WASD ruch  |  Shift bieg  |  E użyj  |  R zdejmij  |  Q odłóż  |  C kucnij  |  F opcje  |  T złącza  |  Esc kursor"
+	hud_hint.text = "WASD ruch  |  Shift bieg  |  E użyj  |  R zdejmij  |  Q odłóż  |  C kucnij  |  F opcje  |  T złącza  |  Kółko zoom  |  Esc kursor"
 	root.add_child(hud_hint)
 
 	hud_msg = Label.new()
@@ -2294,7 +2296,9 @@ func exit_service_mode() -> void:
 func _service_toggle_view() -> void:
 	if not service_active or _service_to_bench:
 		return
-	if _svc_front and not _svc_rear and service_server.case_id in Hardware.PC.CASES:
+	if Hardware.kind(service_held_type)=="usb" and service_server.case_id in Hardware.PC.CASES:
+		_service_set_front(true,not _svc_rear)
+	elif _svc_front and not _svc_rear and service_server.case_id in Hardware.PC.CASES:
 		_service_set_front(true, true)
 	else:
 		_service_set_front(not _svc_front)
@@ -2431,7 +2435,11 @@ func _service_pickup_ghost_from_bench(pickup: Node) -> bool:
 	pickup.collision_layer = 0
 	var kind := Hardware.kind(service_held_type)
 	if kind == "usb" and service_server.case_id in Hardware.PC.CASES:
-		_service_set_front(true, true)
+		var free: Array = service_server.candidate_slots(service_held_type)
+		var rear := free.has("usb0") or free.has("usb1")
+		if _svc_front and not _svc_rear and (free.has("usb2") or free.has("usb3")):
+			rear = false
+		_service_set_front(true,rear)
 	elif Hardware.is_drive_part(service_held_type):
 		_service_set_front(true)
 	elif kind == "fan" and service_server.case_id == "server_gpu":
@@ -2498,6 +2506,8 @@ func _service_position_ghost_at_slot(slot_id: String) -> void:
 	service_ghost.visible = true
 	service_ghost.rotation = service_server.rotation
 	service_ghost.rotate_object_local(Vector3.BACK, service_server.component_rotation(slot_id))
+	if slot_id in ["usb2","usb3"]:
+		service_ghost.basis = service_server.basis * service_server._slots[slot_id].visual.basis
 	service_ghost.scale.y = service_server.deck_scale if service_server.is_deck_slot(slot_id) else 1.0
 	service_ghost.global_position = _service_ghost_origin(slot_id)
 	var s: Dictionary = service_server._slots[slot_id]
@@ -2520,6 +2530,8 @@ func _service_ghost_update(screen_pos := Vector2(-1, -1)) -> void:
 		return
 	var mp: Vector2 = get_viewport().get_mouse_position() if screen_pos.x < 0.0 else screen_pos
 	var candidates: Array = service_server.candidate_slots(service_held_type) if service_server.has_method("candidate_slots") else []
+	if Hardware.kind(service_held_type)=="usb" and _svc_front:
+		candidates = candidates.filter(func(id): return (id in ["usb0","usb1"])==_svc_rear)
 	var hover := _service_hover_slot(mp)
 	if Hardware.kind(service_held_type) == "cooler" and hover in service_server.CPU_COOLERS:
 		hover = service_server.CPU_COOLERS[hover]

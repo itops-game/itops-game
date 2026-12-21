@@ -438,16 +438,20 @@ func _desktop_inventory() -> void:
 	root.add_child(b)
 	var stock := a.items + b.items
 	for id in Hardware.Kit.ITEMS:
-		_check((id in stock) == (id not in Hardware.Kit.TOOLS), "Installation stock: " + id)
+		_check((id in stock) == (id not in Hardware.Kit.TOOLS and id!="wifi_pcie"), "Installation stock: " + id)
 		var model := Hardware.Kit.display(id, 0.2)
 		_check(model.get_meta("size").length() >= 0.199, "Installation model: " + id)
 		model.free()
 	_check("toolbox" not in stock, "Tools belong on the workbench")
 	for id in Hardware.CASES:
-		_check(id not in stock, "Server on PC shelf: " + id)
+		_check(id in a.items, "Missing server: "+id)
+	for i in a._stored_servers:
+		var server = a._stored_servers[i]
+		_check(server._secured("motherboard") and server._occupied("psu0") and server._occupied("cpu"),"Ready server")
+		_check(server.gpu_count()==(6 if server.case_id=="server_gpu" else 0),"Factory GPU bank")
+	_check(a._stored_servers.size()==2,"Two ready servers")
 	for id in Hardware.PARTS:
-		if id != "paste" and Hardware.kind(id) != "nic":
-			_check(id not in stock, "Server part on PC shelf: " + id)
+		_check(id in b.items, "Missing server part: "+id)
 	for id in Hardware.ACCESS_POINTS:
 		_check(id in stock, "AP missing from inventory: " + id)
 		var ap := Factory.make(id)
@@ -457,19 +461,12 @@ func _desktop_inventory() -> void:
 		var part: Dictionary = Hardware.PC.PARTS[id]
 		if part.line != "ATX":
 			_check(part.kind in ["motherboard", "psu"], "Redundant OEM variant: " + id)
+		_check(id not in stock,"Loose PC part in stock: "+id)
 	for id in Hardware.PC.CASES:
-		var build: Dictionary = Hardware.PC.CASES[id].build
-		for slot in build:
-			var part_id: String = build[slot]
-			if slot in ["motherboard", "psu0"]:
-				_check(part_id in a.items, "Missing OEM replacement: " + part_id)
-			else:
-				_check(part_id in b.items and part_id not in a.items, "Use a shared PC part: " + part_id)
-	for catalog in [Hardware.PC.PARTS, Hardware.PC.CASES]:
-		for id in catalog:
-			var shelf := b if catalog[id].line == "ATX" else a
-			_check(id in shelf.items, "Missing desktop stock: " + id)
-			_check(shelf._item_nodes[shelf.items.find(id)].get_child_count() > 0, "Desktop model: " + id)
+		var ready: bool = not Hardware.PC.CASES[id].build.is_empty()
+		_check((id in stock)==ready,"Stock only built PCs: "+id)
+		if ready:
+			_check(a._item_nodes[a.items.find(id)].get_child_count()>0,"Desktop model: "+id)
 	a.free()
 	b.free()
 
@@ -591,7 +588,9 @@ func _desktop_ports(pc: Factory.PcUnit) -> void:
 	_check(pc.install_into("nic", "wifi_pcie"), "PCIe Wi-Fi")
 	_check(pc.lan_port_count() == 1 and pc.candidate_slots("nic").is_empty(), "Shared PCIe slot")
 	_check(pc.install_into("usb0", "wifi_usb") and pc.install_into("usb1", "flash"), "Two USB devices")
-	_check(pc.candidate_slots("flash").is_empty(), "Both USB ports occupied")
+	_check(pc.install_into("usb2","receiver") and pc.install_into("usb3","wifi_usb"),"Front USB ports")
+	_check(pc.candidate_slots("flash").is_empty(), "All USB ports occupied")
+	_check(pc.take_out("usb2")=="receiver" and pc.take_out("usb3")=="wifi_usb","Return front USB devices")
 	_check(pc.take_out("nic") == "wifi_pcie", "Return Wi-Fi card")
 	_check(pc._removal_blocker("motherboard") != "", "Unplug USB before removing board")
 	_check(pc.take_out("usb0") == "wifi_usb" and pc.take_out("usb1") == "flash", "Unplug USB devices")

@@ -43,6 +43,8 @@ static func ports_for(unit: Node3D) -> Array:
 		p.channel = p.get("channel",-1)
 		counts[p.kind] = counts.get(p.kind,0)+1
 		p.label = "%s  %02d" % [p.kind,p.channel+1 if p.channel>=0 else counts[p.kind]]
+		if p.has("slot"):
+			p.label = unit.target_label(p.slot)
 		p.id = "%d/%d" % [unit.get_instance_id(),i]
 	return result
 
@@ -53,11 +55,14 @@ static func _computer(unit: Node3D, ports: Array) -> void:
 			_add(ports,"VGA OUT",Vector3(-0.158,0.002,-0.2))
 			_add(ports,"HDMI OUT",Vector3(-0.132,0,-0.2))
 			_add(ports,"RJ45",Vector3(-0.068,0.001,-0.2))
-			for i in 2:
-				if i==0 and unit.station_keys and unit.station_keys.cable.visible:
-					continue
-				if not unit._occupied("usb%d" % i):
-					_add(ports,"USB-A",Vector3(-0.114+i*0.023,0.003,-0.2))
+			for i in 4:
+				var slot := "usb%d" % i
+				var pos: Vector3 = unit._slots[slot].pos
+				if i<2:
+					pos.z = -0.2
+				_add(ports,"USB-A",pos,Vector3.FORWARD if i<2 else Vector3.BACK)
+				ports[-1].slot = slot
+				ports[-1].accessory = "keyboard" if i==0 and unit.station_keys and unit.station_keys.cable.visible else unit._slots[slot].comp
 		else:
 			var y: float = -0.03+0.025*unit.deck_scale
 			_add(ports,"RJ45",Vector3(-0.108,y,-0.32))
@@ -85,6 +90,10 @@ static func direction(port: Dictionary) -> Vector3:
 	return (port.unit.global_basis * port.normal).normalized()
 
 static func accepts(id: String, first: Dictionary, port: Dictionary) -> bool:
+	if port.get("accessory","")!="":
+		return false
+	if Hardware.kind(id)=="usb":
+		return first.is_empty() and port.has("slot")
 	if not ENDS.has(id) or port.kind not in ENDS[id]:
 		return false
 	if first.is_empty():

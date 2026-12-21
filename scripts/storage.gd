@@ -3,6 +3,27 @@ extends StaticBody3D
 const DeviceFactory := preload("res://scripts/device_factory.gd")
 const RailsFactory := preload("res://scripts/rails_factory.gd")
 
+const OFFICE_SHELF := [
+	"pc_dt4", "pc_dt4", "pc_dt5", "pc_dt5", "pc_hv4", "pc_hv4", "pc_hv5", "pc_hv5",
+	"server1", "server", "server3", "server4", "server_gpu", "server", "server_gpu", "",
+	"pdu_eu", "pdu_iec", "cord_pc", "cord_rack", "cord_ups", "power_socket", "lan_socket", "receiver",
+	"reel5e", "reel6a", "reel7", "reel8", "patch5e", "patch6a", "patch7", "patch8",
+	"anchors", "rj45", "flash", "", "wifi_usb", "monitor", "keyboard", "mouse",
+	"ap_nuvio", "ap_klynt", "ap_lunera", "ap_straton", "vga", "hdmi", "rack_shelf", "usb_ab",
+	"", "cord_heavy", "cord_dc", "kvm", "kvm16", "kvm32", "", "",
+	"duct20s", "duct20", "duct40", "duct40l", "duct", "duct60l", "duct90", "duct90l",
+]
+const SERVER_SHELF := [
+	"psu", "psu1200", "psu1600", "psu2400", "fan", "paste", "hdd_sled", "ssd_adapter",
+	"motherboard_v4", "cpu_v16", "cpu_v24", "cooler_vfan", "motherboard", "cpu", "cpu_v48", "cooler",
+	"motherboard_o4", "cpu_o24", "cpu_o32", "cooler_ofan", "motherboard_amd", "cpu_amd", "cpu_o96", "cooler_ox",
+	"ram4_16", "ram4_32", "ram4_64", "ram", "ram5_64", "ram5_128", "nvme_card", "nvme1",
+	"hdd4", "hdd", "hdd22", "ssd1", "ssd", "ssd8", "nvme", "nvme4",
+	"nic", "nic25", "nic10", "nic_sfp", "nic_sfp10", "nic_sfp25", "", "",
+	"gpu_v50", "gpu_v60", "gpu", "gpu_v80", "gpu_x", "gpu_v100", "", "",
+	"gpu_i20", "gpu_p", "gpu_i60", "gpu_px", "gpu_i100", "gpu_i120", "", "",
+]
+
 var columns := 8
 var _catalog: Array[String] = []
 const BANK_ROWS := 5
@@ -13,7 +34,7 @@ var items: Array[String] = []
 const STOCK := {
 	"cord_pc": 16, "cord_rack": 16, "cord_ups": 4, "cord_heavy": 4, "cord_dc": 8,
 	"usb_ab": 8, "kvm": 2, "kvm16": 2, "kvm32": 2, "rack_shelf": 4, "vga": 4, "hdmi": 4, "monitor": 2, "keyboard": 2, "mouse": 2, "anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
-	"sata": 3, "gpu": 2, "psu": 2, "cooler": 2, "paste": 12, "lan_socket": 2}
+	"sata": 3, "hdd_sled": 12, "ssd_adapter": 12, "hdd": 4, "ssd": 4, "gpu": 6, "psu": 4, "cooler": 2, "paste": 12, "lan_socket": 2}
 var row_step := 0.39
 var counts: Array[int] = []
 const CRIMP_ACTIONS := ["Odmierz i odetnij", "Ściągnij izolację", "Wyrównaj i przytnij żyły", "Zaciśnij dwa wtyki RJ45"]
@@ -38,8 +59,11 @@ func _ready() -> void:
 				for col in columns:
 					_catalog.append(Hardware.NETWORK_LINES[brands[first + col]][row])
 		items.assign(_catalog)
+	elif shelf_id=="B":
+		row_step = 0.321
+		items.assign(SERVER_SHELF)
 	else:
-		items.assign(Hardware.PC.ATX_SHELF if shelf_id == "B" else Hardware.PC.OEM_SHELF)
+		items.assign(OFFICE_SHELF)
 	collision_layer = 1
 	collision_mask = 0
 	_build_frame()
@@ -51,6 +75,13 @@ func _ready() -> void:
 		var type := items[i]
 		counts.append(STOCK.get(Hardware.kind(type), 0 if type == "" else 1))
 		_refresh_cell(i)
+		# The second R2 and G4 are complete, individually serviceable machines.
+		if type in Hardware.CASES and items.find(type)!=i:
+			var server = _item_nodes[i]
+			server.fit_stock_build()
+			_stored_servers[i] = server
+			_tags[i].text += " · GOTOWY"
+			_tags[i].pixel_size = minf(0.00113,0.022/_tags[i].text.length())
 
 
 func _mat(color: Color, metallic := 0.0, roughness := 0.5) -> StandardMaterial3D:
@@ -99,7 +130,7 @@ func _build_frame() -> void:
 	else:
 		_add(Vector3(0.92, 0.09, 0.022), Vector3(0, height - 0.04, 0.30), Color(0.12, 0.13, 0.15), 0.2, 0.5)
 		var lb := Label3D.new()
-		lb.text = "A   /   OEM + SIEĆ" if shelf_id == "A" else "B   /   PC ATX"
+		lb.text = "A   /   PC + RACK" if shelf_id == "A" else "B   /   SERWERY"
 		lb.font_size = 46
 		lb.pixel_size = 0.0019
 		lb.position = Vector3(0, height - 0.04, 0.316)
@@ -292,6 +323,9 @@ func _refresh_cell(i: int, highlight := false) -> void:
 	tag.pixel_size = minf(0.00113, label_width / tag.text.length())
 	tag.outline_size = 4
 	tag.position = Vector3(x, y - 0.025, 0.295)
+	if type in Hardware.CASES:
+		# The support stays with the shelf label when a server is picked up.
+		Hardware.Kit._box(tag,0,26,-270,322,62,414,Hardware.Kit.INK)
 	if type not in Hardware.NETWORK:
 		tag.modulate = Color(0.77, 0.91, 1.0)
 	if type == "":
@@ -375,6 +409,12 @@ func get_prompt() -> String:
 	var idx := _aimed_index()
 	if idx < 0 or items[idx] == "":
 		return "Wyceluj w przedmiot i naciśnij [E], aby go wziąć"
+	if items[idx] in Hardware.CASES:
+		var state := "do złożenia"
+		if _stored_servers.has(idx):
+			var server = _stored_servers[idx]
+			state = "%d GB RAM · %d W" % [server.installed_total("gb"),server.installed_total("watts")]
+		return "[E] Weź %s · %s" % [_label(items[idx]),state]
 	if items[idx] in Hardware.PC.CASES:
 		var pc: Dictionary = Hardware.PC.CASES[items[idx]]
 		var info := "ATX · do własnej konfiguracji" if pc.line == "ATX" else "OEM · DDR%d" % pc.ddr

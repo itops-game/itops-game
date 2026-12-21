@@ -14,6 +14,8 @@ static func plug(p: Dictionary,id: String) -> Node3D:
 	p.unit.add_child(root)
 	root.position = p.pos
 	root.basis = Basis(Quaternion(Vector3.BACK,p.normal))
+	if p.has("slot"):
+		root.rotate_object_local(Vector3.BACK,PI/2 if p.normal==Vector3.BACK else 0.0)
 	var size: Vector2 = {"RJ45":Vector2(11.6,8.2),"USB-A":Vector2(14,7),"USB-B":Vector2(11,11),"DC":Vector2(8,8),"230 V":Vector2(33,33)}.get(p.kind,Vector2(26,17))
 	if id=="vga":
 		size = Vector2(30,14)
@@ -46,6 +48,88 @@ func _process(_delta: float) -> void:
 	if points == previous:
 		return
 	previous = points
+	var line := route(points)
+	var tube := SurfaceTool.new()
+	tube.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var axis := Vector3.RIGHT
+	var radius := 0.004 if cable.begins_with("cord") else 0.0028
+	for i in line.size():
+		var dir := (line[mini(i+1,line.size()-1)]-line[maxi(0,i-1)]).normalized()
+		if absf(dir.dot(axis))>0.999:
+			axis = Vector3.UP if absf(dir.y)<0.9 else Vector3.BACK
+		axis = axis.slide(dir).normalized()
+		for j in 8:
+			var n := axis.rotated(dir,TAU*j/8.0)
+			tube.set_normal(n)
+			tube.add_vertex(to_local(line[i]+n*radius))
+			if i:
+				var a := i*8+j
+				var b := i*8+(j+1)%8
+				for index in [a-8,a,b,b,b-8,a-8]:
+					tube.add_index(index)
+	mesh = tube.commit()
+
+
+# Round each bend locally. Keep a straight section through every layer of the desk.
+static func _smooth(route_points: Array) -> PackedVector3Array:
+	var line := PackedVector3Array([route_points[0]])
+	for i in range(1,route_points.size()-1):
+		var center: Vector3 = route_points[i]
+		var before: Vector3 = route_points[i-1]
+		var after: Vector3 = route_points[i+1]
+		var radius := minf(0.048,0.42*minf(center.distance_to(before),center.distance_to(after)))
+		if radius<0.0001:
+			continue
+		var a := center.move_toward(before,radius)
+		var b := center.move_toward(after,radius)
+		for j in 9:
+			var t := j/8.0
+			line.append(a.lerp(center,t).lerp(center.lerp(b,t),t))
+	line.append(route_points[-1])
+	return line
+
+func _desk_route(points: Array) -> PackedVector3Array:
+	var index := 0 if ends[0].unit.is_in_group("desk_slots") else 1
+	var screen: Node3D = ends[index].unit
+	var pc: Node3D = ends[1-index].unit
+	if not screen.is_in_group("desk_slots") or pc.get("case_id") not in Ports.Hardware.PC.CASES:
+		return []
+	var desk := screen.get_parent() as Node3D
+	var rim := desk.get_node_or_null("CablePassage") as Node3D
+	if not rim:
+		return []
+	var hole := rim.position
+	# Separate the two monitor leads and the existing keyboard cable.
+	hole.x += -0.024 if screen.position.x<=0 else 0.024
+	hole.z -= 0.006
+	var start := desk.to_local(points[index*2+1])
+	var end := desk.to_local(points[(1-index)*2+1])
+	var path := [points[index*2],desk.to_global(start)]
+	var lane := minf(start.z-0.037,hole.z-0.018)
+	var height := hole.y+0.013
+	path.append(desk.to_global(Vector3(start.x,height,lane)))
+	if end.y<hole.y:
+		path.append(desk.to_global(Vector3(hole.x,height,lane)))
+		path.append(desk.to_global(hole+Vector3.UP*0.011))
+		path.append(desk.to_global(hole-Vector3.UP*0.171))
+		# Approach from behind the tower, outside its side panel.
+		var back := desk.to_local(pc.to_global(Vector3(0,0,-0.295)))
+		path.append(desk.to_global(Vector3(back.x,hole.y-0.219,back.z)))
+		path.append(desk.to_global(Vector3(back.x,end.y,back.z)))
+	else:
+		path.append(desk.to_global(Vector3(end.x,height,lane)))
+		path.append(desk.to_global(Vector3(end.x,height,end.z)))
+	path.append(desk.to_global(end))
+	path.append(points[(1-index)*2])
+	if index==1:
+		path.reverse()
+	return _smooth(path)
+
+func route(points: Array) -> PackedVector3Array:
+	if cable in ["vga","hdmi"]:
+		var desk_line := _desk_route(points)
+		if not desk_line.is_empty():
+			return desk_line
 	var start: Vector3 = points[1]
 	var stop: Vector3 = points[3]
 	var mid := (start+stop)/2
@@ -68,23 +152,4 @@ func _process(_delta: float) -> void:
 		path.add_point(mid,-tangent,tangent)
 	path.add_point(stop,(stop-points[2])*1.5,(points[2]-stop)*0.5)
 	path.add_point(points[2])
-	var line := path.tessellate(5,6)
-	var tube := SurfaceTool.new()
-	tube.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var axis := Vector3.RIGHT
-	var radius := 0.004 if cable.begins_with("cord") else 0.0028
-	for i in line.size():
-		var dir := (line[mini(i+1,line.size()-1)]-line[maxi(0,i-1)]).normalized()
-		if absf(dir.dot(axis))>0.999:
-			axis = Vector3.UP if absf(dir.y)<0.9 else Vector3.BACK
-		axis = axis.slide(dir).normalized()
-		for j in 8:
-			var n := axis.rotated(dir,TAU*j/8.0)
-			tube.set_normal(n)
-			tube.add_vertex(to_local(line[i]+n*radius))
-			if i:
-				var a := i*8+j
-				var b := i*8+(j+1)%8
-				for index in [a-8,a,b,b,b-8,a-8]:
-					tube.add_index(index)
-	mesh = tube.commit()
+	return path.tessellate(5,6)

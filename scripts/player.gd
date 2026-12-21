@@ -26,6 +26,8 @@ var _col: CollisionShape3D
 var _stand_eye := 1.6
 var _crouch_eye := 0.88
 var _wheel_held := false
+const WALK_FOV := 75.0
+var look_zoom := 1.0
 
 func _ready() -> void:
 	# Player collision (capsule, origin at feet)
@@ -43,7 +45,7 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	cam.position = Vector3(0, 1.6, 0)
 	cam.current = true
-	cam.fov = 75.0
+	cam.fov = WALK_FOV
 	add_child(cam)
 
 	# Interaction ray
@@ -59,9 +61,12 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if input_locked:
 		return
-	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * MOUSE_SENS)
-		_pitch = clamp(_pitch - event.relative.y * MOUSE_SENS, deg_to_rad(-85.0), deg_to_rad(85.0))
+	if event is InputEventMouseButton and event.pressed and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+		if _zoom(event.button_index):
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+		rotate_y(-event.relative.x * MOUSE_SENS / look_zoom)
+		_pitch = clamp(_pitch - event.relative.y * MOUSE_SENS / look_zoom, deg_to_rad(-85.0), deg_to_rad(85.0))
 		cam.rotation.x = _pitch
 	elif event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_C or event.keycode == KEY_CTRL):
 		_crouching = not _crouching
@@ -70,6 +75,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		else:
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+func _zoom(button: MouseButton) -> bool:
+	match button:
+		MOUSE_BUTTON_WHEEL_UP: look_zoom = minf(5.0,look_zoom*1.25)
+		MOUSE_BUTTON_WHEEL_DOWN: look_zoom = maxf(1.0,look_zoom/1.25)
+		MOUSE_BUTTON_MIDDLE: look_zoom = 1.0
+		_: return false
+	cam.fov = rad_to_deg(2*atan(tan(deg_to_rad(WALK_FOV/2))/look_zoom))
+	return true
 
 func _physics_process(delta: float) -> void:
 	if input_locked:

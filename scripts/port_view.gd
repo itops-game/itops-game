@@ -13,6 +13,7 @@ var ports: Array
 var face_button: Rect2
 var last_slot := {}
 var selected := 0
+var pointer_moved := false
 var zoom := 1.0
 var mode: int
 var cam: Camera3D
@@ -72,14 +73,7 @@ func begin(controller: Node, device: Node3D, available: Array, preferred: Vector
 	preview.add_child(light)
 	model = Node3D.new()
 	preview.add_child(model)
-	for source in unit.find_children("*","GeometryInstance3D",true,false):
-		if not source.is_visible_in_tree():
-			continue
-		var copy := source.duplicate(0) as Node3D
-		for child in copy.get_children():
-			child.free()
-		model.add_child(copy)
-		copy.transform = unit.global_transform.affine_inverse()*source.global_transform
+	_copy_model()
 	# Keep the approach side unless only the other face accepts the held plug.
 	var side: Vector3 = preferred if faces.has(preferred) else faces.keys()[0]
 	if not _fits_any(faces[side]):
@@ -88,6 +82,18 @@ func begin(controller: Node, device: Node3D, available: Array, preferred: Vector
 				side = key
 				break
 	_show_face(side)
+
+func _copy_model() -> void:
+	for child in model.get_children():
+		child.free()
+	for source in unit.find_children("*","GeometryInstance3D",true,false):
+		if not source.is_visible_in_tree():
+			continue
+		var copy := source.duplicate(0) as Node3D
+		for child in copy.get_children():
+			child.free()
+		model.add_child(copy)
+		copy.transform = unit.global_transform.affine_inverse()*source.global_transform
 
 func _compatible(p: Dictionary) -> bool:
 	return Ports.accepts(game.held_device,field.pending,p) and not field.occupied.has(p.id)
@@ -142,7 +148,13 @@ func _pick(pos: Vector2) -> int:
 	for i in ports.size():
 		if ports[i].normal != ports[selected].normal:
 			continue
-		var d := _screen(i).distance_to(pos)
+		var center := _screen(i)
+		if ports[i].kind=="I/O":
+			var corner := cam.unproject_position(model.transform*ports[i].pos+Vector3(0.010,0.011,0))
+			var half := (center-corner).abs()
+			if Rect2(center-half,2*half).has_point(pos):
+				return i
+		var d := center.distance_to(pos)
 		if d < distance:
 			best = i
 			distance = d
@@ -154,6 +166,13 @@ func _choose(i: int) -> void:
 	_focus()
 
 func _apply(remove: bool) -> void:
+	var p: Dictionary = ports[selected]
+	if p.kind=="I/O":
+		if not remove:
+			Power.toggle(unit,field.occupied)
+			_copy_model()
+			queue_redraw()
+		return
 	notice = field.unplug(ports[selected]) if remove else field.attach(ports[selected])
 	if notice == "":
 		close()
@@ -172,6 +191,10 @@ func handle(event: InputEvent) -> void:
 			KEY_PAGEUP: field.change_device(1)
 			KEY_PAGEDOWN: field.change_device(-1)
 	elif event is InputEventMouseMotion:
+		# Releasing the captured cursor can generate an initial event at screen centre.
+		if not pointer_moved and event.position.distance_to(size/2)<3:
+			return
+		pointer_moved = true
 		var i := _pick(event.position)
 		if i>=0 and i!=selected:
 			selected = i
@@ -211,9 +234,11 @@ func _draw() -> void:
 		if p.normal!=ports[selected].normal:
 			continue
 		var pos := _screen(i)
-		var taken: bool = field.occupied.has(p.id)
+		var taken: bool = field.occupied.has(p.id) or p.get("accessory","")!=""
 		var ok := Ports.accepts(game.held_device,field.pending,p)
 		var tint := AMBER if taken else (MINT if ok else TEXT)
+		if p.kind=="I/O":
+			tint = MINT if unit.get_meta("switch_on") else Color("ff6266")
 		if unit.get_meta("links",{}).has(p.id) or unit.get_meta("feeds",{}).has(p.id):
 			tint = Color("57ff88")
 		if i==selected:
@@ -232,7 +257,13 @@ func _draw() -> void:
 	var status := "zajęte" if field.occupied.has(jack.id) else "wolne"
 	var lead: String = game.device_label(game.held_device) if game.held_device!="" else "Przegląd złączy"
 	var powered := Power.live(unit)
-	if jack.kind=="RJ45" and field.occupied.has(jack.id):
+	if jack.get("accessory","")!="":
+		status = Ports.Hardware.label_of(jack.accessory)
+	elif jack.kind=="I/O":
+		status = "WŁĄCZONA" if unit.get_meta("switch_on") else "WYŁĄCZONA"
+	elif jack.kind in ["230 V","C13"] and unit.has_meta("switch_on"):
+		status += " • " + ("230 V" if powered else "bez napięcia")
+	elif jack.kind=="RJ45" and field.occupied.has(jack.id):
 		status = "LINK" if unit.get_meta("links",{}).has(jack.id) else "wpięte • brak sygnału"
 		if unit.get_meta("poe_ports",{}).has(jack.id):
 			status += " • PoE"
@@ -245,14 +276,20 @@ func _draw() -> void:
 	if Power.electrical(unit):
 		var color := MINT if powered else Color("8ba1b7")
 		draw_circle(Vector2(24,56),5,color)
-		draw_string(ThemeDB.fallback_font,Vector2(38,62),"ZASILANIE" if powered else "BRAK ZASILANIA",HORIZONTAL_ALIGNMENT_LEFT,-1,15,color)
+		var power_text := "ZASILANIE" if powered else "BRAK ZASILANIA"
+		if unit.has_meta("switch_on"):
+			var supply: bool = not unit.get_meta("feeds",{}).is_empty()
+			power_text = "WYJŚCIA 230 V" if powered else ("WYJŚCIA WYŁ." if supply else "BRAK ZASILANIA")
+		draw_string(ThemeDB.fallback_font,Vector2(38,62),power_text,HORIZONTAL_ALIGNMENT_LEFT,-1,15,color)
 	if faces.size()>1:
 		face_button = Rect2(size.x-157,40,137,32)
 		draw_rect(face_button,Color("19364b"))
 		draw_rect(face_button,MINT,false,1)
 		var other: Vector3 = faces.keys()[1] if faces.keys()[0]==jack.normal else faces.keys()[0]
 		draw_string(ThemeDB.fallback_font,face_button.position+Vector2(0,22),"[F]  "+_face_name(other),HORIZONTAL_ALIGNMENT_CENTER,face_button.size.x,16,TEXT)
-	_line("%s    •    %s" % [jack.label,status],size.y-80,22,MINT)
+	var caption: String = "Listwa" if jack.kind=="I/O" else jack.label
+	_line("%s    •    %s" % [caption,status],size.y-80,22,MINT)
 	_line(notice if notice!="" else "Kliknij złącze lub wybierz strzałkami. Kółko myszy zmienia przybliżenie.",size.y-48,17,AMBER if notice!="" else TEXT)
 	var browse := "[PgUp / PgDn] Urządzenie      " if unit.get_parent().has_method("aimed_slot") else ""
-	_line(browse+"[E] Wepnij      [R] Odłącz przewód      [Esc] Wróć",size.y-18,16,TEXT)
+	var controls := "[E] Przełącz listwę" if jack.kind=="I/O" else "[E] Wepnij      [R] Odłącz"
+	_line(browse+controls+"      [Esc] Wróć",size.y-18,16,TEXT)

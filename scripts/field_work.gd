@@ -21,6 +21,12 @@ func _ready() -> void:
 
 func context(body: Node, use: bool) -> String:
 	var held: String = game.held_device
+	if Hardware.kind(held)=="usb":
+		var computer := target(body)
+		if computer and computer.get("case_id") in Hardware.PC.CASES:
+			if use:
+				open(computer)
+			return "[E] Wybierz port USB   |   [F] Zmień stronę w widoku złączy"
 	if pending or held in Ports.ENDS:
 		var device := target(body)
 		if device:
@@ -113,6 +119,8 @@ func place_pc(surface: Node3D) -> void:
 func target(body: Node) -> Node3D:
 	if not body:
 		return null
+	if body.is_in_group("receiver_ports"):
+		return body.tower
 	if body.has_method("aimed_slot"):
 		if not body._at_rear() and not body.is_door_open():
 			return null
@@ -186,7 +194,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif not player.input_locked and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_T:
 		var device := target(player.ray.get_collider())
-		if device and (game.held_device=="" or game.held_device in Ports.ENDS):
+		if device and (game.held_device=="" or game.held_device in Ports.ENDS or Hardware.kind(game.held_device)=="usb"):
 			open(device)
 		else:
 			game._message("Wyceluj w urządzenie z przewodem lub pustą ręką")
@@ -218,12 +226,21 @@ func _channel_error(port: Dictionary, host: Node) -> String:
 		return "Odłącz symulowane połączenie tego kanału"
 	return ""
 
+func usb_in_use(pc: Node, slot: String) -> bool:
+	for wire in occupied.values():
+		for p in wire.ends:
+			if p.unit==pc and p.get("slot","")==slot:
+				return true
+	return pending.get("unit")==pc and pending.get("slot","")==slot
+
 func attach(port: Dictionary) -> String:
 	var id: String = game.held_device
 	if occupied.has(port.id):
 		return "Port zajęty. Odłóż przewód i użyj [R]"
+	if port.has("slot") and (port.unit._occupied(port.slot) or port.get("accessory","")!=""):
+		return "Zajęty port USB. Najpierw odłącz urządzenie"
 	if id=="":
-		return "Weź odpowiedni przewód z magazynu"
+		return "Weź odpowiedni przewód lub urządzenie USB z magazynu"
 	if port.unit.is_in_group("desk_slots") and port.kind.ends_with(" IN"):
 		for wire in occupied.values():
 			for end in wire.ends:
@@ -231,6 +248,13 @@ func attach(port: Dictionary) -> String:
 					return "Odłącz poprzednie źródło obrazu monitora"
 	if not Ports.accepts(id,pending,port):
 		return "Niezgodne złącze. Wybierz odpowiednie wejście lub wyjście"
+	if Hardware.kind(id)=="usb":
+		if not port.unit.install_into(port.slot,id):
+			return port.unit.install_block_reason(id)
+		game.held_device = ""
+		game._update_held()
+		game._message("Podłączono • "+Hardware.label_of(id))
+		return ""
 	if not pending:
 		pending = port.duplicate()
 		pending.plug = Lead.plug(port,id)
@@ -267,6 +291,12 @@ func attach(port: Dictionary) -> String:
 func unplug(p: Dictionary) -> String:
 	if game.held_device!="":
 		return "Najpierw zwolnij rękę"
+	if p.get("accessory","")=="keyboard":
+		return "Zabierz klawiaturę z biurka, aby zwolnić port"
+	if p.has("slot") and p.unit._occupied(p.slot):
+		game.held_device = p.unit.take_out(p.slot)
+		game._update_held()
+		return "" if game.held_device!="" else "Nie można wyjąć urządzenia"
 	if not occupied.has(p.id):
 		return "To gniazdo jest wolne"
 	var wire: Node = occupied[p.id]
