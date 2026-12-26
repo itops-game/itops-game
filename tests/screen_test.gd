@@ -20,6 +20,92 @@ func point(desktop, pos: Vector2):
 	motion.relative = pos-desktop.pointer.position
 	root.push_input(motion,true)
 
+func placed(rect: Rect2,window: Control) -> Rect2:
+	return Rect2(rect.position+window.position,rect.size)
+
+func hit(desk,rect: Rect2):
+	point(desk,rect.get_center())
+	click()
+
+func button_down(pressed: bool):
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	root.push_input(event,true)
+
+func check_windows(desk):
+	var shell = desk.shell
+	check(shell.current==-1 and not desk.editor.is_visible_in_tree(),"Start at the desktop")
+	type_text("ignored")
+	check(desk.editor.text.is_empty(),"Desktop does not type into hidden windows")
+	hit(desk,shell.start_button())
+	check(shell.menu,"Open launcher")
+	hit(desk,shell.menu_item(4))
+	check(shell.current==4 and not shell.menu,"Open settings")
+	var settings = shell.windows[4]
+	var old: Vector2 = settings.position
+	point(desk,old+Vector2(170,21))
+	button_down(true)
+	point(desk,old+Vector2(210,44))
+	button_down(false)
+	check(settings.position==old+Vector2(40,23),"Move window by its title")
+	var before: Rect2 = settings.get_rect()
+	point(desk,before.end-Vector2(7,7))
+	button_down(true)
+	point(desk,before.end+Vector2(33,14))
+	button_down(false)
+	check(settings.size==before.size+Vector2(40,21),"Resize from bottom right")
+	before = settings.get_rect()
+	hit(desk,placed(settings.button(1),settings))
+	check(settings.get_rect()==shell.work,"Maximize inside work area")
+	hit(desk,placed(settings.button(1),settings))
+	check(settings.get_rect()==before,"Restore bounds")
+	hit(desk,placed(settings.settings_tab(1),settings))
+	hit(desk,placed(settings.swatch(0),settings))
+	check(settings.session.config.wallpaper==0,"Apply wallpaper to this OS")
+	hit(desk,placed(settings.settings_tab(0),settings))
+	hit(desk,placed(settings.row_rect(0),settings))
+	type_text("pc-lab")
+	hit(desk,shell.task(3))
+	check(shell.current==3 and settings.visible and settings.session.buffer=="pc-lab","Background edit retained")
+	var network = shell.windows[3]
+	hit(desk,placed(network.button(0),network))
+	check(shell.current==4 and not network.visible,"Minimize to next window")
+	root.push_input(key_event(KEY_ENTER))
+	check(settings.session.config.host=="pc-lab","Commit hostname")
+	hit(desk,shell.task(3))
+	hit(desk,placed(network.row_rect(4),network))
+	check(settings.session.config.host=="pc-lab","Applying network keeps newer admin settings")
+	hit(desk,placed(network.button(2),network))
+	check(shell.current==4 and 3 not in shell.order,"Close window")
+	hit(desk,placed(settings.button(2),settings))
+	point(desk,Vector2(1124,394))
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	root.push_input(right,true)
+	check(shell.context.has_area(),"Desktop context menu")
+	hit(desk,shell.context_item(0))
+	check(shell.current==4 and shell.windows[4].personal,"Personalization from the desktop")
+	settings = shell.windows[4]
+	var old_dark: bool = shell.dark
+	point(desk,settings.position+Vector2(130,settings.size.y-105))
+	click()
+	check(shell.dark!=old_dark and settings.session.config.dark==shell.dark,"Dark mode applies to this host")
+	root.push_input(key_event(KEY_F4))
+	hit(desk,shell.task(2))
+	var web = shell.windows[2]
+	hit(desk,placed(web.row_rect(0),web))
+	check(web.session.job.kind=="download","Start ISO in its own window")
+	hit(desk,shell.task(2))
+	hit(desk,shell.shortcut(0))
+	check(not web.visible and shell.current==0 and desk.editor.is_visible_in_tree(),"Switch to notepad")
+	shell.tick(5.0)
+	check("fen" in web.session.disk.downloads and not web.session.job,"Background download finishes")
+	hit(desk,shell.task(2))
+	hit(desk,placed(web.button(2),web))
+	check(shell.current==0,"Notes regain focus")
+
 func run():
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
@@ -81,19 +167,20 @@ func run():
 	var desk = pc.desktop
 	check(session.keyboard and session.mouse and desk and not pc.bios,"Both USB devices ready")
 	check(desk.get_texture()==screen.material_override.albedo_texture and desk.get_texture()==tray.get_node("LCD/Video").material_override.albedo_texture,"KVM and HDMI mirror one image")
+	check_windows(desk)
 	type_text("Zażółć gęślą")
 	root.push_input(key_event(KEY_ENTER))
 	type_text("WASD qbert")
 	root.push_input(key_event(KEY_BACKSPACE))
 	check(desk.editor.text=="Zażółć gęślą\nWASD qber","Keyboard, Polish, newline and delete")
 	check(not field.active and session.active and game.held_device=="","No game shortcuts during typing")
-	point(desk,desk.INFO.get_center())
+	point(desk,desk.shell.task(1).get_center())
 	click()
-	check(desk.details,"Click system tab")
-	point(desk,desk.NOTES.get_center())
+	check(desk.shell.current==1,"Open hardware window")
+	point(desk,desk.shell.task(0).get_center())
 	click()
-	check(not desk.details,"Click notes tab")
-	point(desk,desk.EDIT.position+Vector2(1,10))
+	check(desk.shell.current==0,"Return to notes via taskbar")
+	point(desk,desk.editor.global_position+Vector2(1,10))
 	click()
 	type_text("X")
 	check(desk.editor.text.begins_with("XZażółć"),"Click to move text insertion point")
@@ -107,9 +194,9 @@ func run():
 	pc.station_keys._set_occupied(true)
 	pc.take_out("usb2")
 	var saved: Vector2 = desk.pointer.position
-	point(desk,desk.INFO.get_center())
+	point(desk,desk.shell.task(1).get_center())
 	click()
-	check(not session.mouse and not desk.pointer.visible and saved==desk.pointer.position and not desk.details,"Receiver required")
+	check(not session.mouse and not desk.pointer.visible and saved==desk.pointer.position and desk.shell.current==0,"Receiver required")
 	type_text("t")
 	check(desk.editor.text==text+"t","Keyboard independent of mouse")
 	pc.install_into("usb2","receiver")
@@ -133,6 +220,10 @@ func run():
 	type_text("!")
 	check(desk.editor.text.ends_with("t!"),"KVM edits the same note")
 	root.push_input(key_event(KEY_PAGEDOWN))
+	var server_shell = server.desktop.shell
+	hit(server.desktop,server_shell.task(5))
+	check(server_shell.current==5 and server_shell.windows[5].app=="Role serwera","Server tools on KVM")
+	hit(server.desktop,server_shell.task(0))
 	type_text("serwer")
 	check(session.host==server and server.desktop.editor.text=="serwer" and desk.editor.text.ends_with("!"),"Channel isolation")
 	field.unplug(jack(server,"USB-A"))
@@ -145,8 +236,17 @@ func run():
 	await process_frame
 	await process_frame
 	check(not session.active and not player.input_locked,"Release view on power loss")
-	pc.press_power()
+	desk.shell.toggle_menu()
+	desk.shell.press(desk.shell.power_button(true).get_center())
+	await wait_phase(pc,pc.Phase.READY)
+	pc.finish_bios(false)
+	desk = pc.desktop
+	check(desk.shell.current==-1 and desk.system.config.wallpaper==0 and not desk.shell.dark,"Reboot restores wallpaper and light mode independently of open windows")
+	desk.shell.toggle_menu()
+	desk.shell.press(desk.shell.power_button(false).get_center())
+	check(not pc.desktop and not pc.get_meta("running"),"Shutdown via application menu")
 	server.press_power()
+	game.player_pc.press_power()
 	await create_timer(0.5).timeout
 	print("Interactive screens failures = ",failures)
 	quit(failures)

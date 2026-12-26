@@ -89,8 +89,9 @@ func _process(delta: float) -> void:
 	var t := smoothstep(0.0,0.32,_elapsed)
 	var panel: Vector2 = _screen.mesh.size
 	var aspect := get_viewport().get_visible_rect().size.aspect()
-	var depth := maxf(panel.y,panel.x/aspect)*0.59/tan(deg_to_rad(20))
-	var target := _screen.global_transform.orthonormalized().translated_local(Vector3(0,-panel.y*0.022,depth))
+	# Leave the KVM channel strip above the game controls, clear of the desktop.
+	var depth := maxf(panel.y,panel.x/aspect)*(0.62 if kvm else 0.59)/tan(deg_to_rad(20))
+	var target := _screen.global_transform.orthonormalized().translated_local(Vector3(0,-panel.y*(0.065 if kvm else 0.022),depth))
 	var cam: Camera3D = game.player.cam
 	cam.global_transform = (game.player.global_transform*_pose).interpolate_with(target,t)
 	cam.fov = lerpf(_fov,40.0,t)

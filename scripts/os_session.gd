@@ -32,7 +32,7 @@ var last_state := ""
 var command := ""
 var history: Array[String] = []
 
-func _init(machine: Node) -> void:
+func _init(machine: Node, view := -1) -> void:
 	host = machine
 	boot = host.startup
 	mode = boot.get("mode","error")
@@ -40,7 +40,9 @@ func _init(machine: Node) -> void:
 		disk = boot.disk
 		config = disk.config
 		image = Media.IMAGES[disk.edition]
-		Media.log_event(disk,"Rozruch • "+config.host)
+		page = maxi(view,0)
+		if view<0:
+			Media.log_event(disk,"Rozruch • "+config.host)
 		draft = config.duplicate()
 		history.append(image.name+"    /    "+config.host)
 		_execute("help")
@@ -358,7 +360,8 @@ func activate(index: int) -> void:
 	elif action=="apply":
 		message = Media.network_error(draft)
 		if message=="":
-			config.merge(draft,true)
+			for key in ["dhcp","ip","prefix","gateway","dns"]:
+				config[key] = draft[key]
 			if config.dhcp:
 				config.dhcp_service = false
 				draft.dhcp_service = false

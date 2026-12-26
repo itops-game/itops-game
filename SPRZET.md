@@ -218,6 +218,29 @@ Nowy dysk z magazynu jest pusty. Sprawny dysk przechodzi POST, ale do uruchomien
 
 ![Wybór dysku i administratora w instalatorze Lunaris Server](docs/pc/os-setup.jpg)
 
+### Pulpit i okna
+
+Po rozruchu zobaczysz pulpit. W **Fenorze** menu **Start** i pasek zadań znajdziesz na dole ekranu. W **Lunaris** menu **Aplikacje** znajduje się na górze, a pasek z ikonami po lewej. Obie wersje serwerowe mają skrót do **Ról serwera**.
+
+![Menu Start na komputerze gracza](docs/pc/fenora-start.jpg)
+
+- Kliknij ikonę na pulpicie, pasku lub w menu, aby uruchomić program. Kliknij widoczny fragment innego okna, żeby przenieść je na wierzch. Wskaźnik przy ikonie pokazuje, które programy są otwarte.
+- Przeciągnij pasek tytułu, aby przesunąć okno. Przeciągnij jego prawy dolny róg, aby zmienić rozmiar. Dwa kliknięcia paska tytułu powiększą okno albo przywrócą poprzedni rozmiar.
+- Przyciski w prawym górnym rogu minimalizują, powiększają i zamykają okno. Kliknięcie ikony aktywnej aplikacji na pasku minimalizuje ją. Kliknij ponownie, żeby wrócić do pracy.
+- Podczas pobierania ISO lub nagrywania USB zamknięcie okna **Internet i USB** chowa je na pasku. Postęp widać przy ikonie programu. Jeśli chcesz przerwać operację, wybierz **Anuluj** w oknie.
+- Kliknij prawym przyciskiem puste miejsce na pulpicie i wybierz **Personalizacja**. Dostępne są cztery tapety i tryb ciemny. Ustawienia wyglądu pozostają na dysku po restarcie maszyny w grze.
+- Kliknij obszar stanu sieci, aby otworzyć konfigurację połączenia. W menu **Start** lub **Aplikacje** można uruchomić ponownie albo wyłączyć maszynę.
+
+| Skrót w widoku ekranu | Działanie |
+|---|---|
+| **F3** | Otwórz lub zamknij menu aplikacji. Strzałki wybierają program, a Enter go otwiera. |
+| **Tab** / **Shift+Tab** | Przejdź do następnej lub poprzedniej aplikacji. Podczas edycji pola Tab anuluje wpis. |
+| **Ctrl+Tab** | Przełączaj otwarte aplikacje. |
+| **Ctrl+D** | Pokaż pulpit lub przywróć ostatnie okno. |
+| **F11** | Powiększ okno lub przywróć jego rozmiar. |
+| **F4** | Zamknij aktywne okno. |
+| **Esc** | Odejdź od monitora lub KVM, pozostawiając okna otwarte. |
+
 ### Administracja systemem
 
 | Rodzina | Wersja na PC | Wersja serwerowa | Narzędzia |
@@ -225,13 +248,15 @@ Nowy dysk z magazynu jest pusty. Sprawny dysk przechodzi POST, ale do uruchomien
 | Fenora | 11 Pro | Server 25 | Menu Start, konsola, RDP, NTFS |
 | Lunaris | 24 LTS | Server LTS | Aplikacje, terminal, SSH, ext4 |
 
-- **Sieć** pozwala przełączyć DHCP na konfigurację ręczną. Ustaw IPv4, prefiks, bramę i DNS, a następnie wybierz **Zastosuj**. Sieć biurowa używa `192.168.10.0/24`, a brama i DNS mają adres `192.168.10.1`.
-- **Administracja** pozwala zmienić nazwę komputera i administratora, ustawić zaporę, zdalny dostęp, automatyczne aktualizacje i ponownie uruchomić maszynę.
+- **Sieć i Internet** pozwala przełączyć DHCP na konfigurację ręczną. Ustaw IPv4, prefiks, bramę i DNS, a następnie wybierz **Zastosuj**. Sieć biurowa używa `192.168.10.0/24`, a brama i DNS mają adres `192.168.10.1`.
+- **Ustawienia → Administracja** pozwala zmienić nazwę komputera i administratora, ustawić zaporę, zdalny dostęp, automatyczne aktualizacje i ponownie uruchomić maszynę.
 - **Role serwera** są dostępne w obu edycjach serwerowych. Możesz włączać udostępnianie plików, WWW, usługi katalogowe, DNS i DHCP. Rola DHCP wymaga stałego adresu IPv4. Panel pokazuje stan dostępu z sieci. W **Dzienniku** zobaczysz ostatnie zmiany.
 - W **Konsoli** lub **Terminalu** wpisz `help`. Sprawdź adres przez `ipconfig` lub `ip addr`, dyski przez `disklist` lub `lsblk` i włączone usługi przez `services` lub `systemctl`.
 - Do nawigacji bez myszy służą **Tab**, **Shift+Tab**, **↑ ↓** i **Enter**. Przy edycji pola wpisz nową wartość i zatwierdź ją przez **Enter**. **Tab** anuluje edycję.
 
 Systemy, Internet, obrazy ISO i usługi działają jako symulacja w grze. Polecenia odczytują stan wirtualnej maszyny. Zawartość dysków i pendrive’ów towarzyszy konkretnym egzemplarzom podczas przenoszenia, także przez stół i regał. Dane pozostają w bieżącej sesji gry.
+
+![Okno ustawień Fenory](docs/pc/fenora-settings.jpg)
 
 ![Ustawienia ról w Lunaris Server](docs/pc/os-roles.jpg)
 
@@ -243,7 +268,7 @@ Z pustymi rękami wyceluj w ekran i kliknij **lewym przyciskiem myszy** lub naci
 
 - Na biurku podłącz zasilanie monitora i przewód HDMI lub VGA do komputera. Klawiatura musi być na swoim miejscu z podłączonym przewodem. Do sterowania myszą potrzebujesz myszy na biurku i odbiornika USB w komputerze. Każde z tych urządzeń działa niezależnie.
 - Na wysuniętej konsoli KVM podłącz zasilanie, VGA i USB do właściwego kanału. W zbliżeniu użyj **PgUp / PgDn**, aby zmienić kanał. Samo VGA daje obraz. USB przesyła ruch myszy, kliknięcia i znaki z klawiatury.
-- W **Notatniku** pisz od razu po rozruchu. Użyj **Enter**, **Backspace**, strzałek lub kliknij w tekście, aby ustawić kursor. Kliknij **Sprzęt**, aby sprawdzić podzespoły i liczbę aktywnych połączeń LAN. **Tab** zmienia widok również bez myszy.
+- Otwórz **Notatnik** z pulpitu lub paska zadań. Użyj **Enter**, **Backspace**, strzałek lub kliknij w tekście, aby ustawić kursor. Otwórz **Ten komputer** w Fenorze lub **Komputer** w Lunaris, aby sprawdzić podzespoły, dyski, pendrive’y i aktywne łącza LAN.
 - Każda instalacja systemu ma własny notatnik. Gdy monitor i KVM pokazują tę samą maszynę, zobaczysz ten sam tekst na obu ekranach. Wyjście przez **Esc** i przełączanie kanałów zachowują tekst. Notatka pozostaje na dysku po wyłączeniu maszyny.
 
 ![Notatnik na monitorze komputera](docs/pc/pc-monitor.jpg)

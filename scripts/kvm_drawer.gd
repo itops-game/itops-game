@@ -54,18 +54,19 @@ static func build(body: Node3D, spec: Dictionary) -> void:
 	_tag(lid,"STRATON    /    CONSOLE",0,6,129,18,WHITE)
 	# The panel faces down when folded and toward the operator after opening.
 	var panel := QuadMesh.new()
-	panel.size = Vector2(0.366,0.215)
-	var display := _mesh(lid,panel,Vector3(0,-6,135),WHITE)
+	# Keep the entire 16:9 desktop and its taskbar above the channel strip.
+	panel.size = Vector2(0.366,0.206)
+	var display := _mesh(lid,panel,Vector3(0,-6,143),WHITE)
 	display.name = "Video"
 	display.rotation.x = PI/2
-	var strip := _box(lid,0,-7,42,366,1,26,INK)
+	var strip := _box(lid,0,-7,28,366,1,22,INK)
 	strip.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var status := _tag(lid,"",0,-8,42,11,Color("67ffda"),true)
+	var status := _tag(lid,"",0,-8,28,11,Color("67ffda"),true)
 	status.name = "Status"
 	status.rotation.x = PI/2
 	var mat := display.material_override as StandardMaterial3D
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_box(lid,0,-6,13,64,2,4,Color("39d6cd")).name = "Bar"
+	_box(lid,0,-6,10,64,2,4,Color("39d6cd")).name = "Bar"
 
 
 # The key grid, keyboard and screen share one interaction layer.

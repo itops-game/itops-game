@@ -258,6 +258,13 @@ func _check_ports(game: Node, rack: Node, slot: int) -> void:
 	if host.bios:
 		host.finish_bios(false)
 	game.field.session.sync()
+	var open_key := InputEventKey.new()
+	open_key.pressed = true
+	open_key.keycode = KEY_F3
+	game.field.session.handle(open_key)
+	open_key.keycode = KEY_ENTER
+	game.field.session.handle(open_key)
+	check(host.desktop.shell.current==0,"Keyboard access to notes from the launcher")
 	var previous := "" if rack.units==42 else "a"
 	check(host.desktop.editor.text==previous,"Note persists on the host disk across restarts")
 	var start: Vector2 = host.desktop.pointer.position

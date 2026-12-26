@@ -85,9 +85,9 @@ func run():
 	pc.finish_bios(false)
 	server.finish_bios(false)
 	check(server.desktop.system.mode=="error" and not server.desktop.editor.visible,"POST passes but an empty disk cannot run an OS")
+	pc.desktop.send(key_event(KEY_TAB),false,true,false)
+	pc.desktop.send(key_event(KEY_TAB),false,true,false)
 	var app = pc.desktop.system
-	pc.desktop.send(key_event(KEY_TAB),false,true,false)
-	pc.desktop.send(key_event(KEY_TAB),false,true,false)
 	check(app.heading=="Internet i USB" and app.net!="","Office technician workstation with network")
 	press_row(app,5)
 	press_row(app,3)

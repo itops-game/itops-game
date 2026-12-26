@@ -1,0 +1,118 @@
+extends Control
+## Shared vector artwork for launchers, window titles and controls.
+var ui: SubViewport
+var unix: bool
+var dark: bool
+var ink: Color
+var muted: Color
+var paper: Color
+var panel: Color
+var rule: Color
+var accent: Color
+var tint: Color
+
+func configure(view: SubViewport) -> void:
+	ui = view
+	unix = ui.unix
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	palette()
+
+func palette() -> void:
+	dark = ui.system.config.get("dark",ui.server or unix)
+	ink = Color("eef3fc") if dark else Color("1d2b42")
+	muted = Color("a8b7ce") if dark else Color("50627b")
+	paper = Color("202438" if unix else "172338") if dark else Color("ffffff")
+	panel = Color("16182a" if unix else "0e1a2e") if dark else Color("f0f4fa")
+	rule = Color("373e55") if dark else Color("dae2ed")
+	accent = Color("bd4b2d" if unix else "0964d7")
+	tint = Color("ffac73" if unix else "81c8ff") if dark else accent
+
+func box(rect: Rect2,c: Color,radius := 0,outline := Color.TRANSPARENT,shadow := 0) -> void:
+	if radius==0 and outline.a==0 and shadow==0:
+		draw_rect(rect,c)
+		return
+	var style := StyleBoxFlat.new()
+	style.bg_color = c
+	style.set_corner_radius_all(radius)
+	if outline.a>0:
+		style.set_border_width_all(1)
+		style.border_color = outline
+	if shadow>0:
+		style.shadow_color = Color("00091d48")
+		style.shadow_size = shadow
+		style.shadow_offset = Vector2(0,shadow*0.35)
+	draw_style_box(style,rect)
+
+func label(x: float,y: float,text: String,font_size: int,color: Color,width := 300.0,heavy := false,align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	var font: Font = ui.bold if heavy else ThemeDB.fallback_font
+	while font_size>14 and font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>width:
+		font_size -= 1
+	draw_string(font,Vector2(roundf(x),roundf(y)),text,align,width,font_size,color)
+
+func line(a: Vector2,b: Vector2,c: Color,w := 2.0) -> void:
+	draw_line(a,b,c,w,true)
+
+func icon(id: String,pos: Vector2,s: float) -> void:
+	draw_set_transform(pos,0,Vector2.ONE*s/48.0)
+	var white := Color.WHITE
+	match id:
+		"Start":
+			if unix:
+				for i in 3:
+					draw_arc(Vector2.ZERO,15,i*TAU/3,i*TAU/3+1.78,24,Color("ffad75"),6,true)
+			else:
+				for i in 4:
+					box(Rect2(-20+i%2*22,-20+floori(i/2.0)*22,19,19),Color(["3ecbff","1b90fb","167afa","185be0"][i]),3)
+		"Sprzęt":
+			box(Rect2(-5,9,10,9),Color("8da5bf"),1)
+			box(Rect2(-14,17,28,4),Color("e2efff"),2)
+			box(Rect2(-23,-19,46,32),Color("e8f3ff"),4)
+			box(Rect2(-20,-16,40,25),Color("1765da"),2)
+			draw_colored_polygon(PackedVector2Array([Vector2(-20,9),Vector2(-20,-16),Vector2(20,-16)]),Color("4fc8ff"))
+		"Notatnik":
+			box(Rect2(-18,-21,34,43),Color("2187e6"),4)
+			box(Rect2(-15,-18,28,36),Color("f7fbff"),3)
+			for i in 4:
+				line(Vector2(-10,-8+i*6),Vector2(7,-8+i*6),Color("87badd"),1.7)
+			line(Vector2(3,14),Vector2(20,-8),Color("dd8316"),7)
+			line(Vector2(2,13),Vector2(19,-9),Color("ffcf63"),4)
+		"Internet i USB":
+			draw_circle(Vector2.ZERO,22,Color("157ce2"),true,-1,true)
+			draw_circle(Vector2(2,-2),18,Color("1fb8db"),true,-1,true)
+			draw_arc(Vector2.ZERO,19,0,TAU,48,white,2.4,true)
+			for side in [-1,1]:
+				draw_arc(Vector2(13*side,0),23,(-0.96 if side<0 else PI-0.96),(0.96 if side<0 else PI+0.96),32,white,2,true)
+				line(Vector2(-17,7*side),Vector2(17,7*side),white,2)
+		"Sieć":
+			box(Rect2(-22,-22,44,44),Color("118578"),11)
+			for i in 3:
+				draw_arc(Vector2(0,11),7+i*6,PI*1.24,PI*1.76,28,white,3,true)
+			draw_circle(Vector2(0,11),2.6,white)
+		"Administracja":
+			for i in 8:
+				var axis := Vector2.RIGHT.rotated(i*TAU/8)
+				line(axis*13,axis*22,Color("bed1e4"),8)
+			draw_circle(Vector2.ZERO,18,Color("bed1e4"),true,-1,true)
+			draw_circle(Vector2.ZERO,12,Color("506682"),true,-1,true)
+			draw_circle(Vector2.ZERO,7,Color("63cbff"),true,-1,true)
+		"Terminal","Konsola":
+			box(Rect2(-23,-19,46,38),Color("16223b"),6,Color("d4e5ff"))
+			line(Vector2(-14,-7),Vector2(-6,0),Color("68f1ce"),3.6)
+			line(Vector2(-6,0),Vector2(-14,7),Color("68f1ce"),3.6)
+			line(Vector2(0,8),Vector2(13,8),white,3)
+		"Role serwera":
+			for i in 3:
+				box(Rect2(-22,-21+i*15,44,12),Color("73a0ca"),3)
+				box(Rect2(-18,-17+i*15,18,3),Color("16345a"),1)
+				draw_circle(Vector2(14,-15+i*15),2.7,Color("87ffb5"))
+		"Dziennik":
+			box(Rect2(-18,-20,36,42),Color("ffba4a"),5)
+			box(Rect2(-13,-15,26,32),white,2)
+			box(Rect2(-9,-22,18,8),Color("a76a27"),3)
+			for i in 3:
+				line(Vector2(-8,-7+i*8),Vector2(8,-7+i*8),Color("bb8245"),2)
+	draw_set_transform(Vector2.ZERO)
+
+func power_symbol(p: Vector2,c: Color) -> void:
+	draw_arc(p,9,-PI*0.30,PI*1.30,28,c,2.3,true)
+	line(p-Vector2(0,12),p-Vector2(0,1),c,2.5)
