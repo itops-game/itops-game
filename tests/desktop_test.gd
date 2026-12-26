@@ -24,6 +24,7 @@ func run():
 	monitor.use_screen()
 	field.session.sync()
 	var d = pc.desktop
+	sign_in(d)
 	var sh = d.shell
 	var grid = sh.items
 	var disk = sh.home.disk
@@ -97,9 +98,11 @@ func run():
 	click()
 	var wizard = sh.windows[sh.current]
 	hit(d,placed(wizard.install_rect(),wizard))
+	approve(d)
 	hit(d,placed(wizard.row_rect(0),wizard))
 	check(not config.puls and not wizard.session.job,"Installer cancellation leaves OS intact")
 	hit(d,placed(wizard.install_rect(),wizard))
+	approve(d)
 	Files.remove(pc,web.session.recent_download)
 	sh.tick(4)
 	check(not config.puls and not wizard.session.job,"Lost package stops installation")
@@ -112,6 +115,7 @@ func run():
 	wizard = sh.windows[sh.current]
 	hit(d,placed(wizard.pin_rect(),wizard))
 	hit(d,placed(wizard.install_rect(),wizard))
+	approve(d)
 	sh.tick(4)
 	check(config.puls and sh.apps.find("Puls USB") not in sh.shortcuts,"Install without a desktop shortcut")
 	Files.remove(pc,web.session.recent_download)
@@ -123,6 +127,7 @@ func run():
 	monitor.use_screen()
 	field.session.sync()
 	d = pc.desktop
+	sign_in(d)
 	sh = d.shell
 	check(sh.apps.find("Puls USB")>=0 and d.pointer.scale.x>1.0 and sh.last_time.length()==8,"Restart keeps settings and installed app")
 	check(sh.items.grid[18].text=="Sieć" and sh.items.grid[12].name=="Projekty","Restart keeps desktop contents and positions")
@@ -132,10 +137,11 @@ func run():
 	hit(d,placed(settings.package_rect(),settings))
 	check(config.puls and settings.removing,"Confirm uninstall explicitly")
 	hit(d,placed(settings.package_rect(),settings))
+	approve(d)
 	check(not config.puls and sh.apps.find("Puls USB")==-1,"Uninstall removes the application")
 	var iso := Files.download(disk,"luna")
 	sh.open_iso(iso)
-	check(sh.current==2 and sh.windows[2].history.back()=="puls.local","ISO opens program website when writer is missing")
+	check(sh.current==2 and sh.windows[2].history.back()=="puls.com","ISO opens program website when writer is missing")
 	field.session.close()
 	pc.press_power()
 	await create_timer(0.5).timeout

@@ -1,6 +1,6 @@
 extends "res://scripts/desktop_window.gd"
 ## Controls change this machine's OS only.
-const TABS := ["Administracja","Personalizacja","Sieć i Internet","Pulpit","Aplikacje","Urządzenia"]
+const TABS := ["Administracja","Personalizacja","Sieć i Internet","Pulpit","Aplikacje","Urządzenia","Konta"]
 const DESKTOP := [
 	["Małe ikony","small_icons"],["Pokaż pliki i foldery na pulpicie","show_files"],
 	["Otwieraj pliki jednym kliknięciem","single_click"],["Sekundy na zegarze","seconds"],
@@ -20,6 +20,14 @@ var personal: bool:
 var removing := false
 var notice := ""
 
+var accounts := preload("res://scripts/account_panel.gd").new()
+
+func setup(manager: Control,index: int,client: Session) -> void:
+	super.setup(manager,index,client)
+	add_child(accounts)
+	accounts.setup(ui)
+	accounts.hide()
+
 func settings_tab(index: int) -> Rect2:
 	var span := (size.x-32)/TABS.size()
 	return Rect2(16+index*span,62,span-3,39)
@@ -32,6 +40,8 @@ func select_tab(index: int) -> void:
 	session.message = ""
 	session.refresh()
 	tab = index
+	accounts.reset()
+	accounts.visible = tab==6
 	notice = ""
 	removing = false
 	choice = 0
@@ -81,6 +91,9 @@ func _draw() -> void:
 		0: _rows()
 		1: _personalize()
 		4: _programs()
+		6:
+			accounts.palette()
+			accounts.queue_redraw()
 		_: _preferences()
 
 func row_rect(i: int) -> Rect2:
@@ -150,7 +163,7 @@ func _programs() -> void:
 	box(Rect2(23,y-45,size.x-46,90),panel,8,rule)
 	icon("Puls USB",Vector2(63,y),45)
 	label(105,y-3,"Odinstalować Puls USB?" if removing else "Puls USB 2.0",20,ink,size.x-470,true)
-	var desc := "Zainstalowano   •   9,4 MB" if session.config.puls else "Dostępny na puls.local"
+	var desc := "Zainstalowano   •   9,4 MB" if session.config.puls else "Dostępny na puls.com"
 	label(105,y+24,"Pliki ISO pozostaną na dysku." if removing else desc,16,muted,size.x-470)
 	if removing:
 		chip(abort_rect(),"Anuluj",choice>shell.app_count())
@@ -173,8 +186,12 @@ func _application(i: int) -> void:
 		choice += 1
 	else:
 		removing = false
-		notice = "Odinstalowano Puls USB." if shell.remove_package() else "Najpierw zakończ zapis na USB."
-		choice = shell.app_count()
+		ui.authorize("Odinstalowanie Puls USB",_uninstall)
+	changed()
+
+func _uninstall() -> void:
+	notice = "Odinstalowano Puls USB." if shell.remove_package() else "Najpierw zakończ zapis na USB."
+	choice = shell.app_count()
 	changed()
 
 func activate(p: Vector2) -> void:
@@ -183,7 +200,12 @@ func activate(p: Vector2) -> void:
 			select_tab(i)
 			return
 	match tab:
-		0: super.activate(p)
+		0:
+			if row_rect(1).has_point(p) and session.editing=="":
+				select_tab(6)
+			else:
+				super.activate(p)
+		6: accounts.activate(p)
 		1:
 			for i in 4:
 				if swatch(i).has_point(p):
@@ -207,11 +229,17 @@ func activate(p: Vector2) -> void:
 
 func key(event: InputEventKey) -> void:
 	var code := event.keycode
+	if tab==6 and not (event.ctrl_pressed and code in [KEY_LEFT,KEY_RIGHT]):
+		accounts.key(event)
+		return
 	if code in [KEY_LEFT,KEY_RIGHT] and session.editing=="":
-		var tabs := [0,1,3,4,5]
+		var tabs := [0,1,3,4,5,6]
 		select_tab(tabs[posmod(tabs.find(tab)+(1 if code==KEY_RIGHT else -1),tabs.size())])
 	elif tab==0:
-		super.key(event)
+		if session.row==1 and session.editing=="" and code in [KEY_ENTER,KEY_KP_ENTER]:
+			select_tab(6)
+		else:
+			super.key(event)
 	elif code in [KEY_UP,KEY_DOWN]:
 		var count: int = shell.app_count()+1+int(removing) if tab==4 else (5 if personal else (DESKTOP.size() if tab==3 else INPUTS.size()))
 		choice = posmod(choice+(1 if code==KEY_DOWN else -1),count)

@@ -1,8 +1,8 @@
 extends "res://scripts/desktop_window.gd"
 ## In-game browser. Addresses resolve only to pages in this virtual network.
-const HOME := "iso.itops.local"
-const PULS := "puls.local"
-const SITES := {"fenora.local":"fen","fenora.local/server":"fen_srv","lunaris.local":"luna","lunaris.local/server":"luna_srv"}
+const HOME := "iso.itops.com"
+const PULS := "puls.com"
+const SITES := {"fenora.com":"fen","fenora.com/server":"fen_srv","lunaris.com":"luna","lunaris.com/server":"luna_srv"}
 var history := [HOME]
 var cursor := 0
 var address := HOME
@@ -139,7 +139,7 @@ func _follow(i: int) -> void:
 	if session.net=="":
 		shell.launch(3)
 	elif url==HOME:
-		_visit(["fenora.local","lunaris.local","fenora.local/server","lunaris.local/server",PULS][i])
+		_visit(["fenora.com","lunaris.com","fenora.com/server","lunaris.com/server",PULS][i])
 	elif url==PULS:
 		if i==0:
 			session.download("puls")

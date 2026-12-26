@@ -5,6 +5,8 @@ const Media := preload("res://scripts/os_media.gd")
 func press_row(app, index: int):
 	app.row = index
 	app.key(key_event(KEY_ENTER))
+	if app.host.desktop.auth and app.host.desktop.auth.visible:
+		approve(app.host.desktop)
 
 func choose_usb(machine):
 	var bios = machine.bios
@@ -27,6 +29,7 @@ func test_settings(app):
 		key.unicode = c.unicode_at(0)
 		app.key(key)
 	app.key(key_event(KEY_ENTER))
+	approve(app.host.desktop)
 	check(app.config.host=="node-02","Edit and commit the hostname")
 	press_row(app,3)
 	check(app.config.remote,"Remote administration")
@@ -85,6 +88,7 @@ func run():
 	pc.finish_bios(false)
 	server.finish_bios(false)
 	check(server.desktop.system.mode=="error" and not server.desktop.editor.visible,"POST passes but an empty disk cannot run an OS")
+	sign_in(pc.desktop)
 	pc.desktop.send(key_event(KEY_TAB),false,true,false)
 	pc.desktop.send(key_event(KEY_TAB),false,true,false)
 	var app = pc.desktop.system
@@ -107,6 +111,7 @@ func run():
 	app.tick(3)
 	pc.desktop.shell.open_package(app.recent_download)
 	pc.desktop.system.install_package(app.recent_download,false)
+	approve(pc.desktop)
 	pc.desktop.shell.tick(3)
 	check(app.config.puls,"Install Puls USB before preparing media")
 	game.held_device = "flash"
@@ -161,6 +166,7 @@ func run():
 	field.unplug(jack(server,"USB-A",1))
 	await wait_phase(server,server.Phase.READY)
 	server.finish_bios(false)
+	sign_in(server.desktop)
 	app = server.desktop.system
 	check(app.mode=="system" and app.disk.edition=="luna_srv","Boot installed server without USB")
 	test_settings(app)

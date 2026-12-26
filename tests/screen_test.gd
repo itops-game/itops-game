@@ -72,9 +72,11 @@ func check_windows(desk):
 	hit(desk,placed(network.button(0),network))
 	check(shell.current==4 and not network.visible,"Minimize to next window")
 	root.push_input(key_event(KEY_ENTER))
+	approve(desk)
 	check(settings.session.config.host=="pc-lab","Commit hostname")
 	hit(desk,shell.task(3))
 	hit(desk,placed(network.row_rect(4),network))
+	approve(desk)
 	check(settings.session.config.host=="pc-lab","Applying network keeps newer admin settings")
 	hit(desk,placed(network.button(2),network))
 	check(shell.current==4 and 3 not in shell.order,"Close window")
@@ -168,6 +170,7 @@ func run():
 	var desk = pc.desktop
 	check(session.keyboard and session.mouse and desk and not pc.bios,"Both USB devices ready")
 	check(desk.get_texture()==screen.material_override.albedo_texture and desk.get_texture()==tray.get_node("LCD/Video").material_override.albedo_texture,"KVM and HDMI mirror one image")
+	sign_in(desk)
 	check_windows(desk)
 	type_text("Zażółć gęślą")
 	root.push_input(key_event(KEY_ENTER))
@@ -221,6 +224,7 @@ func run():
 	type_text("!")
 	check(desk.editor.text.ends_with("t!"),"KVM edits the same note")
 	root.push_input(key_event(KEY_PAGEDOWN))
+	sign_in(server.desktop)
 	var server_shell = server.desktop.shell
 	hit(server.desktop,server_shell.task(5))
 	check(server_shell.current==5 and server_shell.windows[5].app=="Role serwera","Server tools on KVM")
@@ -242,6 +246,7 @@ func run():
 	await wait_phase(pc,pc.Phase.READY)
 	pc.finish_bios(false)
 	desk = pc.desktop
+	sign_in(desk)
 	check(desk.shell.current==-1 and desk.system.config.wallpaper==0 and not desk.shell.dark,"Reboot restores wallpaper and light mode independently of open windows")
 	desk.shell.toggle_menu()
 	desk.shell.press(desk.shell.power_button(false).get_center())

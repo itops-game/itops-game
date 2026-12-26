@@ -260,6 +260,15 @@ func _check_ports(game: Node, rack: Node, slot: int) -> void:
 	game.field.session.sync()
 	var open_key := InputEventKey.new()
 	open_key.pressed = true
+	for step in (1 if host.desktop.auth.selected().has("digest") else 2):
+		for c in "test":
+			open_key.keycode = c.to_upper().unicode_at(0)
+			open_key.unicode = c.unicode_at(0)
+			game.field.session.handle(open_key)
+		open_key.keycode = KEY_ENTER
+		open_key.unicode = 0
+		game.field.session.handle(open_key)
+	check(host.desktop.shell!=null,"Local login through KVM")
 	open_key.keycode = KEY_F3
 	game.field.session.handle(open_key)
 	open_key.keycode = KEY_ENTER

@@ -2,6 +2,9 @@ extends SubViewport
 ## One interactive image per machine, shared by HDMI, VGA and the selected KVM.
 const Shell := preload("res://scripts/desktop_shell.gd")
 var shell: Shell
+const Login := preload("res://scripts/access_screen.gd")
+var auth: Login
+var read_only := false
 var keyboard_ready := false
 var editor_drag := false
 var note := {}
@@ -43,14 +46,9 @@ func _ready() -> void:
 	for key in ["normal","focus","read_only"]:
 		editor.add_theme_stylebox_override(key,StyleBoxEmpty.new())
 	style_editor(system.config.get("dark",server or unix))
-	if system.mode=="system":
-		var docs := Session.Files.named(system.disk.root,"Dokumenty")
-		set_note(Session.Files.named(docs,"Notatki.txt"))
-		editor.text_changed.connect(_save_note)
 	add_child(editor)
 	if system.mode=="system":
-		shell = Shell.new()
-		shell.setup(self)
+		editor.text_changed.connect(_save_note)
 		editor.caret_changed.connect(_note_changed)
 		editor.text_changed.connect(_note_changed)
 	_sync_view()
@@ -66,13 +64,61 @@ func _ready() -> void:
 	pointer.position = Vector2(561,329)
 	pointer.hide()
 	add_child(pointer)
+	if system.mode=="system":
+		auth = Login.new()
+		add_child(auth)
+		auth.setup(self)
+
+func start_session(login: String) -> void:
+	var disk := system.disk
+	Session.Media.Accounts.switch_profile(disk,login)
+	Session.Media.log_event(disk,"Zalogowano • "+login)
+	system = Session.new(host,0)
+	style_editor(system.config.get("dark",server or unix))
+	var docs := Session.Files.named(disk.root,"Dokumenty")
+	set_note(Session.Files.named(docs,"Notatki.txt"))
+	shell = Shell.new()
+	shell.setup(self)
+	pointer.move_to_front()
+	_sync_view()
+
+func sign_out() -> void:
+	var disk := system.disk
+	Session.Media.log_event(disk,"Wylogowano • "+disk.config.admin)
+	pressed = false
+	editor_drag = false
+	editor.hide()
+	if editor.get_parent()!=self:
+		editor.reparent(self,false)
+	set_note({})
+	for node in [shell.desktop,shell.layer,shell]:
+		node.hide()
+		node.queue_free()
+	shell = null
+	system = Session.new(host,0)
+	pointer.scale = Vector2.ONE
+	auth.login()
+	_sync_view()
+
+func lock_screen() -> void:
+	if shell:
+		shell.menu = false
+		shell.drag = ""
+		auth.login(true)
+
+func authorize(reason: String,run: Callable) -> void:
+	if auth and shell:
+		auth.request(reason,run)
 
 func set_note(file: Dictionary) -> void:
 	note = file
+	read_only = not file.is_empty() and not Session.Files.writable(Session.Files.locate(host,file))
 	editor.text = note.get("text","")
 	editor.clear_undo_history()
 
 func _save_note() -> void:
+	if not shell or read_only:
+		return
 	if not note and editor.text!="":
 		var docs := Session.Files.named(system.disk.root,"Dokumenty")
 		if docs.get("kind")!="folder":
@@ -82,7 +128,7 @@ func _save_note() -> void:
 			return
 		note = file
 		shell.files_changed()
-	if note and Session.Files.locate(host,note):
+	if note and Session.Files.writable(Session.Files.locate(host,note)):
 		note.text = editor.text
 
 func style_editor(dark: bool) -> void:
@@ -93,7 +139,7 @@ func style_editor(dark: bool) -> void:
 	editor.add_theme_color_override("selection_color",Color("205a92") if dark else Color("add9ff"))
 
 func _note_changed() -> void:
-	if shell.windows.has(0):
+	if shell and shell.windows.has(0):
 		shell.windows[0].queue_redraw()
 
 func set_devices(mouse: bool, keyboard: bool) -> void:
@@ -106,7 +152,7 @@ func set_devices(mouse: bool, keyboard: bool) -> void:
 	update_focus()
 
 func update_focus() -> void:
-	var keyboard := keyboard_ready and shell!=null and shell.current==0 and not shell.menu
+	var keyboard := keyboard_ready and shell!=null and shell.current==0 and not shell.menu and not read_only and not auth.visible
 	if editor.editable!=keyboard:
 		editor.editable = keyboard
 	if keyboard and editor.is_visible_in_tree():
@@ -198,7 +244,9 @@ func send(event: InputEvent, mouse: bool, keyboard: bool, _kvm: bool) -> void:
 	set_devices(mouse,keyboard)
 	if mouse and event is InputEventMouseMotion:
 		pointer.position = (pointer.position+event.relative*(float(shell.home.config.mouse_speed) if shell else 1.0)).clamp(Vector2.ZERO,Vector2(size)-Vector2.ONE)
-		if shell:
+		if auth and auth.visible:
+			auth.queue_redraw()
+		elif shell:
 			shell.motion(pointer.position)
 			if shell.current!=-1:
 				shell.windows[shell.current].queue_redraw()
@@ -208,10 +256,15 @@ func send(event: InputEvent, mouse: bool, keyboard: bool, _kvm: bool) -> void:
 				motion.global_position = pointer.position
 				motion.button_mask = MOUSE_BUTTON_MASK_LEFT if editor_drag else 0
 				push_input(motion,true)
+	elif auth and auth.visible:
+		if (mouse and event is InputEventMouseButton) or (keyboard and event is InputEventKey):
+			auth.input_event(event)
 	elif mouse and event is InputEventMouseButton:
 		_mouse(event)
 	elif keyboard and event is InputEventKey and event.pressed:
-		if shell:
+		if shell and event.ctrl_pressed and event.shift_pressed and event.keycode==KEY_L:
+			lock_screen()
+		elif shell:
 			shell.key(event)
 		else:
 			system.key(event)
@@ -231,7 +284,7 @@ func _fit_text(x: int,y: int,s: String,px: int,c: Color,width: int,heavy := fals
 	background.draw_string(font,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_LEFT,width,px,c)
 
 func _paint() -> void:
-	if shell:
+	if system.mode=="system":
 		return
 	var mint := Color("58ead0") if server else Color("83ddff")
 	var ink := Color("e1edf9") if server else Color("152f4a")

@@ -28,6 +28,7 @@ func run():
 	monitor.use_screen()
 	field.session.sync()
 	var d = pc.desktop
+	sign_in(d)
 	var sh = d.shell
 	var file_id = sh.apps.find("Pliki")
 	check(sh.apps.find("Puls USB")==-1,"Puls USB is not preinstalled")
@@ -89,9 +90,9 @@ func run():
 	hit(d,placed(network.wifi_rect(),network))
 	hit(d,sh.task(2))
 	shortcut(KEY_L)
-	type_text("lunaris.local/server")
+	type_text("lunaris.com/server")
 	enter()
-	check(web.history[web.cursor]=="lunaris.local/server","Resolve typed address")
+	check(web.history[web.cursor]=="lunaris.com/server","Resolve typed address")
 	hit(d,placed(web.nav_rect(0),web))
 	check(web.history[web.cursor]==web.HOME,"Browser back")
 	hit(d,placed(web.tools_rect(),web))
@@ -103,6 +104,7 @@ func run():
 	enter()
 	var setup = sh.windows[sh.current]
 	hit(d,placed(setup.install_rect(),setup))
+	approve(d)
 	sh.tick(3)
 	var usb_id = sh.apps.find("Puls USB")
 	check(usb_id>=0 and usb_id in sh.shortcuts and sh.current==usb_id,"Install and launch Puls USB")
@@ -135,6 +137,7 @@ func run():
 	check(not u.picking and is_same(u.session.source_file,iso),"Select moved ISO with file picker")
 	hit(d,placed(u.start_rect(),u))
 	hit(d,placed(u.row_rect(1),u))
+	approve(d)
 	check(u.session.job.get("kind")=="burn","Confirm writing USB")
 	hit(d,sh.task(file_id))
 	hit(d,placed(f.place_rect(3),f))
@@ -151,6 +154,7 @@ func run():
 	check(sh.current==usb_id and is_same(u.session.source_file,web.session.recent_download),"Open ISO directly in writer")
 	hit(d,placed(u.start_rect(),u))
 	hit(d,placed(u.row_rect(1),u))
+	approve(d)
 	sh.tick(5.0)
 	check(Media.boot_usb(pc)=="usb3" and not Files.named(stick.root,iso.name),"Write a bootable stick")
 	Files.remove(pc,Files.named(stick.root,"EFI"))

@@ -8,6 +8,26 @@ func key_event(code: Key) -> InputEventKey:
 	key.keycode = code
 	return key
 
+func send_password(desk,password := "test-34"):
+	for letter in password:
+		var event := key_event(letter.to_upper().unicode_at(0))
+		event.unicode = letter.unicode_at(0)
+		desk.send(event,true,true,false)
+	desk.send(key_event(KEY_ENTER),true,true,false)
+
+func sign_in(desk,password := "test-34"):
+	check(desk.auth.mode=="login","OS boots to sign-in")
+	var first: bool = not desk.auth.selected().has("digest")
+	send_password(desk,password)
+	if first:
+		send_password(desk,password)
+	check(desk.shell!=null and not desk.auth.visible,"Local account login")
+
+func approve(desk):
+	check(desk.auth.mode in ["uac","sudo"],"Require privilege confirmation")
+	send_password(desk,"test-34" if desk.auth.needs_password() else "")
+	check(not desk.auth.visible,"Authorize one operation")
+
 func check_guide(rack):
 	var drawer = game._service_bench.get_node("PostDrawer")
 	var book = drawer.book

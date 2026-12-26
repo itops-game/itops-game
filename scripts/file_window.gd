@@ -175,6 +175,8 @@ func _browser() -> void:
 	info += "Kliknij lub naciśnij Enter, aby otworzyć." if session.config.single_click else "Kliknij dwukrotnie lub naciśnij Enter, aby otworzyć."
 	if shell.clipboard and not picking:
 		info = ("Wycięto" if shell.cutting else "Skopiowano")+"   •   "+shell.clipboard.name
+	if directory and not Files.writable(Files.locate(ui.host,directory)):
+		info = "Tylko do odczytu   •   "+info
 	_footer(notice if notice!="" else info)
 	if popup.has_area():
 		box(popup,paper,9,rule,10)
@@ -208,7 +210,7 @@ func tool(i: int) -> void:
 	last_hit = 0
 	popup = Rect2()
 	if selected and i in [3,5,6] and Files.fixed(session.disk,selected):
-		notice = "Pulpit jest folderem systemowym."
+		notice = "To jest folder systemowy."
 		return
 	if not allowed(i):
 		return
@@ -236,7 +238,10 @@ func commit() -> void:
 	match prompt:
 		"Usuń":
 			notice = Files.remove(ui.host,selected)
-			selected = {}
+			if notice=="":
+				selected = {}
+			else:
+				prompt = ""
 		"Zmień nazwę": notice = Files.rename_item(ui.host,selected,filename)
 		"Nowy folder","Nowy TXT":
 			if prompt=="Nowy TXT" and filename!="" and not filename.to_lower().ends_with(".txt"):

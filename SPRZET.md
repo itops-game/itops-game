@@ -58,7 +58,7 @@ Każdy PC z zamontowaną płytą ma dwa porty USB-A z przodu oraz dwa z tyłu. Z
 
 ## Wyposażenie biurek
 
-**Twoje biuro.** Przy biurku z tabliczką „TY” działa Deltor Office 510 z systemem Fenora 11 Pro na dysku NVMe. Oba monitory pokazują ten sam pulpit. Kliknij dowolny ekran lub wyceluj w niego i naciśnij **E**. Otwórz **Przeglądarkę**, aby pobrać instalator Puls USB i obraz ISO. Po ręcznym wyłączeniu i włączeniu komputer przejdzie POST i pokaże ekran BIOS-u (**F2**).
+**Twoje biuro.** Przy biurku z tabliczką „TY” działa Deltor Office 510 z systemem Fenora 11 Pro na dysku NVMe. Oba monitory pokazują ten sam ekran logowania. Przy pierwszym logowaniu ustaw fikcyjne hasło konta **technik**. Kliknij dowolny ekran lub wyceluj w niego i naciśnij **E**. Otwórz **Przeglądarkę**, aby pobrać instalator Puls USB i obraz ISO. Po ręcznym wyłączeniu i włączeniu komputer przejdzie POST i pokaże ekran BIOS-u (**F2**).
 
 ![Stanowisko gracza z uruchomioną Fenorą 11 Pro](docs/pc/office-desk.jpg)
 
@@ -203,13 +203,46 @@ Po udanym POST na ekranie pojawią się model płyty, wybrany dysk, klawisz BIOS
 
 Ustawienia i dziennik pozostają w tej sesji gry do demontażu płyty. Odłączenie ekranu lub utrata zasilania przerywa edycję i odrzuca niezapisane zmiany. Po wyjściu z BIOS-u komputer sprawdza zawartość wybranego nośnika.
 
+### Logowanie i konta lokalne
+
+Po uruchomieniu systemu wpisz hasło i naciśnij **Enter**. Przy pierwszym uruchomieniu wpisz nowe hasło dwukrotnie, za każdym razem zatwierdzając je przez **Enter**. Użyj fikcyjnego hasła do gry o długości od 4 do 48 znaków. W biurze pierwsze konto to **technik**. Na nowo zainstalowanym systemie użyj nazwy administratora z instalatora.
+
+- W **Ustawienia → Konta → Dodaj konto** wpisz login i dwukrotnie hasło. Wybierz typ konta lub członkostwo w grupie sudo. Kliknij **Utwórz** i zatwierdź operację. Nowe konto domyślnie ma zwykłe uprawnienia.
+- Strzałkami przy nazwie wybierz profil. Możesz nadać lub odebrać uprawnienia, zmienić własne hasło albo zresetować hasło innego użytkownika po autoryzacji. Usunięcie konta kasuje jego prywatne pliki. Gra chroni aktywne konto i ostatniego administratora.
+- **Zablokuj** w menu lub **Ctrl+Shift+L** zachowuje otwarte okna. **Wyloguj** zamyka programy, przerywa ich zadania i czyści schowek plików. Na ekranie logowania wybieraj użytkownika strzałkami **← →**. **Esc** pozwala odejść od monitora lub KVM bez wylogowania.
+- Każde konto ma własny pulpit, dokumenty, pobrane pliki, skróty i preferencje. Zainstalowane programy, ustawienia sieci, zapory i usługi dotyczą całej maszyny.
+
+![Pierwsze logowanie na komputerze biurowym](docs/pc/login-first.jpg)
+
+![Wybór konta na serwerze Lunaris](docs/pc/login-lunaris.jpg)
+
+### Uprawnienia w Fenorze i Lunaris
+
+| Operacja | Fenora | Lunaris |
+|---|---|---|
+| Zmiana systemowa | Administrator zatwierdza okno UAC. Użytkownik standardowy podaje hasło wybranego administratora. | Członek grupy `sudo` wpisuje własne hasło. Pozostałe konta dostają odmowę. |
+| Folder **Wspólne** | Ustaw dla konkretnego konta brak dostępu, odczyt lub modyfikację. | Grupa `zespol` może zapisywać pliki. Pozostali mają dostęp zależny od trybu folderu. |
+| Sprawdzenie uprawnień | `whoami /groups`, `net user`, `net localgroup Administratorzy` | `id`, `groups`, `sudo -l`, `sudo whoami` |
+| Założenie i usunięcie konta | `net user ola /add`, `net user ola /delete` | `sudo adduser ola`, `sudo deluser ola` |
+| Nadanie i odebranie uprawnień administratora | `net localgroup Administratorzy ola /add`, `net localgroup Administratorzy ola /delete` | `sudo usermod -aG sudo ola`, `sudo gpasswd -d ola sudo` |
+
+Zgoda dotyczy jednej operacji. Jest wymagana m.in. przy zmianie nazwy komputera, zapory, konfiguracji IPv4 i ról serwera, instalacji programu oraz nagrywaniu USB. **Tab** anuluje prośbę. Polecenia dodania i usunięcia konta otwierają formularze w ustawieniach. Hasła wpisuj w formularzach.
+
+Folder **Wspólne** znajdziesz na dysku systemowym w Eksploratorze. W Lunaris użyj `sudo usermod -aG zespol ola` lub `sudo gpasswd -d ola zespol`, aby zmienić członkostwo. Polecenie `sudo chmod 2770 /srv/zespol` wyłącza dostęp pozostałych użytkowników. Tryb `2775` pozwala im czytać, a `2777` również pisać. Polecenie `passwd` otwiera zmianę własnego hasła.
+
+Gra symuluje lokalne konta i wybrane reguły uprawnień. Dla uproszczenia cała zawartość folderu **Wspólne** dziedziczy jego prawa. Polecenia, hasła i strony internetowe działają wyłącznie w grze. Profile pozostają na wirtualnym dysku w ramach bieżącej sesji gry.
+
+![Konta i dostęp do folderu w Fenorze](docs/pc/accounts-fenora.jpg)
+
+![UID, grupy i tryb folderu w Lunaris](docs/pc/accounts-lunaris.jpg)
+
 ### Instalacja Puls USB
 
 Nowy system wymaga osobnej instalacji Puls USB. Wystarczy zainstalować go na komputerze, na którym przygotowujesz pendrive’y.
 
-1. Na komputerze z dostępem do sieci uruchom **Przeglądarkę**. Kliknij **Narzędzia / Puls USB** na stronie startowej albo wpisz `puls.local` w pasku adresu.
+1. Na komputerze z dostępem do sieci uruchom **Przeglądarkę**. Kliknij **Narzędzia / Puls USB** na stronie startowej albo wpisz `puls.com` w pasku adresu.
 2. Wybierz **Pobierz instalator**. Po zakończeniu pobierania naciśnij **Ctrl+J** i otwórz plik `Puls-USB-2.0.pkg`. Możesz też skopiować pakiet na pendrive i otworzyć go na innym komputerze bez dostępu do sieci.
-3. Zdecyduj, czy chcesz skrót na pulpicie. Kliknij **Zainstaluj** i poczekaj na zakończenie instalacji. Program znajdziesz w menu **Start** lub **Aplikacje**. Możesz teraz usunąć pobrany pakiet.
+3. Zdecyduj, czy chcesz skrót na pulpicie. Kliknij **Zainstaluj**, zatwierdź uprawnienia i poczekaj na zakończenie instalacji. Program znajdziesz w menu **Start** lub **Aplikacje**. Możesz teraz usunąć pobrany pakiet.
 4. W **Ustawienia → Aplikacje** możesz odinstalować Puls USB. Obrazy ISO pozostaną na dysku. Dopóki program zapisuje pendrive, trzeba najpierw zakończyć lub anulować zapis.
 
 ![Pobieranie instalatora ze strony Puls](docs/pc/puls-download.jpg)
@@ -220,8 +253,8 @@ Nowy system wymaga osobnej instalacji Puls USB. Wystarczy zainstalować go na ko
 
 Nowy dysk z magazynu jest pusty. Sprawny dysk przechodzi POST, ale do uruchomienia pulpitu potrzebuje systemu. Na ekranie bez systemu naciśnij **Enter**, aby ponowić rozruch. Komputery stojące od początku przy biurkach mają zainstalowaną Fenorę lub Lunaris i kartę Wi-Fi. Na jednym z nich [zainstaluj Puls USB](#instalacja-puls-usb) i przygotuj pierwszy pendrive.
 
-1. Kliknij monitor w biurze i uruchom **Przeglądarkę**. Na stronie startowej `iso.itops.local` wybierz **Komputery** albo **Serwery** pod nazwą Fenora lub Lunaris. Na stronie producenta kliknij **Pobierz ISO**. Plik trafi do wybranego folderu pobierania, domyślnie **Pobrane**. Potrzebujesz dostępu do sieci Office przez Wi-Fi albo połączenia Ethernet z zasilanym routerem. Po drodze może być switch lub firewall.
-2. Wyjdź z widoku ekranu przez **Esc**. Weź pendrive 64 GB z magazynu i użyj **T** przy komputerze. Wybierz wolne USB-A. Na monitorze otwórz **Puls USB → Wybierz ISO…** i wskaż pobrany plik. Jeśli masz kilka pendrive’ów, klikaj pole **Urządzenie docelowe**, aż zobaczysz odpowiedni port. Kliknij **Rozpocznij**, potwierdź usunięcie zawartości pendrive’a i poczekaj na komunikat o zakończeniu.
+1. Kliknij monitor w biurze i uruchom **Przeglądarkę**. Na stronie startowej `iso.itops.com` wybierz **Komputery** albo **Serwery** pod nazwą Fenora lub Lunaris. Na stronie producenta kliknij **Pobierz ISO**. Plik trafi do wybranego folderu pobierania, domyślnie **Pobrane**. Potrzebujesz dostępu do sieci Office przez Wi-Fi albo połączenia Ethernet z zasilanym routerem. Po drodze może być switch lub firewall.
+2. Wyjdź z widoku ekranu przez **Esc**. Weź pendrive 64 GB z magazynu i użyj **T** przy komputerze. Wybierz wolne USB-A. Na monitorze otwórz **Puls USB → Wybierz ISO…** i wskaż pobrany plik. Jeśli masz kilka pendrive’ów, klikaj pole **Urządzenie docelowe**, aż zobaczysz odpowiedni port. Kliknij **Rozpocznij**, potwierdź usunięcie zawartości pendrive’a i uprawnienia do zapisu i poczekaj na komunikat o zakończeniu.
 3. W widoku złączy **T** wyjmij pendrive klawiszem **R**. Włóż go do wolnego portu USB-A maszyny docelowej. Serwer ma cztery takie porty z tyłu. Przy połączeniu przez KVM zostaw przewód USB konsoli w osobnym porcie.
 4. Uruchom maszynę. Wejdź do BIOS-u klawiszem **F2** dla Deltora, **F10** dla Havrona, **Del** dla Velqirona lub **F1** dla Orvexy. W zakładce **Rozruch** ustaw **Pierwszy nośnik → USB**. Z pozycji **Automatycznie** wystarczy nacisnąć **−**. Zapisz przez **F10** i potwierdź **Enter**.
 5. Po restarcie wejdź w widok monitora lub KVM. Klikaj wiersz dysku, aby przejrzeć nośniki. Sprawdź oznaczenie gniazda, pojemność i dotychczasową zawartość. Wpisz nazwę komputera i administratora. Wybierz **Dalej** i potwierdź wyczyszczenie wybranego dysku. Pozostałe dyski zachowają dane.
@@ -245,7 +278,7 @@ Otwórz **Eksplorator** w Fenorze albo **Pliki** w Lunaris. Możesz też klikną
 - Polecenia znajdziesz na pasku i pod prawym przyciskiem myszy. **Ctrl+Shift+N** tworzy folder, **Ctrl+N** plik TXT, **F2** zmienia nazwę, a **Delete** otwiera okno potwierdzenia usunięcia. **Tab** anuluje wpis lub zamyka potwierdzenie.
 - **Ctrl+C** kopiuje, **Ctrl+X** wycina, a **Ctrl+V** wkleja plik lub cały folder z zawartością. Możesz przenosić dane między dyskami i pendrive’ami. Przy powtarzających się nazwach kopia otrzyma kolejny numer.
 - Otwórz plik TXT, aby edytować go w **Notatniku**. Zmiany zapisują się automatycznie. Dwuklik pliku ISO otwiera go w **Puls USB**. Jeśli program wymaga instalacji, otworzy się jego strona.
-- W przeglądarce **Ctrl+J** otwiera bieżący folder pobierania, a **Ctrl+L** pozwala wpisać adres. Strony producentów to `fenora.local` i `lunaris.local`. Dopisz `/server`, aby przejść do edycji serwerowej. Strony działają w symulowanej sieci gry.
+- W przeglądarce **Ctrl+J** otwiera bieżący folder pobierania, a **Ctrl+L** pozwala wpisać adres. Strony producentów to `fenora.com` i `lunaris.com`. Dopisz `/server`, aby przejść do edycji serwerowej. Strony działają w symulowanej sieci gry.
 
 ![Folder Pobrane i podłączony pendrive](docs/pc/os-files.jpg)
 
@@ -261,7 +294,7 @@ Kliknij prawym przyciskiem puste miejsce na pulpicie, aby utworzyć folder lub d
 
 ### Pulpit i okna
 
-Po rozruchu zobaczysz pulpit. W **Fenorze** menu **Start** i pasek zadań znajdziesz na dole ekranu. W **Lunaris** menu **Aplikacje** znajduje się na górze, a pasek z ikonami po lewej. Obie wersje serwerowe mają skrót do **Ról serwera**.
+Po zalogowaniu zobaczysz swój pulpit. W **Fenorze** menu **Start** i pasek zadań znajdziesz na dole ekranu. W **Lunaris** menu **Aplikacje** znajduje się na górze, a pasek z ikonami po lewej. Obie wersje serwerowe mają skrót do **Ról serwera**.
 
 ![Menu Start na komputerze gracza](docs/pc/fenora-start.jpg)
 
@@ -302,7 +335,7 @@ Ustawienia, skróty, pliki i zainstalowane programy pozostają na dysku po resta
 | Lunaris | 24 LTS | Server LTS | Aplikacje, terminal, SSH, ext4 |
 
 - **Sieć i Internet** pozwala włączyć lub wyłączyć Wi-Fi (klawisz **W**) i przełączyć DHCP na konfigurację ręczną. Ustaw IPv4, prefiks, bramę i DNS, a następnie wybierz **Zastosuj**. Sieć biurowa używa `192.168.10.0/24`, a brama i DNS mają adres `192.168.10.1`.
-- **Ustawienia → Administracja** pozwala zmienić nazwę komputera i administratora, ustawić zaporę, zdalny dostęp, automatyczne aktualizacje i ponownie uruchomić maszynę.
+- **Ustawienia → Administracja** pozwala zmienić nazwę komputera, przejść do kont, ustawić zaporę, zdalny dostęp, automatyczne aktualizacje i ponownie uruchomić maszynę.
 - **Role serwera** są dostępne w obu edycjach serwerowych. Możesz włączać udostępnianie plików, WWW, usługi katalogowe, DNS i DHCP. Rola DHCP wymaga stałego adresu IPv4. Panel pokazuje stan dostępu z sieci. W **Dzienniku** zobaczysz ostatnie zmiany.
 - W **Konsoli** lub **Terminalu** wpisz `help`. Sprawdź adres przez `ipconfig` lub `ip addr`, dyski przez `disklist` lub `lsblk` i włączone usługi przez `services` lub `systemctl`.
 - Do nawigacji bez myszy służą **Tab**, **Shift+Tab**, **↑ ↓** i **Enter**. Przy edycji pola wpisz nową wartość i zatwierdź ją przez **Enter**. **Tab** anuluje edycję.

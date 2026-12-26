@@ -26,7 +26,9 @@ static func slots(host: Node) -> Array:
 	var result := []
 	for id in host._slots:
 		if Post.is_disk(host,id) or host._slots[id].comp=="flash":
-			result.append(id)
+			var medium: Dictionary = host._slots[id].get("medium",{})
+			if not medium.has("edition") or is_same(medium,host.startup.get("disk")):
+				result.append(id)
 	return result
 
 static func named(parent: Dictionary, label: String) -> Dictionary:
@@ -85,12 +87,24 @@ static func desktop_folder(media: Dictionary) -> Dictionary:
 	return named(media.root,"Pulpit")
 
 static func fixed(media: Dictionary,item: Dictionary) -> bool:
-	return media.has("edition") and is_same(desktop_folder(media),item)
+	return media.has("edition") and (is_same(desktop_folder(media),item) or is_same(media.shared,item))
+
+static func writable(info: Dictionary) -> bool:
+	if not info:
+		return false
+	if not info.media.has("edition") or info.chain.size()<2:
+		return true
+	return not is_same(info.chain[1],info.media.shared) or info.media.shared_access==2
+
+static func reserved(info: Dictionary,label: String) -> bool:
+	return info.media.has("edition") and info.chain.size()==1 and label.to_lower()=="wspólne"
 
 static func remove(host: Node, item: Dictionary) -> String:
 	var info := locate(host,item)
 	if not info or not info.parent or fixed(info.media,item):
 		return "Nie można usunąć tego elementu."
+	if not writable(info):
+		return "Brak uprawnień do usuwania."
 	_remove(info.parent,item)
 	return ""
 
@@ -101,6 +115,8 @@ static func put(host: Node, parent: Dictionary, item: Dictionary) -> String:
 	var dest := locate(host,parent)
 	if not dest or parent.kind!="folder":
 		return "Folder jest niedostępny."
+	if not writable(dest) or reserved(dest,item.name):
+		return "Brak uprawnień lub nazwa zarezerwowana."
 	if not valid_name(item.name):
 		return "Wpisz poprawną nazwę (do 64 znaków)."
 	var existing := named(parent,item.name)
@@ -115,6 +131,8 @@ static func rename_item(host: Node, item: Dictionary, label: String) -> String:
 	var source := locate(host,item)
 	if not source or not source.parent or fixed(source.media,item):
 		return "Element jest niedostępny."
+	if not writable(source) or reserved(locate(host,source.parent),label):
+		return "Brak uprawnień lub nazwa zarezerwowana."
 	if not valid_name(label):
 		return "Wpisz poprawną nazwę (do 64 znaków)."
 	var other := named(source.parent,label)
@@ -142,8 +160,10 @@ static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool)
 	var dst := locate(host,parent)
 	if not src or not src.parent or not dst or parent.kind!="folder":
 		return "Źródło lub folder docelowy jest niedostępny."
+	if not writable(dst) or (cut and not writable(src)) or reserved(dst,source.name):
+		return "Brak uprawnień lub nazwa zarezerwowana."
 	if cut and fixed(src.media,source):
-		return "Nie można przenieść folderu systemowego Pulpit."
+		return "Nie można przenieść folderu systemowego."
 	for item in dst.chain:
 		if is_same(item,source):
 			return "Nie można wkleić folderu do jego wnętrza."

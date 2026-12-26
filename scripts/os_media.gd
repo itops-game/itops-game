@@ -1,5 +1,6 @@
 extends RefCounted
 ## Simulated disk contents. Each dictionary travels with one physical item.
+const Accounts := preload("res://scripts/os_accounts.gd")
 const Files := preload("res://scripts/virtual_files.gd")
 const Post := preload("res://scripts/post_codes.gd")
 const Hardware := Post.Hardware
@@ -13,7 +14,6 @@ const IMAGES := {
 static func format_disk(disk: Dictionary, edition: String, hostname: String, admin: String) -> void:
 	disk.clear()
 	disk.edition = edition
-	Files.initialize(disk)
 	disk.config = {
 		"puls":false,"download_folder":"Pobrane","small_icons":false,"show_files":true,"seconds":false,"date":true,
 		"single_click":false,"pointer_size":1.0,"mouse_speed":1.0,"scroll_rows":2,
@@ -23,6 +23,7 @@ static func format_disk(disk: Dictionary, edition: String, hostname: String, adm
 		"firewall":true,"remote":false,"updates":true,"files":false,
 		"web":false,"directory":false,"dns_service":false,"dhcp_service":false
 	}
+	Accounts.initialize(disk)
 	disk.journal = ["Zainstalowano "+IMAGES[edition].name]
 
 static func disks(unit: Node) -> Array:

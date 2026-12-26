@@ -93,7 +93,7 @@ func _footer(text: String) -> void:
 func _draw() -> void:
 	_chrome()
 	if id==0:
-		_footer("Wiersz %d     Kolumna %d       •       %d znaków       •       Zapis automatyczny" % [ui.editor.get_caret_line()+1,ui.editor.get_caret_column()+1,ui.editor.text.length()])
+		_footer("Wiersz %d     Kolumna %d       •       %d znaków       •       %s" % [ui.editor.get_caret_line()+1,ui.editor.get_caret_column()+1,ui.editor.text.length(),"Tylko do odczytu" if ui.read_only else "Zapis automatyczny"])
 	elif id==1:
 		_hardware()
 	elif session.terminal():
@@ -149,7 +149,7 @@ func _hardware() -> void:
 		label(x+30,y,text,mini(18,int(step)-2),tint if slot==session.boot.slot else ink,size.x-x-64,true)
 		if step>=43:
 			label(x+30,y+22,Session.Hardware.label_of(host._slots[slot].comp),16,muted,size.x-x-64)
-	_footer("POST OK     •     "+str(devices.size())+" nośników     •     "+session.status+"     •     Kliknij nośnik, aby otworzyć pliki.")
+	_footer(session.message if session.message!="" else "POST OK     •     "+str(devices.size())+" nośników     •     "+session.status+"     •     Kliknij nośnik, aby otworzyć pliki.")
 
 func _terminal() -> void:
 	box(Rect2(1,48,size.x-2,size.y-90),Color("201328") if unix else Color("0d1421"))
@@ -243,6 +243,10 @@ func activate(p: Vector2) -> void:
 		var devices := Session.Media.disks(ui.host)+Session.Media.sticks(ui.host)
 		for i in devices.size():
 			if drive_rect(i,devices.size()).has_point(p):
+				if devices[i] not in Session.Files.slots(ui.host):
+					session.message = "Uruchom system z tego dysku i zaloguj się."
+					queue_redraw()
+					return
 				shell.launch(shell.apps.find("Pliki"))
 				shell.windows[shell.current].browse(Session.Files.root(ui.host.medium(devices[i])))
 				return

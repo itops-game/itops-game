@@ -140,6 +140,9 @@ func remove_package() -> bool:
 	if id in windows:
 		hide_app(id,true)
 	shortcuts.erase(id)
+	for user in home.disk.users.values():
+		if user.prefs.has("shortcuts"):
+			user.prefs.shortcuts.erase(id)
 	home.config.puls = false
 	apps = home.navigation()
 	Session.Media.log_event(home.disk,"Odinstalowano Puls USB")
@@ -174,6 +177,9 @@ func menu_rect() -> Rect2:
 func menu_item(i: int) -> Rect2:
 	var p := menu_rect().position
 	return Rect2(p+Vector2(17+i%5*131,78+floori(i/5.0)*126),Vector2(127,116))
+
+func account_button(logout: bool) -> Rect2:
+	return Rect2(menu_rect().position+Vector2(290 if logout else 196,375),Vector2(91,44))
 
 func power_button(restart: bool) -> Rect2:
 	return Rect2(menu_rect().position+Vector2(396 if restart else 572,375),Vector2(171 if restart else 100,44))
@@ -260,8 +266,10 @@ func _draw() -> void:
 	line(p+Vector2(20,355),p+Vector2(670,355),rule,1)
 	draw_circle(p+Vector2(48,397),21,accent,true,-1,true)
 	label(p.x+28,p.y+404,home.config.admin.left(1).to_upper(),21,Color.WHITE,40,true,HORIZONTAL_ALIGNMENT_CENTER)
-	label(p.x+84,p.y+395,home.config.admin,18,ink,166,true)
-	label(p.x+84,p.y+416,home.config.host,15,muted,166)
+	label(p.x+84,p.y+395,home.config.admin,18,ink,106,true)
+	label(p.x+84,p.y+416,home.config.host,15,muted,106)
+	chip(account_button(false),"Zablokuj")
+	chip(account_button(true),"Wyloguj")
 	for restart in [true,false]:
 		var button := power_button(restart)
 		box(button,paper,8,rule)
@@ -356,6 +364,9 @@ func files_changed() -> void:
 	desktop.queue_redraw()
 	if ui.note and not Session.Files.locate(ui.host,ui.note):
 		ui.set_note({})
+	elif ui.note:
+		ui.read_only = not Session.Files.writable(Session.Files.locate(ui.host,ui.note))
+		ui.update_focus()
 	if clipboard and not Session.Files.locate(ui.host,clipboard):
 		clipboard = {}
 	for id in order:
@@ -554,7 +565,11 @@ func press(p: Vector2) -> bool:
 			if menu_item(id).has_point(p):
 				launch(id)
 				return true
-		if power_button(false).has_point(p):
+		if account_button(false).has_point(p):
+			ui.lock_screen()
+		elif account_button(true).has_point(p):
+			ui.sign_out()
+		elif power_button(false).has_point(p):
 			ui.host.press_power()
 		elif power_button(true).has_point(p):
 			ui.host.finish_bios(true)
@@ -634,6 +649,8 @@ func key(event: InputEventKey) -> void:
 			queue_redraw()
 	elif event.ctrl_pressed and code==KEY_D:
 		show_desktop()
+	elif code==KEY_TAB and current==4 and windows[4].tab==6 and windows[4].accounts.form!="":
+		windows[4].key(event)
 	elif code==KEY_TAB and current>=0 and windows[current].get("prompt"):
 		windows[current].key(event)
 	elif code==KEY_TAB and (current<0 or ui.system.editing==""):

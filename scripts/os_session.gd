@@ -79,15 +79,117 @@ func address() -> String:
 		return "Brak dzierżawy DHCP"
 	return "192.168.10.%d/24" % (30+host.get_instance_id()%210)
 
-# Only read simulated machine data. Input never reaches a system shell.
+# Parse only these in-game commands. Never execute a shell or accept passwords
+# on the command line. Creation and removal use the same forms as Settings.
+func _account_command(line: String) -> bool:
+	var args := line.strip_edges().split(" ",false)
+	if args.is_empty():
+		return false
+	var unix: bool = image.unix
+	var verb := args[0].to_lower()
+	var target := ""
+	var form := ""
+	var operation := ""
+	var enable := false
+	if unix and verb=="passwd" and args.size()==1:
+		target = config.admin
+		form = "password"
+	elif unix and verb=="sudo" and args.size()==3 and args[1] in ["adduser","deluser","passwd"]:
+		form = {"adduser":"add","deluser":"delete","passwd":"password"}[args[1]]
+		target = args[2]
+	elif unix and verb=="sudo" and args.size()==5 and args[3] in ["sudo","zespol"]:
+		if args[1]!="usermod" or args[2]!="-aG":
+			return false
+		target = args[4]
+		enable = true
+		operation = args[3]
+	elif unix and verb=="sudo" and args.size()==5 and args[1]=="gpasswd" and args[2]=="-d" and args[4] in ["sudo","zespol"]:
+		target = args[3]
+		operation = args[4]
+	elif unix and verb=="sudo" and args.size()==4 and args[1]=="chmod" and args[2] in ["2770","2775","2777"] and args[3]=="/srv/zespol":
+		operation = args[2]
+	elif not unix and verb=="net" and args.size()==4 and args[1].to_lower()=="user" and args[3].to_lower() in ["/add","/delete"]:
+		target = args[2]
+		form = "add" if args[3].to_lower()=="/add" else "delete"
+	elif not unix and verb=="net" and args.size()==5 and args[1].to_lower()=="localgroup" and args[2].to_lower()=="administratorzy" and args[4].to_lower() in ["/add","/delete"]:
+		target = args[3]
+		operation = "sudo"
+		enable = args[4].to_lower()=="/add"
+	else:
+		return false
+	if not unix:
+		for login in disk.users:
+			if login.to_lower()==target.to_lower():
+				target = login
+	if target!="" and form!="add" and not disk.users.has(target):
+		history.append("Nie znaleziono konta.")
+	elif form!="":
+		if form=="delete" and target==config.admin:
+			history.append("Nie można usunąć bieżącego konta.")
+			return true
+		var shell: Control = host.desktop.shell
+		shell.launch(4)
+		var settings: Control = shell.windows[4]
+		settings.select_tab(6)
+		var panel: Control = settings.accounts
+		if form=="add":
+			panel.pick(2)
+			panel.fields[0] = target
+			panel.field = 1
+		else:
+			panel.login = target
+			panel.pick(7 if form=="delete" else 6)
+	else:
+		host.desktop.authorize(line,_apply_group.bind(target,operation,enable))
+	return true
+
+func _apply_group(target: String,operation: String,enable: bool) -> void:
+	var error := ""
+	match operation:
+		"sudo": error = Media.Accounts.set_role(disk,disk.users[target],enable)
+		"zespol": disk.users[target].team = enable
+		_: disk.others = ["2770","2775","2777"].find(operation)
+	Media.Accounts.mount(disk)
+	history.append("Zapisano uprawnienia." if error=="" else error)
+
+
 func _execute(line: String) -> void:
+	if _account_command(line):
+		history = history.slice(-10)
+		return
 	var unix: bool = image.unix
 	var result := ""
+	var user := Media.Accounts.current(disk)
+	var groups: String = user.login+(" sudo" if user.admin else "")+(" zespol" if user.team else "")
 	match line.strip_edges().to_lower():
 		"help","?":
 			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig   disklist   systeminfo   services   cls")
+			result += "\n"+("id   groups   sudo -l   sudo whoami" if unix else "whoami /groups   net user   net localgroup Administratorzy")
+			result += "\n"+("passwd   sudo adduser LOGIN   sudo deluser LOGIN" if unix else "net user LOGIN /add   net user LOGIN /delete")
 		"hostname": result = config.host
 		"whoami": result = config.admin
+		"id","groups","sudo -l","sudo whoami":
+			if not unix:
+				result = "Użyj whoami /groups lub net user."
+			elif line.strip_edges().to_lower()=="id":
+				result = "uid=%d(%s) gid=%d(%s) groups=%s" % [user.uid,user.login,user.uid,user.login,groups]
+			elif line.strip_edges().to_lower()=="groups":
+				result = groups
+			elif line.strip_edges().to_lower()=="sudo -l":
+				result = "(ALL : ALL) ALL" if user.admin else "Brak uprawnień sudo."
+			elif not user.admin:
+				result = "Brak uprawnień sudo."
+			else:
+				host.desktop.authorize("sudo whoami",func():history.append("root"))
+				return
+		"whoami /groups","net user","net localgroup administratorzy":
+			if unix:
+				result = "Użyj id lub groups."
+			elif line.strip_edges().to_lower()=="whoami /groups":
+				result = "Użytkownicy"+("   Administratorzy" if user.admin else "")
+			else:
+				var admins_only := line.strip_edges().to_lower()!="net user"
+				result = "    ".join(disk.users.keys().filter(func(k):return not admins_only or disk.users[k].admin))
 		"ip addr","ipconfig":
 			result = ("DHCP" if config.dhcp else "IPv4")+"   "+address()+"    "+("Offline" if net=="" else net)
 			if net!="":
@@ -201,7 +303,7 @@ func refresh() -> void:
 			"Sieć": _network()
 			"Administracja":
 				_field("host",config)
-				_field("admin",config)
+				_add("Konto   /   "+config.admin,Media.Accounts.role(disk,Media.Accounts.current(disk)),"accounts")
 				_toggle("Zapora sieciowa","firewall")
 				_toggle("Zdalny dostęp   /   "+("SSH" if image.unix else "RDP"),"remote")
 				_toggle("Automatyczne aktualizacje","updates")
@@ -225,11 +327,14 @@ func download(id: String) -> void:
 	_start({"kind":"fetch" if id=="puls" else "download","iso":id,"duration":2.0 if id=="puls" else 4.0})
 	refresh()
 
-func install_package(file: Dictionary,pin: bool) -> void:
+func install_package(file: Dictionary,pin: bool,approved := false) -> void:
 	if mode!="system" or heading!="Instalator" or config.puls or job:
 		return
 	if file.get("package")!="puls" or not Files.locate(host,file):
 		message = "Brak pliku instalatora. Pobierz go ponownie."
+		return
+	if not approved:
+		host.desktop.authorize("Instalacja Puls USB",install_package.bind(file,pin,true))
 		return
 	message = ""
 	_start({"kind":"package","source":file,"pin":pin,"duration":2.5})
@@ -300,13 +405,14 @@ func hint() -> String:
 func key(event: InputEventKey) -> void:
 	if terminal() and event.keycode!=KEY_TAB:
 		if event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
-			history.append(prompt()+command)
+			var sensitive := command.to_lower().begins_with("net user ") and command.split(" ",false).size()>4
+			history.append(prompt()+("net user …" if sensitive else command))
 			_execute(command)
 			command = ""
 		elif event.keycode==KEY_BACKSPACE:
 			command = command.left(-1)
 		elif event.unicode>=32 and event.unicode<127:
-			command = (command+String.chr(event.unicode)).left(48)
+			command = (command+String.chr(event.unicode)).left(84)
 		return
 	if editing!="":
 		if event.keycode==KEY_TAB:
@@ -329,9 +435,15 @@ func key(event: InputEventKey) -> void:
 		elif event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 			activate(row)
 
-func _save_field() -> void:
-	if editing in ["host","admin"] and not Media.valid_name(buffer):
+func _save_field(approved := false) -> void:
+	if editing=="admin" and not Media.Accounts.valid_login(buffer,image.unix):
+		message = "Nieprawidłowy login. Użyj małych liter i cyfr, zacznij od litery."
+		return
+	if editing=="host" and not Media.valid_name(buffer):
 		message = "Użyj od 1 do 20 liter A–Z, cyfr lub łączników."
+		return
+	if mode=="system" and editing=="host" and not approved:
+		host.desktop.authorize("Zmiana nazwy komputera",_save_field.bind(true))
 		return
 	if mode=="install":
 		installer[editing] = buffer
@@ -343,7 +455,7 @@ func _save_field() -> void:
 	editing = ""
 	message = ""
 
-func activate(index: int) -> void:
+func activate(index: int,approved := false) -> void:
 	if index<0 or index>=rows.size():
 		return
 	if editing!="":
@@ -353,6 +465,13 @@ func activate(index: int) -> void:
 	row = index
 	message = ""
 	var action: String = rows[row][2]
+	if mode=="system" and not approved:
+		var privileged := action in ["apply","firewall","remote","updates"] or action in ROLES
+		var writing: bool = action=="confirm" and confirm.get("kind")=="burn"
+		if privileged or writing:
+			var reason: String = "Zapisywanie obrazu na USB" if writing else rows[row][0]
+			host.desktop.authorize(reason,activate.bind(index,true))
+			return
 	if action in NAMES:
 		editing = action
 		buffer = rows[row][1]
