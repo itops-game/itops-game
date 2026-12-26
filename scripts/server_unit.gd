@@ -511,14 +511,17 @@ func sync_power() -> void:
 	if phase==Phase.OFF:
 		_start_post()
 
-func _start_post() -> void:
+func _start_fans(already_running := false) -> void:
 	if not _audio:
 		_audio = MachineAudio.new()
 		_audio.name = "MachineAudio"
 		add_child(_audio)
+	_audio.set_running(true,bios_settings.get("fans",1),already_running)
+
+func _start_post() -> void:
 	phase = Phase.TEST
 	last_code = ""
-	_audio.set_running(true,bios_settings.get("fans",1))
+	_start_fans()
 	_cycle = create_tween()
 	_cycle.tween_interval(1.05 if case_id in Hardware.PC.CASES else 2.0)
 	_cycle.tween_callback(_check_post)

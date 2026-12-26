@@ -38,6 +38,15 @@ func pair(id: String, first: Dictionary, second: Dictionary):
 	var wire = field.occupied[first.id]
 	check(wire.mesh.get_surface_count()==1,"Cable mesh "+id)
 
+func disconnect_player_desk():
+	# Start manual cabling and power tests with a disconnected workstation.
+	for wire in field.occupied.values():
+		var end: Dictionary = wire.ends[0]
+		if field.occupied.has(end.id):
+			check(field.unplug(end)=="","Unplug initial desk lead")
+			game.held_device = ""
+	game._update_held()
+
 func check_desk_wiring():
 	for tower in get_nodes_in_group("kvm_hosts"):
 		if not tower.get("station_keys"):
@@ -104,6 +113,7 @@ func run():
 	player.input_locked = true
 	await physics_frame
 	await physics_frame
+	disconnect_player_desk()
 	check_desk_wiring()
 	for i in range(4,8):
 		var rack = game._racks[i]

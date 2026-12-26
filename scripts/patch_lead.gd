@@ -92,7 +92,8 @@ func _desk_route(points: Array) -> PackedVector3Array:
 	var index := 0 if ends[0].unit.is_in_group("desk_slots") else 1
 	var screen: Node3D = ends[index].unit
 	var pc: Node3D = ends[1-index].unit
-	if not screen.is_in_group("desk_slots") or pc.get("case_id") not in Ports.Hardware.PC.CASES:
+	var power: bool = cable=="cord_pc" and pc.get("device_type")=="power_socket" and pc.get_parent()==screen.get_parent()
+	if not screen.is_in_group("desk_slots") or (not power and pc.get("case_id") not in Ports.Hardware.PC.CASES):
 		return []
 	var desk := screen.get_parent() as Node3D
 	var rim := desk.get_node_or_null("CablePassage") as Node3D
@@ -101,21 +102,24 @@ func _desk_route(points: Array) -> PackedVector3Array:
 	var hole := rim.position
 	# Separate the two monitor leads and the existing keyboard cable.
 	hole.x += -0.024 if screen.position.x<=0 else 0.024
-	hole.z -= 0.006
+	hole.z += 0.011 if power else -0.006
 	var start := desk.to_local(points[index*2+1])
 	var end := desk.to_local(points[(1-index)*2+1])
 	var path := [points[index*2],desk.to_global(start)]
-	var lane := minf(start.z-0.037,hole.z-0.018)
+	var lane := minf(start.z-0.037,hole.z-0.018) - (0.025 if power else 0.0)
 	var height := hole.y+0.013
 	path.append(desk.to_global(Vector3(start.x,height,lane)))
 	if end.y<hole.y:
 		path.append(desk.to_global(Vector3(hole.x,height,lane)))
 		path.append(desk.to_global(hole+Vector3.UP*0.011))
 		path.append(desk.to_global(hole-Vector3.UP*0.171))
-		# Approach from behind the tower, outside its side panel.
-		var back := desk.to_local(pc.to_global(Vector3(0,0,-0.295)))
-		path.append(desk.to_global(Vector3(back.x,hole.y-0.219,back.z)))
-		path.append(desk.to_global(Vector3(back.x,end.y,back.z)))
+		if power:
+			path.append(desk.to_global(Vector3(end.x,end.y+0.07,end.z+0.05)))
+		else:
+			# Approach from behind the tower, outside its side panel.
+			var back := desk.to_local(pc.to_global(Vector3(0,0,-0.295)))
+			path.append(desk.to_global(Vector3(back.x,hole.y-0.219,back.z)))
+			path.append(desk.to_global(Vector3(back.x,end.y,back.z)))
 	else:
 		path.append(desk.to_global(Vector3(end.x,height,lane)))
 		path.append(desk.to_global(Vector3(end.x,height,end.z)))
@@ -126,7 +130,7 @@ func _desk_route(points: Array) -> PackedVector3Array:
 	return _smooth(path)
 
 func route(points: Array) -> PackedVector3Array:
-	if cable in ["vga","hdmi"]:
+	if cable in ["vga","hdmi","cord_pc"]:
 		var desk_line := _desk_route(points)
 		if not desk_line.is_empty():
 			return desk_line

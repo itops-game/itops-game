@@ -10,6 +10,39 @@ func check(ok:bool, msg:String):
 		failed += 1
 		push_error(msg)
 
+func check_player_office(game):
+	var power = preload("res://scripts/device_power.gd")
+	var ports = preload("res://scripts/port_map.gd")
+	var pc = game.player_pc
+	var field = game.field
+	check(power.ready(pc) and not pc.bios and pc.desktop,"Player PC is already running")
+	check(pc.desktop.system.disk.edition=="fen" and pc.startup.slot=="nvme","Fenora installed on the player's NVMe")
+	check(pc.desktop.system.net!="" and not pc.has_usb("flash"),"Ready to download the first ISO without USB")
+	var monitors = pc.get_parent().get_children().filter(func(n):return n.is_in_group("desk_slots") and n.device_type=="monitor")
+	check(monitors.size()==2,"Two displays at the player's desk")
+	for screen in monitors:
+		check(power.live(screen) and screen.video_host==pc and screen._display.albedo_texture==pc.desktop.get_texture(),"Both displays show the running system")
+		screen.use_screen()
+		field.session.sync()
+		check(field.session.host==pc and field.session.keyboard and field.session.mouse,"Ready for immediate input")
+		field.session.close()
+	pc.press_power()
+	check(not power.online(pc) and not pc.desktop,"Power button turns off the initial desktop")
+	pc.press_power()
+	check(pc.phase==pc.Phase.TEST,"Normal POST on manual power-on")
+	await create_timer(3.0).timeout
+	check(pc.bios!=null and not pc.desktop,"Normal BIOS after restart")
+	if pc.bios:
+		pc.finish_bios(false)
+	check(pc.desktop and pc.desktop.system.disk.edition=="fen","Restart from the installed system")
+	for unit in [pc]+monitors:
+		for port in ports.ports_for(unit):
+			if field.occupied.has(port.id):
+				check(field.unplug(port)=="","Initial cables can be unplugged")
+				game.held_device = ""
+	check(field.occupied.is_empty() and not pc.desktop and not power.live(pc),"No phantom power after unplugging")
+	game._update_held()
+
 func run():
 	var game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
@@ -18,6 +51,9 @@ func run():
 	player.input_locked = true
 	await physics_frame
 	await physics_frame
+	await check_player_office(game)
+	await physics_frame
+	player.input_locked = true
 	var counts := {}
 	for slot in get_nodes_in_group("desk_slots"):
 		var id = slot.device_type

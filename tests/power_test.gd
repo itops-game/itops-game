@@ -35,6 +35,7 @@ func run():
 	current_scene = game
 	player = game.player
 	field = game.field
+	disconnect_player_desk()
 	player.input_locked = true
 	await physics_frame
 	await physics_frame

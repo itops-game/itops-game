@@ -289,25 +289,43 @@ func attach(port: Dictionary) -> String:
 		var error := _channel_error(port,pending.unit)+_channel_error(pending,port.unit)
 		if error!="":
 			return error
-		var wire := Lead.new()
-		add_child(wire)
-		wire.build(id,pending,port)
-		for p in [pending,port]:
-			occupied[p.id] = wire
-			p.unit.set_meta("wired",p.unit.get_meta("wired",0)+1)
-			var sw := _kvm(p)
-			var other: Node = port.unit if p.id==pending.id else pending.unit
-			if sw:
-				sw.set_patch(p.channel,other,p.kind,true)
-			if p.unit.is_in_group("desk_slots") and p.kind.ends_with(" IN"):
-				p.unit.video_host = other
-		Power.refresh(occupied)
-		set_process(true)
+		_connect_lead(id,pending,port)
 		pending = {}
 		game.held_device = ""
 		game._update_held()
 		game._message("Połączono • "+Hardware.label_of(id))
 	return ""
+
+# Initial desk connections have the same plugs, routing and ownership as hand-wired leads.
+func install_lead(id: String, source: Node3D, destination: Node3D) -> void:
+	var ends := []
+	for unit in [source,destination]:
+		var kind: String = Ports.ENDS[id][ends.size()]
+		for port in Ports.ports_for(unit):
+			if port.kind==kind and not occupied.has(port.id):
+				ends.append(port)
+				break
+	if ends.size()!=2 or not Ports.accepts(id,ends[0],ends[1]):
+		push_error("Missing desk connection: "+id)
+		return
+	ends[0].plug = Lead.plug(ends[0],id)
+	_connect_lead(id,ends[0],ends[1])
+
+func _connect_lead(id: String, first: Dictionary, port: Dictionary) -> void:
+	var wire := Lead.new()
+	add_child(wire)
+	wire.build(id,first,port)
+	for p in [first,port]:
+		occupied[p.id] = wire
+		p.unit.set_meta("wired",p.unit.get_meta("wired",0)+1)
+		var sw := _kvm(p)
+		var other: Node = port.unit if p.id==first.id else first.unit
+		if sw:
+			sw.set_patch(p.channel,other,p.kind,true)
+		if p.unit.is_in_group("desk_slots") and p.kind.ends_with(" IN"):
+			p.unit.video_host = other
+	Power.refresh(occupied)
+	set_process(true)
 
 func unplug(p: Dictionary) -> String:
 	if game.held_device!="":

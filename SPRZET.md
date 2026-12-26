@@ -58,7 +58,9 @@ Każdy PC z zamontowaną płytą ma dwa porty USB-A z przodu oraz dwa z tyłu. Z
 
 ## Wyposażenie biurek
 
-![Stanowisko gracza z dwoma monitorami Nuvio M27](docs/pc/office-desk.jpg)
+**Twoje biuro.** Przy biurku z tabliczką „TY” działa Deltor Office 510 z systemem Fenora 11 Pro na dysku NVMe. Oba monitory pokazują ten sam pulpit. Kliknij dowolny ekran lub wyceluj w niego i naciśnij **E**. W **Internet i USB** możesz od razu pobrać ISO. Po ręcznym wyłączeniu i włączeniu komputer przejdzie POST i pokaże ekran BIOS-u (**F2**).
+
+![Stanowisko gracza z uruchomioną Fenorą 11 Pro](docs/pc/office-desk.jpg)
 
 **Przenoszenie komputera.** Wyceluj w obudowę pod biurkiem i naciśnij **E**. Wskaż wolny fragment podłogi lub blatu i użyj **E** albo **Q**. Komputer zachowuje swoje podzespoły. Przed przeniesieniem odepnij ręcznie podłączone przewody. Do rozkręcania komputera nadal służy stół roboczy.
 
@@ -205,7 +207,7 @@ Ustawienia i dziennik pozostają w tej sesji gry do demontażu płyty. Odłącze
 
 Nowy dysk z magazynu jest pusty. Sprawny dysk przechodzi POST, ale do uruchomienia pulpitu potrzebuje systemu. Na ekranie bez systemu naciśnij **Enter**, aby ponowić rozruch. Komputery stojące od początku przy biurkach mają zainstalowaną Fenorę lub Lunaris i kartę Wi-Fi. Na jednym z nich przygotujesz pierwszy pendrive.
 
-1. Zasil komputer i monitor, podłącz HDMI lub VGA i włącz komputer. Po rozruchu kliknij monitor. Otwórz **Internet i USB** i wybierz **Pobierz ISO** przy wybranej edycji. Pobieranie wymaga dostępu do sieci Office przez Wi-Fi albo połączenia Ethernet z zasilanym routerem. Po drodze może być switch lub firewall.
+1. Kliknij jeden z monitorów w swoim biurze. Jeśli korzystasz z innego stanowiska, najpierw podłącz zasilanie i przewód obrazu oraz włącz komputer. Otwórz **Internet i USB** i wybierz **Pobierz ISO** przy wybranej edycji. Pobieranie wymaga dostępu do sieci Office przez Wi-Fi albo połączenia Ethernet z zasilanym routerem. Po drodze może być switch lub firewall.
 2. Wyjdź z widoku ekranu przez **Esc**. Weź pendrive 64 GB z magazynu, wyceluj w komputer i użyj **T**. Wybierz wolne USB-A. Na monitorze wróć do **Internet i USB**. Gdy wpiętych jest kilka pendrive’ów, klikaj wiersz **Pendrive**, żeby wybrać właściwy port. Kliknij **Nagraj na USB** przy pobranym obrazie. Potwierdź usunięcie dotychczasowej zawartości i poczekaj na komunikat o zakończeniu.
 3. W widoku złączy **T** wyjmij pendrive klawiszem **R**. Włóż go do wolnego portu USB-A maszyny docelowej. Serwer ma cztery takie porty z tyłu. Przy połączeniu przez KVM zostaw przewód USB konsoli w osobnym porcie.
 4. Uruchom maszynę. Wejdź do BIOS-u klawiszem **F2** dla Deltora, **F10** dla Havrona, **Del** dla Velqirona lub **F1** dla Orvexy. W zakładce **Rozruch** ustaw **Pierwszy nośnik → USB**. Z pozycji **Automatycznie** wystarczy nacisnąć **−**. Zapisz przez **F10** i potwierdź **Enter**.

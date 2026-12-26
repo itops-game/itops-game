@@ -50,7 +50,7 @@ func _player(label: String, clip: AudioStream, level: float) -> AudioStreamPlaye
 	add_child(player)
 	return player
 
-func set_running(enabled: bool, fans := 1) -> void:
+func set_running(enabled: bool, fans := 1, already_running := false) -> void:
 	if enabled==running:
 		return
 	running = enabled
@@ -62,6 +62,10 @@ func set_running(enabled: bool, fans := 1) -> void:
 		post.stop()
 		return
 	idle.pitch_scale = [0.87,1.0,1.12][fans] * boot.pitch_scale
+	if already_running:
+		idle.volume_db = _idle_level+(fans-1)*3.0
+		idle.play()
+		return
 	boot.play()
 	idle.volume_db = -65
 	idle.play(randf_range(0.0,idle.stream.get_length()))

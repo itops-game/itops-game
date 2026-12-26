@@ -1,6 +1,7 @@
 extends Node3D
 
 var field := preload("res://scripts/field_work.gd").new()
+var player_pc: Node3D
 const PlayerScript := preload("res://scripts/player.gd")
 const RackScript := preload("res://scripts/rack.gd")
 const SupplyScript := preload("res://scripts/supply.gd")
@@ -171,6 +172,7 @@ func _ready() -> void:
 	_spawn_player()
 	add_child(field)
 	player.field = field
+	_start_player_workstation()
 	if "--held" in OS.get_cmdline_user_args():
 		held_device = "server"
 		_update_held()
@@ -959,7 +961,9 @@ func _add_boss_desk(pos: Vector3, rot_y: float, dual := false) -> void:
 		_desk_slot(root,"monitor",Vector3(0.318,0.816,-0.22))
 	else:
 		_desk_slot(root,"monitor",Vector3(0,0.816,-0.22))
-	_add_input_devices(root,hole,true,"pc_dt5" if dual else "pc_hv5")
+	var tower := _add_input_devices(root,hole,true,"pc_dt5" if dual else "pc_hv5")
+	if dual:
+		player_pc = tower
 	# lamp and nameplate
 	_add_lamp(root, Vector3(-1.02, 0.818, -0.27))
 	_add_nameplate(root,Vector3(0.90,0.8435,0.43),"TY" if dual else "DYREKTOR")
@@ -1682,7 +1686,7 @@ func _desk_slot(parent: Node3D, type: String, pos: Vector3) -> DeskSlot:
 	parent.add_child(slot)
 	return slot
 
-func _add_input_devices(parent: Node3D, hole: Vector3, executive: bool, pc_id: String) -> void:
+func _add_input_devices(parent: Node3D, hole: Vector3, executive: bool, pc_id: String) -> Node3D:
 	var pos := Vector3(0,hole.y,0.14 if executive else 0.13)
 	DeskDetails.rim(parent,hole)
 	DeskDetails.accessories(parent,hole.y,executive)
@@ -1712,6 +1716,25 @@ func _add_input_devices(parent: Node3D, hole: Vector3, executive: bool, pc_id: S
 	keys.keyboard_host = tower
 	receiver.tower = tower
 	tower.install_into("usb2","receiver")
+	return tower
+
+func _start_player_workstation() -> void:
+	var desk := player_pc.get_parent()
+	var monitors := desk.get_children().filter(func(node):return node.is_in_group("desk_slots") and node.device_type=="monitor")
+	monitors.sort_custom(func(a,b):return a.position.x<b.position.x)
+	# Mount the outlets on the inner face of the desk's back panel.
+	var outlets := []
+	for x in [-0.47,-0.19]:
+		var socket := SocketScript.new()
+		socket.device_type = "power_socket"
+		socket.position = Vector3(x,0.42,-0.495)
+		desk.add_child(socket)
+		outlets.append(socket)
+	field.install_lead("cord_pc",outlets[0],player_pc)
+	for i in monitors.size():
+		field.install_lead("cord_pc",outlets[1],monitors[i])
+		field.install_lead("hdmi" if i==0 else "vga",player_pc,monitors[i])
+	player_pc.start_at_desktop()
 
 func _add_lamp(root: Node3D, pos: Vector3) -> void:
 	var model := _spawn_model(MODEL_LAMP, root, pos, -108.0, 1.0)

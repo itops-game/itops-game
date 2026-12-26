@@ -26,6 +26,16 @@ func build(type := "pc_mesh") -> void:
 	_slots.cpu.paste = _occupied("cooler")
 	_rebuild_all()
 
+# Only the player's initial workstation is already running when the scene opens.
+func start_at_desktop() -> void:
+	if not Power.live(self) or Post.check(self)!=Post.Result.OK:
+		return
+	set_meta("running",true)
+	phase = Phase.READY
+	last_code = Post.code(self,Post.Result.OK)
+	_start_fans(true)
+	finish_bios(false)
+
 func _build_lid() -> void:
 	_lid_pivot = Node3D.new()
 	_lid_pivot.position.y = 0.16
