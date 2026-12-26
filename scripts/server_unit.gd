@@ -14,6 +14,8 @@ signal boot_changed
 var phase := Phase.OFF
 var last_code := ""
 var desktop: SubViewport
+var ejected_media := {}
+var startup := {}
 var bios: SubViewport
 var bios_settings := {}
 var post_history: Array[Dictionary] = []
@@ -466,8 +468,17 @@ func _clear_bios() -> void:
 		bios.queue_free()
 		bios = null
 
+func medium(id: String) -> Dictionary:
+	if not _slots[id].has("medium"):
+		_slots[id].medium = {}
+	return _slots[id].medium
+
 func finish_bios(reboot: bool) -> void:
 	_clear_bios()
+	if desktop:
+		desktop.queue_free()
+		desktop = null
+	startup = {} if reboot else preload("res://scripts/os_media.gd").boot(self)
 	if reboot:
 		_audio.set_running(false)
 		phase = Phase.OFF
@@ -485,6 +496,7 @@ func sync_power() -> void:
 		set_meta("running",false)
 	if not Power.online(self):
 		if phase!=Phase.OFF:
+			startup = {}
 			_clear_bios()
 			if desktop:
 				desktop.queue_free()
@@ -654,6 +666,9 @@ func _mnt(p: Vector3) -> Vector3:
 
 
 func _define_slots() -> void:
+	for i in 4:
+		var pos := Vector3(-0.065 if i<2 else -0.043, -0.03+(0.025+(-0.006 if i%2==0 else 0.006))*deck_scale, -0.32)
+		_add_slot("usb%d" % i,pos,Vector3(0,0,-0.012),Vector3(0.018,0.008*deck_scale,0.032),"usb")
 	_add_slot("motherboard", _mnt(Vector3(-0.046, 0.01125, -0.12)), Vector3(0, 0.001, 0), Vector3(0.33, 0.003, 0.372), "motherboard")
 	for cpu in CPU_COOLERS:
 		var x := -0.131 if cpu == "cpu" else 0.039
@@ -701,7 +716,7 @@ func _define_slots() -> void:
 func is_deck_slot(id: String) -> bool:
 	if id.begins_with("fan") and case_id == "server_gpu":
 		return false
-	return not (id.begins_with("psu") or id.begins_with("bay") or id.begins_with("intake") or id.begins_with("gpu"))
+	return not (id.begins_with("psu") or id.begins_with("bay") or id.begins_with("intake") or id.begins_with("gpu") or id.begins_with("usb"))
 
 
 func component_rotation(id: String) -> float:
@@ -961,7 +976,7 @@ func gpu_blocks(id: String) -> bool:
 
 
 func _board_part(id: String) -> bool:
-	return id in CPU_COOLERS or id in ["nic", "pcie", "nvme"] or id.begins_with("gpu") or id.begins_with("ram")
+	return id.begins_with("usb") or id in CPU_COOLERS or id in ["nic", "pcie", "nvme"] or id.begins_with("gpu") or id.begins_with("ram")
 
 
 func _cooler_brand(id: String) -> String:
@@ -1023,6 +1038,8 @@ func _required(id: String) -> String:
 
 
 func _accepts(slot_id: String, t: String) -> bool:
+	if slot_id.begins_with("usb"):
+		return t in ["flash","wifi_usb"]
 	if not Hardware.PARTS.has(t):
 		return false
 	var part: Dictionary = Hardware.PARTS[t]
@@ -1110,12 +1127,14 @@ func install_block_reason(t: String) -> String:
 	return "Brak wolnego gniazda: %s" % label_of(t)
 
 
-func install_into(slot_id: String, t: String) -> bool:
+func install_into(slot_id: String, t: String, media := {}) -> bool:
 	if missing_tool(slot_id) or t == "paste" or not candidate_slots(t).has(slot_id):
 		return false
 	var s: Dictionary = _slots[slot_id]
 	s.erase("faulty")
 	s.comp = t
+	if t=="flash" or Post.is_disk(self,slot_id):
+		s.medium = media
 	s.unscrewing = false
 	s.screw = 0.0 if needs_screws(slot_id) else 1.0
 	if slot_id in CPU_COOLERS:
@@ -1125,6 +1144,7 @@ func install_into(slot_id: String, t: String) -> bool:
 
 
 func take_out(slot_id: String) -> String:
+	ejected_media = {}
 	if not _slots.has(slot_id) or missing_tool(slot_id):
 		return ""
 	var s: Dictionary = _slots[slot_id]
@@ -1135,6 +1155,8 @@ func take_out(slot_id: String) -> String:
 	if _removal_blocker(slot_id) != "":
 		return ""
 	var t: String = s.comp
+	ejected_media = s.get("medium",{})
+	s.erase("medium")
 	if slot_id=="motherboard":
 		bios_settings.clear()
 		post_history.clear()
@@ -1145,6 +1167,9 @@ func take_out(slot_id: String) -> String:
 	if slot_id in CPU_COOLERS:
 		s.paste = false
 	_rebuild_slot(slot_id)
+	if desktop and slot_id.begins_with("usb"):
+		desktop.system.tick(0.0)
+		desktop._sync_view()
 	return t
 
 
@@ -1187,6 +1212,8 @@ func _removal_blocker(id: String) -> String:
 
 
 func target_label(id: String) -> String:
+	if id.begins_with("usb"):
+		return "USB-A tył %d" % (id.to_int()+1)
 	if id in CPU_COOLERS or id.begins_with("cooler"):
 		return "CPU 2" if id.ends_with("2") else "CPU 1"
 	if id == "motherboard":
@@ -1467,7 +1494,7 @@ func part_interact(part: Node, _actor: Node) -> void:
 	if id.begins_with("bay"):
 		if held == "" and _occupied(id):
 			_give_to_hand(take_out(id))
-		elif held != "" and install_into(id, held):
+		elif held != "" and install_into(id, held, g.held_media):
 			_clear_hand()
 			g._message("Zamontowano %s  ·  %s" % [label_of(held), target_label(id)])
 		else:
@@ -1510,7 +1537,7 @@ func part_interact(part: Node, _actor: Node) -> void:
 			g._message("W ręku: %s — potrzebny: %s" % [_label_of(held), _required(id)])
 		return
 	var t2: String = held
-	if not install_into(id, t2):
+	if not install_into(id, t2, g.held_media):
 		g._message(install_block_reason(t2))
 		return
 	_clear_hand()
@@ -1525,6 +1552,7 @@ func _give_to_hand(t: String) -> void:
 	if g == null:
 		return
 	g.held_device = t
+	g.held_media = ejected_media
 	g._update_held()
 	g._message("Wyjęto: %s" % label_of(t))
 

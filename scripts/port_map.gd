@@ -68,9 +68,11 @@ static func _computer(unit: Node3D, ports: Array) -> void:
 			_add(ports,"RJ45",Vector3(-0.108,y,-0.32))
 			_add(ports,"VGA OUT",Vector3(-0.006,y,-0.323))
 			_add(ports,"HDMI OUT",Vector3(0.091,y,-0.329))
-			for x in [-0.065,-0.043]:
-				for side in [-1,1]:
-					_add(ports,"USB-A",Vector3(x,y+side*0.006*unit.deck_scale,-0.32))
+			for i in 4:
+				var slot := "usb%d" % i
+				_add(ports,"USB-A",unit._slots[slot].pos)
+				ports[-1].slot = slot
+				ports[-1].accessory = unit._slots[slot].comp
 	for id in unit._slots:
 		if not unit._occupied(id):
 			continue
@@ -95,7 +97,7 @@ static func accepts(id: String, first: Dictionary, port: Dictionary) -> bool:
 	if port.get("accessory","")!="":
 		return false
 	if Hardware.kind(id)=="usb":
-		return first.is_empty() and port.has("slot")
+		return first.is_empty() and port.has("slot") and port.unit._accepts(port.slot,id)
 	if not ENDS.has(id) or port.kind not in ENDS[id]:
 		return false
 	if first.is_empty():

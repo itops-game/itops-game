@@ -193,13 +193,47 @@ Po udanym POST na ekranie pojawią się model płyty, wybrany dysk, klawisz BIOS
 **← →** zmieniają zakładki, a **↑ ↓** wybierają pozycję. **Enter** lub **+ / −** zmieniają wartość. **F9** przywraca ustawienia domyślne, **F10** zapisuje i restartuje, **Esc** wychodzi bez zapisu. Potwierdź operację klawiszem **Enter** albo anuluj ją klawiszem **Esc**.
 
 - W **System**, **CPU i RAM**, **Dyski** i **PCIe** sprawdzisz zamontowane części.
-- W **Rozruch** wybierzesz pierwszy dysk, logo producenta lub tekstowy ekran POST i czas na wejście do BIOS-u. Po wyjęciu wybranego dysku gra wybiera pierwszy dostępny dysk.
+- W **Rozruch** wybierzesz dysk lub USB, logo producenta lub tekstowy ekran POST i czas na wejście do BIOS-u. Tryb automatyczny szuka systemu na dyskach wewnętrznych. Start z USB wymaga ręcznego wyboru.
 - W **Urządzenia** na PC lub **Zarządzanie** na serwerze zmienisz profil dźwięku wentylatorów, włączysz lub wyłączysz LAN i ustawisz automatyczny start po powrocie zasilania.
 - Wersje serwerowe pokazują też drugie gniazdo CPU, stan zasilania każdego PSU i dostępność zasilania rezerwowego. Zakładka **Dziennik** zawiera 32 ostatnie wyniki POST z godziną i kodem dźwiękowym.
 
 ![Zarządzanie serwerem w BIOS-ie](docs/pc/bios-psu.jpg)
 
-Ustawienia i dziennik pozostają w tej sesji gry do demontażu płyty. Odłączenie ekranu lub utrata zasilania przerywa edycję i odrzuca niezapisane zmiany. Po zakończeniu rozruchu pojawia się interaktywny pulpit. Gra symuluje wybór dysku startowego i nie ładuje systemu operacyjnego z jego zawartości.
+Ustawienia i dziennik pozostają w tej sesji gry do demontażu płyty. Odłączenie ekranu lub utrata zasilania przerywa edycję i odrzuca niezapisane zmiany. Po wyjściu z BIOS-u komputer sprawdza zawartość wybranego nośnika.
+
+### Instalacja systemu z pendrive’a
+
+Nowy dysk z magazynu jest pusty. Sprawny dysk przechodzi POST, ale do uruchomienia pulpitu potrzebuje systemu. Na ekranie bez systemu naciśnij **Enter**, aby ponowić rozruch. Komputery stojące od początku przy biurkach mają zainstalowaną Fenorę lub Lunaris i kartę Wi-Fi. Na jednym z nich przygotujesz pierwszy pendrive.
+
+1. Zasil komputer i monitor, podłącz HDMI lub VGA i włącz komputer. Po rozruchu kliknij monitor. Otwórz **Internet i USB** i wybierz **Pobierz ISO** przy wybranej edycji. Pobieranie wymaga dostępu do sieci Office przez Wi-Fi albo połączenia Ethernet z zasilanym routerem. Po drodze może być switch lub firewall.
+2. Wyjdź z widoku ekranu przez **Esc**. Weź pendrive 64 GB z magazynu, wyceluj w komputer i użyj **T**. Wybierz wolne USB-A. Na monitorze wróć do **Internet i USB**. Gdy wpiętych jest kilka pendrive’ów, klikaj wiersz **Pendrive**, żeby wybrać właściwy port. Kliknij **Nagraj na USB** przy pobranym obrazie. Potwierdź usunięcie dotychczasowej zawartości i poczekaj na komunikat o zakończeniu.
+3. W widoku złączy **T** wyjmij pendrive klawiszem **R**. Włóż go do wolnego portu USB-A maszyny docelowej. Serwer ma cztery takie porty z tyłu. Przy połączeniu przez KVM zostaw przewód USB konsoli w osobnym porcie.
+4. Uruchom maszynę. Wejdź do BIOS-u klawiszem **F2** dla Deltora, **F10** dla Havrona, **Del** dla Velqirona lub **F1** dla Orvexy. W zakładce **Rozruch** ustaw **Pierwszy nośnik → USB**. Z pozycji **Automatycznie** wystarczy nacisnąć **−**. Zapisz przez **F10** i potwierdź **Enter**.
+5. Po restarcie wejdź w widok monitora lub KVM. Klikaj wiersz dysku, aby przejrzeć nośniki. Sprawdź oznaczenie gniazda, pojemność i dotychczasową zawartość. Wpisz nazwę komputera i administratora. Wybierz **Dalej** i potwierdź wyczyszczenie wybranego dysku. Pozostałe dyski zachowają dane.
+6. Po instalacji maszyna automatycznie ustawi ten dysk jako pierwszy i uruchomi się ponownie. Możesz wyjąć pendrive i użyć go na kolejnej maszynie. Odłączenie USB lub zasilania w trakcie zapisu przerywa operację.
+
+![Katalog ISO i wybór pendrive’a na komputerze biurowym](docs/pc/os-internet.jpg)
+
+![Wybór dysku i administratora w instalatorze Lunaris Server](docs/pc/os-setup.jpg)
+
+### Administracja systemem
+
+| Rodzina | Wersja na PC | Wersja serwerowa | Narzędzia |
+|---|---|---|---|
+| Fenora | 11 Pro | Server 25 | Menu Start, konsola, RDP, NTFS |
+| Lunaris | 24 LTS | Server LTS | Aplikacje, terminal, SSH, ext4 |
+
+- **Sieć** pozwala przełączyć DHCP na konfigurację ręczną. Ustaw IPv4, prefiks, bramę i DNS, a następnie wybierz **Zastosuj**. Sieć biurowa używa `192.168.10.0/24`, a brama i DNS mają adres `192.168.10.1`.
+- **Administracja** pozwala zmienić nazwę komputera i administratora, ustawić zaporę, zdalny dostęp, automatyczne aktualizacje i ponownie uruchomić maszynę.
+- **Role serwera** są dostępne w obu edycjach serwerowych. Możesz włączać udostępnianie plików, WWW, usługi katalogowe, DNS i DHCP. Rola DHCP wymaga stałego adresu IPv4. Panel pokazuje stan dostępu z sieci. W **Dzienniku** zobaczysz ostatnie zmiany.
+- W **Konsoli** lub **Terminalu** wpisz `help`. Sprawdź adres przez `ipconfig` lub `ip addr`, dyski przez `disklist` lub `lsblk` i włączone usługi przez `services` lub `systemctl`.
+- Do nawigacji bez myszy służą **Tab**, **Shift+Tab**, **↑ ↓** i **Enter**. Przy edycji pola wpisz nową wartość i zatwierdź ją przez **Enter**. **Tab** anuluje edycję.
+
+Systemy, Internet, obrazy ISO i usługi działają jako symulacja w grze. Polecenia odczytują stan wirtualnej maszyny. Zawartość dysków i pendrive’ów towarzyszy konkretnym egzemplarzom podczas przenoszenia, także przez stół i regał. Dane pozostają w bieżącej sesji gry.
+
+![Ustawienia ról w Lunaris Server](docs/pc/os-roles.jpg)
+
+![Terminal z listą dysków serwera](docs/pc/os-terminal.jpg)
 
 ### Praca na monitorze i KVM
 
@@ -208,7 +242,7 @@ Z pustymi rękami wyceluj w ekran i kliknij **lewym przyciskiem myszy** lub naci
 - Na biurku podłącz zasilanie monitora i przewód HDMI lub VGA do komputera. Klawiatura musi być na swoim miejscu z podłączonym przewodem. Do sterowania myszą potrzebujesz myszy na biurku i odbiornika USB w komputerze. Każde z tych urządzeń działa niezależnie.
 - Na wysuniętej konsoli KVM podłącz zasilanie, VGA i USB do właściwego kanału. W zbliżeniu użyj **PgUp / PgDn**, aby zmienić kanał. Samo VGA daje obraz. USB przesyła ruch myszy, kliknięcia i znaki z klawiatury.
 - W **Notatniku** pisz od razu po rozruchu. Użyj **Enter**, **Backspace**, strzałek lub kliknij w tekście, aby ustawić kursor. Kliknij **Sprzęt**, aby sprawdzić podzespoły i liczbę aktywnych połączeń LAN. **Tab** zmienia widok również bez myszy.
-- Każda maszyna ma własny notatnik. Gdy monitor i KVM pokazują tę samą maszynę, zobaczysz ten sam tekst na obu ekranach. Wyjście przez **Esc** i przełączanie kanałów zachowują tekst. Wyłączenie komputera lub serwera usuwa notatkę.
+- Każda instalacja systemu ma własny notatnik. Gdy monitor i KVM pokazują tę samą maszynę, zobaczysz ten sam tekst na obu ekranach. Wyjście przez **Esc** i przełączanie kanałów zachowują tekst. Notatka pozostaje na dysku po wyłączeniu maszyny.
 
 ![Notatnik na monitorze komputera](docs/pc/pc-monitor.jpg)
 
@@ -249,7 +283,7 @@ Kod zależy od płyty głównej. **Deltor** zaczyna od dwóch krótkich tonów, 
 | Straton KVM17-16 | 1U | 16 | 16 | 16 |
 | Straton KVM17-32 | 2U | 32 | 32 | 32 |
 
-Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z siódmej półki regału A i przykręć ją w szafie 9U lub większej. Najłatwiej obsługiwać klawiaturę poniżej poziomu oczu.
+Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z siódmej półki regału A i przykręć ją w szafie 9U lub większej. Ekran po podniesieniu sięga 293 mm ponad podstawę szuflady. Gra blokuje montaż zbyt blisko dachu szafy. Najwyższa pozycja początkowa to U36 w szafie 42U, U6 w szafie 12U i U3 w szafie 9U. Nad szufladą wciąż możesz montować inne urządzenia.
 
 1. Stań z boku toru wysuwania, wyceluj w przód szafy i naciśnij **F**. Szafa stojąca wyjedzie na kółkach, a wisząca wysunie się na prowadnicach. Jeśli szafa naprzeciwko jest wysunięta, najpierw ją dosuń.
 2. Podejdź od tyłu. Klawiszem **E** zdejmij tylny panel, a **Q** odłóż go na podłogę.

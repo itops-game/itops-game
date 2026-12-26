@@ -37,7 +37,7 @@ func context(body: Node, use: bool) -> String:
 	var held: String = game.held_device
 	if Hardware.kind(held)=="usb":
 		var computer := target(body)
-		if computer and computer.get("case_id") in Hardware.PC.CASES:
+		if computer and computer.has_method("set_loose_context"):
 			if use:
 				open(computer)
 			return "[E] Wybierz port USB   |   [F] Zmień stronę w widoku złączy"
@@ -272,7 +272,7 @@ func attach(port: Dictionary) -> String:
 	if not Ports.accepts(id,pending,port):
 		return "Niezgodne złącze. Wybierz odpowiednie wejście lub wyjście"
 	if Hardware.kind(id)=="usb":
-		if not port.unit.install_into(port.slot,id):
+		if not port.unit.install_into(port.slot,id,game.held_media):
 			return port.unit.install_block_reason(id)
 		game.held_device = ""
 		game._update_held()
@@ -316,6 +316,7 @@ func unplug(p: Dictionary) -> String:
 		return "Zabierz klawiaturę z biurka, aby zwolnić port"
 	if p.has("slot") and p.unit._occupied(p.slot):
 		game.held_device = p.unit.take_out(p.slot)
+		game.held_media = p.unit.ejected_media
 		game._update_held()
 		return "" if game.held_device!="" else "Nie można wyjąć urządzenia"
 	if not occupied.has(p.id):

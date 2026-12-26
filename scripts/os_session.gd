@@ -1,0 +1,417 @@
+extends RefCounted
+## Local operating system, boot loader and installer. No access to host files or network.
+const Media := preload("res://scripts/os_media.gd")
+const Hardware := Media.Hardware
+const BIOS := preload("res://scripts/bios.gd")
+const JOBS := {"download":"Pobieranie obrazu ISO","burn":"Zapisywanie obrazu na USB","install":"Instalowanie systemu"}
+const ROLES := {"files":"Udostępnianie plików","web":"Serwer WWW","directory":"Usługi katalogowe","dns_service":"Serwer DNS","dhcp_service":"Serwer DHCP"}
+const NAMES := {"host":"Nazwa komputera","admin":"Administrator lokalny","ip":"Adres IPv4","prefix":"Prefiks sieci","gateway":"Brama domyślna","dns":"Serwer DNS"}
+var host: Node
+var boot: Dictionary
+var disk := {}
+var config := {}
+var image := {}
+var target := ""
+var port := ""
+var mode: String
+var page := 0
+var row := 0
+var rows := []
+var heading := ""
+var status := ""
+var message := ""
+var editing := ""
+var buffer := ""
+var replace := false
+var confirm := {}
+var job := {}
+var net := ""
+var draft := {}
+var installer := {"host":"pc-01","admin":"admin"}
+var last_state := ""
+var command := ""
+var history: Array[String] = []
+
+func _init(machine: Node) -> void:
+	host = machine
+	boot = host.startup
+	mode = boot.get("mode","error")
+	if mode=="system":
+		disk = boot.disk
+		config = disk.config
+		image = Media.IMAGES[disk.edition]
+		Media.log_event(disk,"Rozruch • "+config.host)
+		draft = config.duplicate()
+		history.append(image.name+"    /    "+config.host)
+		_execute("help")
+	elif mode=="install":
+		image = Media.IMAGES[boot.iso]
+		if image.server:
+			installer.host = "srv-01"
+		target = Media.disks(host)[0]
+	refresh()
+
+func navigation() -> Array:
+	var tabs := ["Notatnik","Sprzęt","Internet i USB","Sieć","Administracja"]
+	if image.get("server",false):
+		tabs.append("Role serwera")
+	tabs.append("Terminal" if image.unix else "Konsola")
+	tabs.append("Dziennik")
+	return tabs
+
+func terminal() -> bool:
+	return heading in ["Terminal","Konsola"]
+
+func prompt() -> String:
+	return config.admin+"@"+config.host+":~$ " if image.unix else "C:\\Users\\"+config.admin+"> "
+
+func address() -> String:
+	if not config.dhcp:
+		return config.ip+"/"+config.prefix
+	if net=="":
+		return "Brak dzierżawy DHCP"
+	return "192.168.10.%d/24" % (30+host.get_instance_id()%210)
+
+# Only read simulated machine data. Input never reaches a system shell.
+func _execute(line: String) -> void:
+	var unix: bool = image.unix
+	var result := ""
+	match line.strip_edges().to_lower():
+		"help","?":
+			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig   disklist   systeminfo   services   cls")
+		"hostname": result = config.host
+		"whoami": result = config.admin
+		"ip addr","ipconfig":
+			result = ("DHCP" if config.dhcp else "IPv4")+"   "+address()+"    "+("Offline" if net=="" else net)
+			if net!="":
+				result += "\nGW   "+("192.168.10.1" if config.dhcp else config.gateway)+"    DNS   "+("192.168.10.1" if config.dhcp else config.dns)
+		"lsblk","disklist":
+			var units := PackedStringArray()
+			for id in Media.disks(host):
+				units.append(("* " if id==boot.slot else "  ")+host.target_label(id)+"   "+Hardware.label_of(host._slots[id].comp))
+			result = "\n".join(units)
+		"free -h","systeminfo":
+			result = image.name+"   /   "+str(host.installed_total("gb","ram"))+" GB RAM   /   "+Hardware.label_of(host._slots.cpu.comp)
+		"systemctl","systemctl status","services":
+			var enabled := PackedStringArray()
+			for key in ROLES:
+				if config[key]:
+					enabled.append(ROLES[key])
+			if config.remote:
+				enabled.append("SSH" if unix else "RDP")
+			if config.updates:
+				enabled.append("Aktualizacje")
+			if config.firewall:
+				enabled.append("Zapora")
+			result = "Włączone    "+(", ".join(enabled) if enabled else "—")
+		"clear","cls":
+			history.clear()
+			return
+		_: result = "Nieznane polecenie. Wpisz help."
+	for part in result.split("\n"):
+		history.append(part)
+	while history.size()>10:
+		history.pop_front()
+
+func change_page(index: int) -> void:
+	if mode!="system" or job or confirm:
+		return
+	page = posmod(index,navigation().size())
+	row = 0
+	editing = ""
+	message = ""
+	draft = config.duplicate()
+	refresh()
+
+func _add(name: String, value: String, action: String) -> void:
+	rows.append([name,value,action])
+
+func _field(key: String, values: Dictionary) -> void:
+	_add(NAMES[key],(buffer+"▏" if editing==key else str(values[key])),key)
+
+func _toggle(label: String, key: String) -> void:
+	_add(label,"Włączone" if config[key] else "Wyłączone",key)
+
+func _stick_present(slot: String, data: Dictionary) -> bool:
+	return slot in Media.sticks(host) and is_same(host.medium(slot),data)
+
+func _source_ok() -> bool:
+	return _stick_present(boot.slot,boot.stick) and boot.stick.get("iso")==boot.iso
+
+func refresh() -> void:
+	rows = []
+	if mode=="install" and not _source_ok():
+		mode = "error"
+		message = ""
+		boot.message = "Odłączono nośnik instalacyjny"
+		job = {}
+		confirm = {}
+		editing = ""
+	if mode=="error":
+		var brand: String = Media.Post.PROFILES[Media.Post.profile(host._slots.motherboard.comp)].brand
+		var key := OS.get_keycode_string(BIOS.KEYS[brand])
+		heading = boot.get("message","Brak systemu")
+		status = "UEFI   /   "+brand
+		_add("01   Na komputerze biurowym","Internet i USB  ›  Pobierz ISO","")
+		_add("02   Nagraj obraz na pendrive","Podłącz go do tej maszyny","")
+		_add("03   BIOS  [ %s ]" % key,"Rozruch  ›  USB  ›  F10  ›  Enter","")
+		_add("Ponów rozruch","Uruchom ponownie","reboot")
+		row = 3
+		return
+	if mode=="system":
+		net = Media.uplink(host,config)
+	if job:
+		heading = JOBS[job.kind]
+		status = Media.IMAGES[job.iso].name
+		_add("Przerwij operację","Anuluj","cancel")
+	elif confirm:
+		heading = "Potwierdź usunięcie danych"
+		status = Media.IMAGES[confirm.iso].name
+		_add("Powrót bez zmian","Anuluj","cancel")
+		_add("Usuń zawartość i kontynuuj","Potwierdź","confirm")
+	elif mode=="install":
+		heading = "Instalator  /  "+image.name
+		status = "UEFI    •    USB"
+		if target not in Media.disks(host):
+			_add("Brak dysku docelowego","Restart","reboot")
+			return
+		var info: Dictionary = host.medium(target)
+		var prev: String = Media.IMAGES[info.edition].name if info.has("edition") else "Pusty"
+		_add("Dysk   /   "+host.target_label(target),Hardware.label_of(host._slots[target].comp),"target")
+		_add("Zawartość dysku",prev,"target")
+		_field("host",installer)
+		_field("admin",installer)
+		_add("Partycjonowanie automatyczne","GPT   •   EFI   •   "+("ext4" if image.unix else "NTFS"),"")
+		_add("Zainstaluj na wybranym dysku","Dalej","install")
+	else:
+		heading = navigation()[page]
+		status = net if net!="" else "Offline"
+		match heading:
+			"Internet i USB": _internet()
+			"Sieć": _network()
+			"Administracja":
+				_field("host",config)
+				_field("admin",config)
+				_toggle("Zapora sieciowa","firewall")
+				_toggle("Zdalny dostęp   /   "+("SSH" if image.unix else "RDP"),"remote")
+				_toggle("Automatyczne aktualizacje","updates")
+				_add("Zasilanie","Uruchom ponownie","reboot")
+			"Role serwera":
+				for key in ROLES:
+					_toggle(ROLES[key],key)
+				_add("Dostęp z sieci",service_state(),"")
+			"Dziennik":
+				for entry in disk.journal.slice(0,6):
+					_add(entry,"","")
+	row = clampi(row,0,maxi(0,rows.size()-1))
+
+func _internet() -> void:
+	for id in Media.IMAGES:
+		var spec: Dictionary = Media.IMAGES[id]
+		_add(spec.name+"   ·   "+spec.size,"Nagraj na USB" if id in disk.downloads else "Pobierz ISO",id)
+	var sticks := Media.sticks(host)
+	if port not in sticks:
+		port = sticks.front() if sticks else ""
+	var label := "Podłącz pendrive"
+	if port!="":
+		var iso: String = host.medium(port).get("iso","")
+		label = Media.IMAGES[iso].name if iso in Media.IMAGES else "Pusty   •   64 GB"
+	_add("Pendrive   /   "+(host.target_label(port) if port!="" else "USB-A"),label,"port")
+	_toggle("Wi-Fi   /   Office","wifi")
+
+func _network() -> void:
+	_add("Konfiguracja IPv4","DHCP" if draft.dhcp else "Ręczna","dhcp")
+	if draft.dhcp:
+		_add("Adres IPv4",address() if config.dhcp else "Oczekiwanie na zastosowanie","")
+		_add("Brama  /  DNS","192.168.10.1" if net!="" else "—","")
+		_add("Zdalny dostęp",service_state(true),"")
+	else:
+		for key in ["ip","prefix","gateway","dns"]:
+			_field(key,draft)
+	_add("Ustawienia karty","Zastosuj","apply")
+
+func service_state(remote := false) -> String:
+	if remote and not config.remote:
+		return "Wyłączony"
+	if not remote and not ROLES.keys().any(func(k):return config[k]):
+		return "Brak aktywnych ról"
+	if net=="" and host.get_meta("links",{}).is_empty():
+		return "Brak połączenia"
+	if config.firewall:
+		return "Blokada zapory przychodzącej"
+	return "Dostępne w sieci lokalnej"
+
+func hint() -> String:
+	if job:
+		return "Trwa operacja. Pozostaw zasilanie i nośniki podłączone."
+	if confirm:
+		return "↑ ↓    Wybierz opcję    •    Enter    Zatwierdź"
+	if terminal():
+		return "help    Lista poleceń    •    Enter    Wykonaj    •    Tab    Zmień widok"
+	if editing!="":
+		return message if message!="" else "Wpisz wartość   •   Enter zatwierdza   •   Tab anuluje"
+	if message!="":
+		return message
+	if mode=="error":
+		return "Enter   /   Restart"
+	if heading=="Internet i USB":
+		return "Obrazy systemów   /   iso.itops.local   •   Kliknij wiersz pendrive’a, aby zmienić port."
+	if heading=="Sieć":
+		return "Sieć biura   192.168.10.0/24    •    Brama i DNS   192.168.10.1"
+	if mode=="install":
+		return "Kliknij dysk, aby go zmienić. Wpisz nazwę komputera i administratora."
+	return "↑ ↓   Wybierz     •     Enter   Zmień     •     Tab   Następny widok"
+
+func key(event: InputEventKey) -> void:
+	if terminal() and event.keycode!=KEY_TAB:
+		if event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
+			history.append(prompt()+command)
+			_execute(command)
+			command = ""
+		elif event.keycode==KEY_BACKSPACE:
+			command = command.left(-1)
+		elif event.unicode>=32 and event.unicode<127:
+			command = (command+String.chr(event.unicode)).left(48)
+		return
+	if editing!="":
+		if event.keycode==KEY_TAB:
+			editing = ""
+			message = ""
+		elif event.keycode in [KEY_ENTER,KEY_KP_ENTER]:
+			_save_field()
+		elif event.keycode==KEY_BACKSPACE:
+			buffer = "" if replace else buffer.left(-1)
+			replace = false
+		elif event.unicode>=32 and event.unicode<127:
+			buffer = (("" if replace else buffer)+String.chr(event.unicode)).left(20)
+			replace = false
+		refresh()
+	elif event.keycode==KEY_TAB and not event.echo:
+		change_page(page+(-1 if event.shift_pressed else 1))
+	elif rows:
+		if event.keycode in [KEY_UP,KEY_DOWN]:
+			row = posmod(row+(-1 if event.keycode==KEY_UP else 1),rows.size())
+		elif event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
+			activate(row)
+
+func _save_field() -> void:
+	if editing in ["host","admin"] and not Media.valid_name(buffer):
+		message = "Użyj od 1 do 20 liter A–Z, cyfr lub łączników."
+		return
+	if mode=="install":
+		installer[editing] = buffer
+	elif page==3:
+		draft[editing] = buffer
+	else:
+		config[editing] = buffer
+		Media.log_event(disk,"Zmieniono • "+NAMES[editing])
+	editing = ""
+	message = ""
+
+func activate(index: int) -> void:
+	if index<0 or index>=rows.size():
+		return
+	if editing!="":
+		_save_field()
+		refresh()
+		return
+	row = index
+	message = ""
+	var action: String = rows[row][2]
+	if action in NAMES:
+		editing = action
+		buffer = rows[row][1]
+		replace = true
+	elif action in Media.IMAGES:
+		if action not in disk.downloads:
+			if Media.uplink(host,config)=="":
+				message = "Brak Internetu. Podłącz router lub kartę Wi-Fi i włącz sieć Office."
+			else:
+				_start({"kind":"download","iso":action,"duration":4.0})
+		elif port not in Media.sticks(host):
+			message = "Podłącz pendrive do wolnego portu USB-A."
+		else:
+			confirm = {"kind":"burn","iso":action,"duration":3.0,"slot":port,"media":host.medium(port)}
+			row = 0
+	elif action=="target":
+		var ids := Media.disks(host)
+		target = ids[(ids.find(target)+1)%ids.size()]
+	elif action=="port":
+		var sticks := Media.sticks(host)
+		if sticks:
+			port = sticks[(sticks.find(port)+1)%sticks.size()]
+	elif action=="install":
+		confirm = {"kind":"install","iso":boot.iso,"duration":8.0,"slot":target,"media":host.medium(target)}
+		row = 0
+	elif action=="confirm":
+		_start(confirm)
+		confirm = {}
+	elif action=="cancel":
+		job = {}
+		confirm = {}
+		message = "Anulowano. Dane pozostały bez zmian."
+	elif action=="reboot":
+		host.finish_bios(true)
+		return
+	elif action=="dhcp":
+		draft.dhcp = not draft.dhcp
+	elif action=="apply":
+		message = Media.network_error(draft)
+		if message=="":
+			config.merge(draft,true)
+			if config.dhcp:
+				config.dhcp_service = false
+				draft.dhcp_service = false
+			Media.log_event(disk,"Zastosowano konfigurację IPv4")
+			message = "Zapisano ustawienia sieci."
+	elif action=="dhcp_service" and config.dhcp:
+		message = "Najpierw ustaw stały adres IPv4 w zakładce Sieć."
+	elif action!="" and action in config:
+		config[action] = not config[action]
+		Media.log_event(disk,rows[row][0]+"   /   "+("Wł." if config[action] else "Wył."))
+	refresh()
+
+func _start(data: Dictionary) -> void:
+	job = data
+	job.elapsed = 0.0
+	row = 0
+
+func tick(delta: float) -> bool:
+	if mode=="error":
+		return false
+	if mode=="install" and not _source_ok():
+		refresh()
+		return true
+	if not job:
+		var state := str(Media.sticks(host))+Media.uplink(host,config) if mode=="system" else str(Media.disks(host))
+		if last_state==state:
+			return false
+		last_state = state
+		refresh()
+		return true
+	if job.kind=="download" and Media.uplink(host,config)=="":
+		message = "Utracono połączenie. Pobierz obraz ponownie."
+	elif job.kind=="burn" and not _stick_present(job.slot,job.media):
+		message = "Odłączono pendrive. Zapis przerwany."
+	elif job.kind=="install" and (job.slot not in Media.disks(host) or not is_same(host.medium(job.slot),job.media)):
+		message = "Odłączono dysk. Instalacja przerwana."
+	else:
+		job.elapsed += delta
+		if job.elapsed<job.duration:
+			return true
+		if job.kind=="download":
+			disk.downloads.append(job.iso)
+			message = "Pobrano "+Media.IMAGES[job.iso].name+". Wybierz Nagraj na USB."
+		elif job.kind=="burn":
+			job.media.iso = job.iso
+			message = "Pendrive gotowy. Podłącz go do celu i w BIOS-ie wybierz rozruch USB."
+		else:
+			Media.format_disk(job.media,job.iso,installer.host,installer.admin)
+			host.bios_settings.boot = job.slot
+			job = {}
+			host.finish_bios(true)
+			return false
+		Media.log_event(disk,message)
+	job = {}
+	refresh()
+	return true

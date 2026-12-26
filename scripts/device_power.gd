@@ -75,6 +75,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 		device.set_meta("powered",false)
 		device.set_meta("feeds",{})
 		device.set_meta("links",{})
+		device.set_meta("internet",false)
 		device.set_meta("poe_ports",{})
 		if live(device):
 			queue.append(device)
@@ -94,6 +95,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 			if not live(unit):
 				unit.set_meta("running",false)
 			unit.sync_power()
+	var peers := {}
 	for ends in ethernet:
 		if _lan_ready(ends[0].unit) and _lan_ready(ends[1].unit):
 			for i in 2:
@@ -101,8 +103,33 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 					ends[i].unit.get_meta("poe_ports")[ends[i].id] = true
 			for p in ends:
 				p.unit.get_meta("links")[p.id] = true
+			for i in 2:
+				var unit: Node = ends[i].unit
+				if not peers.has(unit):
+					peers[unit] = []
+				peers[unit].append(ends[1-i].unit)
+	_internet(peers)
 	for device in devices:
 		_update_lights(device)
+
+# In-game routers provide the simulated ISP. Endpoints never forward traffic.
+static func _internet(peers: Dictionary) -> void:
+	var models := preload("res://scripts/hardware.gd").NETWORK
+	var queue := []
+	for unit in peers:
+		var model: String = unit.get_meta("network_id","")
+		if models.get(model,{}).get("kind")=="router":
+			unit.set_meta("internet",true)
+			queue.append(unit)
+	while queue:
+		var source: Node = queue.pop_back()
+		for neighbor in peers[source]:
+			if neighbor.get_meta("internet",false):
+				continue
+			neighbor.set_meta("internet",true)
+			var model: String = neighbor.get_meta("network_id","")
+			if models.get(model,{}).get("kind") in ["switch","firewall"]:
+				queue.append(neighbor)
 
 static func _propagate(queue: Array[Node], outputs: Dictionary) -> void:
 	while not queue.is_empty():

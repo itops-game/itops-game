@@ -1,0 +1,113 @@
+extends RefCounted
+## Simulated disk contents. Each dictionary travels with one physical item.
+const Post := preload("res://scripts/post_codes.gd")
+const Hardware := Post.Hardware
+const IMAGES := {
+	"fen":{"name":"Fenora 11 Pro","size":"5,8 GB","server":false,"unix":false},
+	"luna":{"name":"Lunaris 24 LTS","size":"3,9 GB","server":false,"unix":true},
+	"fen_srv":{"name":"Fenora Server 25","size":"6,3 GB","server":true,"unix":false},
+	"luna_srv":{"name":"Lunaris Server LTS","size":"1,8 GB","server":true,"unix":true}
+}
+
+static func format_disk(disk: Dictionary, edition: String, hostname: String, admin: String) -> void:
+	disk.clear()
+	disk.edition = edition
+	disk.downloads = []
+	disk.note = ""
+	disk.config = {
+		"host":hostname,"admin":admin,"dhcp":true,"ip":"192.168.10.20","prefix":"24",
+		"gateway":"192.168.10.1","dns":"192.168.10.1","wifi":true,
+		"firewall":true,"remote":false,"updates":true,"files":false,
+		"web":false,"directory":false,"dns_service":false,"dhcp_service":false
+	}
+	disk.journal = ["Zainstalowano "+IMAGES[edition].name]
+
+static func disks(unit: Node) -> Array:
+	return unit._slots.keys().filter(func(id):return Post.is_disk(unit,id))
+
+static func sticks(unit: Node) -> Array:
+	return unit._slots.keys().filter(func(id):return unit._slots[id].comp=="flash")
+
+static func boot_usb(unit: Node) -> String:
+	for slot in sticks(unit):
+		if unit.medium(slot).get("iso","") in IMAGES:
+			return slot
+	return ""
+
+static func usb_label(unit: Node) -> String:
+	var slot := boot_usb(unit)
+	if slot!="":
+		return IMAGES[unit.medium(slot).iso].name
+	return "Brak pendrive’a" if sticks(unit).is_empty() else "Brak obrazu ISO"
+
+static func auto_disk(unit: Node) -> String:
+	var ids := disks(unit)
+	for id in ids:
+		if unit.medium(id).get("edition","") in IMAGES:
+			return id
+	return ids.front() if ids else ""
+
+static func boot(unit: Node) -> Dictionary:
+	var slot: String = unit.bios_settings.get("boot","")
+	if slot=="usb":
+		var port := boot_usb(unit)
+		if port=="":
+			return {"mode":"error","message":usb_label(unit)}
+		var stick: Dictionary = unit.medium(port)
+		return {"mode":"install","slot":port,"stick":stick,"iso":stick.iso}
+	var ids := disks(unit)
+	if slot=="" or slot not in ids:
+		slot = auto_disk(unit)
+	if slot in ids and unit.medium(slot).get("edition","") in IMAGES:
+		return {"mode":"system","slot":slot,"disk":unit.medium(slot)}
+	return {"mode":"error","message":"Nie znaleziono systemu operacyjnego"}
+
+static func valid_name(value: String) -> bool:
+	if value.is_empty() or value.length()>20 or value.begins_with("-") or value.ends_with("-"):
+		return false
+	for c in value.to_lower():
+		if c not in "abcdefghijklmnopqrstuvwxyz0123456789-":
+			return false
+	return true
+
+static func ipv4(raw: String) -> int:
+	if not raw.is_valid_ip_address() or raw.count(".")!=3 or raw.contains(":"):
+		return -1
+	var value := 0
+	for part in raw.split("."):
+		value = (value<<8)+int(part)
+	return value
+
+static func network_error(config: Dictionary) -> String:
+	if config.dhcp:
+		return ""
+	var prefix := int(config.prefix)
+	if str(prefix)!=config.prefix or prefix<1 or prefix>30:
+		return "Prefiks musi być liczbą od 1 do 30."
+	var mask := (1<<(32-prefix))-1
+	for key in ["ip","gateway","dns"]:
+		var address := ipv4(config[key])
+		if address<=0 or (address>>24) in [0,127] or (address>>24)>=224:
+			return "Nieprawidłowy adres IPv4 • "+key.to_upper()
+		if key!="dns" and (address & mask) in [0,mask]:
+			return "Adres sieci lub rozgłoszeniowy • "+key.to_upper()
+	var ip := ipv4(config.ip)
+	var gateway := ipv4(config.gateway)
+	if ip==gateway or (ip & ~mask)!=(gateway & ~mask):
+		return "Brama musi mieć inny adres w tej samej podsieci."
+	return ""
+
+static func uplink(unit: Node, config: Dictionary) -> String:
+	if not config.dhcp and (config.gateway!="192.168.10.1" or not config.ip.begins_with("192.168.10.")):
+		return ""
+	if unit.get_meta("internet",false):
+		return "Ethernet"
+	if config.wifi:
+		for slot in unit._slots.values():
+			if slot.comp in ["wifi_pcie","wifi_usb"] and not slot.get("faulty",false):
+				return "Wi-Fi • Office"
+	return ""
+
+static func log_event(disk: Dictionary, message: String) -> void:
+	disk.journal.push_front(message)
+	disk.journal.resize(mini(12,disk.journal.size()))

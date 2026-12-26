@@ -126,6 +126,7 @@ func remove_item(_actor: Node) -> void:
 		return
 	if tower and g.held_device=="":
 		g.held_device = tower.take_out("usb2")
+		g.held_media = tower.ejected_media
 		g._update_held()
 	elif device.visible and g.held_device == "":
 		g.held_device = device_type

@@ -2,6 +2,7 @@ extends SubViewport
 ## One firmware video signal per host, shared by every attached display.
 const Post := preload("res://scripts/post_codes.gd")
 const Hardware := Post.Hardware
+const Media := preload("res://scripts/os_media.gd")
 const KEYS := {"Deltor":KEY_F2, "Havron":KEY_F10, "Velqiron":KEY_DELETE, "Orvexa":KEY_F1}
 const DEFAULTS := {"delay":8, "boot":"", "fans":1, "restore":false, "lan":true, "logo":true}
 const FAN_NAMES := ["Cichy","Standardowy","Wydajny"]
@@ -40,9 +41,9 @@ func _ready() -> void:
 	for id in unit._slots:
 		if Post.is_disk(unit,id):
 			drives[id] = Hardware.label_of(unit._slots[id].comp)
-	if not drives.has(draft.boot):
+	if draft.boot!="usb" and not drives.has(draft.boot):
 		draft.boot = ""
-	options = {"boot":[""]+drives.keys(), "delay":[4,8,12,20], "fans":[0,1,2], "restore":[false,true], "lan":[true,false], "logo":[true,false]}
+	options = {"boot":[""]+drives.keys()+["usb"], "delay":[4,8,12,20], "fans":[0,1,2], "restore":[false,true], "lan":[true,false], "logo":[true,false]}
 	tabs = ["System","CPU i RAM","Dyski","PCIe","Zarządzanie" if server else "Urządzenia","Rozruch","Wyjście"]
 	if server:
 		tabs.insert(6,"Dziennik")
@@ -70,6 +71,8 @@ func enter() -> void:
 	refresh()
 
 func disk_label(id: String) -> String:
+	if id=="usb":
+		return "USB  •  Pendrive"
 	if id=="nvme":
 		return "M.2  •  NVMe"
 	if id=="sata":
@@ -79,7 +82,9 @@ func disk_label(id: String) -> String:
 	return "PCIe  •  M.2  %d" % (unit.M2_SLOTS.find(id)+1)
 
 func boot_disk() -> String:
-	var id: String = draft.boot if draft.boot!="" else drives.keys()[0]
+	var id: String = draft.boot if draft.boot!="" else Media.auto_disk(unit)
+	if id=="usb":
+		return "USB   /   "+Media.usb_label(unit)
 	return disk_label(id)+"   /   "+drives[id]
 
 func ram() -> String:
@@ -121,7 +126,7 @@ func refresh() -> void:
 			_add("Pamięć operacyjna",ram()+"   /   %d DIMM" % _installed("ram").size())
 			var cards := _installed("gpu")
 			_add("Karty graficzne","Grafika wbudowana" if cards.is_empty() else "%d × GPU   /   %d GB VRAM" % [cards.size(),unit.installed_total("gb","gpu")])
-			_add("Dyski","%d   /   %s" % [drives.size(), disk_label(drives.keys()[0]) if draft.boot=="" else disk_label(draft.boot)])
+			_add("Dyski","%d   /   %s" % [drives.size(), disk_label(Media.auto_disk(unit)) if draft.boot=="" else disk_label(draft.boot)])
 			if server:
 				_add("Zasilacze","%d PSU   /   %d zasilane" % [_installed("psu").size(),unit.get_meta("feeds",{}).size()])
 			else:
@@ -158,7 +163,7 @@ func refresh() -> void:
 				_add("Wentylatory obudowy",str(_installed("fan").size()))
 				_add("Łącza aktywne",str(unit.get_meta("links",{}).size()))
 		"Rozruch":
-			_add("Pierwszy dysk","Automatycznie" if draft.boot=="" else disk_label(draft.boot),"boot")
+			_add("Pierwszy nośnik","Automatycznie" if draft.boot=="" else disk_label(draft.boot),"boot")
 			_add("Ekran startowy","Logo producenta" if draft.logo else "Informacje POST","logo")
 			_add("Czas na wejście do BIOS","%d s" % draft.delay,"delay")
 			_add("Wybrany nośnik",boot_disk())

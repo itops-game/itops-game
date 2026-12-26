@@ -1,0 +1,196 @@
+extends "res://tests/post_test.gd"
+## godot --headless --script res://tests/os_test.gd
+const Media := preload("res://scripts/os_media.gd")
+
+func press_row(app, index: int):
+	app.row = index
+	app.key(key_event(KEY_ENTER))
+
+func choose_usb(machine):
+	var bios = machine.bios
+	bios.enter()
+	for i in 5:
+		bios.handle(KEY_RIGHT)
+	bios.handle(KEY_MINUS)
+	check(bios.draft.boot=="usb" and bios.boot_disk().contains("USB"),"USB is selectable in Boot")
+	bios.handle(KEY_F10)
+	bios.handle(KEY_ENTER)
+	await wait_phase(machine,machine.Phase.READY)
+	check(machine.bios_settings.boot=="usb","Persist boot order on reboot")
+	machine.finish_bios(false)
+
+func test_settings(app):
+	app.change_page(4)
+	press_row(app,0)
+	for c in "node-02":
+		var key := key_event(KEY_N)
+		key.unicode = c.unicode_at(0)
+		app.key(key)
+	app.key(key_event(KEY_ENTER))
+	check(app.config.host=="node-02","Edit and commit the hostname")
+	press_row(app,3)
+	check(app.config.remote,"Remote administration")
+	app.change_page(5)
+	press_row(app,4)
+	check(not app.config.dhcp_service,"DHCP server requires a static address")
+	app.change_page(3)
+	press_row(app,0)
+	app.draft.ip = "192.168.10.999"
+	press_row(app,5)
+	check(app.config.dhcp and app.message!="","Invalid IPv4 rejected")
+	app.draft.ip = "192.168.10.42"
+	app.draft.gateway = "192.168.20.1"
+	press_row(app,5)
+	check(app.config.dhcp,"Reject a gateway outside the subnet")
+	app.draft.gateway = "192.168.10.1"
+	press_row(app,5)
+	app.change_page(5)
+	press_row(app,4)
+	check(app.config.dhcp_service and app.config.ip=="192.168.10.42","Apply IPv4 and activate DHCP server")
+
+func run():
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	current_scene = game
+	player = game.player
+	field = game.field
+	player.input_locked = true
+	await physics_frame
+	await physics_frame
+	var rack = game._racks[0]
+	for model in ["kvm","kvm16","kvm32"]:
+		for slot in range(36,42):
+			check(not rack.fits(model,slot) and rack.install_device(model,slot)==null,"Keep LCD below roof "+model)
+		check(rack.fits(model,35),"Highest safe position "+model)
+	var ups = rack.install_device("ups_core",12)
+	var kvm = rack.install_device("kvm",20)
+	var server = rack.install_device("server",22)
+	server.fit_stock_build()
+	var pc = get_nodes_in_group("kvm_hosts")[0]
+	var monitor = pc.get_parent().get_children().filter(func(n):return n.is_in_group("desk_slots") and n.device_type=="monitor")[0]
+	var wall = game.SocketScript.new()
+	wall.device_type = "power_socket"
+	game.add_child(wall)
+	wall.global_position = pc.global_position+Vector3(0,0.2,-1)
+	pair("cord_pc",jack(wall,"230 V"),jack(pc,"C14"))
+	pair("cord_pc",jack(wall,"230 V",1),jack(monitor,"C14"))
+	pair("hdmi",jack(pc,"HDMI OUT"),jack(monitor,"HDMI IN"))
+	pair("cord_rack",jack(ups,"C13"),jack(server,"C14"))
+	pair("cord_rack",jack(ups,"C13",1),jack(kvm,"C14"))
+	pair("vga",jack(server,"VGA OUT"),jack(kvm,"VGA IN"))
+	pair("usb_ab",jack(server,"USB-A"),jack(kvm,"USB-B"))
+	server.press_power()
+	pc.press_power()
+	await wait_phase(server,server.Phase.READY)
+	pc.finish_bios(false)
+	server.finish_bios(false)
+	check(server.desktop.system.mode=="error" and not server.desktop.editor.visible,"POST passes but an empty disk cannot run an OS")
+	var app = pc.desktop.system
+	pc.desktop.send(key_event(KEY_TAB),false,true,false)
+	pc.desktop.send(key_event(KEY_TAB),false,true,false)
+	check(app.heading=="Internet i USB" and app.net!="","Office technician workstation with network")
+	press_row(app,5)
+	press_row(app,3)
+	check(not app.job and not app.disk.downloads,"Offline download blocked")
+	press_row(app,5)
+	press_row(app,3)
+	var wifi: String = pc.take_out("nic")
+	app.tick(5)
+	check(not app.disk.downloads and not app.job,"Interrupted download")
+	pc.install_into("nic",wifi)
+	press_row(app,3)
+	app.tick(5)
+	check(app.disk.downloads==["luna_srv"],"Download only the selected edition")
+	game.held_device = "flash"
+	check(field.attach(jack(pc,"USB-A",3))=="","Insert stick in front USB")
+	app.tick(1)
+	check(not Media.boot_usb(pc),"A downloaded ISO alone is not bootable")
+	press_row(app,3)
+	press_row(app,1)
+	field.unplug(jack(pc,"USB-A",3))
+	app.tick(5)
+	check(game.held_media.is_empty(),"Unplugging cancels the write")
+	field.attach(jack(pc,"USB-A",3))
+	app.refresh()
+	press_row(app,3)
+	press_row(app,0)
+	check(not Media.boot_usb(pc),"Cancel confirmation")
+	press_row(app,3)
+	press_row(app,1)
+	app.tick(5)
+	check(Media.boot_usb(pc)=="usb3","Burn selected ISO")
+	check(field.unplug(jack(pc,"USB-A",3))=="" and game.held_media.iso=="luna_srv","ISO travels with pendrive")
+	check(field.attach(jack(server,"USB-A"))!="","KVM USB already occupies the first socket")
+	check(field.context(server._parts.usb1,true)!="" and field.active,"Open server USB view with flash in hand")
+	check(field.view.ports[field.view.selected].slot=="usb1","Skip the occupied KVM USB socket")
+	field.view.handle(key_event(KEY_E))
+	check(server._slots.usb1.comp=="flash" and not field.active,"Plug flash in server")
+	check(Media.boot(server).mode=="error","USB requires firmware boot selection")
+	server.desktop.send(key_event(KEY_ENTER),false,true,true)
+	await wait_phase(server,server.Phase.READY)
+	await choose_usb(server)
+	app = server.desktop.system
+	check(app.mode=="install","USB boots installer")
+	press_row(app,0)
+	press_row(app,5)
+	press_row(app,1)
+	app.tick(2)
+	field.unplug(jack(server,"USB-A",1))
+	app.tick(9)
+	check(app.mode=="error" and server.medium("bay0").is_empty(),"Interrupted setup never commits a partial OS")
+	field.attach(jack(server,"USB-A",1))
+	server.finish_bios(true)
+	await wait_phase(server,server.Phase.READY)
+	server.finish_bios(false)
+	app = server.desktop.system
+	press_row(app,0)
+	check(app.target=="bay0","Selectable target disk")
+	press_row(app,5)
+	press_row(app,1)
+	app.tick(10)
+	check(server.bios_settings.boot=="bay0" and server.medium("nvme").is_empty(),"Boot installed disk only")
+	field.unplug(jack(server,"USB-A",1))
+	await wait_phase(server,server.Phase.READY)
+	server.finish_bios(false)
+	app = server.desktop.system
+	check(app.mode=="system" and app.disk.edition=="luna_srv","Boot installed server without USB")
+	test_settings(app)
+	app.change_page(6)
+	app.command = "ip addr"
+	app.key(key_event(KEY_ENTER))
+	check(app.history.back().contains("192.168.10.42/24"),"Terminal shows configured adapter")
+	var router = rack.install_device("router",25)
+	var switch = rack.install_device("switch",27)
+	pair("cord_rack",jack(ups,"C13",2),jack(router,"C14"))
+	pair("cord_rack",jack(ups,"C13",3),jack(switch,"C14"))
+	pair("patch6a",jack(server,"RJ45"),jack(switch,"RJ45"))
+	check(Media.uplink(server,app.config)=="","Switch without upstream cannot fetch ISO")
+	pair("patch6a",jack(router,"RJ45"),jack(switch,"RJ45",1))
+	check(Media.uplink(server,app.config)=="Ethernet","Ethernet via a powered switch and router")
+	field.unplug(jack(router,"C14"))
+	check(Media.uplink(server,app.config)=="","Unpowered router cuts access")
+	server.press_power()
+	pc.press_power()
+	var drive: String = server.take_out("bay0")
+	var data: Dictionary = server.ejected_media
+	check(server.install_into("bay0",drive) and Media.boot(server).mode=="error","Identical replacement drive is blank")
+	server.take_out("bay0")
+	check(server.install_into("bay0",drive,data) and Media.boot(server).disk.config.host=="node-02","Settings follow original disk")
+	var tower = rack.DeviceFactory.make("pc_dt4")
+	check(Media.boot(tower).mode=="error","Warehouse computers have no system")
+	for id in Media.IMAGES:
+		Media.format_disk(tower.medium("nvme"),id,"pc-test","admin")
+		tower.startup = Media.boot(tower)
+		var client = preload("res://scripts/os_session.gd").new(tower)
+		check(client.navigation().has("Role serwera")==Media.IMAGES[id].server,"Roles depend on edition "+id)
+	game.add_child(tower)
+	var keyboard = pc.station_keys
+	var old_pos: Vector3 = pc.global_position
+	var yaw: float = pc.get_parent().global_rotation.y
+	pc.hide()
+	tower.drop_loose_server(old_pos-Vector3.UP*0.208,yaw)
+	check(tower.station_keys==keyboard and keyboard.keyboard_host==tower and keyboard.cable.visible,"Keyboard attached to replacement at vacated desk")
+	check(tower.is_in_group("kvm_hosts"),"Warehouse PC selectable from KVM")
+	await create_timer(0.5).timeout
+	print("OS and media failures = ",failures)
+	quit(failures)

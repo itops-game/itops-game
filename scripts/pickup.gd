@@ -133,6 +133,7 @@ func interact(_actor: Node) -> void:
 		g._message("Najpierw odłóż trzymane urządzenie (Q)")
 		return
 	g.held_device = device_type
+	g.held_media = get_meta("medium",{})
 	g._update_held()
 	g._message("Podniesiono: %s" % _label)
 	print("[ITOps] pickup: ", device_type)

@@ -445,7 +445,14 @@ func _type_label(t: String) -> String:
 func has_rails(slot: int) -> bool:
 	return rail_slots.has(slot)
 
+# The extended LCD pivots 35 mm above the base and spans 258 mm.
+# Other equipment behind the extended lid can still occupy the space above it.
+func last_kvm_u() -> int:
+	return units - ceili((0.035 + 0.258 + 0.002) / SLOT_H) + 1
+
 func fits(type: String, slot: int) -> bool:
+	if Hardware.is_kvm(type) and slot + 1 > last_kvm_u():
+		return false
 	if (type not in Hardware.CASES and type not in Hardware.NETWORK) or too_deep(type):
 		return false
 	var span := Hardware.units(type)

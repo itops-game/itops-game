@@ -46,10 +46,38 @@ func _build_lid() -> void:
 func _closed_lid_position() -> Vector3:
 	return Vector3(0, 0.002, 0)
 
+# A replacement tower may use the keyboard and mouse of a vacated desk.
+func _bind_station() -> void:
+	var nearest := 1.1
+	var receiver: Node3D
+	for dock in get_tree().get_nodes_in_group("receiver_ports"):
+		var previous: Node = dock.tower
+		if previous._loose_context and previous.visible and previous.station_keys.cable.get_meta("connected",true):
+			continue
+		var hole: Node3D = dock.get_parent().get_node("CablePassage")
+		var distance := hole.global_position.distance_to(to_global(_slots.usb0.pos))
+		if distance<nearest:
+			nearest = distance
+			receiver = dock
+	if not receiver:
+		return
+	var old: Node = receiver.tower
+	station_keys = old.station_keys
+	station_receiver = receiver
+	station_keys.keyboard_host = self
+	receiver.tower = self
+	old.station_keys = null
+	old.station_receiver = null
+	receiver.sync_receiver()
+
 func drop_loose_server(world_pos: Vector3, rot_y: float) -> void:
 	super.drop_loose_server(world_pos, rot_y)
 	rotate_object_local(Vector3.BACK, -PI / 2)
 	global_position.y = world_pos.y + 0.208
+	if not is_in_group("kvm_hosts"):
+		add_to_group("kvm_hosts")
+	if not station_receiver:
+		_bind_station()
 	if station_receiver:
 		station_receiver.global_transform = Transform3D(Basis(Vector3.UP,rot_y),global_position).translated_local(Vector3(-0.068,0.151,0.207))
 		station_receiver.show()

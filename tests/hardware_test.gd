@@ -334,7 +334,8 @@ func _network_devices() -> void:
 		loose.free()
 		var span := Hardware.units(id)
 		var slot := rack.first_free_no_rails(id)
-		_check(slot == rack.units - span and not rack.fits(id, slot + 1), "Upper bound: " + id)
+		var top := rack.units - (7 if spec.kind == "kvm" else span)
+		_check(slot == top and not rack.fits(id, slot + 1), "Upper bound: " + id)
 		_check(shallow.fits(id, 0) == (id not in ["ups", "ups_core"] and spec.kind != "kvm"), "Cabinet depth: " + id)
 		if Hardware.needs_tray(id):
 			_check(rack.install_device(id,slot)==null, "Missing shelf: "+id)

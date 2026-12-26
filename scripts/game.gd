@@ -50,7 +50,13 @@ var hud_held: Label
 var hud_msg: Label
 var hud_hint: Label
 var _msg_tween: Tween
-var held_device := ""
+var held_media := {}
+var service_media := {}
+var held_device := "":
+	set(value):
+		held_device = value
+		if value == "":
+			held_media = {}
 var _held_side_panel: Node3D
 var _held_server_node: Node3D
 var _service_bench: Node3D
@@ -1690,6 +1696,10 @@ func _add_input_devices(parent: Node3D, hole: Vector3, executive: bool, pc_id: S
 	parent.add_child(tower)
 	tower.set_meta("host_label", "PC %02d · %s" % [get_tree().get_nodes_in_group("kvm_hosts").size()+1, Hardware.PC.CASES[pc_id].label])
 	tower.add_to_group("kvm_hosts")
+	# Existing office workstations provide the first way to prepare installation media.
+	var system := "fen" if pc_id.begins_with("pc_dt") else "luna"
+	tower.install_into("nic","wifi_pcie")
+	preload("res://scripts/os_media.gd").format_disk(tower.medium("nvme"),system,"office-%02d" % get_tree().get_nodes_in_group("kvm_hosts").size(),"technik")
 	tower.set_loose_context(true)
 	tower.set_interactive(true)
 	var rear := tower.position + Vector3(0.003,0.114,-0.199)
@@ -2166,7 +2176,7 @@ func _carry_server(srv: Node3D) -> void:
 	held_device = srv.case_id
 	_update_held()
 
-func spawn_bench_part(t: String, bench: Node) -> bool:
+func spawn_bench_part(t: String, bench: Node, media := {}) -> bool:
 	if bench == null or not is_instance_valid(bench):
 		return false
 	var spot: Vector3 = bench.next_part_spot(t)
@@ -2175,6 +2185,7 @@ func spawn_bench_part(t: String, bench: Node) -> bool:
 		return false
 	var p = PickupScript.new()
 	p.device_type = t
+	p.set_meta("medium",media)
 	var large: bool = spot == bench.to_global(bench.BOARD_SPOT)
 	p.bench_area = (bench.GRID * (2 if large else 1)) - Vector2(0.012, 0.012)
 	p.position = spot
@@ -2186,7 +2197,7 @@ func spawn_bench_part(t: String, bench: Node) -> bool:
 func place_component_on_bench(bench: Node) -> bool:
 	if not Hardware.is_part(held_device):
 		return false
-	if not spawn_bench_part(held_device, bench):
+	if not spawn_bench_part(held_device, bench, held_media):
 		return false
 	var t := held_device
 	held_device = ""
@@ -2379,7 +2390,7 @@ func _service_clear_ghost_visual() -> void:
 func _service_reset_held(cancel_restore: bool) -> void:
 	if cancel_restore and service_held_type != "":
 		if service_held_from_slot != "" and is_instance_valid(service_server):
-			service_server.install_into(service_held_from_slot, service_held_type)
+			service_server.install_into(service_held_from_slot, service_held_type, service_media)
 			service_server.set_slot_screw(service_held_from_slot, service_held_from_screw)
 			if _service_original_paste:
 				service_server.apply_paste(service_held_from_slot)
@@ -2387,6 +2398,7 @@ func _service_reset_held(cancel_restore: bool) -> void:
 			service_held_pickup.visible = true
 			service_held_pickup.collision_layer = 1
 	service_held_type = ""
+	service_media = {}
 	service_held_pickup = null
 	service_held_from_slot = ""
 	service_held_from_screw = 1.0
@@ -2410,6 +2422,7 @@ func _service_pickup_ghost_from_bench(pickup: Node) -> bool:
 	_service_update_driver()
 	service_held_type = str(pickup.get("device_type"))
 	service_held_pickup = pickup
+	service_media = pickup.get_meta("medium",{})
 	service_held_from_slot = ""
 	pickup.visible = false
 	pickup.collision_layer = 0
@@ -2606,7 +2619,7 @@ func _service_place_ghost_at(slot_id: String) -> bool:
 	if server.missing_tool(slot_id):
 		_message(server.TOOL_HINT)
 		return false
-	if not server.install_into(slot_id, t):
+	if not server.install_into(slot_id, t, service_media):
 		_message(server.install_block_reason(t))
 		return false
 	if slot_id.begins_with("bay"):
@@ -2637,6 +2650,7 @@ func _service_take_out_to_ghost(slot_id: String) -> bool:
 	if t == "":
 		return false
 	service_held_type = t
+	service_media = server.ejected_media
 	service_held_pickup = null
 	service_held_from_slot = slot_id
 	_service_original_paste = had_paste
@@ -2766,7 +2780,7 @@ func _service_put_held_on_bench() -> bool:
 		_service_reset_held(false)
 		_message("Odłożono na stole: %s" % device_label(t))
 		return true
-	if not spawn_bench_part(t, _service_bench):
+	if not spawn_bench_part(t, _service_bench, service_media):
 		return false
 	_service_reset_held(false)
 	_message("Odłożono na stole: %s" % device_label(t))
@@ -3199,6 +3213,7 @@ func _drop_held() -> void:
 func _spawn_pickup(type: String, pos: Vector3) -> void:
 	var p = PickupScript.new()
 	p.device_type = type
+	p.set_meta("medium",held_media)
 	p.position = pos
 	p.rotation.y = player.global_rotation.y
 	add_child(p)
@@ -3403,7 +3418,10 @@ func _start_mount_mode(rack: Node) -> void:
 			return
 		slot = rack.first_free_no_rails(held_device)
 		if slot < 0:
-			_message("Potrzebne %dU obok siebie bez szyn" % Hardware.units(held_device))
+			if Hardware.is_kvm(held_device):
+				_message("Brak miejsca na otwarcie KVM. Zwolnij miejsce do U%d." % rack.last_kvm_u())
+			else:
+				_message("Potrzebne %dU obok siebie bez szyn" % Hardware.units(held_device))
 			return
 	mount_active = true
 	mount_removing = false
@@ -3553,6 +3571,8 @@ func _update_mount_hud() -> void:
 				lines.append({-3:"[E] Zamontuj lewe ucho",-2:"[E] Zamontuj prawe ucho",-1:"[E] Oba uchwyty założone • wybierz U"}[mount_step])
 			0:
 				lines.append("1 / 3   Wybierz wysokość montażu")
+				if Hardware.is_kvm(mount_type):
+					lines.append("Do U%d • miejsce na otwarcie ekranu" % mount_rack.last_kvm_u())
 				lines.append("Kółko myszy / W,S   ->   U%d" % u)
 				lines.append("[E] zatwierdź wysokość")
 			1:

@@ -222,6 +222,8 @@ func _check_ports(game: Node, rack: Node, slot: int) -> void:
 	if host.bios:
 		host.finish_bios(false)
 	game.field.session.sync()
+	var previous := "" if rack.units==42 else "a"
+	check(host.desktop.editor.text==previous,"Note persists on the host disk across restarts")
 	var start: Vector2 = host.desktop.pointer.position
 	var motion := InputEventMouseMotion.new()
 	motion.relative = Vector2(30,20)
@@ -232,7 +234,7 @@ func _check_ports(game: Node, rack: Node, slot: int) -> void:
 	key.keycode = KEY_A
 	key.unicode = 97
 	game.field.session.handle(key)
-	check(host.desktop.editor.text=="a","KVM types on selected host")
+	check(host.desktop.editor.text==previous+"a","KVM types on selected host")
 	key.keycode = KEY_ESCAPE
 	game.field.session.handle(key)
 	player.input_locked = true

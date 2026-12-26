@@ -44,6 +44,7 @@ var _working_reel := ""
 var _crimp_step := 0
 var _tags: Array[Label3D] = []
 var _stored_servers := {}
+var _media_stack := {}
 var length := 4.4
 var _item_root: Node3D
 var _item_nodes: Array[Node3D] = []
@@ -453,6 +454,7 @@ func interact(_actor: Node) -> void:
 			return
 		items[free_idx] = t
 		counts[free_idx] += 1
+		_media_stack[Vector2i(free_idx,counts[free_idx])] = g.held_media
 		if Hardware.is_unit(t) and is_instance_valid(g._held_server_node):
 			_stored_servers[free_idx] = g._held_server_node
 			g._held_server_node = null
@@ -481,6 +483,9 @@ func interact(_actor: Node) -> void:
 			g._held_server_node.scale = Vector3.ONE
 			g._carry_server(g._held_server_node)
 	g.held_device = type
+	var key := Vector2i(idx,counts[idx]+1)
+	g.held_media = _media_stack.get(key,{})
+	_media_stack.erase(key)
 	g._update_held()
 	g._message("Wziąłeś z magazynu: %s" % _label(type))
 	_refresh_cell(idx)

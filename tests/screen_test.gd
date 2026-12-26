@@ -44,6 +44,7 @@ func run():
 	var kvm = rack.install_device("kvm",20)
 	var server = rack.install_device("server",22)
 	server.fit_stock_build()
+	preload("res://scripts/os_media.gd").format_disk(server.medium("nvme"),"luna_srv","rack-01","admin")
 	var ports = kvm.get_node("Chassis/Ports")
 	var tray = ports.tray
 	pair("cord_rack",jack(ups,"C13"),jack(server,"C14"))

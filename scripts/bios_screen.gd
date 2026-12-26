@@ -11,7 +11,7 @@ const PALETTES := {
 const HELP := [
 	"Dane odczytane podczas ostatniego testu POST.",
 	"Lista obsadzonych gniazd procesorów i modułów DIMM.",
-	"Dyski wykryte przez UEFI. Pierwszy dysk wybierzesz w zakładce Rozruch.",
+	"Dyski wykryte przez UEFI. Wybierz dysk lub USB w zakładce Rozruch.",
 	"Widoczne są tylko zamontowane karty rozszerzeń.",
 	"Nowe ustawienia zostaną zastosowane po zapisaniu i restarcie.",
 	"Po wyjęciu wybranego dysku UEFI użyje pierwszego dostępnego nośnika.",
