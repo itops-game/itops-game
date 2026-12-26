@@ -4,6 +4,7 @@ const Shell := preload("res://scripts/desktop_shell.gd")
 var shell: Shell
 var keyboard_ready := false
 var editor_drag := false
+var note := {}
 var editor := TextEdit.new()
 var background := Control.new()
 var pointer := Polygon2D.new()
@@ -43,9 +44,9 @@ func _ready() -> void:
 		editor.add_theme_stylebox_override(key,StyleBoxEmpty.new())
 	style_editor(system.config.get("dark",server or unix))
 	if system.mode=="system":
-		editor.text = system.disk.note
-		var disk := system.disk
-		editor.text_changed.connect(func():disk.note = editor.text)
+		var docs := Session.Files.named(system.disk.root,"Dokumenty")
+		set_note(Session.Files.named(docs,"Notatki.txt"))
+		editor.text_changed.connect(_save_note)
 	add_child(editor)
 	if system.mode=="system":
 		shell = Shell.new()
@@ -65,6 +66,24 @@ func _ready() -> void:
 	pointer.position = Vector2(561,329)
 	pointer.hide()
 	add_child(pointer)
+
+func set_note(file: Dictionary) -> void:
+	note = file
+	editor.text = note.get("text","")
+	editor.clear_undo_history()
+
+func _save_note() -> void:
+	if not note and editor.text!="":
+		var docs := Session.Files.named(system.disk.root,"Dokumenty")
+		if docs.get("kind")!="folder":
+			docs = system.disk.root
+		var file := Session.Files.text_file(Session.Files.unique(docs,"Notatki.txt"))
+		if Session.Files.put(host,docs,file)!="":
+			return
+		note = file
+		shell.files_changed()
+	if note and Session.Files.locate(host,note):
+		note.text = editor.text
 
 func style_editor(dark: bool) -> void:
 	editor.add_theme_color_override("font_color",Color("d8e9f8") if dark else Color("193452"))
@@ -133,6 +152,13 @@ func _row_rect(i: int) -> Rect2:
 	return Rect2(308,166+(offset+i)*62,918,55)
 
 func _mouse(event: InputEventMouseButton) -> void:
+	if shell and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		var target := shell._pointed(pointer.position)
+		if not shell.menu and target.begins_with("window"):
+			var window: Control = shell.windows[target.to_int()]
+			if window.has_method("scroll"):
+				window.scroll(-2 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 2)
+				return
 	if event.button_index==MOUSE_BUTTON_RIGHT and shell:
 		if event.pressed:
 			shell.right_click(pointer.position)

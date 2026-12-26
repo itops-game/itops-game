@@ -1,0 +1,362 @@
+extends "res://scripts/desktop_window.gd"
+## Explorer and the read-only ISO picker both browse the actual mounted media.
+const Files := Session.Files
+const TOOLS := ["Nowy folder","Nowy TXT","Kopiuj","Wytnij","Wklej","Zmień nazwę","Usuń"]
+var directory := {}
+var selected := {}
+var offset := 0
+var prompt := ""
+var buffer := ""
+var replace := false
+var popup := Rect2()
+var last_hit := 0
+var picking := false
+var notice := ""
+
+func setup(manager: Control,index: int,client: Session) -> void:
+	super.setup(manager,index,client)
+	directory = session.disk.root
+
+func places() -> Array:
+	var result := [{"name":"Ten komputer" if not unix else "Komputer","item":{},"icon":"Sprzęt"},
+		{"name":"Dysk systemowy","item":session.disk.root,"icon":"Pliki"}]
+	for name_text in ["Pobrane","Dokumenty","Obrazy"]:
+		var folder := Files.named(session.disk.root,name_text)
+		if folder.get("kind")=="folder":
+			result.append({"name":name_text,"item":folder,"icon":"Pliki"})
+	for port in Session.Media.sticks(ui.host):
+		result.append({"name":ui.host.target_label(port),"item":Files.root(ui.host.medium(port)),"icon":"Puls USB"})
+	return result
+
+func entries() -> Array:
+	var result := []
+	if directory:
+		for item in directory.items:
+			if not picking or item.kind=="folder" or (item.kind=="iso" and item.name.to_lower().ends_with(".iso")):
+				result.append(item)
+		result.sort_custom(func(a,b):
+			if (a.kind=="folder")!=(b.kind=="folder"):
+				return a.kind=="folder"
+			return a.name.naturalnocasecmp_to(b.name)<0)
+	else:
+		for slot in Files.slots(ui.host):
+			result.append(Files.root(ui.host.medium(slot)))
+	return result
+
+func browse(folder: Dictionary, highlight := {}) -> void:
+	directory = folder
+	selected = highlight
+	offset = 0
+	last_hit = 0
+	popup = Rect2()
+	prompt = ""
+	notice = ""
+	if highlight:
+		var list := entries()
+		offset = maxi(0,_index(list)-capacity()+1)
+	queue_redraw()
+
+func up() -> void:
+	if directory:
+		var info := Files.locate(ui.host,directory)
+		browse(info.get("parent",{}),directory if info else {})
+
+func capacity() -> int:
+	return maxi(1,int((size.y-236)/39.0))
+
+func _index(list: Array) -> int:
+	for i in list.size():
+		if is_same(selected,list[i]):
+			return i
+	return -1
+
+func item_rect(i: int) -> Rect2:
+	return Rect2(215,178+i*39,size.x-240,37)
+
+func place_rect(i: int) -> Rect2:
+	return Rect2(14,150+i*39,185,37)
+
+func tool_rect(i: int) -> Rect2:
+	var width := (size.x-32)/TOOLS.size()
+	return Rect2(16+width*i,101,width-3,35)
+
+func action_rect() -> Rect2:
+	return Rect2(size.x-184,101,161,35)
+
+func cancel_rect() -> Rect2:
+	return Rect2(size.x-336,101,139,35)
+
+func dialog_button(yes: bool) -> Rect2:
+	return Rect2(size.x/2+(48 if yes else -132),size.y/2+49,159,40)
+
+func popup_item(i: int) -> Rect2:
+	return Rect2(popup.position+Vector2(5,5+i*34),Vector2(180,34))
+
+func _sync_directory() -> void:
+	if directory and not Files.locate(ui.host,directory):
+		browse(session.disk.root)
+		notice = "Folder lub nośnik jest niedostępny."
+	if selected and _index(entries())<0:
+		selected = {}
+		prompt = ""
+		popup = Rect2()
+
+func _path() -> String:
+	if not directory:
+		return "Dyski i urządzenia"
+	var text := Files.path(ui.host,directory)
+	var max_chars := int((size.x-192)/10)
+	return "…"+text.right(max_chars) if text.length()>max_chars else text
+
+func _draw() -> void:
+	_chrome()
+	_browser()
+
+func _browser() -> void:
+	_sync_directory()
+	var list := entries()
+	offset = clampi(offset,0,maxi(0,list.size()-capacity()))
+	chip(Rect2(15,57,51,35),"↑",false,not directory.is_empty())
+	box(Rect2(76,57,size.x-92,35),panel,6,rule)
+	label(90,81,_path(),17,ink,size.x-120)
+	if picking:
+		label(23,126,"Wybierz obraz ISO",19,tint,size.x-360,true)
+		chip(cancel_rect(),"Anuluj")
+		chip(action_rect(),"Wybierz ISO",true,selected.get("kind")=="iso")
+	else:
+		for i in TOOLS.size():
+			chip(tool_rect(i),TOOLS[i],i==0,allowed(i))
+	box(Rect2(10,144,194,size.y-194),panel,7)
+	var links := places()
+	for i in links.size():
+		var r := place_rect(i)
+		var dest: Dictionary = links[i].item
+		if is_same(dest,directory) or (not dest and not directory):
+			box(r,paper,6,rule)
+		icon(links[i].icon,Vector2(34,r.get_center().y),22)
+		label(53,r.position.y+25,links[i].name,16,ink,140)
+	label(231,167,"Nazwa",16,muted,200,true)
+	label(size.x-305,167,"Typ",16,muted,128,true)
+	label(size.x-124,167,"Rozmiar",16,muted,96,true)
+	for i in mini(list.size()-offset,capacity()):
+		var item: Dictionary = list[offset+i]
+		var r := item_rect(i)
+		var y := r.get_center().y
+		var focus := is_same(item,selected)
+		if focus or r.has_point(ui.pointer.position-position):
+			box(r,panel,6,tint if focus else rule)
+		var kind: String = item.kind
+		var text: String = item.name
+		var symbol: String = {"folder":"Pliki","iso":"ISO"}.get(kind,"Notatnik")
+		var description: String = {"folder":"Folder","iso":"Obraz ISO","text":"Dokument tekstowy","loader":"EFI","payload":"Obraz instalacji"}.get(kind,"Plik")
+		var length := ""
+		if not directory:
+			var slot: String = Files.locate(ui.host,item).slot
+			symbol = "Puls USB" if slot.begins_with("usb") else "Sprzęt"
+			text = ui.host.target_label(slot)+"   •   "+Session.Hardware.label_of(ui.host._slots[slot].comp)
+			description = "Pendrive" if symbol=="Puls USB" else "Dysk"
+		elif kind in ["iso","payload"]:
+			length = Session.Media.IMAGES[item.image].size
+		elif kind=="text":
+			length = "%d B" % item.text.to_utf8_buffer().size()
+		icon(symbol,Vector2(236,y),25)
+		label(260,y+6,text,17,ink,size.x-581,focus)
+		label(size.x-305,y+6,description,16,muted,169)
+		label(size.x-124,y+6,length,16,muted,99)
+	if list.is_empty():
+		label(232,222,"Brak folderów i obrazów ISO" if picking else "Folder jest pusty",18,muted,400)
+	if list.size()>capacity():
+		var height := capacity()*39.0
+		box(Rect2(size.x-21,178,6,height),panel,3)
+		box(Rect2(size.x-21,178+height*offset/list.size(),6,height*capacity()/list.size()),muted,3)
+	var info := "Liczba elementów: %d    •    Kliknij dwukrotnie lub naciśnij Enter, aby otworzyć." % list.size()
+	if shell.clipboard and not picking:
+		info = ("Wycięto" if shell.cutting else "Skopiowano")+"   •   "+shell.clipboard.name
+	_footer(notice if notice!="" else info)
+	if popup.has_area():
+		box(popup,paper,9,rule,10)
+		for i in TOOLS.size():
+			var r := popup_item(i)
+			if r.has_point(ui.pointer.position-position):
+				box(r,panel,5)
+			label(r.position.x+12,r.position.y+23,TOOLS[i],16,ink if allowed(i) else muted,160)
+	if prompt!="":
+		_dialog()
+
+func _dialog() -> void:
+	var p := size/2
+	box(Rect2(1,47,size.x-2,size.y-48),Color("09122b60"),6)
+	box(Rect2(p-Vector2(250,123),Vector2(500,241)),paper,12,rule,12)
+	label(p.x-219,p.y-78,prompt,22,ink,427,true)
+	if prompt=="Usuń":
+		label(p.x-219,p.y-33,selected.name,18,ink,438,true)
+		label(p.x-219,p.y+5,"Usunąć ten element razem z zawartością?",18,muted,440)
+	else:
+		box(Rect2(p-Vector2(219,50),Vector2(438,47)),panel,6,tint)
+		label(p.x-206,p.y-20,buffer+"▏",18,ink,410)
+		label(p.x-216,p.y+28,notice,16,muted,435)
+	chip(dialog_button(false),"Anuluj")
+	chip(dialog_button(true),"Usuń" if prompt=="Usuń" else "Zapisz",true)
+
+func allowed(i: int) -> bool:
+	return not picking and directory and (i<2 or (shell.clipboard if i==4 else selected))
+
+func tool(i: int) -> void:
+	last_hit = 0
+	popup = Rect2()
+	if not allowed(i):
+		return
+	notice = ""
+	match i:
+		0,1,5,6:
+			prompt = TOOLS[i]
+			buffer = selected.name if i>=5 else ""
+			replace = true
+		2,3:
+			shell.clipboard = selected
+			shell.cutting = i==3
+		4:
+			notice = Files.paste(ui.host,directory,shell.clipboard,shell.cutting)
+			if notice=="":
+				selected = directory.items.back()
+				offset = maxi(0,_index(entries())-capacity()+1)
+				if shell.cutting:
+					shell.clipboard = {}
+				notice = "Wklejono   •   "+selected.name
+				shell.files_changed()
+
+func commit() -> void:
+	var filename := buffer.strip_edges()
+	match prompt:
+		"Usuń":
+			notice = Files.remove(ui.host,selected)
+			selected = {}
+		"Zmień nazwę": notice = Files.rename_item(ui.host,selected,filename)
+		"Nowy folder","Nowy TXT":
+			if prompt=="Nowy TXT" and filename!="" and not filename.to_lower().ends_with(".txt"):
+				filename += ".txt"
+			var item := Files.folder(filename) if prompt=="Nowy folder" else Files.text_file(filename)
+			notice = Files.put(ui.host,directory,item)
+			if notice=="":
+				selected = item
+	if notice=="":
+		prompt = ""
+		offset = maxi(0,_index(entries())-capacity()+1)
+		shell.files_changed()
+
+func open_item() -> void:
+	last_hit = 0
+	if not selected:
+		return
+	match selected.kind:
+		"folder": browse(selected)
+		"iso": shell.open_iso(selected)
+		"text": shell.open_note(selected)
+		_: notice = "Plik instalatora systemu."
+
+func scroll(amount: int) -> void:
+	if not prompt and not popup.has_area():
+		offset = clampi(offset+amount,0,maxi(0,entries().size()-capacity()))
+		queue_redraw()
+
+func context_at(p: Vector2) -> void:
+	if app!="Pliki" or prompt or picking or p.x<210 or p.y<175:
+		return
+	var list := entries()
+	selected = {}
+	for i in mini(capacity(),list.size()-offset):
+		if item_rect(i).has_point(p):
+			selected = list[i+offset]
+	var extent := Vector2(190,248)
+	popup = Rect2(p.clamp(Vector2(0,48),size-extent),extent)
+	queue_redraw()
+
+func activate(p: Vector2) -> void:
+	_sync_directory()
+	_click(p)
+	changed()
+
+func _click(p: Vector2) -> void:
+	if prompt:
+		if dialog_button(true).has_point(p):
+			commit()
+		elif dialog_button(false).has_point(p):
+			prompt = ""
+			notice = ""
+		return
+	if popup.has_area():
+		for i in TOOLS.size():
+			if popup_item(i).has_point(p):
+				tool(i)
+				break
+		popup = Rect2()
+		return
+	notice = ""
+	if Rect2(15,57,51,35).has_point(p):
+		up()
+		return
+	if picking:
+		if cancel_rect().has_point(p):
+			picking = false
+		elif action_rect().has_point(p) and selected.get("kind")=="iso":
+			open_item()
+	else:
+		for i in TOOLS.size():
+			if tool_rect(i).has_point(p):
+				tool(i)
+				return
+	var links := places()
+	for i in links.size():
+		if place_rect(i).has_point(p):
+			browse(links[i].item)
+			return
+	var list := entries()
+	for i in mini(capacity(),list.size()-offset):
+		if item_rect(i).has_point(p):
+			var now := Time.get_ticks_msec()
+			var double := last_hit>0 and is_same(selected,list[i+offset]) and now-last_hit<500
+			selected = list[i+offset]
+			last_hit = now
+			if double:
+				open_item()
+			return
+
+func key(event: InputEventKey) -> void:
+	_sync_directory()
+	var code := event.keycode
+	popup = Rect2()
+	if prompt:
+		if code in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
+			commit()
+		elif code==KEY_TAB:
+			prompt = ""
+			notice = ""
+		elif prompt!="Usuń":
+			if code==KEY_BACKSPACE:
+				buffer = "" if replace else buffer.left(-1)
+				replace = false
+			elif event.unicode>=32 and event.unicode!=127:
+				buffer = (("" if replace else buffer)+String.chr(event.unicode)).left(64)
+				replace = false
+	elif code in [KEY_UP,KEY_DOWN]:
+		var list := entries()
+		if list:
+			var index := posmod(_index(list)+(1 if code==KEY_DOWN else -1),list.size())
+			selected = list[index]
+			offset = clampi(offset,maxi(0,index-capacity()+1),index)
+	elif not event.echo:
+		if code in [KEY_ENTER,KEY_KP_ENTER]:
+			open_item()
+		elif code==KEY_BACKSPACE:
+			up()
+		elif code==KEY_DELETE:
+			tool(6)
+		elif code==KEY_F2:
+			tool(5)
+		elif event.ctrl_pressed:
+			match code:
+				KEY_C: tool(2)
+				KEY_X: tool(3)
+				KEY_V: tool(4)
+				KEY_N: tool(0 if event.shift_pressed else 1)
+	changed()

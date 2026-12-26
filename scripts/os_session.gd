@@ -2,6 +2,7 @@ extends RefCounted
 ## Local operating system, boot loader and installer. No access to host files or network.
 const Media := preload("res://scripts/os_media.gd")
 const Hardware := Media.Hardware
+const Files := Media.Files
 const BIOS := preload("res://scripts/bios.gd")
 const JOBS := {"download":"Pobieranie obrazu ISO","burn":"Zapisywanie obrazu na USB","install":"Instalowanie systemu"}
 const ROLES := {"files":"Udostępnianie plików","web":"Serwer WWW","directory":"Usługi katalogowe","dns_service":"Serwer DNS","dhcp_service":"Serwer DHCP"}
@@ -13,6 +14,8 @@ var config := {}
 var image := {}
 var target := ""
 var port := ""
+var source_file := {}
+var recent_download := {}
 var mode: String
 var page := 0
 var row := 0
@@ -54,11 +57,11 @@ func _init(machine: Node, view := -1) -> void:
 	refresh()
 
 func navigation() -> Array:
-	var tabs := ["Notatnik","Sprzęt","Internet i USB","Sieć","Administracja"]
+	var tabs := ["Notatnik","Sprzęt","Przeglądarka","Sieć","Administracja"]
 	if image.get("server",false):
 		tabs.append("Role serwera")
 	tabs.append("Terminal" if image.unix else "Konsola")
-	tabs.append("Dziennik")
+	tabs.append_array(["Dziennik","Pliki","Puls USB"])
 	return tabs
 
 func terminal() -> bool:
@@ -138,7 +141,7 @@ func _stick_present(slot: String, data: Dictionary) -> bool:
 	return slot in Media.sticks(host) and is_same(host.medium(slot),data)
 
 func _source_ok() -> bool:
-	return _stick_present(boot.slot,boot.stick) and boot.stick.get("iso")==boot.iso
+	return _stick_present(boot.slot,boot.stick) and Files.bootable(boot.stick) and boot.stick.get("iso")==boot.iso
 
 func refresh() -> void:
 	rows = []
@@ -154,8 +157,8 @@ func refresh() -> void:
 		var key := OS.get_keycode_string(BIOS.KEYS[brand])
 		heading = boot.get("message","Brak systemu")
 		status = "UEFI   /   "+brand
-		_add("01   Na komputerze biurowym","Internet i USB  ›  Pobierz ISO","")
-		_add("02   Nagraj obraz na pendrive","Podłącz go do tej maszyny","")
+		_add("01   Na komputerze biurowym","Przeglądarka  ›  Pobierz ISO","")
+		_add("02   Puls USB  ›  Nagraj obraz","Podłącz go do tej maszyny","")
 		_add("03   BIOS  [ %s ]" % key,"Rozruch  ›  USB  ›  F10  ›  Enter","")
 		_add("Ponów rozruch","Uruchom ponownie","reboot")
 		row = 3
@@ -189,7 +192,10 @@ func refresh() -> void:
 		heading = navigation()[page]
 		status = net if net!="" else "Offline"
 		match heading:
-			"Internet i USB": _internet()
+			"Puls USB":
+				var sticks := Media.sticks(host)
+				if port not in sticks:
+					port = sticks.front() if sticks else ""
 			"Sieć": _network()
 			"Administracja":
 				_field("host",config)
@@ -207,19 +213,34 @@ func refresh() -> void:
 					_add(entry,"","")
 	row = clampi(row,0,maxi(0,rows.size()-1))
 
-func _internet() -> void:
-	for id in Media.IMAGES:
-		var spec: Dictionary = Media.IMAGES[id]
-		_add(spec.name+"   ·   "+spec.size,"Nagraj na USB" if id in disk.downloads else "Pobierz ISO",id)
-	var sticks := Media.sticks(host)
-	if port not in sticks:
-		port = sticks.front() if sticks else ""
-	var label := "Podłącz pendrive"
-	if port!="":
-		var iso: String = host.medium(port).get("iso","")
-		label = Media.IMAGES[iso].name if iso in Media.IMAGES else "Pusty   •   64 GB"
-	_add("Pendrive   /   "+(host.target_label(port) if port!="" else "USB-A"),label,"port")
-	_toggle("Wi-Fi   /   Office","wifi")
+func download(id: String) -> void:
+	if mode!="system" or heading!="Przeglądarka" or id not in Media.IMAGES or job:
+		return
+	message = ""
+	if Media.uplink(host,config)=="":
+		message = "Brak Internetu. Sprawdź połączenie sieciowe."
+		return
+	_start({"kind":"download","iso":id,"duration":4.0})
+	refresh()
+
+func burn_error(file: Dictionary, slot: String) -> String:
+	var src := Files.locate(host,file)
+	if not src or file.get("kind")!="iso" or not file.name.to_lower().ends_with(".iso") or file.image not in Media.IMAGES:
+		return "Wybierz dostępny plik ISO pobrany w przeglądarce."
+	if slot not in Media.sticks(host):
+		return "Podłącz pendrive do wolnego portu USB-A."
+	if src.slot==slot:
+		return "Wybierz ISO na innym nośniku niż docelowy pendrive."
+	return ""
+
+func prepare_usb() -> void:
+	if mode!="system" or heading!="Puls USB" or job:
+		return
+	message = burn_error(source_file,port)
+	if message=="":
+		confirm = {"kind":"burn","iso":source_file.image,"source":source_file,"duration":3.0,"slot":port,"media":host.medium(port)}
+		row = 0
+	refresh()
 
 func _network() -> void:
 	_add("Konfiguracja IPv4","DHCP" if draft.dhcp else "Ręczna","dhcp")
@@ -256,10 +277,8 @@ func hint() -> String:
 		return message
 	if mode=="error":
 		return "Enter   /   Restart"
-	if heading=="Internet i USB":
-		return "Obrazy systemów   /   iso.itops.local   •   Kliknij wiersz pendrive’a, aby zmienić port."
 	if heading=="Sieć":
-		return "Sieć biura   192.168.10.0/24    •    Brama i DNS   192.168.10.1"
+		return "W    Wi-Fi    •    Sieć biura   192.168.10.0/24    •    Brama i DNS   192.168.10.1"
 	if mode=="install":
 		return "Kliknij dysk, aby go zmienić. Wpisz nazwę komputera i administratora."
 	return "↑ ↓   Wybierz     •     Enter   Zmień     •     Tab   Następny widok"
@@ -324,29 +343,17 @@ func activate(index: int) -> void:
 		editing = action
 		buffer = rows[row][1]
 		replace = true
-	elif action in Media.IMAGES:
-		if action not in disk.downloads:
-			if Media.uplink(host,config)=="":
-				message = "Brak Internetu. Podłącz router lub kartę Wi-Fi i włącz sieć Office."
-			else:
-				_start({"kind":"download","iso":action,"duration":4.0})
-		elif port not in Media.sticks(host):
-			message = "Podłącz pendrive do wolnego portu USB-A."
-		else:
-			confirm = {"kind":"burn","iso":action,"duration":3.0,"slot":port,"media":host.medium(port)}
-			row = 0
 	elif action=="target":
 		var ids := Media.disks(host)
 		target = ids[(ids.find(target)+1)%ids.size()]
-	elif action=="port":
-		var sticks := Media.sticks(host)
-		if sticks:
-			port = sticks[(sticks.find(port)+1)%sticks.size()]
 	elif action=="install":
 		confirm = {"kind":"install","iso":boot.iso,"duration":8.0,"slot":target,"media":host.medium(target)}
 		row = 0
 	elif action=="confirm":
-		_start(confirm)
+		if confirm.kind=="burn" and (not _stick_present(confirm.slot,confirm.media) or burn_error(confirm.source,confirm.slot)!=""):
+			message = "Zmieniono źródło lub pendrive. Sprawdź wybór i spróbuj ponownie."
+		else:
+			_start(confirm)
 		confirm = {}
 	elif action=="cancel":
 		job = {}
@@ -396,6 +403,8 @@ func tick(delta: float) -> bool:
 		message = "Utracono połączenie. Pobierz obraz ponownie."
 	elif job.kind=="burn" and not _stick_present(job.slot,job.media):
 		message = "Odłączono pendrive. Zapis przerwany."
+	elif job.kind=="burn" and burn_error(job.source,job.slot)!="":
+		message = "Utracono plik ISO. Zapis przerwany."
 	elif job.kind=="install" and (job.slot not in Media.disks(host) or not is_same(host.medium(job.slot),job.media)):
 		message = "Odłączono dysk. Instalacja przerwana."
 	else:
@@ -403,10 +412,10 @@ func tick(delta: float) -> bool:
 		if job.elapsed<job.duration:
 			return true
 		if job.kind=="download":
-			disk.downloads.append(job.iso)
-			message = "Pobrano "+Media.IMAGES[job.iso].name+". Wybierz Nagraj na USB."
+			recent_download = Files.download(disk,job.iso)
+			message = "Zapisano w Pobrane • "+recent_download.name if recent_download else "Nie można zapisać obrazu w folderze Pobrane."
 		elif job.kind=="burn":
-			job.media.iso = job.iso
+			Files.write_usb(job.media,job.iso)
 			message = "Pendrive gotowy. Podłącz go do celu i w BIOS-ie wybierz rozruch USB."
 		else:
 			Media.format_disk(job.media,job.iso,installer.host,installer.admin)

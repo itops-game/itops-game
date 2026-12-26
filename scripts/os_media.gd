@@ -1,5 +1,6 @@
 extends RefCounted
 ## Simulated disk contents. Each dictionary travels with one physical item.
+const Files := preload("res://scripts/virtual_files.gd")
 const Post := preload("res://scripts/post_codes.gd")
 const Hardware := Post.Hardware
 const IMAGES := {
@@ -12,8 +13,7 @@ const IMAGES := {
 static func format_disk(disk: Dictionary, edition: String, hostname: String, admin: String) -> void:
 	disk.clear()
 	disk.edition = edition
-	disk.downloads = []
-	disk.note = ""
+	Files.initialize(disk)
 	disk.config = {
 		"host":hostname,"admin":admin,"dhcp":true,"ip":"192.168.10.20","prefix":"24",
 		"gateway":"192.168.10.1","dns":"192.168.10.1","wifi":true,
@@ -30,7 +30,7 @@ static func sticks(unit: Node) -> Array:
 
 static func boot_usb(unit: Node) -> String:
 	for slot in sticks(unit):
-		if unit.medium(slot).get("iso","") in IMAGES:
+		if Files.bootable(unit.medium(slot)) and unit.medium(slot).iso in IMAGES:
 			return slot
 	return ""
 
@@ -38,7 +38,7 @@ static func usb_label(unit: Node) -> String:
 	var slot := boot_usb(unit)
 	if slot!="":
 		return IMAGES[unit.medium(slot).iso].name
-	return "Brak pendrive’a" if sticks(unit).is_empty() else "Brak obrazu ISO"
+	return "Brak pendrive’a" if sticks(unit).is_empty() else "Brak nośnika rozruchowego USB"
 
 static func auto_disk(unit: Node) -> String:
 	var ids := disks(unit)

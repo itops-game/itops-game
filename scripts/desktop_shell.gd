@@ -18,7 +18,9 @@ var desktop := Backdrop.new()
 var layer := Control.new()
 var last_time := ""
 var hover := ""
-var shortcuts := [1,2,0,4]
+var shortcuts := []
+var clipboard := {}
+var cutting := false
 var last_title := -1
 var title_time := 0
 
@@ -51,7 +53,7 @@ func setup(view: SubViewport) -> void:
 	configure(view)
 	home = ui.system
 	apps = home.navigation()
-	shortcuts.append(apps.find("Role serwera") if ui.server else apps.size()-2)
+	shortcuts = [1,apps.find("Pliki"),2,apps.find("Puls USB"),0,5 if ui.server else 4]
 	work = Rect2(72,44,1208,676) if unix else Rect2(0,0,1280,660)
 	size = Vector2(ui.size)
 	desktop.shell = self
@@ -66,6 +68,7 @@ func setup(view: SubViewport) -> void:
 
 func title(id: int) -> String:
 	match apps[id]:
+		"Pliki": return "Pliki" if unix else "Eksplorator"
 		"Sprzęt": return "Komputer" if unix else "Ten komputer"
 		"Administracja": return "Ustawienia"
 		"Sieć": return "Sieć i Internet"
@@ -76,7 +79,7 @@ func shortcut(id: int) -> Rect2:
 
 func task(id: int) -> Rect2:
 	if unix:
-		return Rect2(8,64+id*68,56,56)
+		return Rect2(8,56+id*64,56,56)
 	return Rect2(640-(apps.size()+1)*29+(id+1)*58,665,52,50)
 
 func start_button() -> Rect2:
@@ -86,14 +89,14 @@ func tray() -> Rect2:
 	return Rect2(1045,0,235,44) if unix else Rect2(1030,660,236,60)
 
 func menu_rect() -> Rect2:
-	return Rect2(12,52,554,436) if unix else Rect2(363,213,554,436)
+	return Rect2(12,52,690,436) if unix else Rect2(295,213,690,436)
 
 func menu_item(i: int) -> Rect2:
 	var p := menu_rect().position
-	return Rect2(p+Vector2(17+i%4*131,78+floori(i/4.0)*126),Vector2(127,116))
+	return Rect2(p+Vector2(17+i%5*131,78+floori(i/5.0)*126),Vector2(127,116))
 
 func power_button(restart: bool) -> Rect2:
-	return Rect2(menu_rect().position+Vector2(260 if restart else 436,375),Vector2(171 if restart else 100,44))
+	return Rect2(menu_rect().position+Vector2(396 if restart else 572,375),Vector2(171 if restart else 100,44))
 
 func _bar() -> void:
 	var bar := Color("14182af5") if dark else Color("ebf4fff5")
@@ -148,7 +151,7 @@ func _draw() -> void:
 	_bar()
 	if context.has_area():
 		box(context,paper,9,rule,10)
-		var entries := ["Personalizacja","Ustawienia sieci",title(apps.size()-2),"Pokaż pulpit"]
+		var entries := ["Personalizacja","Ustawienia sieci",title(apps.find("Terminal" if unix else "Konsola")),"Pokaż pulpit"]
 		for i in entries.size():
 			var r := context_item(i)
 			if r.has_point(ui.pointer.position):
@@ -167,14 +170,14 @@ func _draw() -> void:
 	var p := menu_box.position
 	box(menu_box,panel,15,rule,14)
 	label(p.x+32,p.y+47,"Aplikacje" if unix else "Start",25,ink,170,true)
-	label(p.x+210,p.y+45,home.image.name,18,muted,310,false,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(p.x+346,p.y+45,home.image.name,18,muted,310,false,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in apps.size():
 		var r := menu_item(i)
 		if menu_index==i:
 			box(r,paper,10,rule)
 		icon(apps[i],r.get_center()-Vector2(0,11),46)
 		label(r.position.x,r.position.y+94,title(i),17,ink,r.size.x,true,HORIZONTAL_ALIGNMENT_CENTER)
-	line(p+Vector2(20,355),p+Vector2(534,355),rule,1)
+	line(p+Vector2(20,355),p+Vector2(670,355),rule,1)
 	draw_circle(p+Vector2(48,397),21,accent,true,-1,true)
 	label(p.x+28,p.y+404,home.config.admin.left(1).to_upper(),21,Color.WHITE,40,true,HORIZONTAL_ALIGNMENT_CENTER)
 	label(p.x+84,p.y+395,home.config.admin,18,ink,166,true)
@@ -184,7 +187,7 @@ func _draw() -> void:
 		box(button,paper,8,rule)
 		label(button.position.x+10,p.y+403,"Uruchom ponownie" if restart else "Wyłącz",15,ink,151 if restart else 54,true)
 		if not restart:
-			power_symbol(p+Vector2(513,398),ink)
+			power_symbol(p+Vector2(649,398),ink)
 
 func redraw() -> void:
 	queue_redraw()
@@ -208,11 +211,16 @@ func tick(delta: float) -> void:
 		last_time = time
 		home.net = net
 		redraw()
+	var refresh_files := false
 	for id in order:
 		var w: Control = windows[id]
 		if w.session.tick(delta):
+			if not w.session.job:
+				refresh_files = true
 			w.queue_redraw()
 			redraw()
+	if refresh_files:
+		files_changed()
 
 func _focus(id: int) -> void:
 	context = Rect2()
@@ -238,9 +246,33 @@ func _focus(id: int) -> void:
 	ui.update_focus()
 	redraw()
 
+func open_note(file: Dictionary) -> void:
+	ui.set_note(file)
+	launch(0)
+
+func open_iso(file: Dictionary) -> void:
+	launch(apps.find("Puls USB"))
+	windows[current].choose_source(file)
+
+func files_changed() -> void:
+	if ui.note and not Session.Files.locate(ui.host,ui.note):
+		ui.set_note({})
+	if clipboard and not Session.Files.locate(ui.host,clipboard):
+		clipboard = {}
+	for id in order:
+		var w: Control = windows[id]
+		w.session.refresh()
+		w.queue_redraw()
+	redraw()
+
 func launch(id: int) -> void:
 	if not windows.has(id):
-		var w := WindowView.new()
+		var w: Control
+		match apps[id]:
+			"Pliki": w = preload("res://scripts/file_window.gd").new()
+			"Przeglądarka": w = preload("res://scripts/web_window.gd").new()
+			"Puls USB": w = preload("res://scripts/usb_window.gd").new()
+			_: w = WindowView.new()
 		layer.add_child(w)
 		var client := home if id==0 else Session.new(ui.host,id)
 		w.setup(self,id,client)
@@ -287,7 +319,14 @@ func context_item(i: int) -> Rect2:
 	return Rect2(context.position+Vector2(5,5+i*40),Vector2(220,40))
 
 func right_click(p: Vector2) -> void:
-	if not menu and _pointed(p)=="":
+	var target := _pointed(p)
+	if not menu and target.begins_with("window"):
+		var id := target.to_int()
+		var w: Control = windows[id]
+		_focus(id)
+		if w.has_method("context_at"):
+			w.context_at(p-w.position)
+	elif not menu and target=="":
 		_focus(-1)
 		var extent := Vector2(230,170)
 		context = Rect2(p.clamp(work.position,work.end-extent),extent)
@@ -350,7 +389,7 @@ func press(p: Vector2) -> bool:
 						windows[4].personal = true
 						windows[4].queue_redraw()
 					1: launch(3)
-					2: launch(apps.size()-2)
+					2: launch(apps.find("Terminal" if unix else "Konsola"))
 					3: show_desktop()
 				break
 		context = Rect2()
@@ -428,11 +467,13 @@ func key(event: InputEventKey) -> void:
 		if code in [KEY_ENTER,KEY_KP_ENTER]:
 			launch(menu_index)
 		elif code in [KEY_LEFT,KEY_RIGHT,KEY_DOWN,KEY_UP,KEY_TAB]:
-			var step: int = {KEY_LEFT:-1,KEY_RIGHT:1,KEY_UP:-4,KEY_DOWN:4}.get(code,1)
+			var step: int = {KEY_LEFT:-1,KEY_RIGHT:1,KEY_UP:-5,KEY_DOWN:5}.get(code,1)
 			menu_index = posmod(menu_index+step,apps.size())
 			queue_redraw()
 	elif event.ctrl_pressed and code==KEY_D:
 		show_desktop()
+	elif code==KEY_TAB and current>=0 and windows[current].get("prompt"):
+		windows[current].key(event)
 	elif code==KEY_TAB and (current<0 or ui.system.editing==""):
 		if not event.echo:
 			var step := -1 if event.shift_pressed else 1

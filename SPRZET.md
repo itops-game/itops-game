@@ -58,7 +58,7 @@ Każdy PC z zamontowaną płytą ma dwa porty USB-A z przodu oraz dwa z tyłu. Z
 
 ## Wyposażenie biurek
 
-**Twoje biuro.** Przy biurku z tabliczką „TY” działa Deltor Office 510 z systemem Fenora 11 Pro na dysku NVMe. Oba monitory pokazują ten sam pulpit. Kliknij dowolny ekran lub wyceluj w niego i naciśnij **E**. W **Internet i USB** możesz od razu pobrać ISO. Po ręcznym wyłączeniu i włączeniu komputer przejdzie POST i pokaże ekran BIOS-u (**F2**).
+**Twoje biuro.** Przy biurku z tabliczką „TY” działa Deltor Office 510 z systemem Fenora 11 Pro na dysku NVMe. Oba monitory pokazują ten sam pulpit. Kliknij dowolny ekran lub wyceluj w niego i naciśnij **E**. Otwórz **Przeglądarkę**, aby pobrać obraz ISO ze strony producenta. Po ręcznym wyłączeniu i włączeniu komputer przejdzie POST i pokaże ekran BIOS-u (**F2**).
 
 ![Stanowisko gracza z uruchomioną Fenorą 11 Pro](docs/pc/office-desk.jpg)
 
@@ -207,16 +207,34 @@ Ustawienia i dziennik pozostają w tej sesji gry do demontażu płyty. Odłącze
 
 Nowy dysk z magazynu jest pusty. Sprawny dysk przechodzi POST, ale do uruchomienia pulpitu potrzebuje systemu. Na ekranie bez systemu naciśnij **Enter**, aby ponowić rozruch. Komputery stojące od początku przy biurkach mają zainstalowaną Fenorę lub Lunaris i kartę Wi-Fi. Na jednym z nich przygotujesz pierwszy pendrive.
 
-1. Kliknij jeden z monitorów w swoim biurze. Jeśli korzystasz z innego stanowiska, najpierw podłącz zasilanie i przewód obrazu oraz włącz komputer. Otwórz **Internet i USB** i wybierz **Pobierz ISO** przy wybranej edycji. Pobieranie wymaga dostępu do sieci Office przez Wi-Fi albo połączenia Ethernet z zasilanym routerem. Po drodze może być switch lub firewall.
-2. Wyjdź z widoku ekranu przez **Esc**. Weź pendrive 64 GB z magazynu, wyceluj w komputer i użyj **T**. Wybierz wolne USB-A. Na monitorze wróć do **Internet i USB**. Gdy wpiętych jest kilka pendrive’ów, klikaj wiersz **Pendrive**, żeby wybrać właściwy port. Kliknij **Nagraj na USB** przy pobranym obrazie. Potwierdź usunięcie dotychczasowej zawartości i poczekaj na komunikat o zakończeniu.
+1. Kliknij monitor w biurze i uruchom **Przeglądarkę**. Na stronie startowej `iso.itops.local` wybierz **Komputery** albo **Serwery** pod nazwą Fenora lub Lunaris. Na stronie producenta kliknij **Pobierz ISO**. Plik trafi do folderu **Pobrane**. Potrzebujesz dostępu do sieci Office przez Wi-Fi albo połączenia Ethernet z zasilanym routerem. Po drodze może być switch lub firewall.
+2. Wyjdź z widoku ekranu przez **Esc**. Weź pendrive 64 GB z magazynu i użyj **T** przy komputerze. Wybierz wolne USB-A. Na monitorze otwórz **Puls USB → Wybierz ISO…** i wskaż pobrany plik. Jeśli masz kilka pendrive’ów, klikaj pole **Urządzenie docelowe**, aż zobaczysz odpowiedni port. Kliknij **Rozpocznij**, potwierdź usunięcie zawartości pendrive’a i poczekaj na komunikat o zakończeniu.
 3. W widoku złączy **T** wyjmij pendrive klawiszem **R**. Włóż go do wolnego portu USB-A maszyny docelowej. Serwer ma cztery takie porty z tyłu. Przy połączeniu przez KVM zostaw przewód USB konsoli w osobnym porcie.
 4. Uruchom maszynę. Wejdź do BIOS-u klawiszem **F2** dla Deltora, **F10** dla Havrona, **Del** dla Velqirona lub **F1** dla Orvexy. W zakładce **Rozruch** ustaw **Pierwszy nośnik → USB**. Z pozycji **Automatycznie** wystarczy nacisnąć **−**. Zapisz przez **F10** i potwierdź **Enter**.
 5. Po restarcie wejdź w widok monitora lub KVM. Klikaj wiersz dysku, aby przejrzeć nośniki. Sprawdź oznaczenie gniazda, pojemność i dotychczasową zawartość. Wpisz nazwę komputera i administratora. Wybierz **Dalej** i potwierdź wyczyszczenie wybranego dysku. Pozostałe dyski zachowają dane.
 6. Po instalacji maszyna automatycznie ustawi ten dysk jako pierwszy i uruchomi się ponownie. Możesz wyjąć pendrive i użyć go na kolejnej maszynie. Odłączenie USB lub zasilania w trakcie zapisu przerywa operację.
 
-![Katalog ISO i wybór pendrive’a na komputerze biurowym](docs/pc/os-internet.jpg)
+**Samo skopiowanie ISO na pendrive nie wystarczy do rozruchu.** Puls USB tworzy pliki instalatora i katalog EFI. Zapis wymaga obrazu na innym nośniku. Anulowanie zapisu, odłączenie pendrive’a lub usunięcie źródła przed końcem operacji zachowuje dotychczasowe dane na pendrivie.
+
+![Centrum pobierania w przeglądarce na komputerze gracza](docs/pc/os-internet.jpg)
+
+![Pobieranie obrazu ze strony Lunaris Server](docs/pc/os-download.jpg)
+
+![Wybór obrazu i pendrive’a w Puls USB](docs/pc/os-usb.jpg)
 
 ![Wybór dysku i administratora w instalatorze Lunaris Server](docs/pc/os-setup.jpg)
+
+### Eksplorator i pobrane pliki
+
+Otwórz **Eksplorator** w Fenorze albo **Pliki** w Lunaris. Możesz też kliknąć konkretny dysk lub pendrive w oknie **Ten komputer** lub **Komputer**.
+
+- Kliknij element, żeby go zaznaczyć. Otwórz go dwuklikiem albo klawiszem **Enter**. **Backspace** przenosi o poziom wyżej. Kółko myszy przewija listę.
+- Polecenia znajdziesz na pasku i pod prawym przyciskiem myszy. **Ctrl+Shift+N** tworzy folder, **Ctrl+N** plik TXT, **F2** zmienia nazwę, a **Delete** otwiera okno potwierdzenia usunięcia. **Tab** anuluje wpis lub zamyka potwierdzenie.
+- **Ctrl+C** kopiuje, **Ctrl+X** wycina, a **Ctrl+V** wkleja plik lub cały folder z zawartością. Możesz przenosić dane między dyskami i pendrive’ami. Przy powtarzających się nazwach kopia otrzyma kolejny numer.
+- Otwórz plik TXT, aby edytować go w **Notatniku**. Zmiany zapisują się automatycznie. Dwuklik pliku ISO otwiera go w **Puls USB**.
+- W przeglądarce **Ctrl+J** otwiera folder **Pobrane**, a **Ctrl+L** pozwala wpisać adres. Strony producentów to `fenora.local` i `lunaris.local`. Dopisz `/server`, aby przejść do edycji serwerowej. Strony działają w symulowanej sieci gry.
+
+![Folder Pobrane i podłączony pendrive](docs/pc/os-files.jpg)
 
 ### Pulpit i okna
 
@@ -227,7 +245,7 @@ Po rozruchu zobaczysz pulpit. W **Fenorze** menu **Start** i pasek zadań znajdz
 - Kliknij ikonę na pulpicie, pasku lub w menu, aby uruchomić program. Kliknij widoczny fragment innego okna, żeby przenieść je na wierzch. Wskaźnik przy ikonie pokazuje, które programy są otwarte.
 - Przeciągnij pasek tytułu, aby przesunąć okno. Przeciągnij jego prawy dolny róg, aby zmienić rozmiar. Dwa kliknięcia paska tytułu powiększą okno albo przywrócą poprzedni rozmiar.
 - Przyciski w prawym górnym rogu minimalizują, powiększają i zamykają okno. Kliknięcie ikony aktywnej aplikacji na pasku minimalizuje ją. Kliknij ponownie, żeby wrócić do pracy.
-- Podczas pobierania ISO lub nagrywania USB zamknięcie okna **Internet i USB** chowa je na pasku. Postęp widać przy ikonie programu. Jeśli chcesz przerwać operację, wybierz **Anuluj** w oknie.
+- Podczas pobierania ISO lub nagrywania USB zamknięcie okna **Przeglądarki** lub **Puls USB** chowa je na pasku. Postęp widać przy ikonie programu. Jeśli chcesz przerwać operację, wybierz **Anuluj** w oknie.
 - Kliknij prawym przyciskiem puste miejsce na pulpicie i wybierz **Personalizacja**. Dostępne są cztery tapety i tryb ciemny. Ustawienia wyglądu pozostają na dysku po restarcie maszyny w grze.
 - Kliknij obszar stanu sieci, aby otworzyć konfigurację połączenia. W menu **Start** lub **Aplikacje** można uruchomić ponownie albo wyłączyć maszynę.
 
@@ -248,7 +266,7 @@ Po rozruchu zobaczysz pulpit. W **Fenorze** menu **Start** i pasek zadań znajdz
 | Fenora | 11 Pro | Server 25 | Menu Start, konsola, RDP, NTFS |
 | Lunaris | 24 LTS | Server LTS | Aplikacje, terminal, SSH, ext4 |
 
-- **Sieć i Internet** pozwala przełączyć DHCP na konfigurację ręczną. Ustaw IPv4, prefiks, bramę i DNS, a następnie wybierz **Zastosuj**. Sieć biurowa używa `192.168.10.0/24`, a brama i DNS mają adres `192.168.10.1`.
+- **Sieć i Internet** pozwala włączyć lub wyłączyć Wi-Fi (klawisz **W**) i przełączyć DHCP na konfigurację ręczną. Ustaw IPv4, prefiks, bramę i DNS, a następnie wybierz **Zastosuj**. Sieć biurowa używa `192.168.10.0/24`, a brama i DNS mają adres `192.168.10.1`.
 - **Ustawienia → Administracja** pozwala zmienić nazwę komputera i administratora, ustawić zaporę, zdalny dostęp, automatyczne aktualizacje i ponownie uruchomić maszynę.
 - **Role serwera** są dostępne w obu edycjach serwerowych. Możesz włączać udostępnianie plików, WWW, usługi katalogowe, DNS i DHCP. Rola DHCP wymaga stałego adresu IPv4. Panel pokazuje stan dostępu z sieci. W **Dzienniku** zobaczysz ostatnie zmiany.
 - W **Konsoli** lub **Terminalu** wpisz `help`. Sprawdź adres przez `ipconfig` lub `ip addr`, dyski przez `disklist` lub `lsblk` i włączone usługi przez `services` lub `systemctl`.

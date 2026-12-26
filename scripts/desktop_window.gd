@@ -58,7 +58,7 @@ func _chrome() -> void:
 	icon(app,Vector2(27,24),25)
 	var name_text: String = shell.title(id)
 	if id==0:
-		name_text = "Notatki.txt   —   Notatnik"
+		name_text = ui.note.get("name","Bez tytułu")+"   —   Notatnik"
 	elif session.terminal():
 		name_text += "    /    "+session.config.admin+"@"+session.config.host
 	label(51,31,name_text,18,ink if active else muted,size.x-211,true)
@@ -106,6 +106,11 @@ func _draw() -> void:
 	else:
 		_rows()
 
+func drive_rect(i: int,count: int) -> Rect2:
+	var x := size.x*0.49
+	var step := minf(70,(size.y-182)/maxi(1,count))
+	return Rect2(x+18,113+i*step,size.x-x-46,step)
+
 func _hardware() -> void:
 	var host: Node = ui.host
 	var x := size.x*0.49
@@ -127,20 +132,27 @@ func _hardware() -> void:
 	box(Rect2(x+10,65,size.x-x-30,size.y-125),panel,9)
 	label(x+30,99,"Dyski i urządzenia",21,ink,320,true)
 	var devices := Session.Media.disks(host)+Session.Media.sticks(host)
-	var step := minf(70,(size.y-182)/maxi(1,devices.size()))
 	for i in devices.size():
+		var rect := drive_rect(i,devices.size())
+		var step := rect.size.y
+		if shell.current==id and rect.has_point(ui.pointer.position-position) and ui.pointer.visible:
+			box(rect,paper,6,rule)
 		var slot: String = devices[i]
 		var medium: Dictionary = host.medium(slot)
-		var image: String = medium.get("edition",medium.get("iso",""))
-		var name_text: String = Session.Media.IMAGES[image].name if image!="" else "Pusty"
-		var y := 132+i*step
+		var image: String = medium.get("edition","")
+		if Session.Files.bootable(medium):
+			image = medium.iso
+		var name_text := "Pusty" if medium.get("root",{}).get("items",[]).is_empty() else "Dane"
+		if image!="":
+			name_text = Session.Media.IMAGES[image].name
+		var y := rect.position.y+minf(19,step*0.83)
 		var text: String = host.target_label(slot)+"    •    "+name_text
 		if slot==session.boot.slot:
 			text += "   (system)"
 		label(x+30,y,text,mini(18,int(step)-2),tint if slot==session.boot.slot else ink,size.x-x-64,true)
 		if step>=43:
 			label(x+30,y+22,Session.Hardware.label_of(host._slots[slot].comp),16,muted,size.x-x-64)
-	_footer("POST OK     •     "+str(devices.size())+" nośników     •     "+session.status)
+	_footer("POST OK     •     "+str(devices.size())+" nośników     •     "+session.status+"     •     Kliknij nośnik, aby otworzyć pliki.")
 
 func _terminal() -> void:
 	box(Rect2(1,48,size.x-2,size.y-90),Color("201328") if unix else Color("0d1421"))
@@ -195,13 +207,12 @@ func _switch(center: Vector2,enabled: bool) -> void:
 func _rows() -> void:
 	if id==4:
 		_settings_tabs()
-	elif id==2:
-		box(Rect2(21,60,size.x-42,40),panel,19,rule)
-		icon("Internet i USB",Vector2(45,80),23)
-		label(68,86,"iso.itops.local / obrazy-systemów",17,ink,size.x-320)
-		label(size.x-218,86,session.status,16,tint,176,true,HORIZONTAL_ALIGNMENT_RIGHT)
+	elif id==3:
+		label(28,89,"Karta sieciowa   /   IPv4",23,ink,310,true)
+		label(size.x-416,87,session.status,17,muted,195,true,HORIZONTAL_ALIGNMENT_RIGHT)
+		chip(wifi_rect(),"Wi-Fi   •   "+("Włączone" if session.config.wifi else "Wyłączone"),session.config.wifi)
 	else:
-		label(28,89,{"Sieć":"Karta sieciowa   /   IPv4","Role serwera":"Zarządzanie usługami","Dziennik":"Ostatnie zdarzenia"}.get(app,app),23,ink,size.x-300,true)
+		label(28,89,{"Role serwera":"Zarządzanie usługami","Dziennik":"Ostatnie zdarzenia"}.get(app,app),23,ink,size.x-300,true)
 		label(size.x-246,88,session.status,17,muted,214,true,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in session.rows.size():
 		var item: Array = session.rows[i]
@@ -216,14 +227,11 @@ func _rows() -> void:
 		else:
 			line(Vector2(28,r.end.y+1),Vector2(size.x-28,r.end.y+1),rule,1)
 		var x := 34
-		if action in Session.Media.IMAGES:
-			icon("Sprzęt" if i<2 else "Role serwera",Vector2(52,y),33)
-			x = 86
 		if app=="Dziennik":
 			draw_circle(Vector2(42,y),4,tint,true,-1,true)
 			x = 60
 		label(x,y+7,item[0],19,ink,size.x-x-(45 if item[1]=="" else 367),selected)
-		if action in Session.Media.IMAGES or action in ["apply","reboot"]:
+		if action in ["apply","reboot"]:
 			box(Rect2(size.x-247,y-19,207,38),accent,8)
 			label(size.x-247,y+6,item[1],17,Color.WHITE,207,true,HORIZONTAL_ALIGNMENT_CENTER)
 		elif action in Session.NAMES:
@@ -239,7 +247,7 @@ func _rows() -> void:
 
 func _transfer() -> void:
 	var data: Dictionary = session.job if session.job else session.confirm
-	icon("Internet i USB",Vector2(68,120),58)
+	icon(app,Vector2(68,120),58)
 	label(119,114,session.heading,25,ink,size.x-147,true)
 	label(119,146,session.status,20,muted,size.x-147)
 	if session.job:
@@ -267,7 +275,25 @@ func _theme_action(i: int) -> void:
 		session.config.wallpaper = i
 	shell.appearance()
 
+func wifi_rect() -> Rect2:
+	return Rect2(size.x-199,59,172,40)
+
+func toggle_wifi() -> void:
+	session.config.wifi = not session.config.wifi
+	session.refresh()
+	changed()
+
 func activate(p: Vector2) -> void:
+	if id==1:
+		var devices := Session.Media.disks(ui.host)+Session.Media.sticks(ui.host)
+		for i in devices.size():
+			if drive_rect(i,devices.size()).has_point(p):
+				shell.launch(shell.apps.find("Pliki"))
+				shell.windows[shell.current].browse(Session.Files.root(ui.host.medium(devices[i])))
+				return
+	if id==3 and wifi_rect().has_point(p):
+		toggle_wifi()
+		return
 	if id==4:
 		for i in 3:
 			if settings_tab(i).has_point(p):
@@ -291,6 +317,9 @@ func activate(p: Vector2) -> void:
 			return
 
 func key(event: InputEventKey) -> void:
+	if id==3 and session.editing=="" and event.keycode==KEY_W and not event.echo:
+		toggle_wifi()
+		return
 	if id==4 and event.keycode in [KEY_LEFT,KEY_RIGHT] and session.editing=="":
 		personal = event.keycode==KEY_RIGHT
 	elif personal:

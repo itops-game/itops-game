@@ -76,7 +76,27 @@ func icon(id: String,pos: Vector2,s: float) -> void:
 				line(Vector2(-10,-8+i*6),Vector2(7,-8+i*6),Color("87badd"),1.7)
 			line(Vector2(3,14),Vector2(20,-8),Color("dd8316"),7)
 			line(Vector2(2,13),Vector2(19,-9),Color("ffcf63"),4)
-		"Internet i USB":
+		"Pliki":
+			box(Rect2(-22,-17,20,20),Color("f39921"),4)
+			box(Rect2(-22,-12,44,30),Color("f39921"),4)
+			box(Rect2(-19,-8,38,19),Color("fff9e6"),2)
+			box(Rect2(-22,-5,44,24),Color("ffcc45"),4)
+			box(Rect2(-22,-5,44,4),Color("ffe07b"),2)
+		"Puls USB":
+			box(Rect2(-10,-23,20,18),Color("b1c9de"),2)
+			for side in [-1,1]:
+				box(Rect2(side*5-2,-19,4,6),Color("435877"),1)
+			box(Rect2(-15,-9,30,31),Color("0a8569"),6)
+			box(Rect2(-15,-9,30,24),Color("18ba89"),5)
+			line(Vector2(0,-4),Vector2(0,8),white,3)
+			for side in [-1,1]:
+				line(Vector2(0,9),Vector2(side*7,2),white,3)
+		"ISO":
+			draw_circle(Vector2.ZERO,21,Color("70b5ee"),true,-1,true)
+			draw_arc(Vector2.ZERO,16,3.8,5.2,22,white,4,true)
+			draw_circle(Vector2.ZERO,8,Color("184786"),true,-1,true)
+			draw_circle(Vector2.ZERO,4,white,true,-1,true)
+		"Przeglądarka":
 			draw_circle(Vector2.ZERO,22,Color("157ce2"),true,-1,true)
 			draw_circle(Vector2(2,-2),18,Color("1fb8db"),true,-1,true)
 			draw_arc(Vector2.ZERO,19,0,TAU,48,white,2.4,true)
@@ -116,3 +136,9 @@ func icon(id: String,pos: Vector2,s: float) -> void:
 func power_symbol(p: Vector2,c: Color) -> void:
 	draw_arc(p,9,-PI*0.30,PI*1.30,28,c,2.3,true)
 	line(p-Vector2(0,12),p-Vector2(0,1),c,2.5)
+
+func chip(r: Rect2, text: String, primary := false, enabled := true) -> void:
+	var hot: bool = enabled and ui.pointer.visible and r.has_point(ui.pointer.position-global_position)
+	var bg := accent if primary and enabled else panel
+	box(r,bg.lightened(0.10) if hot else bg,6,tint if hot else rule)
+	label(r.position.x+4,r.get_center().y+6,text,16,Color.WHITE if primary and enabled else (ink if enabled else muted),r.size.x-8,primary,HORIZONTAL_ALIGNMENT_CENTER)
