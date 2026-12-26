@@ -1,6 +1,7 @@
 extends "res://scripts/desktop_window.gd"
 ## In-game browser. Addresses resolve only to pages in this virtual network.
 const HOME := "iso.itops.local"
+const PULS := "puls.local"
 const SITES := {"fenora.local":"fen","fenora.local/server":"fen_srv","lunaris.local":"luna","lunaris.local/server":"luna_srv"}
 var history := [HOME]
 var cursor := 0
@@ -17,6 +18,9 @@ func url_rect() -> Rect2:
 func downloads_rect() -> Rect2:
 	return Rect2(size.x-144,58,130,37)
 
+func tools_rect() -> Rect2:
+	return Rect2(size.x-234,126,205,46)
+
 func site_rect(i: int) -> Rect2:
 	var card := (size.x-76)/2
 	var x := 28+(i%2)*(card+20)
@@ -24,6 +28,9 @@ func site_rect(i: int) -> Rect2:
 
 func download_rect() -> Rect2:
 	return Rect2(46,size.y-128,234,50)
+
+func puls_link() -> Rect2:
+	return Rect2(46,340,minf(461,size.x-365),36)
 
 func alternate_rect() -> Rect2:
 	return Rect2(293,size.y-128,211,50)
@@ -50,7 +57,7 @@ func _history(step: int) -> void:
 func _open_downloads() -> void:
 	shell.launch(shell.apps.find("Pliki"))
 	var files: Control = shell.windows[shell.current]
-	var dest := Session.Files.named(session.disk.root,"Pobrane")
+	var dest := Session.Files.named(session.disk.root,session.config.download_folder)
 	files.browse(dest if dest.get("kind")=="folder" else session.disk.root,session.recent_download)
 
 func _banner(r: Rect2, edition: String) -> void:
@@ -72,9 +79,9 @@ func _draw() -> void:
 	box(bar,panel,17,tint if editing_url else rule)
 	icon("Przeglądarka",bar.position+Vector2(22,18),22)
 	label(230,83,(address+"▏") if editing_url else "https://"+history[cursor],17,ink,bar.size.x-58)
-	chip(downloads_rect(),"↓   Pobrane")
+	chip(downloads_rect(),"↓   "+session.config.download_folder)
 	var url: String = history[cursor]
-	if session.net=="" or (url!=HOME and url not in SITES):
+	if session.net=="" or (url not in [HOME,PULS] and url not in SITES):
 		icon("Przeglądarka",Vector2(86,198),70)
 		label(49,288,"Brak połączenia z Internetem" if session.net=="" else "Nie znaleziono strony",30,ink,size.x-100,true)
 		label(50,337,"Sprawdź połączenie w ustawieniach sieci." if session.net=="" else "Wróć do portalu, aby znaleźć witryny producentów.",20,muted,size.x-100)
@@ -83,7 +90,7 @@ func _draw() -> void:
 		box(Rect2(1,107,size.x-2,85),Color("11284b"))
 		label(31,157,"ITops",29,Color.WHITE,112,true)
 		label(139,156,"/   Centrum pobierania",23,Color("a2d7ff"),400)
-		label(size.x-218,155,"SYSTEMY     x64",16,Color("9ee8d7"),188,true,HORIZONTAL_ALIGNMENT_RIGHT)
+		chip(tools_rect(),"Narzędzia   /   Puls USB   ›",choice==4)
 		label(29,231,"Wybierz system operacyjny",24,ink,size.x-58,true)
 		var width := (size.x-76)/2
 		for i in 2:
@@ -92,6 +99,21 @@ func _draw() -> void:
 			_banner(Rect2(r.position+Vector2.ONE*9,Vector2(width-18,r.size.y-90)),"fen" if i==0 else "luna")
 		for i in 4:
 			chip(site_rect(i),"Komputery   ›" if i<2 else "Serwery   ›",i==choice)
+	elif url==PULS:
+		box(Rect2(1,107,size.x-2,80),Color("0a473e"))
+		label(38,157,"Puls",28,Color.WHITE,190,true)
+		label(size.x-405,155,"NARZĘDZIA    /    NOŚNIKI USB",16,Color("9ee8d7"),360,true,HORIZONTAL_ALIGNMENT_RIGHT)
+		var art := Rect2(size.x-278,211,235,152)
+		box(art,Color("0b3738"),12)
+		for i in 3:
+			draw_arc(art.get_center(),52+i*9,0,TAU,64,Color("1a6760"),1.8,true)
+		icon("Puls USB",art.get_center(),83)
+		label(46,235,"Puls USB 2.0",33,ink,size.x-338,true)
+		label(47,276,"Twórz rozruchowe pendrive’y z obrazów ISO.",19,ink,size.x-338)
+		label(47,312,"Fenora i Lunaris    /    x64    /    9,4 MB",17,muted,size.x-338)
+		label(47,352,"Aby zainstalować program, otwórz pakiet w folderze "+session.config.download_folder+".",16,tint,size.x-338)
+		chip(download_rect(),"↓   Pobierz instalator",choice==0)
+		chip(alternate_rect(),"Otwórz Puls USB" if session.config.puls else "Otwórz "+session.config.download_folder,choice==1)
 	else:
 		var edition: String = SITES[url]
 		var info: Dictionary = Session.Media.IMAGES[edition]
@@ -104,17 +126,27 @@ func _draw() -> void:
 		label(47,232,"OBRAZ INSTALACYJNY",16,tint,360,true)
 		label(45,282,info.name,33,ink,size.x-370,true)
 		label(47,328,"ISO    /    64-bit    /    "+info.size,20,muted,380)
-		label(47,360,"Pobrany plik otwórz w programie Puls USB.",17,muted,size.x-370)
+		if session.config.puls:
+			label(47,360,"Pobrany plik otwórz w programie Puls USB.",17,muted,size.x-370)
+		else:
+			chip(puls_link(),"Potrzebujesz programu do USB?    Pobierz Puls USB   ›")
 		chip(download_rect(),"↓   Pobierz ISO",choice==0)
 		chip(alternate_rect(),"Wersja na PC" if info.server else "Wersja serwerowa",choice==1)
-	_footer(session.message if session.message!="" else "Ctrl+L    Adres      •      Ctrl+J    Pobrane      •      Alt+←    Wstecz")
+	_footer(session.message if session.message!="" else "Ctrl+L    Adres      •      Ctrl+J    Folder pobierania      •      Alt+←    Wstecz")
 
 func _follow(i: int) -> void:
 	var url: String = history[cursor]
 	if session.net=="":
 		shell.launch(3)
 	elif url==HOME:
-		_visit(["fenora.local","lunaris.local","fenora.local/server","lunaris.local/server"][i])
+		_visit(["fenora.local","lunaris.local","fenora.local/server","lunaris.local/server",PULS][i])
+	elif url==PULS:
+		if i==0:
+			session.download("puls")
+		elif session.config.puls:
+			shell.launch(shell.apps.find("Puls USB"))
+		else:
+			_open_downloads()
 	elif url not in SITES:
 		_visit(HOME)
 	elif i==0:
@@ -140,13 +172,17 @@ func activate(p: Vector2) -> void:
 	elif downloads_rect().has_point(p):
 		_open_downloads()
 	elif session.net!="" and history[cursor]==HOME:
+		if tools_rect().has_point(p):
+			_follow(4)
 		for i in 4:
 			if site_rect(i).has_point(p):
 				_follow(i)
 				break
+	elif not session.config.puls and history[cursor] in SITES and session.net!="" and puls_link().has_point(p):
+		_visit(PULS)
 	elif download_rect().has_point(p):
 		_follow(0)
-	elif alternate_rect().has_point(p) and history[cursor] in SITES and session.net!="":
+	elif alternate_rect().has_point(p) and (history[cursor] in SITES or history[cursor]==PULS) and session.net!="":
 		_follow(1)
 	changed()
 
@@ -174,7 +210,7 @@ func key(event: InputEventKey) -> void:
 	elif code in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT]:
 		var front: bool = history[cursor]==HOME
 		var step := 2 if front and code in [KEY_UP,KEY_DOWN] else 1
-		choice = posmod(choice+(-step if code in [KEY_UP,KEY_LEFT] else step),4 if front else 2)
+		choice = posmod(choice+(-step if code in [KEY_UP,KEY_LEFT] else step),5 if front else 2)
 	elif code in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 		_follow(choice)
 	changed()

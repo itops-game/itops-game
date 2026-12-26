@@ -103,6 +103,12 @@ func run():
 	app.tick(5)
 	var source = app.recent_download
 	check(downloads.items==[source] and source.get("image")=="luna_srv","Download only the selected edition")
+	app.download("puls")
+	app.tick(3)
+	pc.desktop.shell.open_package(app.recent_download)
+	pc.desktop.system.install_package(app.recent_download,false)
+	pc.desktop.shell.tick(3)
+	check(app.config.puls,"Install Puls USB before preparing media")
 	game.held_device = "flash"
 	check(field.attach(jack(pc,"USB-A",3))=="","Insert stick in front USB")
 	pc.desktop.shell.open_iso(source)

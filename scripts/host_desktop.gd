@@ -157,7 +157,10 @@ func _mouse(event: InputEventMouseButton) -> void:
 		if not shell.menu and target.begins_with("window"):
 			var window: Control = shell.windows[target.to_int()]
 			if window.has_method("scroll"):
-				window.scroll(-2 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 2)
+				var step: int = shell.home.config.scroll_rows
+				if shell.home.config.invert_scroll:
+					step *= -1
+				window.scroll(-step if event.button_index==MOUSE_BUTTON_WHEEL_UP else step)
 				return
 	if event.button_index==MOUSE_BUTTON_RIGHT and shell:
 		if event.pressed:
@@ -180,6 +183,7 @@ func _mouse(event: InputEventMouseButton) -> void:
 				return
 		else:
 			shell.drag = ""
+			shell.items.release_file(pointer.position)
 			if not editor_drag:
 				return
 			editor_drag = false
@@ -193,7 +197,7 @@ func _mouse(event: InputEventMouseButton) -> void:
 func send(event: InputEvent, mouse: bool, keyboard: bool, _kvm: bool) -> void:
 	set_devices(mouse,keyboard)
 	if mouse and event is InputEventMouseMotion:
-		pointer.position = (pointer.position+event.relative).clamp(Vector2.ZERO,Vector2(size)-Vector2.ONE)
+		pointer.position = (pointer.position+event.relative*(float(shell.home.config.mouse_speed) if shell else 1.0)).clamp(Vector2.ZERO,Vector2(size)-Vector2.ONE)
 		if shell:
 			shell.motion(pointer.position)
 			if shell.current!=-1:

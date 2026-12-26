@@ -82,6 +82,14 @@ func icon(id: String,pos: Vector2,s: float) -> void:
 			box(Rect2(-19,-8,38,19),Color("fff9e6"),2)
 			box(Rect2(-22,-5,44,24),Color("ffcc45"),4)
 			box(Rect2(-22,-5,44,4),Color("ffe07b"),2)
+		"Instalator":
+			box(Rect2(-21,-18,42,37),Color("c27b32"),5)
+			box(Rect2(-21,-18,42,13),Color("efb966"),3)
+			box(Rect2(-4,-18,8,14),Color("fff0bc"),1)
+			draw_circle(Vector2(10,9),13,Color("128662"),true,-1,true)
+			line(Vector2(10,1),Vector2(10,15),white,3)
+			for side in [-1,1]:
+				line(Vector2(10,16),Vector2(10+side*7,9),white,3)
 		"Puls USB":
 			box(Rect2(-10,-23,20,18),Color("b1c9de"),2)
 			for side in [-1,1]:

@@ -9,7 +9,6 @@ var app: String
 var minimum := Vector2(796,514)
 var maximized := false
 var previous: Rect2
-var personal := false
 var choice := 0
 
 func setup(manager: Control,index: int,client: Session) -> void:
@@ -101,8 +100,6 @@ func _draw() -> void:
 		_terminal()
 	elif session.job or session.confirm:
 		_transfer()
-	elif id==4 and personal:
-		_personalize()
 	else:
 		_rows()
 
@@ -162,38 +159,6 @@ func _terminal() -> void:
 	label(21,72+session.history.size()*step,session.prompt()+session.command+"▌",19,Color("8cf0bd") if unix else Color("90cdff"),size.x-42,true)
 	_footer(session.hint())
 
-func settings_tab(index: int) -> Rect2:
-	return Rect2(19+index*193,62,185,39)
-
-func _settings_tabs() -> void:
-	for i in 3:
-		var r := settings_tab(i)
-		var selected := (i==1 if personal else i==0)
-		if selected:
-			box(r,panel,6)
-			box(Rect2(r.position.x+9,r.end.y-3,167,3),tint,1)
-		label(r.position.x,r.position.y+26,["Administracja","Personalizacja","Sieć i Internet"][i],17,tint if selected else muted,185,selected,HORIZONTAL_ALIGNMENT_CENTER)
-
-func swatch(i: int) -> Rect2:
-	var w := (size.x-94)*0.25
-	return Rect2(26+(w+14)*i,169,w,w*0.5625)
-
-func _personalize() -> void:
-	_settings_tabs()
-	label(28,145,"Tło pulpitu",21,ink,380,true)
-	for i in 4:
-		var r := swatch(i)
-		var selected: bool = session.config.get("wallpaper",int(unix)+2*int(ui.server))==i
-		if selected or choice==i:
-			box(r.grow(5),tint if selected else muted,6)
-		draw_texture_rect(Wallpapers.get_texture(i),r,false)
-		label(r.position.x,r.end.y+32,["Fala","Zmierzch","Ocean","Północ"][i],17,ink,r.size.x,selected,HORIZONTAL_ALIGNMENT_CENTER)
-	var y := size.y-125
-	box(Rect2(22,y,size.x-44,60),panel,8,tint if choice==4 else rule)
-	label(40,y+37,"Tryb ciemny",19,ink,300,true)
-	_switch(Vector2(size.x-79,y+30),dark)
-	_footer("Wygląd jest zapisywany na dysku tej maszyny.")
-
 func row_rect(i: int) -> Rect2:
 	if session.confirm or session.job:
 		return Rect2(size.x-407+i*192,size.y-122,179,52)
@@ -205,13 +170,11 @@ func _switch(center: Vector2,enabled: bool) -> void:
 	draw_circle(center+Vector2(12 if enabled else -12,0),9.5,Color.WHITE,true,-1,true)
 
 func _rows() -> void:
-	if id==4:
-		_settings_tabs()
-	elif id==3:
+	if id==3:
 		label(28,89,"Karta sieciowa   /   IPv4",23,ink,310,true)
 		label(size.x-416,87,session.status,17,muted,195,true,HORIZONTAL_ALIGNMENT_RIGHT)
 		chip(wifi_rect(),"Wi-Fi   •   "+("Włączone" if session.config.wifi else "Wyłączone"),session.config.wifi)
-	else:
+	elif id!=4:
 		label(28,89,{"Role serwera":"Zarządzanie usługami","Dziennik":"Ostatnie zdarzenia"}.get(app,app),23,ink,size.x-300,true)
 		label(size.x-246,88,session.status,17,muted,214,true,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in session.rows.size():
@@ -252,7 +215,7 @@ func _transfer() -> void:
 	label(119,146,session.status,20,muted,size.x-147)
 	if session.job:
 		var progress: float = data.elapsed/data.duration
-		label(44,231,"Pobieranie plików" if data.kind=="download" else ("Weryfikacja zapisu" if progress>0.8 else "Tworzenie nośnika UEFI"),21,ink,size.x-208)
+		label(44,231,"Kopiowanie plików programu" if data.kind=="package" else ("Pobieranie plików" if data.kind in ["download","fetch"] else ("Weryfikacja zapisu" if progress>0.8 else "Tworzenie nośnika UEFI")),21,ink,size.x-208)
 		label(size.x-160,231,"%d %%" % int(progress*100),22,tint,115,true,HORIZONTAL_ALIGNMENT_RIGHT)
 		box(Rect2(44,253,size.x-88,10),rule,5)
 		box(Rect2(44,253,(size.x-88)*progress,10),accent,5)
@@ -266,14 +229,6 @@ func _transfer() -> void:
 		box(r,accent if primary else panel,8,rule)
 		label(r.position.x,r.position.y+33,session.rows[i][1],19,Color.WHITE if primary else ink,r.size.x,true,HORIZONTAL_ALIGNMENT_CENTER)
 	_footer(session.hint())
-
-func _theme_action(i: int) -> void:
-	choice = i
-	if i==4:
-		session.config.dark = not dark
-	else:
-		session.config.wallpaper = i
-	shell.appearance()
 
 func wifi_rect() -> Rect2:
 	return Rect2(size.x-199,59,172,40)
@@ -294,22 +249,6 @@ func activate(p: Vector2) -> void:
 	if id==3 and wifi_rect().has_point(p):
 		toggle_wifi()
 		return
-	if id==4:
-		for i in 3:
-			if settings_tab(i).has_point(p):
-				if i==2:
-					shell.launch(3)
-				else:
-					personal = i==1
-				queue_redraw()
-				return
-		if personal:
-			for i in 4:
-				if swatch(i).has_point(p):
-					_theme_action(i)
-			if Rect2(22,size.y-125,size.x-44,60).has_point(p):
-				_theme_action(4)
-			return
 	for i in session.rows.size():
 		if row_rect(i).has_point(p):
 			session.activate(i)
@@ -320,15 +259,7 @@ func key(event: InputEventKey) -> void:
 	if id==3 and session.editing=="" and event.keycode==KEY_W and not event.echo:
 		toggle_wifi()
 		return
-	if id==4 and event.keycode in [KEY_LEFT,KEY_RIGHT] and session.editing=="":
-		personal = event.keycode==KEY_RIGHT
-	elif personal:
-		if event.keycode in [KEY_UP,KEY_DOWN]:
-			choice = posmod(choice+(1 if event.keycode==KEY_DOWN else -1),5)
-		if event.keycode in [KEY_ENTER,KEY_KP_ENTER]:
-			_theme_action(choice)
-	else:
-		session.key(event)
+	session.key(event)
 	changed()
 
 func changed() -> void:

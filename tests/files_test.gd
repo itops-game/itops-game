@@ -30,7 +30,7 @@ func run():
 	var d = pc.desktop
 	var sh = d.shell
 	var file_id = sh.apps.find("Pliki")
-	var usb_id = sh.apps.find("Puls USB")
+	check(sh.apps.find("Puls USB")==-1,"Puls USB is not preinstalled")
 	hit(d,sh.shortcut(1))
 	var hardware = sh.windows[1]
 	var count := Media.disks(pc).size()+Media.sticks(pc).size()
@@ -94,6 +94,20 @@ func run():
 	check(web.history[web.cursor]=="lunaris.local/server","Resolve typed address")
 	hit(d,placed(web.nav_rect(0),web))
 	check(web.history[web.cursor]==web.HOME,"Browser back")
+	hit(d,placed(web.tools_rect(),web))
+	check(web.history[web.cursor]==web.PULS,"Open Puls website from download center")
+	hit(d,placed(web.download_rect(),web))
+	sh.tick(3)
+	shortcut(KEY_J)
+	check(f.selected.get("kind")=="installer","Downloaded package in Downloads")
+	enter()
+	var setup = sh.windows[sh.current]
+	hit(d,placed(setup.install_rect(),setup))
+	sh.tick(3)
+	var usb_id = sh.apps.find("Puls USB")
+	check(usb_id>=0 and usb_id in sh.shortcuts and sh.current==usb_id,"Install and launch Puls USB")
+	hit(d,sh.task(2))
+	hit(d,placed(web.nav_rect(3),web))
 	hit(d,placed(web.site_rect(2),web))
 	check(not web.session.job,"Product page before download")
 	hit(d,placed(web.download_rect(),web))
@@ -106,7 +120,7 @@ func run():
 	shortcut(KEY_V)
 	check(is_same(f.selected,iso) and is_same(Files.locate(pc,iso).parent,docs),"Move ISO to Documents")
 	shortcut(KEY_C)
-	hit(d,placed(f.place_rect(5),f))
+	hit(d,placed(f.place_rect(6),f))
 	shortcut(KEY_V)
 	var stick = pc.medium("usb3")
 	check(f.selected==iso and not is_same(iso,f.selected) and not Media.boot_usb(pc),"Ordinary copy does not make USB bootable")

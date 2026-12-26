@@ -4,7 +4,7 @@ const Media := preload("res://scripts/os_media.gd")
 const Hardware := Media.Hardware
 const Files := Media.Files
 const BIOS := preload("res://scripts/bios.gd")
-const JOBS := {"download":"Pobieranie obrazu ISO","burn":"Zapisywanie obrazu na USB","install":"Instalowanie systemu"}
+const JOBS := {"package":"Instalowanie programu","fetch":"Pobieranie instalatora","download":"Pobieranie obrazu ISO","burn":"Zapisywanie obrazu na USB","install":"Instalowanie systemu"}
 const ROLES := {"files":"Udostępnianie plików","web":"Serwer WWW","directory":"Usługi katalogowe","dns_service":"Serwer DNS","dhcp_service":"Serwer DHCP"}
 const NAMES := {"host":"Nazwa komputera","admin":"Administrator lokalny","ip":"Adres IPv4","prefix":"Prefiks sieci","gateway":"Brama domyślna","dns":"Serwer DNS"}
 var host: Node
@@ -43,6 +43,8 @@ func _init(machine: Node, view := -1) -> void:
 		disk = boot.disk
 		config = disk.config
 		image = Media.IMAGES[disk.edition]
+		if not config.has("shortcuts"):
+			config.shortcuts = [1,navigation().find("Pliki"),2,0,5 if image.server else 4]
 		page = maxi(view,0)
 		if view<0:
 			Media.log_event(disk,"Rozruch • "+config.host)
@@ -61,7 +63,7 @@ func navigation() -> Array:
 	if image.get("server",false):
 		tabs.append("Role serwera")
 	tabs.append("Terminal" if image.unix else "Konsola")
-	tabs.append_array(["Dziennik","Pliki","Puls USB"])
+	tabs.append_array(["Dziennik","Pliki","Puls USB" if config.get("puls",false) else "Instalator"])
 	return tabs
 
 func terminal() -> bool:
@@ -167,7 +169,7 @@ func refresh() -> void:
 		net = Media.uplink(host,config)
 	if job:
 		heading = JOBS[job.kind]
-		status = Media.IMAGES[job.iso].name
+		status = "Puls USB 2.0" if job.kind in ["fetch","package"] else Media.IMAGES[job.iso].name
 		_add("Przerwij operację","Anuluj","cancel")
 	elif confirm:
 		heading = "Potwierdź usunięcie danych"
@@ -214,16 +216,28 @@ func refresh() -> void:
 	row = clampi(row,0,maxi(0,rows.size()-1))
 
 func download(id: String) -> void:
-	if mode!="system" or heading!="Przeglądarka" or id not in Media.IMAGES or job:
+	if mode!="system" or heading!="Przeglądarka" or (id not in Media.IMAGES and id!="puls") or job:
 		return
 	message = ""
 	if Media.uplink(host,config)=="":
 		message = "Brak Internetu. Sprawdź połączenie sieciowe."
 		return
-	_start({"kind":"download","iso":id,"duration":4.0})
+	_start({"kind":"fetch" if id=="puls" else "download","iso":id,"duration":2.0 if id=="puls" else 4.0})
+	refresh()
+
+func install_package(file: Dictionary,pin: bool) -> void:
+	if mode!="system" or heading!="Instalator" or config.puls or job:
+		return
+	if file.get("package")!="puls" or not Files.locate(host,file):
+		message = "Brak pliku instalatora. Pobierz go ponownie."
+		return
+	message = ""
+	_start({"kind":"package","source":file,"pin":pin,"duration":2.5})
 	refresh()
 
 func burn_error(file: Dictionary, slot: String) -> String:
+	if not config.puls:
+		return "Zainstaluj Puls USB."
 	var src := Files.locate(host,file)
 	if not src or file.get("kind")!="iso" or not file.name.to_lower().ends_with(".iso") or file.image not in Media.IMAGES:
 		return "Wybierz dostępny plik ISO pobrany w przeglądarce."
@@ -399,8 +413,10 @@ func tick(delta: float) -> bool:
 		last_state = state
 		refresh()
 		return true
-	if job.kind=="download" and Media.uplink(host,config)=="":
-		message = "Utracono połączenie. Pobierz obraz ponownie."
+	if job.kind in ["download","fetch"] and Media.uplink(host,config)=="":
+		message = "Utracono połączenie. Pobierz plik ponownie."
+	elif job.kind=="package" and not Files.locate(host,job.source):
+		message = "Plik instalatora jest niedostępny. Instalacja przerwana."
 	elif job.kind=="burn" and not _stick_present(job.slot,job.media):
 		message = "Odłączono pendrive. Zapis przerwany."
 	elif job.kind=="burn" and burn_error(job.source,job.slot)!="":
@@ -411,9 +427,14 @@ func tick(delta: float) -> bool:
 		job.elapsed += delta
 		if job.elapsed<job.duration:
 			return true
-		if job.kind=="download":
+		if job.kind=="package":
+			config.puls = true
+			if job.pin and page not in config.shortcuts:
+				config.shortcuts.append(page)
+			message = "Zainstalowano Puls USB 2.0"
+		elif job.kind in ["download","fetch"]:
 			recent_download = Files.download(disk,job.iso)
-			message = "Zapisano w Pobrane • "+recent_download.name if recent_download else "Nie można zapisać obrazu w folderze Pobrane."
+			message = "Zapisano   •   "+config.download_folder+" / "+recent_download.name if recent_download else "Nie można zapisać pliku w folderze "+config.download_folder+"."
 		elif job.kind=="burn":
 			Files.write_usb(job.media,job.iso)
 			message = "Pendrive gotowy. Podłącz go do celu i w BIOS-ie wybierz rozruch USB."

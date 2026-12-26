@@ -20,7 +20,7 @@ func setup(manager: Control,index: int,client: Session) -> void:
 func places() -> Array:
 	var result := [{"name":"Ten komputer" if not unix else "Komputer","item":{},"icon":"Sprzęt"},
 		{"name":"Dysk systemowy","item":session.disk.root,"icon":"Pliki"}]
-	for name_text in ["Pobrane","Dokumenty","Obrazy"]:
+	for name_text in ["Pobrane","Dokumenty","Obrazy","Pulpit"]:
 		var folder := Files.named(session.disk.root,name_text)
 		if folder.get("kind")=="folder":
 			result.append({"name":name_text,"item":folder,"icon":"Pliki"})
@@ -74,7 +74,7 @@ func item_rect(i: int) -> Rect2:
 	return Rect2(215,178+i*39,size.x-240,37)
 
 func place_rect(i: int) -> Rect2:
-	return Rect2(14,150+i*39,185,37)
+	return Rect2(14,150+i*minf(39,(size.y-202)/10),185,minf(37,(size.y-202)/10-1))
 
 func tool_rect(i: int) -> Rect2:
 	var width := (size.x-32)/TOOLS.size()
@@ -147,14 +147,16 @@ func _browser() -> void:
 			box(r,panel,6,tint if focus else rule)
 		var kind: String = item.kind
 		var text: String = item.name
-		var symbol: String = {"folder":"Pliki","iso":"ISO"}.get(kind,"Notatnik")
-		var description: String = {"folder":"Folder","iso":"Obraz ISO","text":"Dokument tekstowy","loader":"EFI","payload":"Obraz instalacji"}.get(kind,"Plik")
+		var symbol: String = {"folder":"Pliki","iso":"ISO","installer":"Instalator"}.get(kind,"Notatnik")
+		var description: String = {"installer":"Instalator","folder":"Folder","iso":"Obraz ISO","text":"Dokument tekstowy","loader":"EFI","payload":"Obraz instalacji"}.get(kind,"Plik")
 		var length := ""
 		if not directory:
 			var slot: String = Files.locate(ui.host,item).slot
 			symbol = "Puls USB" if slot.begins_with("usb") else "Sprzęt"
 			text = ui.host.target_label(slot)+"   •   "+Session.Hardware.label_of(ui.host._slots[slot].comp)
 			description = "Pendrive" if symbol=="Puls USB" else "Dysk"
+		elif kind=="installer":
+			length = "9,4 MB"
 		elif kind in ["iso","payload"]:
 			length = Session.Media.IMAGES[item.image].size
 		elif kind=="text":
@@ -169,7 +171,8 @@ func _browser() -> void:
 		var height := capacity()*39.0
 		box(Rect2(size.x-21,178,6,height),panel,3)
 		box(Rect2(size.x-21,178+height*offset/list.size(),6,height*capacity()/list.size()),muted,3)
-	var info := "Liczba elementów: %d    •    Kliknij dwukrotnie lub naciśnij Enter, aby otworzyć." % list.size()
+	var info := "Liczba elementów: %d    •    " % list.size()
+	info += "Kliknij lub naciśnij Enter, aby otworzyć." if session.config.single_click else "Kliknij dwukrotnie lub naciśnij Enter, aby otworzyć."
 	if shell.clipboard and not picking:
 		info = ("Wycięto" if shell.cutting else "Skopiowano")+"   •   "+shell.clipboard.name
 	_footer(notice if notice!="" else info)
@@ -204,6 +207,9 @@ func allowed(i: int) -> bool:
 func tool(i: int) -> void:
 	last_hit = 0
 	popup = Rect2()
+	if selected and i in [3,5,6] and Files.fixed(session.disk,selected):
+		notice = "Pulpit jest folderem systemowym."
+		return
 	if not allowed(i):
 		return
 	notice = ""
@@ -251,6 +257,7 @@ func open_item() -> void:
 	match selected.kind:
 		"folder": browse(selected)
 		"iso": shell.open_iso(selected)
+		"installer": shell.open_package(selected)
 		"text": shell.open_note(selected)
 		_: notice = "Plik instalatora systemu."
 
@@ -314,10 +321,10 @@ func _click(p: Vector2) -> void:
 	for i in mini(capacity(),list.size()-offset):
 		if item_rect(i).has_point(p):
 			var now := Time.get_ticks_msec()
-			var double := last_hit>0 and is_same(selected,list[i+offset]) and now-last_hit<500
+			var double: bool = last_hit>0 and is_same(selected,list[i+offset]) and now-last_hit<session.config.double_ms
 			selected = list[i+offset]
 			last_hit = now
-			if double:
+			if double or session.config.single_click:
 				open_item()
 			return
 

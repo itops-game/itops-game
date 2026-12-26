@@ -18,7 +18,11 @@ var desktop := Backdrop.new()
 var layer := Control.new()
 var last_time := ""
 var hover := ""
+var items := preload("res://scripts/desktop_items.gd").new()
 var shortcuts := []
+var context_entries := []
+var context_app := -1
+var pending_iso := {}
 var clipboard := {}
 var cutting := false
 var last_title := -1
@@ -33,27 +37,40 @@ class Backdrop extends "res://scripts/desktop_art.gd":
 			draw_texture_rect(texture,Rect2(Vector2.ZERO,size),false)
 		for index in shell.shortcuts:
 			var r: Rect2 = shell.shortcut(index)
-			if shell.hover=="icon"+str(index):
-				box(r,Color("d4eeff24"),7,Color("e2f5ff50"))
-			var center := r.get_center()
-			icon(shell.apps[index],center-Vector2(0,12),49)
-			var title: String = shell.title(index)
-			var f: Font = ui.bold
-			var px := 17
-			while f.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>r.size.x-4:
-				px -= 1
-			var at := Vector2(r.position.x,center.y+35)
-			draw_string_outline(f,at,title,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,px,4,Color("03112870"))
-			label(at.x,at.y,title,px,Color.WHITE,r.size.x,true,HORIZONTAL_ALIGNMENT_CENTER)
+			_draw_item(r,shell.apps[index],shell.title(index),shell.hover=="icon"+str(index))
+		var files: Control = shell.items
+		for cell in files.grid:
+			var file: Dictionary = files.grid[cell]
+			var symbol: String = {"folder":"Pliki","iso":"ISO","installer":"Instalator"}.get(file.kind,"Notatnik")
+			_draw_item(files.tile(cell),symbol,file.name,shell.hover=="file"+str(cell) or is_same(files.selected,file))
+		if files.directory.items.size()>files.grid.size() and shell.home.config.show_files:
+			label(28,shell.work.end.y-7,"Pozostałe pliki znajdziesz w folderze Pulpit.",14,Color.WHITE,600)
 		if ui.server:
 			var tag: String = shell.home.image.name+"   /   "+shell.home.config.host
 			label(740,shell.work.end.y-24,tag,19,Color("e0f0ffd6"),514,true,HORIZONTAL_ALIGNMENT_RIGHT)
+
+	func _draw_item(r: Rect2,symbol: String,title: String,active: bool) -> void:
+		if active:
+			box(r,Color("d4eeff34"),7,Color("e2f5ff80"))
+		var center := r.get_center()
+		var small: bool = shell.home.config.small_icons
+		icon(symbol,center-Vector2(0,12),38 if small else 49)
+		var font: Font = ui.bold
+		var px := 15 if small else 17
+		while px>14 and font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>r.size.x-4:
+			px -= 1
+		var text := title
+		while text.length()>6 and font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>r.size.x-4:
+			text = text.left(text.length()-6)+"…"+title.right(4)
+		var at := Vector2(r.position.x,center.y+(29 if small else 35))
+		draw_string_outline(font,at,text,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,px,4,Color("03112870"))
+		label(at.x,at.y,text,px,Color.WHITE,r.size.x,true,HORIZONTAL_ALIGNMENT_CENTER)
 
 func setup(view: SubViewport) -> void:
 	configure(view)
 	home = ui.system
 	apps = home.navigation()
-	shortcuts = [1,apps.find("Pliki"),2,apps.find("Puls USB"),0,5 if ui.server else 4]
+	shortcuts = home.config.shortcuts
 	work = Rect2(72,44,1208,676) if unix else Rect2(0,0,1280,660)
 	size = Vector2(ui.size)
 	desktop.shell = self
@@ -64,7 +81,70 @@ func setup(view: SubViewport) -> void:
 	ui.add_child(desktop)
 	ui.add_child(layer)
 	ui.add_child(self)
-	last_time = Time.get_time_string_from_system(false).left(5)
+	items.attach(self)
+	add_child(items)
+	last_time = clock_text()
+	apply_devices()
+
+func clock_text() -> String:
+	return Time.get_time_string_from_system(false).left(8 if home.config.seconds else 5)
+
+func apply_devices() -> void:
+	ui.pointer.scale = Vector2.ONE*home.config.pointer_size
+	ui.editor.add_theme_font_size_override("font_size",home.config.editor_size)
+	last_time = clock_text()
+	items.rebuild()
+	desktop.queue_redraw()
+	redraw()
+
+func app_count() -> int:
+	return apps.size()-int(apps.back()=="Instalator")
+
+func task_count() -> int:
+	return apps.size() if apps.size()-1 in order else app_count()
+
+func toggle_shortcut(id: int) -> void:
+	if id<0 or id>=app_count():
+		return
+	if id in shortcuts:
+		shortcuts.erase(id)
+	else:
+		shortcuts.append(id)
+	apply_devices()
+
+func browse_folder(folder: Dictionary) -> void:
+	launch(apps.find("Pliki"))
+	windows[current].browse(folder)
+
+func visit_tools() -> void:
+	launch(2)
+	var browser: Control = windows[2]
+	if not browser.session.job:
+		browser._visit(browser.PULS)
+
+func open_package(file: Dictionary) -> void:
+	if home.config.puls:
+		launch(apps.find("Puls USB"))
+		return
+	if file.get("package")!="puls" or not Session.Files.locate(ui.host,file):
+		return
+	launch(apps.find("Instalator"),true)
+	if not windows[current].session.job:
+		windows[current].source = file
+		windows[current].session.message = ""
+
+func remove_package() -> bool:
+	var id := apps.find("Puls USB")
+	if id<0 or (id in windows and windows[id].session.job):
+		return false
+	if id in windows:
+		hide_app(id,true)
+	shortcuts.erase(id)
+	home.config.puls = false
+	apps = home.navigation()
+	Session.Media.log_event(home.disk,"Odinstalowano Puls USB")
+	apply_devices()
+	return true
 
 func title(id: int) -> String:
 	match apps[id]:
@@ -75,12 +155,12 @@ func title(id: int) -> String:
 	return apps[id]
 
 func shortcut(id: int) -> Rect2:
-	return Rect2(84 if unix else 12,(56 if unix else 14)+shortcuts.find(id)*104,138,94)
+	return items.tile(shortcuts.find(id))
 
 func task(id: int) -> Rect2:
 	if unix:
 		return Rect2(8,56+id*64,56,56)
-	return Rect2(640-(apps.size()+1)*29+(id+1)*58,665,52,50)
+	return Rect2(640-(task_count()+1)*29+(id+1)*58,665,52,50)
 
 func start_button() -> Rect2:
 	return Rect2(0,0,190,44) if unix else task(-1)
@@ -107,13 +187,13 @@ func _bar() -> void:
 			box(start_button(),rule,6)
 		icon("Start",Vector2(25,22),30)
 		label(52,29,"Aplikacje",19,ink,117,true)
-		label(440,29,Time.get_date_string_from_system(false)+"    "+last_time,18,ink,400,true,HORIZONTAL_ALIGNMENT_CENTER)
+		label(440,29,(Time.get_date_string_from_system(false)+"    " if home.config.date else "")+last_time,18,ink,400,true,HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		box(Rect2(0,660,1280,60),bar)
 		if menu or hover=="start":
 			box(start_button(),paper,8)
 		icon("Start",start_button().get_center(),37)
-	for id in apps.size():
+	for id in task_count():
 		var r := task(id)
 		if id==current or hover=="task"+str(id):
 			box(r,paper,8,rule)
@@ -143,20 +223,20 @@ func _bar() -> void:
 		label(1040,29,home.config.admin,18,ink,160,true,HORIZONTAL_ALIGNMENT_RIGHT)
 	else:
 		label(1048,697,"PL",17,muted,37,true)
-		label(1140,687,last_time,17,ink,107,true,HORIZONTAL_ALIGNMENT_RIGHT)
-		label(1140,707,Time.get_date_string_from_system(false),15,ink,107,false,HORIZONTAL_ALIGNMENT_RIGHT)
+		label(1140,687 if home.config.date else 697,last_time,17,ink,107,true,HORIZONTAL_ALIGNMENT_RIGHT)
+		label(1140,707,Time.get_date_string_from_system(false) if home.config.date else "",15,ink,107,false,HORIZONTAL_ALIGNMENT_RIGHT)
 		line(Vector2(1268,669),Vector2(1268,712),muted,1)
 
 func _draw() -> void:
 	_bar()
 	if context.has_area():
 		box(context,paper,9,rule,10)
-		var entries := ["Personalizacja","Ustawienia sieci",title(apps.find("Terminal" if unix else "Konsola")),"Pokaż pulpit"]
-		for i in entries.size():
+		for i in context_entries.size():
 			var r := context_item(i)
 			if r.has_point(ui.pointer.position):
 				box(r,panel,6)
-			label(r.position.x+14,r.position.y+26,entries[i],18,ink,205)
+			var disabled: bool = context_entries[i]=="Wklej" and clipboard.is_empty()
+			label(r.position.x+14,r.position.y+26,context_entries[i],17,muted if disabled else ink,218)
 		return
 	if not menu:
 		if hover.begins_with("task"):
@@ -171,7 +251,7 @@ func _draw() -> void:
 	box(menu_box,panel,15,rule,14)
 	label(p.x+32,p.y+47,"Aplikacje" if unix else "Start",25,ink,170,true)
 	label(p.x+346,p.y+45,home.image.name,18,muted,310,false,HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in apps.size():
+	for i in app_count():
 		var r := menu_item(i)
 		if menu_index==i:
 			box(r,paper,10,rule)
@@ -197,6 +277,7 @@ func redraw() -> void:
 func appearance() -> void:
 	palette()
 	desktop.palette()
+	items.palette()
 	desktop.queue_redraw()
 	for w in windows.values():
 		w.palette()
@@ -205,7 +286,7 @@ func appearance() -> void:
 	redraw()
 
 func tick(delta: float) -> void:
-	var time := Time.get_time_string_from_system(false).left(5)
+	var time := clock_text()
 	var net := Session.Media.uplink(ui.host,home.config)
 	if time!=last_time or net!=home.net:
 		last_time = time
@@ -219,6 +300,18 @@ func tick(delta: float) -> void:
 				refresh_files = true
 			w.queue_redraw()
 			redraw()
+	if home.config.puls and apps.back()=="Instalator":
+		var id := apps.size()-1
+		var active := current==id
+		hide_app(id,true)
+		apps = home.navigation()
+		if active:
+			launch(id)
+			if Session.Files.locate(ui.host,pending_iso):
+				windows[id].choose_source(pending_iso)
+			windows[id].session.message = "Zainstalowano Puls USB. Wybierz obraz i pendrive."
+		pending_iso = {}
+		apply_devices()
 	if refresh_files:
 		files_changed()
 
@@ -251,10 +344,16 @@ func open_note(file: Dictionary) -> void:
 	launch(0)
 
 func open_iso(file: Dictionary) -> void:
+	if not home.config.puls:
+		pending_iso = file
+		visit_tools()
+		return
 	launch(apps.find("Puls USB"))
 	windows[current].choose_source(file)
 
 func files_changed() -> void:
+	items.rebuild()
+	desktop.queue_redraw()
 	if ui.note and not Session.Files.locate(ui.host,ui.note):
 		ui.set_note({})
 	if clipboard and not Session.Files.locate(ui.host,clipboard):
@@ -265,12 +364,16 @@ func files_changed() -> void:
 		w.queue_redraw()
 	redraw()
 
-func launch(id: int) -> void:
+func launch(id: int,installer := false) -> void:
+	if id<0 or id>=apps.size() or (id>=app_count() and not installer and id not in windows):
+		return
 	if not windows.has(id):
 		var w: Control
 		match apps[id]:
+			"Administracja": w = preload("res://scripts/settings_window.gd").new()
 			"Pliki": w = preload("res://scripts/file_window.gd").new()
 			"Przeglądarka": w = preload("res://scripts/web_window.gd").new()
+			"Instalator": w = preload("res://scripts/package_window.gd").new()
 			"Puls USB": w = preload("res://scripts/usb_window.gd").new()
 			_: w = WindowView.new()
 		layer.add_child(w)
@@ -316,30 +419,76 @@ func toggle_menu() -> void:
 	redraw()
 
 func context_item(i: int) -> Rect2:
-	return Rect2(context.position+Vector2(5,5+i*40),Vector2(220,40))
+	return Rect2(context.position+Vector2(5,5+i*40),Vector2(235,40))
 
 func right_click(p: Vector2) -> void:
+	if items.prompt or items.dragging:
+		return
 	var target := _pointed(p)
-	if not menu and target.begins_with("window"):
+	context_app = -1
+	context = Rect2()
+	if menu:
+		for i in app_count():
+			if menu_item(i).has_point(p):
+				context_app = i
+		toggle_menu()
+	elif target.begins_with("window"):
 		var id := target.to_int()
 		var w: Control = windows[id]
 		_focus(id)
 		if w.has_method("context_at"):
 			w.context_at(p-w.position)
-	elif not menu and target=="":
+		return
+	elif target.begins_with("icon") or target.begins_with("task"):
+		context_app = target.to_int()
+	if context_app>=0 and context_app<app_count():
+		context_entries = ["Otwórz","Usuń skrót z pulpitu" if context_app in shortcuts else "Dodaj skrót na pulpit"]
+	elif target.begins_with("file"):
 		_focus(-1)
-		var extent := Vector2(230,170)
-		context = Rect2(p.clamp(work.position,work.end-extent),extent)
+		items.selected = items.grid[target.to_int()]
+		context_entries = ["Otwórz","Kopiuj","Wytnij","Zmień nazwę","Usuń"]
+	elif target=="":
+		_focus(-1)
+		items.selected = {}
+		items.next_cell = items.cell_at(p)
+		context_entries = ["Personalizacja","Nowy folder","Nowy dokument TXT","Wklej","Dodaj skrót…","Otwórz folder Pulpit","Ustawienia sieci",title(apps.find("Terminal" if unix else "Konsola")),"Pokaż pulpit"]
 	else:
-		context = Rect2()
+		return
+	var extent := Vector2(245,10+context_entries.size()*40)
+	context = Rect2(p.clamp(work.position,work.end-extent),extent)
 	redraw()
+
+func context_action(action: String) -> void:
+	match action:
+		"Personalizacja","Dodaj skrót…":
+			launch(4)
+			windows[4].select_tab(1 if action=="Personalizacja" else 4)
+		"Nowy folder": items.tool(0)
+		"Nowy dokument TXT": items.tool(1)
+		"Kopiuj": items.tool(2)
+		"Wytnij": items.tool(3)
+		"Wklej":
+			if clipboard:
+				items.tool(4)
+		"Zmień nazwę": items.tool(5)
+		"Usuń": items.tool(6)
+		"Usuń skrót z pulpitu","Dodaj skrót na pulpit": toggle_shortcut(context_app)
+		"Otwórz":
+			if context_app>=0:
+				launch(context_app)
+			else:
+				items.open_item()
+		"Otwórz folder Pulpit": browse_folder(items.directory)
+		"Ustawienia sieci": launch(3)
+		"Pokaż pulpit": show_desktop()
+		_: launch(apps.find("Terminal" if unix else "Konsola"))
 
 func _pointed(p: Vector2) -> String:
 	if start_button().has_point(p):
 		return "start"
 	if tray().has_point(p):
 		return "tray"
-	for id in apps.size():
+	for id in task_count():
 		if task(id).has_point(p):
 			return "task"+str(id)
 	if not unix and p.x>=1266 and p.y>=660:
@@ -348,12 +497,21 @@ func _pointed(p: Vector2) -> String:
 		var w: Control = windows[order[i]]
 		if w.visible and w.get_rect().has_point(p):
 			return "window"+str(order[i])
+	var cell := items.cell_at(p)
+	if items.grid.has(cell) and items.tile(cell).has_point(p):
+		return "file"+str(cell)
 	for id in shortcuts:
 		if shortcut(id).has_point(p):
 			return "icon"+str(id)
 	return ""
 
 func motion(p: Vector2) -> void:
+	if items.prompt:
+		items.queue_redraw()
+		return
+	if items.pressed_file:
+		items.move_file(p)
+		return
 	if context.has_area():
 		queue_redraw()
 		return
@@ -367,36 +525,32 @@ func motion(p: Vector2) -> void:
 			w.queue_redraw()
 		return
 	if menu:
-		for id in apps.size():
+		for id in app_count():
 			if menu_item(id).has_point(p) and menu_index!=id:
 				menu_index = id
 				queue_redraw()
 		return
 	var target := _pointed(p)
 	if target!=hover:
-		if target.begins_with("icon") or hover.begins_with("icon"):
+		if target.begins_with("icon") or hover.begins_with("icon") or target.begins_with("file") or hover.begins_with("file"):
 			desktop.queue_redraw()
 		hover = target
 		queue_redraw()
 
 func press(p: Vector2) -> bool:
+	if items.prompt:
+		items.activate(p)
+		return true
 	if context.has_area():
-		for i in 4:
+		for i in context_entries.size():
 			if context_item(i).has_point(p):
-				match i:
-					0:
-						launch(4)
-						windows[4].personal = true
-						windows[4].queue_redraw()
-					1: launch(3)
-					2: launch(apps.find("Terminal" if unix else "Konsola"))
-					3: show_desktop()
+				context_action(context_entries[i])
 				break
 		context = Rect2()
 		redraw()
 		return true
 	if menu:
-		for id in apps.size():
+		for id in app_count():
 			if menu_item(id).has_point(p):
 				launch(id)
 				return true
@@ -420,6 +574,9 @@ func press(p: Vector2) -> bool:
 			hide_app(id)
 		else:
 			launch(id)
+	elif target.begins_with("file"):
+		_focus(-1)
+		items.press_file(id,p)
 	elif target.begins_with("icon"):
 		launch(id)
 	elif target.begins_with("window"):
@@ -452,6 +609,8 @@ func press(p: Vector2) -> bool:
 		else:
 			w.activate(local)
 	else:
+		items.selected = {}
+		items.next_cell = -1
 		_focus(-1)
 	return true
 
@@ -460,7 +619,10 @@ func key(event: InputEventKey) -> void:
 		context = Rect2()
 		redraw()
 	var code := event.keycode
-	if code==KEY_F3:
+	if items.prompt:
+		items.key(event)
+		items.queue_redraw()
+	elif code==KEY_F3:
 		if not event.echo:
 			toggle_menu()
 	elif menu:
@@ -468,7 +630,7 @@ func key(event: InputEventKey) -> void:
 			launch(menu_index)
 		elif code in [KEY_LEFT,KEY_RIGHT,KEY_DOWN,KEY_UP,KEY_TAB]:
 			var step: int = {KEY_LEFT:-1,KEY_RIGHT:1,KEY_UP:-5,KEY_DOWN:5}.get(code,1)
-			menu_index = posmod(menu_index+step,apps.size())
+			menu_index = posmod(menu_index+step,app_count())
 			queue_redraw()
 	elif event.ctrl_pressed and code==KEY_D:
 		show_desktop()
@@ -480,12 +642,17 @@ func key(event: InputEventKey) -> void:
 			if event.ctrl_pressed and order.size()>1:
 				launch(order[0] if step>0 else order[-2])
 			else:
-				launch(posmod(maxi(current,0)+step,apps.size()))
+				launch(posmod(maxi(current,0)+step,app_count()))
 	elif current!=-1 and code==KEY_F4:
 		hide_app(current,true)
 	elif current!=-1 and code==KEY_F11:
 		if not event.echo:
 			windows[current].toggle_max()
+	elif current==-1:
+		if code in [KEY_ENTER,KEY_KP_ENTER,KEY_F2,KEY_DELETE] or (event.ctrl_pressed and code in [KEY_C,KEY_X,KEY_V,KEY_N]):
+			items.next_cell = -1
+			items.key(event)
+			items.queue_redraw()
 	elif current==0:
 		ui.push_input(event.duplicate(),true)
 	elif current!=-1:

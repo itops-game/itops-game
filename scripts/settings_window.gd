@@ -1,0 +1,223 @@
+extends "res://scripts/desktop_window.gd"
+## Controls change this machine's OS only.
+const TABS := ["Administracja","Personalizacja","Sieć i Internet","Pulpit","Aplikacje","Urządzenia"]
+const DESKTOP := [
+	["Małe ikony","small_icons"],["Pokaż pliki i foldery na pulpicie","show_files"],
+	["Otwieraj pliki jednym kliknięciem","single_click"],["Sekundy na zegarze","seconds"],
+	["Pokaż datę","date"],["Rozmiar tekstu w Notatniku","editor_size",[18,21,25,30,36]," px"],
+	["Folder pobierania w przeglądarce","download_folder",["Pobrane","Pulpit","Dokumenty"],""]
+]
+const INPUTS := [
+	["Prędkość myszy","mouse_speed",[0.5,0.75,1.0,1.25,1.5,2.0],"×"],
+	["Rozmiar wskaźnika","pointer_size",[0.75,1.0,1.25,1.5,2.0],"×"],
+	["Czas dwukliku","double_ms",[300,400,500,650,800]," ms"],
+	["Przewijanie listy plików","scroll_rows",[1,2,3,5,8]," wierszy"],
+	["Odwróć kierunek przewijania","invert_scroll"],["Przywróć ustawienia myszy","reset"]
+]
+var tab := 0
+var personal: bool:
+	get: return tab==1
+var removing := false
+var notice := ""
+
+func settings_tab(index: int) -> Rect2:
+	var span := (size.x-32)/TABS.size()
+	return Rect2(16+index*span,62,span-3,39)
+
+func select_tab(index: int) -> void:
+	if index==2:
+		shell.launch(3)
+		return
+	session.editing = ""
+	session.message = ""
+	session.refresh()
+	tab = index
+	notice = ""
+	removing = false
+	choice = 0
+	queue_redraw()
+
+func _settings_tabs() -> void:
+	for i in TABS.size():
+		var r := settings_tab(i)
+		var selected := tab==i
+		if selected or r.has_point(ui.pointer.position-position):
+			box(r,panel,6)
+		if selected:
+			box(Rect2(r.position.x+9,r.end.y-3,r.size.x-18,3),tint,1)
+		label(r.position.x,r.position.y+26,TABS[i],17,tint if selected else ink,r.size.x,selected,HORIZONTAL_ALIGNMENT_CENTER)
+
+func swatch(i: int) -> Rect2:
+	var w := (size.x-94)*0.25
+	return Rect2(26+(w+14)*i,169,w,w*0.5625)
+
+func _personalize() -> void:
+	label(28,145,"Tło pulpitu",21,ink,380,true)
+	for i in 4:
+		var r := swatch(i)
+		var selected: bool = session.config.get("wallpaper",int(unix)+2*int(ui.server))==i
+		if selected or choice==i:
+			box(r.grow(5),tint if selected else muted,6)
+		draw_texture_rect(Wallpapers.get_texture(i),r,false)
+		label(r.position.x,r.end.y+32,["Fala","Zmierzch","Ocean","Północ"][i],17,ink,r.size.x,selected,HORIZONTAL_ALIGNMENT_CENTER)
+	var y := size.y-125
+	box(Rect2(22,y,size.x-44,60),panel,8,tint if choice==4 else rule)
+	label(40,y+37,"Tryb ciemny",19,ink,300,true)
+	_switch(Vector2(size.x-79,y+30),dark)
+	_footer("Wygląd jest zapisywany na dysku tej maszyny.")
+
+func _theme_action(i: int) -> void:
+	choice = i
+	if i==4:
+		session.config.dark = not dark
+	else:
+		session.config.wallpaper = i
+	shell.appearance()
+
+func _draw() -> void:
+	_chrome()
+	_settings_tabs()
+	match tab:
+		0: _rows()
+		1: _personalize()
+		4: _programs()
+		_: _preferences()
+
+func row_rect(i: int) -> Rect2:
+	if tab!=3:
+		return super.row_rect(i)
+	var step := (size.y-166)/DESKTOP.size()
+	return Rect2(19,111+i*step,size.x-38,step-4)
+
+func _preferences() -> void:
+	var fields := DESKTOP if tab==3 else INPUTS
+	for i in fields.size():
+		var field: Array = fields[i]
+		var r := row_rect(i)
+		var y := r.get_center().y
+		var active := choice==i
+		if active or r.has_point(ui.pointer.position-position):
+			box(r,panel,7)
+		if active:
+			box(Rect2(19,y-14,4,28),tint,2)
+		label(38,y+7,field[0],19,ink,size.x-290,active)
+		if field[1]=="reset":
+			chip(Rect2(size.x-214,y-19,175,38),"Przywróć")
+		elif field.size()==2:
+			_switch(Vector2(size.x-73,y),session.config[field[1]])
+		else:
+			chip(Rect2(size.x-214,y-19,175,38),str(session.config[field[1]])+field[3]+"    ›")
+	_footer("Zmiany obowiązują od razu. Kliknij wiersz lub wybierz go strzałkami i naciśnij Enter.")
+
+func _preference(i: int) -> void:
+	var field: Array = (DESKTOP if tab==3 else INPUTS)[i]
+	var k: String = field[1]
+	var config := session.config
+	if k=="reset":
+		config.merge({"mouse_speed":1.0,"pointer_size":1.0,"scroll_rows":2,"double_ms":500,"invert_scroll":false},true)
+	elif field.size()==2:
+		config[k] = not config[k]
+	else:
+		var options: Array = field[2]
+		config[k] = options[(options.find(config[k])+1)%options.size()]
+	choice = i
+	shell.apply_devices()
+	changed()
+
+func app_rect(i: int) -> Rect2:
+	var span := (size.x-48)/5
+	return Rect2(24+i%5*span,154+floori(i/5.0)*94,span-7,86)
+
+func package_rect() -> Rect2:
+	return Rect2(size.x-218,size.y-131,175,44)
+
+func abort_rect() -> Rect2:
+	return Rect2(size.x-354,size.y-131,125,44)
+
+func _programs() -> void:
+	label(28,137,"Skróty na pulpicie",20,ink,size.x-260,true)
+	label(size.x-270,137,"Kliknij, aby dodać lub usunąć",16,muted,240,false,HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in shell.app_count():
+		var r := app_rect(i)
+		var pinned: bool = i in shell.shortcuts
+		var hot: bool = r.has_point(ui.pointer.position-position) or choice==i
+		box(r,panel if pinned else paper,8,tint if hot else rule)
+		icon(shell.apps[i],r.get_center()-Vector2(0,12),34)
+		if pinned:
+			draw_circle(r.position+Vector2(r.size.x-16,15),6,tint,true,-1,true)
+		label(r.position.x+4,r.end.y-14,shell.title(i),16,ink,r.size.x-8,pinned,HORIZONTAL_ALIGNMENT_CENTER)
+	var y := size.y-109
+	box(Rect2(23,y-45,size.x-46,90),panel,8,rule)
+	icon("Puls USB",Vector2(63,y),45)
+	label(105,y-3,"Odinstalować Puls USB?" if removing else "Puls USB 2.0",20,ink,size.x-470,true)
+	var desc := "Zainstalowano   •   9,4 MB" if session.config.puls else "Dostępny na puls.local"
+	label(105,y+24,"Pliki ISO pozostaną na dysku." if removing else desc,16,muted,size.x-470)
+	if removing:
+		chip(abort_rect(),"Anuluj",choice>shell.app_count())
+	chip(package_rect(),("Potwierdź" if removing else "Odinstaluj") if session.config.puls else "Otwórz stronę",choice==shell.app_count())
+	_footer(notice if notice!="" else "Kropka oznacza skrót na pulpicie. Usunięcie skrótu zachowuje program.")
+
+func _application(i: int) -> void:
+	notice = ""
+	choice = i
+	if i<shell.app_count():
+		removing = false
+		shell.toggle_shortcut(i)
+	elif i>shell.app_count():
+		removing = false
+		choice = shell.app_count()
+	elif not session.config.puls:
+		shell.visit_tools()
+	elif not removing:
+		removing = true
+		choice += 1
+	else:
+		removing = false
+		notice = "Odinstalowano Puls USB." if shell.remove_package() else "Najpierw zakończ zapis na USB."
+		choice = shell.app_count()
+	changed()
+
+func activate(p: Vector2) -> void:
+	for i in TABS.size():
+		if settings_tab(i).has_point(p):
+			select_tab(i)
+			return
+	match tab:
+		0: super.activate(p)
+		1:
+			for i in 4:
+				if swatch(i).has_point(p):
+					_theme_action(i)
+			if Rect2(22,size.y-125,size.x-44,60).has_point(p):
+				_theme_action(4)
+		4:
+			for i in shell.app_count():
+				if app_rect(i).has_point(p):
+					_application(i)
+					return
+			if package_rect().has_point(p):
+				_application(shell.app_count())
+			elif removing and abort_rect().has_point(p):
+				_application(shell.app_count()+1)
+		_:
+			for i in (DESKTOP.size() if tab==3 else INPUTS.size()):
+				if row_rect(i).has_point(p):
+					_preference(i)
+					return
+
+func key(event: InputEventKey) -> void:
+	var code := event.keycode
+	if code in [KEY_LEFT,KEY_RIGHT] and session.editing=="":
+		var tabs := [0,1,3,4,5]
+		select_tab(tabs[posmod(tabs.find(tab)+(1 if code==KEY_RIGHT else -1),tabs.size())])
+	elif tab==0:
+		super.key(event)
+	elif code in [KEY_UP,KEY_DOWN]:
+		var count: int = shell.app_count()+1+int(removing) if tab==4 else (5 if personal else (DESKTOP.size() if tab==3 else INPUTS.size()))
+		choice = posmod(choice+(1 if code==KEY_DOWN else -1),count)
+		queue_redraw()
+	elif code in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
+		match tab:
+			1: _theme_action(choice)
+			4: _application(choice)
+			_: _preference(choice)

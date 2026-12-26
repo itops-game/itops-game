@@ -62,7 +62,7 @@ func _select(i: int) -> void:
 		if sticks:
 			session.port = sticks[(sticks.find(session.port)+1)%sticks.size()]
 	elif i==1:
-		var folder := Files.named(session.disk.root,"Pobrane")
+		var folder := Files.named(session.disk.root,session.config.download_folder)
 		browse(folder if folder.get("kind")=="folder" else session.disk.root)
 		picking = true
 	else:

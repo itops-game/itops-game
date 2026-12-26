@@ -15,7 +15,7 @@ static func initialize(disk: Dictionary) -> void:
 	var documents := folder("Dokumenty")
 	documents.items.append(text_file("Notatki.txt"))
 	disk.root = folder("")
-	disk.root.items = [folder("Pobrane"),documents,folder("Obrazy")]
+	disk.root.items = [folder("Pobrane"),documents,folder("Obrazy"),folder("Pulpit")]
 
 static func root(media: Dictionary) -> Dictionary:
 	if not media.has("root"):
@@ -81,9 +81,15 @@ static func _remove(parent: Dictionary, item: Dictionary) -> void:
 			parent.items.remove_at(i)
 			return
 
+static func desktop_folder(media: Dictionary) -> Dictionary:
+	return named(media.root,"Pulpit")
+
+static func fixed(media: Dictionary,item: Dictionary) -> bool:
+	return media.has("edition") and is_same(desktop_folder(media),item)
+
 static func remove(host: Node, item: Dictionary) -> String:
 	var info := locate(host,item)
-	if not info or not info.parent:
+	if not info or not info.parent or fixed(info.media,item):
 		return "Nie można usunąć tego elementu."
 	_remove(info.parent,item)
 	return ""
@@ -107,7 +113,7 @@ static func put(host: Node, parent: Dictionary, item: Dictionary) -> String:
 
 static func rename_item(host: Node, item: Dictionary, label: String) -> String:
 	var source := locate(host,item)
-	if not source or not source.parent:
+	if not source or not source.parent or fixed(source.media,item):
 		return "Element jest niedostępny."
 	if not valid_name(label):
 		return "Wpisz poprawną nazwę (do 64 znaków)."
@@ -136,6 +142,8 @@ static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool)
 	var dst := locate(host,parent)
 	if not src or not src.parent or not dst or parent.kind!="folder":
 		return "Źródło lub folder docelowy jest niedostępny."
+	if cut and fixed(src.media,source):
+		return "Nie można przenieść folderu systemowego Pulpit."
 	for item in dst.chain:
 		if is_same(item,source):
 			return "Nie można wkleić folderu do jego wnętrza."
@@ -147,19 +155,25 @@ static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool)
 		return "Osiągnięto limit elementów na nośniku."
 	var item: Dictionary = source if cut else source.duplicate(true)
 	item.name = unique(parent,source.name)
+	item.erase("cell")
 	if cut:
 		_remove(src.parent,source)
 	parent.items.append(item)
 	return ""
 
 static func download(disk: Dictionary, id: String) -> Dictionary:
-	var dest := named(disk.root,"Pobrane")
+	var path_name: String = disk.config.download_folder
+	var dest := named(disk.root,path_name)
 	if not dest and _count(disk.root)<MAX_ENTRIES:
-		dest = folder("Pobrane")
+		dest = folder(path_name)
 		disk.root.items.append(dest)
 	if dest.get("kind")!="folder" or _count(disk.root)>=MAX_ENTRIES:
 		return {}
-	var file := {"name":unique(dest,ISO_NAMES[id]+"-x64.iso"),"kind":"iso","image":id}
+	var file: Dictionary
+	if id=="puls":
+		file = {"name":unique(dest,"Puls-USB-2.0.pkg"),"kind":"installer","package":"puls"}
+	else:
+		file = {"name":unique(dest,ISO_NAMES[id]+"-x64.iso"),"kind":"iso","image":id}
 	dest.items.append(file)
 	return file
 

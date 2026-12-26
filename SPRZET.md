@@ -58,7 +58,7 @@ Każdy PC z zamontowaną płytą ma dwa porty USB-A z przodu oraz dwa z tyłu. Z
 
 ## Wyposażenie biurek
 
-**Twoje biuro.** Przy biurku z tabliczką „TY” działa Deltor Office 510 z systemem Fenora 11 Pro na dysku NVMe. Oba monitory pokazują ten sam pulpit. Kliknij dowolny ekran lub wyceluj w niego i naciśnij **E**. Otwórz **Przeglądarkę**, aby pobrać obraz ISO ze strony producenta. Po ręcznym wyłączeniu i włączeniu komputer przejdzie POST i pokaże ekran BIOS-u (**F2**).
+**Twoje biuro.** Przy biurku z tabliczką „TY” działa Deltor Office 510 z systemem Fenora 11 Pro na dysku NVMe. Oba monitory pokazują ten sam pulpit. Kliknij dowolny ekran lub wyceluj w niego i naciśnij **E**. Otwórz **Przeglądarkę**, aby pobrać instalator Puls USB i obraz ISO. Po ręcznym wyłączeniu i włączeniu komputer przejdzie POST i pokaże ekran BIOS-u (**F2**).
 
 ![Stanowisko gracza z uruchomioną Fenorą 11 Pro](docs/pc/office-desk.jpg)
 
@@ -203,11 +203,24 @@ Po udanym POST na ekranie pojawią się model płyty, wybrany dysk, klawisz BIOS
 
 Ustawienia i dziennik pozostają w tej sesji gry do demontażu płyty. Odłączenie ekranu lub utrata zasilania przerywa edycję i odrzuca niezapisane zmiany. Po wyjściu z BIOS-u komputer sprawdza zawartość wybranego nośnika.
 
+### Instalacja Puls USB
+
+Nowy system wymaga osobnej instalacji Puls USB. Wystarczy zainstalować go na komputerze, na którym przygotowujesz pendrive’y.
+
+1. Na komputerze z dostępem do sieci uruchom **Przeglądarkę**. Kliknij **Narzędzia / Puls USB** na stronie startowej albo wpisz `puls.local` w pasku adresu.
+2. Wybierz **Pobierz instalator**. Po zakończeniu pobierania naciśnij **Ctrl+J** i otwórz plik `Puls-USB-2.0.pkg`. Możesz też skopiować pakiet na pendrive i otworzyć go na innym komputerze bez dostępu do sieci.
+3. Zdecyduj, czy chcesz skrót na pulpicie. Kliknij **Zainstaluj** i poczekaj na zakończenie instalacji. Program znajdziesz w menu **Start** lub **Aplikacje**. Możesz teraz usunąć pobrany pakiet.
+4. W **Ustawienia → Aplikacje** możesz odinstalować Puls USB. Obrazy ISO pozostaną na dysku. Dopóki program zapisuje pendrive, trzeba najpierw zakończyć lub anulować zapis.
+
+![Pobieranie instalatora ze strony Puls](docs/pc/puls-download.jpg)
+
+![Kreator instalacji w Fenorze](docs/pc/puls-install.jpg)
+
 ### Instalacja systemu z pendrive’a
 
-Nowy dysk z magazynu jest pusty. Sprawny dysk przechodzi POST, ale do uruchomienia pulpitu potrzebuje systemu. Na ekranie bez systemu naciśnij **Enter**, aby ponowić rozruch. Komputery stojące od początku przy biurkach mają zainstalowaną Fenorę lub Lunaris i kartę Wi-Fi. Na jednym z nich przygotujesz pierwszy pendrive.
+Nowy dysk z magazynu jest pusty. Sprawny dysk przechodzi POST, ale do uruchomienia pulpitu potrzebuje systemu. Na ekranie bez systemu naciśnij **Enter**, aby ponowić rozruch. Komputery stojące od początku przy biurkach mają zainstalowaną Fenorę lub Lunaris i kartę Wi-Fi. Na jednym z nich [zainstaluj Puls USB](#instalacja-puls-usb) i przygotuj pierwszy pendrive.
 
-1. Kliknij monitor w biurze i uruchom **Przeglądarkę**. Na stronie startowej `iso.itops.local` wybierz **Komputery** albo **Serwery** pod nazwą Fenora lub Lunaris. Na stronie producenta kliknij **Pobierz ISO**. Plik trafi do folderu **Pobrane**. Potrzebujesz dostępu do sieci Office przez Wi-Fi albo połączenia Ethernet z zasilanym routerem. Po drodze może być switch lub firewall.
+1. Kliknij monitor w biurze i uruchom **Przeglądarkę**. Na stronie startowej `iso.itops.local` wybierz **Komputery** albo **Serwery** pod nazwą Fenora lub Lunaris. Na stronie producenta kliknij **Pobierz ISO**. Plik trafi do wybranego folderu pobierania, domyślnie **Pobrane**. Potrzebujesz dostępu do sieci Office przez Wi-Fi albo połączenia Ethernet z zasilanym routerem. Po drodze może być switch lub firewall.
 2. Wyjdź z widoku ekranu przez **Esc**. Weź pendrive 64 GB z magazynu i użyj **T** przy komputerze. Wybierz wolne USB-A. Na monitorze otwórz **Puls USB → Wybierz ISO…** i wskaż pobrany plik. Jeśli masz kilka pendrive’ów, klikaj pole **Urządzenie docelowe**, aż zobaczysz odpowiedni port. Kliknij **Rozpocznij**, potwierdź usunięcie zawartości pendrive’a i poczekaj na komunikat o zakończeniu.
 3. W widoku złączy **T** wyjmij pendrive klawiszem **R**. Włóż go do wolnego portu USB-A maszyny docelowej. Serwer ma cztery takie porty z tyłu. Przy połączeniu przez KVM zostaw przewód USB konsoli w osobnym porcie.
 4. Uruchom maszynę. Wejdź do BIOS-u klawiszem **F2** dla Deltora, **F10** dla Havrona, **Del** dla Velqirona lub **F1** dla Orvexy. W zakładce **Rozruch** ustaw **Pierwszy nośnik → USB**. Z pozycji **Automatycznie** wystarczy nacisnąć **−**. Zapisz przez **F10** i potwierdź **Enter**.
@@ -231,10 +244,20 @@ Otwórz **Eksplorator** w Fenorze albo **Pliki** w Lunaris. Możesz też klikną
 - Kliknij element, żeby go zaznaczyć. Otwórz go dwuklikiem albo klawiszem **Enter**. **Backspace** przenosi o poziom wyżej. Kółko myszy przewija listę.
 - Polecenia znajdziesz na pasku i pod prawym przyciskiem myszy. **Ctrl+Shift+N** tworzy folder, **Ctrl+N** plik TXT, **F2** zmienia nazwę, a **Delete** otwiera okno potwierdzenia usunięcia. **Tab** anuluje wpis lub zamyka potwierdzenie.
 - **Ctrl+C** kopiuje, **Ctrl+X** wycina, a **Ctrl+V** wkleja plik lub cały folder z zawartością. Możesz przenosić dane między dyskami i pendrive’ami. Przy powtarzających się nazwach kopia otrzyma kolejny numer.
-- Otwórz plik TXT, aby edytować go w **Notatniku**. Zmiany zapisują się automatycznie. Dwuklik pliku ISO otwiera go w **Puls USB**.
-- W przeglądarce **Ctrl+J** otwiera folder **Pobrane**, a **Ctrl+L** pozwala wpisać adres. Strony producentów to `fenora.local` i `lunaris.local`. Dopisz `/server`, aby przejść do edycji serwerowej. Strony działają w symulowanej sieci gry.
+- Otwórz plik TXT, aby edytować go w **Notatniku**. Zmiany zapisują się automatycznie. Dwuklik pliku ISO otwiera go w **Puls USB**. Jeśli program wymaga instalacji, otworzy się jego strona.
+- W przeglądarce **Ctrl+J** otwiera bieżący folder pobierania, a **Ctrl+L** pozwala wpisać adres. Strony producentów to `fenora.local` i `lunaris.local`. Dopisz `/server`, aby przejść do edycji serwerowej. Strony działają w symulowanej sieci gry.
 
 ![Folder Pobrane i podłączony pendrive](docs/pc/os-files.jpg)
+
+### Pliki i skróty na pulpicie
+
+Kliknij prawym przyciskiem puste miejsce na pulpicie, aby utworzyć folder lub dokument TXT, wkleić skopiowany element albo dodać skrót. Folder **Pulpit** w Eksploratorze zawiera te same pliki. Przeniesienie pliku do tego folderu umieszcza go na pulpicie.
+
+- Przeciągnij ikonę pliku lub folderu w wybrane miejsce. Jeśli jest już zajęte przez inny plik lub folder, ikony zamienią się miejscami. Gdy zabraknie miejsca, pozostałe pliki znajdziesz w Eksploratorze.
+- Kliknij prawym przyciskiem ikonę programu w menu lub na pasku zadań i wybierz **Dodaj skrót na pulpit**. Kliknij prawym przyciskiem skrót, aby go usunąć. Program nadal będzie dostępny w menu.
+- Na pulpicie działają również **Ctrl+Shift+N**, **Ctrl+N**, **Ctrl+C**, **Ctrl+X**, **Ctrl+V**, **F2** i **Delete**. Usunięcie pliku z pulpitu usuwa go z dysku po potwierdzeniu.
+
+![Menu pulpitu na serwerze Lunaris](docs/pc/desktop-files.jpg)
 
 ### Pulpit i okna
 
@@ -258,6 +281,18 @@ Po rozruchu zobaczysz pulpit. W **Fenorze** menu **Start** i pasek zadań znajdz
 | **F11** | Powiększ okno lub przywróć jego rozmiar. |
 | **F4** | Zamknij aktywne okno. |
 | **Esc** | Odejdź od monitora lub KVM, pozostawiając okna otwarte. |
+
+### Ustawienia pulpitu i urządzeń
+
+- **Pulpit** pozwala zmniejszyć ikony, ukryć pliki, włączyć otwieranie jednym kliknięciem, pokazać datę i sekundy zegara oraz zmienić rozmiar tekstu w Notatniku. Klikaj **Folder pobierania w przeglądarce**, aby wybrać Pobrane, Pulpit lub Dokumenty. Zmiana dotyczy kolejnych pobrań.
+- **Aplikacje** pokazują dostępne programy. Klikaj ich ikony, aby dodawać lub usuwać skróty. Kropka oznacza widoczny skrót.
+- **Urządzenia** pozwalają zmienić prędkość myszy, rozmiar wskaźnika, czas dwukliku i działanie kółka. Przycisk **Przywróć** resetuje ustawienia myszy.
+
+Ustawienia, skróty, pliki i zainstalowane programy pozostają na dysku po restarcie wirtualnej maszyny w bieżącej sesji gry.
+
+![Opcje pulpitu i folderu pobierania](docs/pc/desktop-settings.jpg)
+
+![Skróty i zarządzanie Puls USB](docs/pc/desktop-apps.jpg)
 
 ### Administracja systemem
 

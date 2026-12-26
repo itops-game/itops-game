@@ -15,6 +15,9 @@ static func format_disk(disk: Dictionary, edition: String, hostname: String, adm
 	disk.edition = edition
 	Files.initialize(disk)
 	disk.config = {
+		"puls":false,"download_folder":"Pobrane","small_icons":false,"show_files":true,"seconds":false,"date":true,
+		"single_click":false,"pointer_size":1.0,"mouse_speed":1.0,"scroll_rows":2,
+		"invert_scroll":false,"editor_size":25,"double_ms":500,
 		"host":hostname,"admin":admin,"dhcp":true,"ip":"192.168.10.20","prefix":"24",
 		"gateway":"192.168.10.1","dns":"192.168.10.1","wifi":true,
 		"firewall":true,"remote":false,"updates":true,"files":false,
