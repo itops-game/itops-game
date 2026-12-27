@@ -111,12 +111,12 @@ func sync() -> void:
 	var video: bool = power and is_instance_valid(host) and (not kvm or (display.links[display.selected]&display.VGA)!=0)
 	var signal_ok := video and Power.ready(host)
 	if kvm:
-		keyboard = signal_ok and (display.links[display.selected]&display.USB)!=0
+		keyboard = signal_ok and (display.links[display.selected]&display.USB)!=0 and display.usb_enabled()
 		mouse = keyboard
 	else:
 		var keys: Node = host.get("station_keys") if signal_ok else null
 		var receiver: Node = host.get("station_receiver") if signal_ok else null
-		keyboard = is_instance_valid(keys) and keys.device.visible and keys.cable.visible and keys.keyboard_host==host
+		keyboard = is_instance_valid(keys) and keys.device.visible and keys.cable.visible and keys.keyboard_host==host and (host.bios!=null or host.bios_settings.get("usb0",true))
 		mouse = is_instance_valid(receiver) and receiver.paired_mouse.device.visible and receiver.paired_mouse.receiver_connected()
 	var desktop: SubViewport = host.desktop if signal_ok and not host.bios else null
 	if _desktop!=desktop:
@@ -135,7 +135,7 @@ func sync() -> void:
 	elif not signal_ok:
 		hint += host.power_status()
 	elif kvm and not keyboard:
-		hint += "Tylko obraz   •   Podłącz USB do tego samego kanału"
+		hint += "Tylko obraz   •   Port USB wyłączony w BIOS" if not display.usb_enabled() else "Tylko obraz   •   Podłącz USB do tego samego kanału"
 	elif host.bios:
 		hint += "[%s] BIOS   •   Trwa rozruch" % host.bios.key_label if keyboard else "Trwa rozruch   •   Brak klawiatury"
 	else:

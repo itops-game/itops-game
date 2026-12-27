@@ -3,6 +3,13 @@ extends RefCounted
 const Rights := preload("res://scripts/file_rights.gd")
 const Post := preload("res://scripts/post_codes.gd")
 const ISO_NAMES := {"fen":"Fenora-11-Pro","luna":"Lunaris-24-LTS","fen_srv":"Fenora-Server-25","luna_srv":"Lunaris-Server-LTS"}
+const IMAGES := {
+	"fen":{"name":"Fenora 11 Pro","size":"5,8 GB","server":false,"unix":false},
+	"luna":{"name":"Lunaris 24 LTS","size":"3,9 GB","server":false,"unix":true},
+	"fen_srv":{"name":"Fenora Server 25","size":"6,3 GB","server":true,"unix":false},
+	"luna_srv":{"name":"Lunaris Server LTS","size":"1,8 GB","server":true,"unix":true}
+}
+
 const MAX_DEPTH := 24
 const MAX_ENTRIES := 2048
 
@@ -26,7 +33,7 @@ static func root(media: Dictionary) -> Dictionary:
 static func slots(host: Node) -> Array:
 	var result := []
 	for id in host._slots:
-		if Post.is_disk(host,id) or host._slots[id].comp=="flash":
+		if Post.is_disk(host,id) or (host._slots[id].comp=="flash" and host.bios_settings.get(id,true)):
 			var medium: Dictionary = host._slots[id].get("medium",{})
 			if not medium.has("edition") or is_same(medium,host.startup.get("disk")):
 				result.append(id)
@@ -52,9 +59,10 @@ static func locate(host: Node, item: Dictionary) -> Dictionary:
 	if item:
 		for slot in slots(host):
 			var media: Dictionary = host._slots[slot].get("medium",{})
-			var chain := []
-			if media.has("root") and _trace(media.root,item,chain):
-				return {"disk":host.startup.get("disk",{}),"slot":slot,"media":media,"chain":chain,"parent":chain[-2] if chain.size()>1 else {}}
+			for volume in [media]+media.get("volumes",[]):
+				var chain := []
+				if volume.has("root") and _trace(volume.root,item,chain):
+					return {"disk":host.startup.get("disk",{}),"slot":slot,"media":volume,"chain":chain,"parent":chain[-2] if chain.size()>1 else {}}
 	return {}
 
 static func path(host: Node, item: Dictionary) -> String:
@@ -62,9 +70,37 @@ static func path(host: Node, item: Dictionary) -> String:
 	if not info:
 		return ""
 	var parts := PackedStringArray([host.target_label(info.slot)])
+	if info.media.has("partition"):
+		parts.append("P%d   •   %s" % [info.media.partition,info.media.fs])
 	for child in info.chain.slice(1):
 		parts.append(child.name)
 	return "  /  ".join(parts)
+
+static func byte_size(item: Dictionary,skip := {}) -> int:
+	if is_same(item,skip):
+		return 0
+	match item.kind:
+		"iso","payload":
+			var size: String = IMAGES[item.image].size
+			return roundi(size.replace(",",".").to_float()*1000000000)
+		"installer": return 9400000
+		"text": return item.text.to_utf8_buffer().size()
+	var total := 0
+	for child in item.get("items",[]):
+		total += byte_size(child,skip)
+	return total
+
+static func available_bytes(volume: Dictionary) -> int:
+	var available: int = volume.gb*1000000000
+	if volume.has("edition"):
+		# The shared folder can be mounted in several profiles at once.
+		for user in volume.users.values():
+			available -= byte_size(user.home,volume.shared)
+		return available-byte_size(volume.shared)
+	return available-byte_size(volume.root)
+
+static func fits(volume: Dictionary,item: Dictionary) -> bool:
+	return not volume.has("gb") or available_bytes(volume)>=byte_size(item)
 
 static func _count(item: Dictionary) -> int:
 	var total := 1
@@ -124,6 +160,8 @@ static func put(host: Node, parent: Dictionary, item: Dictionary) -> String:
 		return "Taka nazwa już istnieje."
 	if dest.chain.size()+1>MAX_DEPTH or _count(dest.media.root)>=MAX_ENTRIES:
 		return "Osiągnięto limit elementów lub głębokości folderów."
+	if not fits(dest.media,item):
+		return "Brak miejsca na partycji."
 	Rights.owner(item,Rights.current(dest.disk))
 	parent.items.append(item)
 	return ""
@@ -179,6 +217,8 @@ static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool)
 		return "Zbyt wiele poziomów folderów."
 	if not (cut and is_same(src.media,dst.media)) and _count(dst.media.root)+_count(source)>MAX_ENTRIES:
 		return "Osiągnięto limit elementów na nośniku."
+	if not move and not fits(dst.media,source):
+		return "Brak miejsca na partycji docelowej."
 	var item: Dictionary = source if move else source.duplicate(true)
 	if not move:
 		Rights.owner(item,Rights.current(dst.disk),true)
@@ -208,6 +248,8 @@ static func download(disk: Dictionary, id: String,format := "") -> Dictionary:
 		file = {"name":unique(dest,"Puls-USB-2.0."+format),"kind":"installer","package":"puls","format":format}
 	else:
 		file = {"name":unique(dest,ISO_NAMES[id]+"-x64.iso"),"kind":"iso","image":id}
+	if not fits(disk,file):
+		return {}
 	Rights.owner(file,Rights.current(disk))
 	dest.items.append(file)
 	return file

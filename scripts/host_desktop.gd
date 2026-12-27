@@ -130,7 +130,12 @@ func _save_note() -> void:
 			return
 		note = file
 		shell.files_changed()
-	if note and Session.Files.writable(Session.Files.locate(host,note)):
+	var info := Session.Files.locate(host,note)
+	if note and Session.Files.writable(info):
+		if info.media.has("gb") and editor.text.to_utf8_buffer().size()>Session.Files.available_bytes(info.media)+Session.Files.byte_size(note):
+			editor.text = note.text
+			shell.permissions.alert("Brak miejsca na partycji. Zachowano poprzednią treść.")
+			return
 		note.text = editor.text
 
 func style_editor(dark: bool) -> void:
@@ -325,6 +330,18 @@ func _paint() -> void:
 		_box(42+j*66,230,59,5,mint if j==0 or (system.confirm and j==1) or system.job else accent)
 	_text(42,285,"POST ukończony",18,mint)
 	_text(42,318,"Dyski   •   %d" % Session.Media.disks(host).size(),18,Color.WHITE)
+	if system.mode=="install" and system.plan.capacity>0:
+		var plan = system.plan
+		_text(42,385,"GPT   /   %d GB" % plan.capacity,19,mint,true)
+		_text(42,418,"EFI    •    1 GB",17,Color.WHITE)
+		var parts: Array = plan.sizes if plan.sizes else [plan.capacity-1]
+		var x := 42
+		for i in parts.size():
+			var color := mint if i==plan.system else Color("98c4ff")
+			var length := roundi(200.0*parts[i]/plan.capacity)
+			_box(x,440,maxi(1,length-2),9,color)
+			x += length
+			_text(42,485+30*i,"P%d   %s   %d GB" % [i+1,"System" if i==plan.system else "Dane",parts[i]],17,color)
 	_box(295,107,954,496,Color("00000033"))
 	_box(290,101,954,496,paper)
 	_fit_text(314,140,system.heading,25,ink,645,true)
@@ -365,7 +382,7 @@ func _controls(ink: Color,muted: Color,rule: Color,accent: Color) -> void:
 		else:
 			_box(316,y+56,902,1,rule)
 		_fit_text(328,y+36,item[0],21,ink,510 if item[1]!="" else 870,active)
-		if item[2] in Session.Media.IMAGES or item[2] in ["apply","confirm","reboot","install"]:
+		if item[2] in Session.Media.IMAGES or item[2] in ["apply","confirm","reboot","install","parts_ok","password_ok","system_part"]:
 			_box(949,y+6,258,43,accent)
 			_text(968,y+35,item[1],19,Color.WHITE,true)
 		else:

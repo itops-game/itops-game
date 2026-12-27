@@ -30,6 +30,7 @@ var confirm := {}
 var job := {}
 var net := ""
 var draft := {}
+var plan := preload("res://scripts/install_plan.gd").new()
 var installer := {"host":"pc-01","admin":"admin"}
 var last_state := ""
 var command := ""
@@ -55,7 +56,9 @@ func _init(machine: Node, view := -1) -> void:
 		image = Media.IMAGES[boot.iso]
 		if image.server:
 			installer.host = "srv-01"
-		target = Media.disks(host)[0]
+		if Media.disks(host):
+			target = Media.disks(host)[0]
+			plan.reset(host._slots[target].comp,image.unix)
 	refresh()
 
 func navigation() -> Array:
@@ -308,6 +311,9 @@ func refresh() -> void:
 		mode = "error"
 		message = ""
 		boot.message = "Odłączono nośnik instalacyjny"
+		plan.password = ""
+		plan.repeat = ""
+		buffer = ""
 		job = {}
 		confirm = {}
 		editing = ""
@@ -339,13 +345,17 @@ func refresh() -> void:
 		if target not in Media.disks(host):
 			_add("Brak dysku docelowego","Restart","reboot")
 			return
+		if plan.page!="":
+			plan.rows(self)
+			row = clampi(row,0,rows.size()-1)
+			return
 		var info: Dictionary = host.medium(target)
 		var prev: String = Media.IMAGES[info.edition].name if info.has("edition") else "Pusty"
-		_add("Dysk   /   "+host.target_label(target),Hardware.label_of(host._slots[target].comp),"target")
-		_add("Zawartość dysku",prev,"target")
+		_add("Dysk   /   "+host.target_label(target)+"   •   "+prev,Hardware.label_of(host._slots[target].comp),"target")
+		_add("Partycje   /   GPT   •   EFI   •   "+plan.fs,plan.summary(),"parts")
 		_field("host",installer)
 		_field("admin",installer)
-		_add("Partycjonowanie automatyczne","GPT   •   EFI   •   "+("ext4" if image.unix else "NTFS"),"")
+		_add("Hasło administratora","Ustawiono   ••••" if plan.ready() else "Ustaw hasło…","password_set")
 		_add("Zainstaluj na wybranym dysku","Dalej","install")
 	else:
 		heading = navigation()[page]
@@ -432,7 +442,7 @@ func service_state(remote := false) -> String:
 		return "Wyłączony"
 	if not remote and not ROLES.keys().any(func(k):return config[k]):
 		return "Brak aktywnych ról"
-	if net=="" and host.get_meta("links",{}).is_empty():
+	if net=="" and not Media.lan_up(host) and not (config.wifi and config.ssid in Media.networks(host)):
 		return "Brak połączenia"
 	if config.firewall:
 		return "Blokada zapory przychodzącej"
@@ -445,6 +455,10 @@ func hint() -> String:
 		return "↑ ↓    Wybierz opcję    •    Enter    Zatwierdź"
 	if terminal():
 		return "help    Lista poleceń    •    Enter    Wykonaj    •    Tab    Zmień widok"
+	if editing=="size" and message=="":
+		return "Wpisz rozmiar w GB   •   Enter tworzy partycję   •   Tab anuluje"
+	if mode=="install" and plan.page=="password" and message=="":
+		return "Wybierz hasło tylko do gry (4–48 znaków). Enter zatwierdza wpis, Tab go anuluje."
 	if editing!="":
 		return message if message!="" else "Wpisz wartość   •   Enter zatwierdza   •   Tab anuluje"
 	if message!="":
@@ -454,7 +468,9 @@ func hint() -> String:
 	if heading=="Sieć":
 		return ("W    Wi-Fi    •    " if Media.has_radio(host) else "")+"Sieć biura   192.168.10.0/24    •    Brama i DNS   192.168.10.1"
 	if mode=="install":
-		return "Kliknij dysk, aby go zmienić. Wpisz nazwę komputera i administratora."
+		if plan.page!="":
+			return "EFI zajmuje 1 GB. Wybierz partycję, aby ją usunąć lub wskazać jako systemową (min. 32 GB)."
+		return "Kliknij dysk, aby go zmienić. Ustaw partycje, nazwę komputera, login i hasło."
 	return "↑ ↓   Wybierz     •     Enter   Zmień     •     Tab   Następny widok"
 
 func key(event: InputEventKey) -> void:
@@ -471,12 +487,16 @@ func key(event: InputEventKey) -> void:
 		return
 	if editing!="":
 		if event.keycode==KEY_TAB:
+			buffer = ""
 			editing = ""
 			message = ""
 		elif event.keycode in [KEY_ENTER,KEY_KP_ENTER]:
 			_save_field()
 		elif event.keycode==KEY_BACKSPACE:
 			buffer = "" if replace else buffer.left(-1)
+			replace = false
+		elif editing in ["password","repeat"] and event.unicode>=32 and event.unicode!=127:
+			buffer = (("" if replace else buffer)+String.chr(event.unicode)).left(48)
 			replace = false
 		elif event.unicode>=32 and event.unicode<127:
 			buffer = (("" if replace else buffer)+String.chr(event.unicode)).left(20)
@@ -491,6 +511,9 @@ func key(event: InputEventKey) -> void:
 			activate(row)
 
 func _save_field(approved := false) -> void:
+	if mode=="install" and editing in ["password","repeat","size"]:
+		plan.save(self)
+		return
 	if editing=="admin" and not Media.Accounts.valid_login(buffer,image.unix):
 		message = "Nieprawidłowy login. Użyj małych liter i cyfr, zacznij od litery."
 		return
@@ -513,6 +536,9 @@ func _save_field(approved := false) -> void:
 func activate(index: int,approved := false) -> void:
 	if index<0 or index>=rows.size():
 		return
+	if editing!="" and rows[index][2]=="password_clear":
+		editing = ""
+		buffer = ""
 	if editing!="":
 		_save_field()
 		refresh()
@@ -533,8 +559,14 @@ func activate(index: int,approved := false) -> void:
 		replace = true
 	elif action=="target":
 		var ids := Media.disks(host)
-		target = ids[(ids.find(target)+1)%ids.size()]
+		if ids.size()>1:
+			target = ids[(ids.find(target)+1)%ids.size()]
+			plan.reset(host._slots[target].comp,image.unix)
 	elif action=="install":
+		if not plan.ready():
+			plan.activate(self,"password_set")
+			refresh()
+			return
 		confirm = {"kind":"install","iso":boot.iso,"duration":8.0,"slot":target,"media":host.medium(target)}
 		row = 0
 	elif action=="confirm":
@@ -550,6 +582,8 @@ func activate(index: int,approved := false) -> void:
 	elif action=="reboot":
 		host.finish_bios(true)
 		return
+	elif mode=="install":
+		plan.activate(self,action)
 	elif action=="dhcp":
 		draft.dhcp = not draft.dhcp
 	elif action=="apply":
@@ -614,6 +648,7 @@ func tick(delta: float) -> bool:
 			message = "Pendrive gotowy. Podłącz go do celu i w BIOS-ie wybierz rozruch USB."
 		else:
 			Media.format_disk(job.media,job.iso,installer.host,installer.admin)
+			plan.commit(job.media)
 			host.bios_settings.boot = job.slot
 			job = {}
 			host.finish_bios(true)

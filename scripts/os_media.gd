@@ -4,12 +4,7 @@ const Accounts := preload("res://scripts/os_accounts.gd")
 const Files := preload("res://scripts/virtual_files.gd")
 const Post := preload("res://scripts/post_codes.gd")
 const Hardware := Post.Hardware
-const IMAGES := {
-	"fen":{"name":"Fenora 11 Pro","size":"5,8 GB","server":false,"unix":false},
-	"luna":{"name":"Lunaris 24 LTS","size":"3,9 GB","server":false,"unix":true},
-	"fen_srv":{"name":"Fenora Server 25","size":"6,3 GB","server":true,"unix":false},
-	"luna_srv":{"name":"Lunaris Server LTS","size":"1,8 GB","server":true,"unix":true}
-}
+const IMAGES := Files.IMAGES
 
 static func format_disk(disk: Dictionary, edition: String, hostname: String, admin: String) -> void:
 	disk.clear()
@@ -29,20 +24,24 @@ static func format_disk(disk: Dictionary, edition: String, hostname: String, adm
 static func disks(unit: Node) -> Array:
 	return unit._slots.keys().filter(func(id):return Post.is_disk(unit,id))
 
-static func sticks(unit: Node) -> Array:
-	return unit._slots.keys().filter(func(id):return unit._slots[id].comp=="flash")
+static func sticks(unit: Node,settings := {}) -> Array:
+	var firmware: Dictionary = settings if settings else unit.bios_settings
+	return unit._slots.keys().filter(func(id):return unit._slots[id].comp=="flash" and firmware.get(id,true))
 
-static func boot_usb(unit: Node) -> String:
-	for slot in sticks(unit):
+static func boot_usb(unit: Node,settings := {}) -> String:
+	for slot in sticks(unit,settings):
 		if Files.bootable(unit.medium(slot)) and unit.medium(slot).iso in IMAGES:
 			return slot
 	return ""
 
-static func usb_label(unit: Node) -> String:
-	var slot := boot_usb(unit)
+static func usb_label(unit: Node,settings := {}) -> String:
+	var slot := boot_usb(unit,settings)
 	if slot!="":
 		return IMAGES[unit.medium(slot).iso].name
-	return "Brak pendrive’a" if sticks(unit).is_empty() else "Brak nośnika rozruchowego USB"
+	for id in unit._slots:
+		if unit._slots[id].comp=="flash" and id not in sticks(unit,settings) and Files.bootable(unit.medium(id)):
+			return "Wyłączony port "+unit.target_label(id)
+	return "Brak pendrive’a" if sticks(unit,settings).is_empty() else "Brak nośnika rozruchowego USB"
 
 static func auto_disk(unit: Node) -> String:
 	var ids := disks(unit)
@@ -102,13 +101,16 @@ static func network_error(config: Dictionary) -> String:
 	return ""
 
 static func has_radio(unit: Node) -> bool:
-	for slot in unit._slots.values():
-		if slot.comp in ["wifi_pcie","wifi_usb"] and not slot.get("faulty",false):
+	if not unit.bios_settings.get("radio",true):
+		return false
+	for id in unit._slots:
+		var slot: Dictionary = unit._slots[id]
+		if slot.comp in ["wifi_pcie","wifi_usb"] and unit.bios_settings.get(id,true) and not slot.get("faulty",false):
 			return true
 	return false
 
 static func lan_up(unit: Node) -> bool:
-	return unit.get_meta("internet",false) or not unit.get_meta("links",{}).is_empty()
+	return unit.bios_settings.get("lan",true) and (unit.get_meta("internet",false) or not unit.get_meta("links",{}).is_empty())
 
 static func networks(unit: Node) -> Dictionary:
 	if not has_radio(unit):
@@ -127,7 +129,7 @@ static func networks(unit: Node) -> Dictionary:
 static func uplink(unit: Node, config: Dictionary) -> String:
 	if not config.dhcp and (config.gateway!="192.168.10.1" or not config.ip.begins_with("192.168.10.")):
 		return ""
-	if unit.get_meta("internet",false):
+	if lan_up(unit) and unit.get_meta("internet",false):
 		return "Ethernet"
 	if config.wifi and config.ssid!="" and has_radio(unit):
 		if config.ssid=="Office" or networks(unit).get(config.ssid,false):

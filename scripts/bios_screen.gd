@@ -143,7 +143,7 @@ func _menu() -> void:
 		box(0,top,268,580,panel)
 		box(266,top,2,580,rule)
 		for i in b.tabs.size():
-			var y: int = top+17+i*(60 if b.server else 66)
+			var y: int = top+17+i*(56 if b.server else 63)
 			var active: bool = b.page==i
 			if active:
 				box(12,y,243,54,accent)
@@ -152,7 +152,7 @@ func _menu() -> void:
 		txt(29,620,"SERWER   /   UEFI" if b.server else "PC   /   UEFI",16,muted,true)
 	else:
 		box(0,top,1280,56,panel)
-		var space := 157 if b.server else 180
+		var space := floori(1260.0/b.tabs.size())
 		for i in b.tabs.size():
 			var x: int = 10+i*space
 			var active: bool = b.page==i
@@ -188,7 +188,12 @@ func _rows() -> void:
 		if editable and b.options.has(data[2]):
 			val = "‹   "+val+"   ›"
 		txt(x+split,y+31,val,20,contrast if active else (accent if editable else muted),editable,w-split-16)
-	txt(x,622,HELP[7 if b.tabs[b.page]=="Wyjście" else b.page],18,muted,false,w)
+	var help: String = HELP[7 if b.tabs[b.page]=="Wyjście" else b.page]
+	if b.tabs[b.page]=="USB":
+		help = "Blokada portu obejmuje rozruch i urządzenia USB w systemie. BIOS nadal obsługuje klawiaturę."
+	elif b.tabs[b.page]=="PCIe":
+		help = "Przełącznik LAN w ustawieniach urządzeń ma pierwszeństwo przed ustawieniami poszczególnych kart."
+	txt(x,622,help,18,muted,false,w)
 	if count>visible_rows:
 		txt(x,595,"↑ ↓    Kolejne pozycje",15,accent,true,w,HORIZONTAL_ALIGNMENT_RIGHT)
 

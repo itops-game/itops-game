@@ -12,6 +12,10 @@ var popup := Rect2()
 var last_hit := 0
 var picking := false
 var notice := ""
+var network_view := false
+var nearby := []
+var network_time := 0.0
+const Discovery := preload("res://scripts/network_discovery.gd")
 
 func setup(manager: Control,index: int,client: Session) -> void:
 	super.setup(manager,index,client)
@@ -26,9 +30,25 @@ func places() -> Array:
 			result.append({"name":name_text,"item":folder,"icon":"Pliki"})
 	for port in Session.Media.sticks(ui.host):
 		result.append({"name":ui.host.target_label(port),"item":Files.root(ui.host.medium(port)),"icon":"Puls USB"})
+	if not picking:
+		result.append({"name":"Sieć","item":{},"icon":"Sieć","network":true})
 	return result
 
+func refresh_network(delta: float) -> void:
+	network_time -= delta
+	if network_time>0:
+		return
+	network_time = 1.0
+	var devices := Discovery.scan(ui.host)
+	if devices!=nearby:
+		selected = {}
+		nearby = devices
+		notice = ""
+	queue_redraw()
+
 func entries() -> Array:
+	if network_view:
+		return nearby
 	var result := []
 	if directory:
 		if not Files.readable(Files.locate(ui.host,directory)):
@@ -42,13 +62,17 @@ func entries() -> Array:
 			return a.name.naturalnocasecmp_to(b.name)<0)
 	else:
 		for slot in Files.slots(ui.host):
-			result.append(Files.root(ui.host.medium(slot)))
+			var media: Dictionary = ui.host.medium(slot)
+			result.append(Files.root(media))
+			for volume in media.get("volumes",[]):
+				result.append(volume.root)
 	return result
 
 func browse(folder: Dictionary, highlight := {}) -> void:
 	if folder and not Files.readable(Files.locate(ui.host,folder)):
 		shell.permissions.alert("Brak prawa odczytu lub wejścia do folderu.")
 		return
+	network_view = false
 	directory = folder
 	selected = highlight
 	offset = 0
@@ -62,7 +86,9 @@ func browse(folder: Dictionary, highlight := {}) -> void:
 	queue_redraw()
 
 func up() -> void:
-	if directory:
+	if network_view:
+		browse({})
+	elif directory:
 		var info := Files.locate(ui.host,directory)
 		browse(info.get("parent",{}),directory if info else {})
 
@@ -79,7 +105,8 @@ func item_rect(i: int) -> Rect2:
 	return Rect2(215,178+i*39,size.x-240,37)
 
 func place_rect(i: int) -> Rect2:
-	return Rect2(14,150+i*minf(39,(size.y-202)/10),185,minf(37,(size.y-202)/10-1))
+	var step := minf(39,(size.y-202)/11)
+	return Rect2(14,150+i*step,185,step-1)
 
 func tool_rect(i: int) -> Rect2:
 	var width := (size.x-32)/TOOLS.size()
@@ -107,6 +134,8 @@ func _sync_directory() -> void:
 		popup = Rect2()
 
 func _path() -> String:
+	if network_view:
+		return "Sieć   /   Urządzenia w sieci lokalnej"
 	if not directory:
 		return "Dyski i urządzenia"
 	var text := Files.path(ui.host,directory)
@@ -121,10 +150,13 @@ func _browser() -> void:
 	_sync_directory()
 	var list := entries()
 	offset = clampi(offset,0,maxi(0,list.size()-capacity()))
-	chip(Rect2(15,57,51,35),"↑",false,not directory.is_empty())
+	chip(Rect2(15,57,51,35),"↑",false,network_view or not directory.is_empty())
 	box(Rect2(76,57,size.x-92,35),panel,6,rule)
 	label(90,81,_path(),17,ink,size.x-120)
-	if picking:
+	if network_view:
+		label(23,126,"Urządzenia w sieci lokalnej    •    "+str(nearby.size()),19,tint,size.x-360,true)
+		chip(action_rect(),"Odśwież",true)
+	elif picking:
 		label(23,126,"Wybierz obraz ISO",19,tint,size.x-360,true)
 		chip(cancel_rect(),"Anuluj")
 		chip(action_rect(),"Wybierz ISO",true,selected.get("kind")=="iso")
@@ -136,10 +168,13 @@ func _browser() -> void:
 	for i in links.size():
 		var r := place_rect(i)
 		var dest: Dictionary = links[i].item
-		if is_same(dest,directory) or (not dest and not directory):
+		if links[i].get("network",false)==network_view and (is_same(dest,directory) or (not dest and not directory)):
 			box(r,paper,6,rule)
 		icon(links[i].icon,Vector2(34,r.get_center().y),22)
-		label(53,r.position.y+25,links[i].name,16,ink,140)
+		label(53,r.get_center().y+6,links[i].name,16,ink,140)
+	if network_view:
+		_draw_network()
+		return
 	label(231,167,"Nazwa",16,muted,200,true)
 	label(size.x-305,167,"Typ",16,muted,128,true)
 	label(size.x-124,167,"Rozmiar",16,muted,96,true)
@@ -156,10 +191,15 @@ func _browser() -> void:
 		var description: String = {"installer":"Instalator","folder":"Folder","iso":"Obraz ISO","text":"Dokument tekstowy","loader":"EFI","payload":"Obraz instalacji"}.get(kind,"Plik")
 		var length := ""
 		if not directory:
-			var slot: String = Files.locate(ui.host,item).slot
+			var mount := Files.locate(ui.host,item)
+			var slot: String = mount.slot
 			symbol = "Puls USB" if slot.begins_with("usb") else "Sprzęt"
 			text = ui.host.target_label(slot)+"   •   "+Session.Hardware.label_of(ui.host._slots[slot].comp)
 			description = "Pendrive" if symbol=="Puls USB" else "Dysk"
+			if mount.media.has("partition"):
+				text = ui.host.target_label(slot)+"   /   P%d" % mount.media.partition
+				description = ("System" if mount.media.has("edition") else "Dane")+"   •   "+mount.media.fs
+				length = "%d GB" % mount.media.gb
 		elif kind=="installer":
 			description = "Program "+item.format.to_upper() if item.format!="deb" else "Pakiet DEB"
 			length = "9,4 MB"
@@ -179,6 +219,10 @@ func _browser() -> void:
 		box(Rect2(size.x-21,178+height*offset/list.size(),6,height*capacity()/list.size()),muted,3)
 	var info := "Liczba elementów: %d    •    " % list.size()
 	info += "Kliknij lub naciśnij Enter, aby otworzyć." if session.config.single_click else "Kliknij dwukrotnie lub naciśnij Enter, aby otworzyć."
+	if not directory and selected:
+		var volume: Dictionary = Files.locate(ui.host,selected).media
+		if volume.has("gb"):
+			info = "Wolne miejsce   •   %.2f GB z %d GB" % [Files.available_bytes(volume)/1000000000.0,volume.gb]
 	if shell.clipboard and not picking:
 		info = ("Wycięto" if shell.cutting else "Skopiowano")+"   •   "+shell.clipboard.name
 	if directory and not Files.writable(Files.locate(ui.host,directory)):
@@ -193,6 +237,26 @@ func _browser() -> void:
 			label(r.position.x+12,r.position.y+23,TOOLS[i],16,ink if allowed(i) else muted,160)
 	if prompt!="":
 		_dialog()
+
+func _draw_network() -> void:
+	label(231,167,"Nazwa",16,muted,200,true)
+	label(size.x-380,167,"Typ",16,muted,155,true)
+	label(size.x-200,167,"IPv4 / interfejs",16,muted,170,true)
+	for i in mini(nearby.size()-offset,capacity()):
+		var item: Dictionary = nearby[offset+i]
+		var r := item_rect(i)
+		var y := r.get_center().y
+		var focus := is_same(item,selected)
+		if focus or r.has_point(ui.pointer.position-position):
+			box(r,panel,6,tint if focus else rule)
+		icon("Sprzęt" if item.type in ["Serwer","Komputer"] else "Sieć",Vector2(236,y),25)
+		label(260,y+6,item.name,17,ink,size.x-655,focus)
+		label(size.x-380,y+6,item.type,16,muted,172)
+		label(size.x-200,y+6,item.info,16,muted,170)
+	if nearby.is_empty():
+		var online := Session.Media.lan_up(ui.host) or Discovery.association(ui.host)!=""
+		label(232,222,"Nie znaleziono innych urządzeń." if online else "Brak połączenia z siecią lokalną.",18,muted,size.x-265)
+	_footer(selected.get("detail","Wybierz urządzenie, aby sprawdzić szczegóły. Lista odświeża się automatycznie."))
 
 func _dialog() -> void:
 	var p := size/2
@@ -210,11 +274,15 @@ func _dialog() -> void:
 	chip(dialog_button(true),"Usuń" if prompt=="Usuń" else "Zapisz",true)
 
 func allowed(i: int) -> bool:
+	if network_view:
+		return false
 	if i==7:
 		return not picking and not selected.is_empty()
 	return not picking and directory and (i<2 or (shell.clipboard if i==4 else selected))
 
 func tool(i: int) -> void:
+	if network_view:
+		return
 	last_hit = 0
 	popup = Rect2()
 	if selected and i in [3,5,6] and Files.fixed(session.disk,selected):
@@ -266,7 +334,7 @@ func commit() -> void:
 
 func open_item() -> void:
 	last_hit = 0
-	if not selected:
+	if network_view or not selected:
 		return
 	if not Files.readable(Files.locate(ui.host,selected)):
 		shell.permissions.alert("Brak uprawnień do odczytu lub wejścia.")
@@ -284,7 +352,7 @@ func scroll(amount: int) -> void:
 		queue_redraw()
 
 func context_at(p: Vector2) -> void:
-	if app!="Pliki" or prompt or picking or p.x<210 or p.y<175:
+	if network_view or app!="Pliki" or prompt or picking or p.x<210 or p.y<175:
 		return
 	var list := entries()
 	selected = {}
@@ -319,7 +387,10 @@ func _click(p: Vector2) -> void:
 	if Rect2(15,57,51,35).has_point(p):
 		up()
 		return
-	if picking:
+	if network_view:
+		if action_rect().has_point(p):
+			refresh_network(1.0)
+	elif picking:
 		if cancel_rect().has_point(p):
 			picking = false
 		elif action_rect().has_point(p) and selected.get("kind")=="iso":
@@ -333,6 +404,9 @@ func _click(p: Vector2) -> void:
 	for i in links.size():
 		if place_rect(i).has_point(p):
 			browse(links[i].item)
+			if links[i].get("network",false):
+				network_view = true
+				refresh_network(1.0)
 			return
 	var list := entries()
 	for i in mini(capacity(),list.size()-offset):

@@ -17,6 +17,12 @@ func check_networks(pc,d):
 	tap(d,sh.tray())
 	check(fly.visible and fly.networks.is_empty(),"No radio, no Wi-Fi list")
 	check(pc.install_into("usb3","wifi_usb"),"Attach USB Wi-Fi")
+	pc.bios_settings.usb3 = false
+	check(not Media.has_radio(pc),"Disabled USB adapter port")
+	pc.bios_settings.usb3 = true
+	pc.bios_settings.radio = false
+	check(not Media.has_radio(pc),"Disabled Wi-Fi controller")
+	pc.bios_settings.radio = true
 	sh.tick(0)
 	check(fly.networks.has("Office") and sh.home.net.contains("Wi-Fi"),"Refresh after radio insertion")
 	button(d,fly,fly.network_rect(0))
@@ -61,6 +67,32 @@ func check_networks(pc,d):
 	tap(d,sh.context_item(1))
 	check(fly.visible and fly.networks.has("Office"),"Wireless list from tray menu")
 	fly.toggle()
+
+func check_search(pc,d):
+	var sh = d.shell
+	d.send(key_event(KEY_F3),true,true,false)
+	send_password(d,"nieistniejacy")
+	check(sh.menu and sh.results().is_empty(),"Enter ignores empty search")
+	tap(d,Rect2(sh.search_box().end-Vector2(36,35),Vector2(20,20)))
+	send_password(d,"pLiKi")
+	check(sh.current==sh.apps.find("Pliki") and not sh.menu,"Open filtered file manager")
+	var f = sh.windows[sh.current]
+	var other = preload("res://scripts/device_factory.gd").make("pc_dt4")
+	root.add_child(other)
+	Media.format_disk(other.medium("nvme"),"luna_srv","storage-01","technik")
+	other.startup = Media.boot(other)
+	other.install_into("nic","wifi_pcie")
+	pc.install_into("usb3","wifi_usb")
+	button(d,f,f.place_rect(f.places().size()-1))
+	check(f.network_view and f.entries().size()==1 and f.entries()[0].name=="storage-01","Wi-Fi discovers a second system on Office")
+	other.bios_settings.radio = false
+	sh.tick(1.1)
+	check(f.entries().is_empty(),"Disconnect removes the host")
+	f.up()
+	check(not f.network_view,"Back to drives")
+	pc.take_out("usb3")
+	other.queue_free()
+	sh.hide_app(sh.current,true)
 
 func check_pins(d):
 	var sh = d.shell
@@ -194,6 +226,7 @@ func run():
 		desk.focus(true)
 		sign_in(desk)
 		check_networks(pc,desk)
+		check_search(pc,desk)
 		check_pins(desk)
 		check_formats(pc,desk)
 		check_rights(pc,desk)

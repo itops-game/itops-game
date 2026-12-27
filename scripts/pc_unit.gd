@@ -129,7 +129,7 @@ func _define_slots() -> void:
 
 func has_usb(item: String) -> bool:
 	for i in 4:
-		if _slots["usb%d" % i].comp==item:
+		if _slots["usb%d" % i].comp==item and bios_settings.get("usb%d" % i,true):
 			return true
 	return false
 

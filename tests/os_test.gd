@@ -8,12 +8,27 @@ func press_row(app, index: int):
 	if app.host.desktop.auth and app.host.desktop.auth.visible:
 		approve(app.host.desktop)
 
+func installer_password(app):
+	press_row(app,4)
+	send_password(app.host.desktop)
+	send_password(app.host.desktop,"different")
+	check(not app.plan.ready() and app.message!="" and not str(app.rows).contains("different"),"Require matching masked passwords")
+	send_password(app.host.desktop)
+	press_row(app,2)
+	check(app.plan.ready() and app.plan.page=="","Confirm password before installing")
+
 func choose_usb(machine):
 	var bios = machine.bios
 	bios.enter()
 	for i in 5:
 		bios.handle(KEY_RIGHT)
 	bios.handle(KEY_MINUS)
+	bios.page = bios.tabs.find("USB")
+	bios.row = 1
+	bios.refresh()
+	bios.handle(KEY_ENTER)
+	check(not bios.draft.usb1 and not Media.boot_usb(machine,bios.draft) and Media.boot_usb(machine)=="usb1","USB port draft blocks boot only after save")
+	bios.handle(KEY_ENTER)
 	check(bios.draft.boot=="usb" and bios.boot_disk().contains("USB"),"USB is selectable in Boot")
 	bios.handle(KEY_F10)
 	bios.handle(KEY_ENTER)
@@ -146,8 +161,10 @@ func run():
 	app = server.desktop.system
 	check(app.mode=="install","USB boots installer")
 	press_row(app,0)
+	installer_password(app)
 	press_row(app,5)
 	press_row(app,1)
+	check(app.job.kind=="install","Installation started before USB removal")
 	app.tick(2)
 	field.unplug(jack(server,"USB-A",1))
 	app.tick(9)
@@ -159,6 +176,27 @@ func run():
 	app = server.desktop.system
 	press_row(app,0)
 	check(app.target=="bay0","Selectable target disk")
+	press_row(app,1)
+	press_row(app,0)
+	send_password(server.desktop,"99999")
+	check(app.editing=="size" and not app.plan.sizes,"Reject oversized partition")
+	app.key(key_event(KEY_TAB))
+	press_row(app,0)
+	send_password(server.desktop,"1")
+	press_row(app,0)
+	press_row(app,0)
+	check(app.message!="" and app.plan.page=="edit","Refuse system partition below minimum")
+	press_row(app,1)
+	check(app.plan.sizes.is_empty(),"Remove a planned partition")
+	press_row(app,0)
+	send_password(server.desktop,"1")
+	press_row(app,1)
+	app.key(key_event(KEY_ENTER))
+	check(app.plan.sizes.size()==2 and app.plan.free_gb()==0,"Split disk and reserve EFI")
+	press_row(app,1)
+	press_row(app,0)
+	press_row(app,2)
+	installer_password(app)
 	press_row(app,5)
 	press_row(app,1)
 	app.tick(10)
@@ -166,9 +204,16 @@ func run():
 	field.unplug(jack(server,"USB-A",1))
 	await wait_phase(server,server.Phase.READY)
 	server.finish_bios(false)
+	check(server.desktop.auth.selected().has("digest"),"Password set during setup")
 	sign_in(server.desktop)
 	app = server.desktop.system
+	check(app.disk.partition==2 and app.disk.volumes[0].gb==1,"Persist system and data partitions")
+	var data_root = app.disk.volumes[0].root
+	var note = Media.Files.text_file("Volume.txt")
+	check(Media.Files.put(server,data_root,note)=="" and Media.Files.path(server,note).contains("P1"),"Mount data partition")
 	check(app.mode=="system" and app.disk.edition=="luna_srv","Boot installed server without USB")
+	var iso = Media.Files.download(app.disk,"fen")
+	check(Media.Files.paste(server,data_root,iso,true).contains("miejsca") and Media.Files.locate(server,iso),"Oversized ISO leaves source intact")
 	test_settings(app)
 	app.change_page(6)
 	app.command = "ip addr"
@@ -182,8 +227,16 @@ func run():
 	check(Media.uplink(server,app.config)=="","Switch without upstream cannot fetch ISO")
 	pair("patch6a",jack(router,"RJ45"),jack(switch,"RJ45",1))
 	check(Media.uplink(server,app.config)=="Ethernet","Ethernet via a powered switch and router")
+	var discovery := preload("res://scripts/network_discovery.gd")
+	check(discovery.scan(server).size()==2,"Discover switch and router over the active LAN")
+	server.bios_settings.onboard = false
+	preload("res://scripts/device_power.gd").refresh(field.occupied)
+	check(not Media.lan_up(server) and discovery.scan(server).is_empty(),"Onboard LAN disabled in firmware")
+	server.bios_settings.onboard = true
+	preload("res://scripts/device_power.gd").refresh(field.occupied)
 	field.unplug(jack(router,"C14"))
 	check(Media.uplink(server,app.config)=="","Unpowered router cuts access")
+	check(discovery.scan(server).size()==1,"Local switch visible offline")
 	server.press_power()
 	pc.press_power()
 	var drive: String = server.take_out("bay0")

@@ -196,8 +196,12 @@ Po udanym POST na ekranie pojawią się model płyty, wybrany dysk, klawisz BIOS
 
 - W **System**, **CPU i RAM**, **Dyski** i **PCIe** sprawdzisz zamontowane części.
 - W **Rozruch** wybierzesz dysk lub USB, logo producenta lub tekstowy ekran POST i czas na wejście do BIOS-u. Tryb automatyczny szuka systemu na dyskach wewnętrznych. Start z USB wymaga ręcznego wyboru.
-- W **Urządzenia** na PC lub **Zarządzanie** na serwerze zmienisz profil dźwięku wentylatorów, włączysz lub wyłączysz LAN i ustawisz automatyczny start po powrocie zasilania.
+- W **Urządzenia** na PC lub **Zarządzanie** na serwerze zmienisz profil dźwięku wentylatorów, włączysz lub wyłączysz LAN oraz Wi-Fi i ustawisz automatyczny start po powrocie zasilania.
+- W **PCIe** możesz osobno wyłączyć wbudowaną kartę LAN i karty rozszerzeń LAN. Główny przełącznik LAN wyłącza obie grupy.
+- W **USB** każdy z czterech portów ma własny przełącznik. Wyłączony port blokuje rozruch z pendrive’a, dostęp do plików USB i działanie podłączonych akcesoriów w systemie. KVM nadal wyświetla obraz przez VGA, ale bez działającego USB nie przyjmuje poleceń. Klawiatura działa w samym BIOS-ie, żeby można było przywrócić porty.
 - Wersje serwerowe pokazują też drugie gniazdo CPU, stan zasilania każdego PSU i dostępność zasilania rezerwowego. Zakładka **Dziennik** zawiera 32 ostatnie wyniki POST z godziną i kodem dźwiękowym.
+
+![Wyłączanie jednego z przednich portów USB w BIOS-ie](docs/pc/bios-usb.jpg)
 
 ![Zarządzanie serwerem w BIOS-ie](docs/pc/bios-psu.jpg)
 
@@ -205,7 +209,7 @@ Ustawienia i dziennik pozostają w tej sesji gry do demontażu płyty. Odłącze
 
 ### Logowanie i konta lokalne
 
-Po uruchomieniu systemu wpisz hasło i naciśnij **Enter**. Przy pierwszym uruchomieniu wpisz nowe hasło dwukrotnie, za każdym razem zatwierdzając je przez **Enter**. Użyj fikcyjnego hasła do gry o długości od 4 do 48 znaków. W biurze pierwsze konto to **technik**. Na nowo zainstalowanym systemie użyj nazwy administratora z instalatora.
+Na komputerach z fabrycznym systemem w biurze pierwsze konto to **technik**. Przy pierwszym logowaniu wpisz nowe hasło dwukrotnie, za każdym razem zatwierdzając je przez **Enter**. Jeżeli system zainstalowano z USB, zaloguj się od razu hasłem ustawionym w instalatorze. Używaj fikcyjnych haseł do gry o długości od 4 do 48 znaków.
 
 - W **Ustawienia → Konta → Dodaj konto** wpisz login i dwukrotnie hasło. Wybierz typ konta lub członkostwo w grupie sudo. Kliknij **Utwórz** i zatwierdź operację. Nowe konto domyślnie ma zwykłe uprawnienia.
 - Strzałkami przy nazwie wybierz profil. Możesz nadać lub odebrać uprawnienia, zmienić własne hasło albo zresetować hasło innego użytkownika po autoryzacji. Usunięcie konta kasuje jego prywatne pliki. Gra chroni aktywne konto i ostatniego administratora.
@@ -259,8 +263,12 @@ Nowy dysk z magazynu jest pusty. Sprawny dysk przechodzi POST, ale do uruchomien
 2. Wyjdź z widoku ekranu przez **Esc**. Weź pendrive 64 GB z magazynu i użyj **T** przy komputerze. Wybierz wolne USB-A. Na monitorze otwórz **Puls USB → Wybierz ISO…** i wskaż pobrany plik. Jeśli masz kilka pendrive’ów, klikaj pole **Urządzenie docelowe**, aż zobaczysz odpowiedni port. Kliknij **Rozpocznij**, potwierdź usunięcie zawartości pendrive’a i uprawnienia do zapisu i poczekaj na komunikat o zakończeniu.
 3. W widoku złączy **T** wyjmij pendrive klawiszem **R**. Włóż go do wolnego portu USB-A maszyny docelowej. Serwer ma cztery takie porty z tyłu. Przy połączeniu przez KVM zostaw przewód USB konsoli w osobnym porcie.
 4. Uruchom maszynę. Wejdź do BIOS-u klawiszem **F2** dla Deltora, **F10** dla Havrona, **Del** dla Velqirona lub **F1** dla Orvexy. W zakładce **Rozruch** ustaw **Pierwszy nośnik → USB**. Z pozycji **Automatycznie** wystarczy nacisnąć **−**. Zapisz przez **F10** i potwierdź **Enter**.
-5. Po restarcie wejdź w widok monitora lub KVM. Klikaj wiersz dysku, aby przejrzeć nośniki. Sprawdź oznaczenie gniazda, pojemność i dotychczasową zawartość. Wpisz nazwę komputera i administratora. Wybierz **Dalej** i potwierdź wyczyszczenie wybranego dysku. Pozostałe dyski zachowają dane.
-6. Po instalacji maszyna automatycznie ustawi ten dysk jako pierwszy i uruchomi się ponownie. Możesz wyjąć pendrive i użyć go na kolejnej maszynie. Odłączenie USB lub zasilania w trakcie zapisu przerywa operację.
+5. W instalatorze klikaj pierwszy wiersz, aby wybrać dysk. Sprawdź jego gniazdo, pojemność i poprzednią zawartość. Zmiana dysku resetuje plan podziału.
+6. Zostaw automatyczny podział albo otwórz **Partycje**. Wybierz **Utwórz partycję**, wpisz rozmiar w pełnych GB i zatwierdź przez **Enter**. Możesz utworzyć do czterech partycji. Instalator rezerwuje dodatkowy 1 GB dla EFI. Fenora używa NTFS, a Lunaris ext4.
+7. Kliknij partycję, żeby ją usunąć z planu lub wskazać jako systemową. System wymaga co najmniej 32 GB. Wybierz **Gotowe**. Po instalacji wszystkie utworzone partycje znajdziesz w **Eksplorator → Ten komputer** lub **Pliki → Komputer**. Zaznacz partycję, aby sprawdzić wolne miejsce.
+8. Wpisz nazwę komputera i login administratora. Otwórz **Hasło administratora**, wpisz dwukrotnie fikcyjne hasło i zatwierdź każdy wpis klawiszem **Enter**. Wybierz **Gotowe**.
+9. Wybierz **Dalej**. **Potwierdzenie oznacza wyczyszczenie całego wybranego dysku**, w tym jego wcześniejszych partycji. Pozostałe dyski zachowają dane. Anulowanie przed zakończeniem instalacji pozostawia poprzednią zawartość.
+10. Po instalacji maszyna automatycznie ustawi ten dysk jako pierwszy i uruchomi się ponownie. Możesz wyjąć pendrive i użyć go na kolejnej maszynie. Odłączenie USB lub zasilania w trakcie zapisu przerywa operację.
 
 **Samo skopiowanie ISO na pendrive nie wystarczy do rozruchu.** Puls USB tworzy pliki instalatora i katalog EFI. Zapis wymaga obrazu na innym nośniku. Anulowanie zapisu, odłączenie pendrive’a lub usunięcie źródła przed końcem operacji zachowuje dotychczasowe dane na pendrivie.
 
@@ -270,7 +278,13 @@ Nowy dysk z magazynu jest pusty. Sprawny dysk przechodzi POST, ale do uruchomien
 
 ![Wybór obrazu i pendrive’a w Puls USB](docs/pc/os-usb.jpg)
 
-![Wybór dysku i administratora w instalatorze Lunaris Server](docs/pc/os-setup.jpg)
+![Wybór dysku i administratora w instalatorze Fenory](docs/pc/os-setup.jpg)
+
+![Plan partycji na dysku 512 GB](docs/pc/os-partitions.jpg)
+
+![Potwierdzenie hasła podczas instalacji](docs/pc/os-password.jpg)
+
+![Dysk systemowy i dwie partycje danych po instalacji](docs/pc/os-volumes.jpg)
 
 ### Uprawnienia plików i folderów
 
@@ -297,6 +311,14 @@ Otwórz **Eksplorator** w Fenorze albo **Pliki** w Lunaris. Możesz też klikną
 
 ![Folder Pobrane i podłączony pendrive](docs/pc/os-files.jpg)
 
+### Sieć w Eksploratorze
+
+Wybierz **Sieć** w lewym panelu. Widok pokazuje inne uruchomione komputery i serwery oraz urządzenia sieciowe dostępne przez LAN lub Wi-Fi. Do wykrycia switcha wystarczy aktywne połączenie lokalne. Kliknij komputer, aby sprawdzić jego system, aktywne usługi i ewentualną blokadę zapory. Lista odświeża się automatycznie. Przycisk **Odśwież** ponawia wyszukiwanie od razu.
+
+Symulacja grupuje urządzenia bezprzewodowe według nazwy sieci. Widok służy do sprawdzania urządzeń i usług. Otwieranie zdalnych folderów nie jest dostępne.
+
+![Komputery i serwer w sieci biurowej](docs/pc/explorer-network.jpg)
+
 ### Pliki i skróty na pulpicie
 
 Kliknij prawym przyciskiem puste miejsce na pulpicie, aby utworzyć folder lub dokument TXT, wkleić skopiowany element albo dodać skrót. Folder **Pulpit** w Eksploratorze zawiera te same pliki. Przeniesienie pliku do tego folderu umieszcza go na pulpicie.
@@ -311,7 +333,11 @@ Kliknij prawym przyciskiem puste miejsce na pulpicie, aby utworzyć folder lub d
 
 Po zalogowaniu zobaczysz swój pulpit. W **Fenorze** menu **Start** i pasek zadań znajdziesz na dole ekranu. W **Lunaris** menu **Aplikacje** znajduje się na górze, a pasek z ikonami po lewej. Obie wersje serwerowe mają skrót do **Ról serwera**.
 
+**Wyszukiwanie aplikacji.** Naciśnij **F3** albo otwórz **Start** lub **Aplikacje**. Zacznij wpisywać nazwę, np. `sie`, `pliki` lub `usb`. Strzałkami wybierz wynik i naciśnij **Enter** albo kliknij ikonę. **Backspace** usuwa znak, a **×** czyści wyszukiwanie. Prawy przycisk na wyniku pozwala przypiąć program do paska.
+
 ![Menu Start na komputerze gracza](docs/pc/fenora-start.jpg)
+
+![Wyszukiwanie ustawień sieci w menu Start](docs/pc/app-search.jpg)
 
 - Kliknij ikonę na pulpicie, pasku lub w menu, aby uruchomić program. Kliknij widoczny fragment innego okna, żeby przenieść je na wierzch. Wskaźnik przy ikonie pokazuje, które programy są otwarte.
 - Przeciągnij pasek tytułu, aby przesunąć okno. Przeciągnij jego prawy dolny róg, aby zmienić rozmiar. Dwa kliknięcia paska tytułu powiększą okno albo przywrócą poprzedni rozmiar.

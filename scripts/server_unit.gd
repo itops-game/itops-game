@@ -47,6 +47,7 @@ var _all_parts: Array = []
 
 
 func _ready() -> void:
+	add_to_group("system_hosts")
 	_refresh_chassis_layer()
 
 

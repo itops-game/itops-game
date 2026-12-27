@@ -18,6 +18,7 @@ var hover := -1
 var selected := 0
 var physical := {}
 var hosts: Array[Node]
+var usb_slots := {}
 var links: Array[int]
 var tray: Node3D
 var lights: Array[MeshInstance3D] = []
@@ -148,6 +149,8 @@ func set_patch(i: int, host: Node, kind: String, plugged: bool) -> void:
 		physical[i] = true
 		links[i] |= flag
 	else:
+		if flag==USB:
+			usb_slots.erase(i)
 		links[i] &= ~flag
 		if not links[i]:
 			physical.erase(i)
@@ -196,6 +199,10 @@ func select(i: int) -> void:
 func use_screen() -> void:
 	get_tree().get_first_node_in_group("game").field.session.open(self)
 
+func usb_enabled() -> bool:
+	var host := hosts[selected]
+	return is_instance_valid(host) and (host.bios!=null or host.bios_settings.get(usb_slots.get(selected,"usb0"),true))
+
 func refresh() -> void:
 	var power := has_power()
 	var source := Power.ready(hosts[selected])
@@ -214,7 +221,7 @@ func refresh() -> void:
 	if video:
 		label += _host(selected)
 		if links[selected]&USB:
-			label += "   •   USB OK"
+			label += "   •   USB OK" if usb_enabled() else "   •   USB WYŁ. W BIOS"
 			if hosts[selected].bios:
 				label = "CH %02d   /   %s   •   USB OK   [%s] BIOS" % [selected+1,hosts[selected].bios.model,hosts[selected].bios.key_label]
 		else:

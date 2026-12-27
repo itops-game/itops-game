@@ -231,6 +231,10 @@ func run():
 	hit(server.desktop,server_shell.task(0))
 	type_text("serwer")
 	check(session.host==server and server.desktop.editor.text=="serwer" and desk.editor.text.ends_with("!"),"Channel isolation")
+	server.bios_settings.usb0 = false
+	type_text("abc")
+	check(not session.keyboard and not session.mouse and server.desktop.editor.text=="serwer","Disabled KVM USB port blocks input but preserves video")
+	server.bios_settings.usb0 = true
 	field.unplug(jack(server,"USB-A"))
 	game.held_device = ""
 	type_text("abc")

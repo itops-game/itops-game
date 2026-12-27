@@ -322,6 +322,8 @@ func _connect_lead(id: String, first: Dictionary, port: Dictionary) -> void:
 		var other: Node = port.unit if p.id==first.id else first.unit
 		if sw:
 			sw.set_patch(p.channel,other,p.kind,true)
+			if p.kind=="USB-B":
+				sw.usb_slots[p.channel] = (port if p.id==first.id else first).get("slot","usb0")
 		if p.unit.is_in_group("desk_slots") and p.kind.ends_with(" IN"):
 			p.unit.video_host = other
 	Power.refresh(occupied)

@@ -11,6 +11,7 @@ var current := -1
 var menu := false
 var context := Rect2()
 var menu_index := 0
+var query := ""
 var drag := ""
 var anchor := Vector2.ZERO
 var work: Rect2
@@ -202,6 +203,19 @@ func start_button() -> Rect2:
 func tray() -> Rect2:
 	return Rect2(1210,0,62,44) if unix else Rect2(1088,660,50,60)
 
+func results() -> Array:
+	var hits := []
+	var term := query.strip_edges().to_lower()
+	var aliases := {"Pliki":"eksplorator plików explorer foldery", "Konsola":"cmd terminal", "Terminal":"konsola bash", "Sprzęt":"ten komputer sprzęt", "Sieć":"wifi wi-fi lan ethernet", "Przeglądarka":"internet www", "Notatnik":"edytor tekstu"}
+	for id in app_count():
+		var keywords: String = title(id)+" "+apps[id]+" "+aliases.get(apps[id],"")
+		if term=="" or term in keywords.to_lower():
+			hits.append(id)
+	return hits
+
+func search_box() -> Rect2:
+	return Rect2(menu_rect().position+Vector2(185,15),Vector2(474,46))
+
 func menu_rect() -> Rect2:
 	return Rect2(12,52,690,436) if unix else Rect2(295,213,690,436)
 
@@ -297,13 +311,23 @@ func _draw() -> void:
 	var p := menu_box.position
 	box(menu_box,panel,15,rule,14)
 	label(p.x+32,p.y+47,"Aplikacje" if unix else "Start",25,ink,170,true)
-	label(p.x+346,p.y+45,home.image.name,18,muted,310,false,HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in app_count():
+	var search := search_box()
+	box(search,paper,9,tint)
+	draw_arc(search.position+Vector2(21,21),8,0,TAU,24,muted,2,true)
+	line(search.position+Vector2(27,27),search.position+Vector2(34,34),muted,2)
+	label(p.x+231,p.y+45,"Szukaj aplikacji…" if query=="" else query.right(30)+"▏",18,muted if query=="" else ink,382)
+	if query!="":
+		label(p.x+624,p.y+46,"×",24,muted,32,true)
+	var hits := results()
+	if not hits:
+		label(p.x+30,p.y+187,"Nie znaleziono aplikacji",21,muted,630,true,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in hits.size():
+		var id: int = hits[i]
 		var r := menu_item(i)
 		if menu_index==i:
 			box(r,paper,10,rule)
-		icon(apps[i],r.get_center()-Vector2(0,11),46)
-		label(r.position.x,r.position.y+94,title(i),17,ink,r.size.x,true,HORIZONTAL_ALIGNMENT_CENTER)
+		icon(apps[id],r.get_center()-Vector2(0,11),46)
+		label(r.position.x,r.position.y+94,title(id),17,ink,r.size.x,true,HORIZONTAL_ALIGNMENT_CENTER)
 	line(p+Vector2(20,355),p+Vector2(670,355),rule,1)
 	draw_circle(p+Vector2(48,397),21,accent,true,-1,true)
 	label(p.x+28,p.y+404,home.config.admin.left(1).to_upper(),21,Color.WHITE,40,true,HORIZONTAL_ALIGNMENT_CENTER)
@@ -345,6 +369,8 @@ func tick(delta: float) -> void:
 	var refresh_files := false
 	for id in order:
 		var w: Control = windows[id]
+		if w.get("network_view"):
+			w.refresh_network(delta)
 		if w.session.tick(delta):
 			if not w.session.job:
 				refresh_files = true
@@ -475,6 +501,7 @@ func toggle_menu() -> void:
 	network.hide()
 	context = Rect2()
 	menu = not menu
+	query = ""
 	menu_index = 0
 	drag = ""
 	ui.update_focus()
@@ -494,9 +521,10 @@ func right_click(p: Vector2) -> void:
 	context_app = -1
 	context = Rect2()
 	if menu:
-		for i in app_count():
+		var hits := results()
+		for i in hits.size():
 			if menu_item(i).has_point(p):
-				context_app = i
+				context_app = hits[i]
 		toggle_menu()
 	elif target.begins_with("window"):
 		var id := target.to_int()
@@ -604,7 +632,7 @@ func motion(p: Vector2) -> void:
 			w.queue_redraw()
 		return
 	if menu:
-		for id in app_count():
+		for id in results().size():
 			if menu_item(id).has_point(p) and menu_index!=id:
 				menu_index = id
 				queue_redraw()
@@ -638,9 +666,16 @@ func press(p: Vector2) -> bool:
 		redraw()
 		return true
 	if menu:
-		for id in app_count():
+		if search_box().has_point(p):
+			if p.x>search_box().end.x-44:
+				query = ""
+				menu_index = 0
+				redraw()
+			return true
+		var hits := results()
+		for id in hits.size():
 			if menu_item(id).has_point(p):
-				launch(id)
+				launch(hits[id])
 				return true
 		if account_button(false).has_point(p):
 			ui.lock_screen()
@@ -725,12 +760,17 @@ func key(event: InputEventKey) -> void:
 		if not event.echo:
 			toggle_menu()
 	elif menu:
+		var hits := results()
 		if code in [KEY_ENTER,KEY_KP_ENTER]:
-			launch(menu_index)
-		elif code in [KEY_LEFT,KEY_RIGHT,KEY_DOWN,KEY_UP,KEY_TAB]:
+			if hits and not event.echo:
+				launch(hits[menu_index%hits.size()])
+		elif code in [KEY_LEFT,KEY_RIGHT,KEY_DOWN,KEY_UP,KEY_TAB] and hits:
 			var step: int = {KEY_LEFT:-1,KEY_RIGHT:1,KEY_UP:-5,KEY_DOWN:5}.get(code,1)
-			menu_index = posmod(menu_index+step,app_count())
-			queue_redraw()
+			menu_index = posmod(menu_index+step,hits.size())
+		elif code==KEY_BACKSPACE or (event.unicode>=32 and event.unicode!=127):
+			query = query.left(-1) if code==KEY_BACKSPACE else (query+String.chr(event.unicode)).left(40)
+			menu_index = 0
+		redraw()
 	elif event.ctrl_pressed and code==KEY_D:
 		show_desktop()
 	elif code==KEY_TAB and current==4 and windows[4].tab==6 and windows[4].accounts.form!="":

@@ -82,6 +82,7 @@ static func _computer(unit: Node3D, ports: Array) -> void:
 		elif id in ["nic","pcie"] and Hardware.kind(slot.comp)=="nic":
 			for jack in slot.visual.find_children("RJ45*","Node3D",true,false):
 				_add(ports,"RJ45",unit.to_local(jack.global_position))
+				ports[-1].expansion = true
 			for jack in slot.visual.find_children("SFP*","Node3D",true,false):
 				_add(ports,Hardware.part(slot.comp).connector,unit.to_local(jack.global_position))
 

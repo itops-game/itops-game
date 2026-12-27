@@ -23,8 +23,14 @@ static func online(unit: Node) -> bool:
 static func ready(unit: Node) -> bool:
 	return online(unit) and (not unit.has_method("post_passed") or unit.post_passed())
 
-static func _lan_ready(unit: Node) -> bool:
-	return ready(unit) and (not unit.has_method("post_passed") or unit.bios_settings.get("lan",true))
+static func _lan_ready(port: Dictionary) -> bool:
+	var unit: Node = port.unit
+	if not ready(unit):
+		return false
+	if not unit.has_method("post_passed"):
+		return true
+	var card := "expansion" if port.get("expansion",false) else "onboard"
+	return unit.bios_settings.get("lan",true) and unit.bios_settings.get(card,true)
 
 static func toggle(unit: Node, occupied: Dictionary) -> void:
 	var enabled: bool = not unit.get_meta("switch_on")
@@ -75,6 +81,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 		device.set_meta("powered",false)
 		device.set_meta("feeds",{})
 		device.set_meta("links",{})
+		device.set_meta("lan_neighbors",[])
 		device.set_meta("internet",false)
 		device.set_meta("poe_ports",{})
 		if live(device):
@@ -97,7 +104,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 			unit.sync_power()
 	var peers := {}
 	for ends in ethernet:
-		if _lan_ready(ends[0].unit) and _lan_ready(ends[1].unit):
+		if _lan_ready(ends[0]) and _lan_ready(ends[1]):
 			for i in 2:
 				if _poe(ends[i],ends[1-i]):
 					ends[i].unit.get_meta("poe_ports")[ends[i].id] = true
@@ -108,6 +115,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 				if not peers.has(unit):
 					peers[unit] = []
 				peers[unit].append(ends[1-i].unit)
+				unit.get_meta("lan_neighbors").append(ends[1-i].unit.get_instance_id())
 	_internet(peers)
 	for device in devices:
 		_update_lights(device)

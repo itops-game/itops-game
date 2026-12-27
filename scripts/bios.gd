@@ -4,7 +4,7 @@ const Post := preload("res://scripts/post_codes.gd")
 const Hardware := Post.Hardware
 const Media := preload("res://scripts/os_media.gd")
 const KEYS := {"Deltor":KEY_F2, "Havron":KEY_F10, "Velqiron":KEY_DELETE, "Orvexa":KEY_F1}
-const DEFAULTS := {"delay":8, "boot":"", "fans":1, "restore":false, "lan":true, "logo":true}
+const DEFAULTS := {"delay":8, "boot":"", "fans":1, "restore":false, "lan":true, "onboard":true, "expansion":true, "radio":true, "usb0":true, "usb1":true, "usb2":true, "usb3":true, "logo":true}
 const FAN_NAMES := ["Cichy","Standardowy","Wydajny"]
 var unit: Node
 var brand: String
@@ -44,7 +44,9 @@ func _ready() -> void:
 	if draft.boot!="usb" and not drives.has(draft.boot):
 		draft.boot = ""
 	options = {"boot":[""]+drives.keys()+["usb"], "delay":[4,8,12,20], "fans":[0,1,2], "restore":[false,true], "lan":[true,false], "logo":[true,false]}
-	tabs = ["System","CPU i RAM","Dyski","PCIe","Zarządzanie" if server else "Urządzenia","Rozruch","Wyjście"]
+	for setting in ["onboard","expansion","radio","usb0","usb1","usb2","usb3"]:
+		options[setting] = [true,false]
+	tabs = ["System","CPU i RAM","Dyski","PCIe","Zarządzanie" if server else "Urządzenia","Rozruch","USB","Wyjście"]
 	if server:
 		tabs.insert(6,"Dziennik")
 	screen.size = Vector2(size)
@@ -84,7 +86,7 @@ func disk_label(id: String) -> String:
 func boot_disk() -> String:
 	var id: String = draft.boot if draft.boot!="" else Media.auto_disk(unit)
 	if id=="usb":
-		return "USB   /   "+Media.usb_label(unit)
+		return "USB   /   "+Media.usb_label(unit,draft)
 	return disk_label(id)+"   /   "+drives[id]
 
 func ram() -> String:
@@ -150,6 +152,9 @@ func refresh() -> void:
 			if rows.is_empty():
 				_add("PCI Express","Brak kart rozszerzeń")
 			_add("Porty sieciowe",str(unit.lan_port_count()))
+			_add("Wbudowana karta LAN","Włączona" if draft.onboard else "Wyłączona","onboard")
+			if _installed("nic"):
+				_add("Karty LAN PCIe","Włączone" if draft.expansion else "Wyłączone","expansion")
 		"Zarządzanie", "Urządzenia":
 			_add("Profil wentylatorów",FAN_NAMES[draft.fans],"fans")
 			_add("Interfejsy LAN","Włączone" if draft.lan else "Wyłączone","lan")
@@ -162,6 +167,19 @@ func refresh() -> void:
 			else:
 				_add("Wentylatory obudowy",str(_installed("fan").size()))
 				_add("Łącza aktywne",str(unit.get_meta("links",{}).size()))
+			_add("Karty Wi-Fi","Włączone" if draft.radio else "Wyłączone","radio")
+		"USB":
+			for i in 4:
+				var slot := "usb%d" % i
+				var comp: String = unit._slots[slot].comp
+				var label: String = unit.target_label(slot)
+				if comp!="":
+					label += "   /   "+Hardware.label_of(comp)
+				elif not server and i==0 and unit.station_keys and unit.station_keys.cable.visible:
+					label += "   /   Klawiatura"
+				_add(label,"Włączony" if draft[slot] else "Wyłączony",slot)
+			_add("Klawiatura w BIOS","Zawsze aktywna")
+			_add("Rozruch USB",Media.usb_label(unit,draft))
 		"Rozruch":
 			_add("Pierwszy nośnik","Automatycznie" if draft.boot=="" else disk_label(draft.boot),"boot")
 			_add("Ekran startowy","Logo producenta" if draft.logo else "Informacje POST","logo")
