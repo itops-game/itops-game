@@ -9,6 +9,7 @@ var windows := {}
 var order := []
 var current := -1
 var menu := false
+var run_box := false
 var context := Rect2()
 var menu_index := 0
 var query := ""
@@ -77,6 +78,8 @@ func setup(view: SubViewport) -> void:
 	configure(view)
 	home = ui.system
 	shares = Shares.new(ui.host)
+	if not unix:
+		Session.MSC.on_login(ui.host)
 	apps = home.navigation()
 	shortcuts = home.config.shortcuts
 	if not home.config.has("pins"):
@@ -186,6 +189,7 @@ func remove_package() -> bool:
 
 func title(id: int) -> String:
 	match apps[id]:
+		"MMC": return "Narzędzia MMC"
 		"Pliki": return "Pliki" if unix else "Eksplorator"
 		"Sprzęt": return "Komputer" if unix else "Ten komputer"
 		"Administracja": return "Ustawienia"
@@ -210,13 +214,29 @@ func start_button() -> Rect2:
 func tray() -> Rect2:
 	return Rect2(1210,0,62,44) if unix else Rect2(1088,660,50,60)
 
+func open_msc(file: String) -> void:
+	if unix or file not in Session.MSC.Snap:
+		return
+	launch(apps.find("MMC"))
+	windows[current].open_page(file)
+
+func open_result(id: int) -> void:
+	if apps[id]=="MMC":
+		var file := Session.MSC.search(query.strip_edges().to_lower())
+		open_msc(file if file else "compmgmt.msc")
+	else:
+		launch(id)
+
 func results() -> Array:
 	var hits := []
 	var term := query.strip_edges().to_lower()
+	var snap := "" if unix else Session.MSC.search(term)
+	if snap!="" and (run_box or Session.MSC.command(term)!=""):
+		return [apps.find("MMC")]
 	var aliases := {"Pliki":"eksplorator plików explorer foldery", "Konsola":"cmd terminal", "Terminal":"konsola bash", "Sprzęt":"ten komputer sprzęt", "Sieć":"wifi wi-fi lan ethernet", "Przeglądarka":"internet www", "Notatnik":"edytor tekstu"}
 	for id in app_count():
 		var keywords: String = title(id)+" "+apps[id]+" "+aliases.get(apps[id],"")
-		if term=="" or term in keywords.to_lower():
+		if term=="" or term in keywords.to_lower() or (apps[id]=="MMC" and snap!=""):
 			hits.append(id)
 	return hits
 
@@ -228,7 +248,9 @@ func menu_rect() -> Rect2:
 
 func menu_item(i: int) -> Rect2:
 	var p := menu_rect().position
-	return Rect2(p+Vector2(17+i%5*131,78+floori(i/5.0)*126),Vector2(127,116))
+	var compact := app_count()>10
+	var step := 90 if compact else 126
+	return Rect2(p+Vector2(17+i%5*131,78+floori(i/5.0)*step),Vector2(127,step-7))
 
 func account_button(logout: bool) -> Rect2:
 	return Rect2(menu_rect().position+Vector2(290 if logout else 196,375),Vector2(91,44))
@@ -317,12 +339,12 @@ func _draw() -> void:
 	var menu_box := menu_rect()
 	var p := menu_box.position
 	box(menu_box,panel,15,rule,14)
-	label(p.x+32,p.y+47,"Aplikacje" if unix else "Start",25,ink,170,true)
+	label(p.x+32,p.y+47,"Aplikacje" if unix else ("Uruchom" if run_box else "Start"),25,ink,170,true)
 	var search := search_box()
 	box(search,paper,9,tint)
 	draw_arc(search.position+Vector2(21,21),8,0,TAU,24,muted,2,true)
 	line(search.position+Vector2(27,27),search.position+Vector2(34,34),muted,2)
-	label(p.x+231,p.y+45,"Szukaj aplikacji…" if query=="" else query.right(30)+"▏",18,muted if query=="" else ink,382)
+	label(p.x+231,p.y+45,("Wpisz polecenie, np. services.msc" if run_box else "Szukaj aplikacji…") if query=="" else query.right(30)+"▏",18,muted if query=="" else ink,382)
 	if query!="":
 		label(p.x+624,p.y+46,"×",24,muted,32,true)
 	var hits := results()
@@ -333,8 +355,9 @@ func _draw() -> void:
 		var r := menu_item(i)
 		if menu_index==i:
 			box(r,paper,10,rule)
-		icon(apps[id],r.get_center()-Vector2(0,11),46)
-		label(r.position.x,r.position.y+94,title(id),17,ink,r.size.x,true,HORIZONTAL_ALIGNMENT_CENTER)
+		var snap := Session.MSC.search(query.strip_edges().to_lower()) if apps[id]=="MMC" else ""
+		icon(apps[id],r.get_center()-Vector2(0,11),38 if app_count()>10 else 46)
+		label(r.position.x,r.end.y-16,snap if snap else title(id),17,ink,r.size.x,true,HORIZONTAL_ALIGNMENT_CENTER)
 	line(p+Vector2(20,355),p+Vector2(670,355),rule,1)
 	draw_circle(p+Vector2(48,397),21,accent,true,-1,true)
 	label(p.x+28,p.y+404,home.config.admin.left(1).to_upper(),21,Color.WHITE,40,true,HORIZONTAL_ALIGNMENT_CENTER)
@@ -367,9 +390,14 @@ func appearance() -> void:
 
 func tick(delta: float) -> void:
 	network.update()
+	if not unix:
+		Session.MSC.tick(ui.host,delta)
 	check_time -= delta
 	if check_time<=0:
 		check_time = 0.5
+		var console_id := apps.find("MMC")
+		if console_id in order and windows[console_id].visible:
+			windows[console_id].refresh_list()
 		if shares.sessions or shares.maps or home.disk.shares:
 			shares.refresh()
 			refresh_access()
@@ -404,7 +432,8 @@ func tick(delta: float) -> void:
 		var id := apps.size()-1
 		var active := current==id
 		home.config.pins.append(id)
-		hide_app(id,true)
+		if windows.has(id):
+			hide_app(id,true)
 		apps = home.navigation()
 		if active:
 			launch(id)
@@ -484,6 +513,7 @@ func launch(id: int,installer := false) -> void:
 	if not windows.has(id):
 		var w: Control
 		match apps[id]:
+			"MMC": w = preload("res://scripts/msc_window.gd").new()
 			"Administracja": w = preload("res://scripts/settings_window.gd").new()
 			"Pliki": w = preload("res://scripts/file_window.gd").new()
 			"Przeglądarka": w = preload("res://scripts/web_window.gd").new()
@@ -528,6 +558,7 @@ func toggle_menu() -> void:
 	network.hide()
 	context = Rect2()
 	menu = not menu
+	run_box = false
 	query = ""
 	menu_index = 0
 	drag = ""
@@ -711,7 +742,7 @@ func press(p: Vector2) -> bool:
 		var hits := results()
 		for id in hits.size():
 			if menu_item(id).has_point(p):
-				launch(hits[id])
+				open_result(hits[id])
 				return true
 		if account_button(false).has_point(p):
 			ui.lock_screen()
@@ -795,6 +826,13 @@ func key(event: InputEventKey) -> void:
 	if items.prompt:
 		items.key(event)
 		items.queue_redraw()
+	elif not unix and code==KEY_R and (event.ctrl_pressed or event.meta_pressed) and not event.echo:
+		if not menu:
+			toggle_menu()
+		query = ""
+		run_box = true
+		menu_index = 0
+		redraw()
 	elif code==KEY_F3:
 		if not event.echo:
 			toggle_menu()
@@ -802,7 +840,7 @@ func key(event: InputEventKey) -> void:
 		var hits := results()
 		if code in [KEY_ENTER,KEY_KP_ENTER]:
 			if hits and not event.echo:
-				launch(hits[menu_index%hits.size()])
+				open_result(hits[menu_index%hits.size()])
 		elif code in [KEY_LEFT,KEY_RIGHT,KEY_DOWN,KEY_UP,KEY_TAB] and hits:
 			var step: int = {KEY_LEFT:-1,KEY_RIGHT:1,KEY_UP:-5,KEY_DOWN:5}.get(code,1)
 			menu_index = posmod(menu_index+step,hits.size())

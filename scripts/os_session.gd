@@ -1,5 +1,6 @@
 extends RefCounted
 ## Local operating system, boot loader and installer. No access to host files or network.
+const MSC := preload("res://scripts/msc.gd")
 const Media := preload("res://scripts/os_media.gd")
 const Hardware := Media.Hardware
 const Files := Media.Files
@@ -66,7 +67,10 @@ func navigation() -> Array:
 	if image.get("server",false):
 		tabs.append("Role serwera")
 	tabs.append("Terminal" if image.unix else "Konsola")
-	tabs.append_array(["Dziennik","Pliki","Puls USB" if config.get("puls",false) else "Instalator"])
+	tabs.append_array(["Dziennik","Pliki"])
+	if not image.unix:
+		tabs.append("MMC")
+	tabs.append("Puls USB" if config.get("puls",false) else "Instalator")
 	return tabs
 
 func terminal() -> bool:
@@ -194,6 +198,16 @@ func _set_mode(item: Dictionary,mode: int) -> void:
 	host.desktop.shell.files_changed()
 
 func _execute(line: String) -> void:
+	if not image.unix:
+		if config.get("no_cmd",false):
+			history.append("Wiersz poleceń został wyłączony przez administratora.")
+			history = history.slice(-10)
+			return
+		var msc := MSC.command(line)
+		if msc!="" and host.desktop and host.desktop.shell:
+			host.desktop.shell.open_msc(msc)
+			history = history.slice(-10)
+			return
 	if preload("res://scripts/admin_commands.gd").run(self,line) or _chmod(line.strip_edges()) or _account_command(line):
 		history = history.slice(-10)
 		return
@@ -203,7 +217,7 @@ func _execute(line: String) -> void:
 	var groups: String = " ".join(Media.Accounts.Groups.memberships(disk,user))
 	match line.strip_edges().to_lower():
 		"help","?":
-			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig   disklist   systeminfo   services   cls")
+			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig   disklist   systeminfo   services   mmc   cls")
 			result += "\n"+("id   groups   getent group   chmod   sudo -l   net usershare help" if unix else "whoami /groups   net user   net localgroup Administratorzy")
 			result += "\n"+("passwd   sudo adduser LOGIN   sudo deluser LOGIN" if unix else "net user LOGIN /add   net user LOGIN /delete")
 		"hostname": result = config.host
@@ -394,6 +408,8 @@ func install_package(file: Dictionary,pin: bool,approved := false) -> void:
 	refresh()
 
 func burn_error(file: Dictionary, slot: String) -> String:
+	if config.get("no_usb_write",false):
+		return "Zasady grupy blokują zapis na USB."
 	if not config.puls:
 		return "Zainstaluj Puls USB."
 	var src := Files.locate(host,file)
@@ -589,6 +605,10 @@ func activate(index: int,approved := false) -> void:
 	elif action=="dhcp_service" and config.dhcp:
 		message = "Najpierw ustaw stały adres IPv4 w zakładce Sieć."
 	elif action!="" and action in config:
+		if not config[action] and config.get("service_modes",{}).get(action,-1)==2:
+			message = "Usługa wyłączona. Zmień typ uruchomienia w services.msc."
+			refresh()
+			return
 		config[action] = not config[action]
 		Media.log_event(disk,rows[row][0]+"   /   "+("Wł." if config[action] else "Wył."))
 	refresh()

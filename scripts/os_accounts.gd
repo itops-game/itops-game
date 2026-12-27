@@ -45,6 +45,23 @@ static func valid_login(login: String,unix: bool) -> bool:
 			return false
 	return true
 
+static func password_problem(disk: Dictionary,login: String,password: String) -> String:
+	var minimum: int = disk.config.get("password_min",4)
+	if password.length()<minimum:
+		return "Minimalna długość hasła to %d znaków." % minimum
+	if disk.config.get("complex",false):
+		if login.length()>=3 and password.to_lower().contains(login.to_lower()):
+			return "Hasło nie może zawierać nazwy konta."
+		var kinds := {}
+		for c in password:
+			if c.to_upper()!=c.to_lower():
+				kinds["upper" if c==c.to_upper() else "lower"] = true
+			else:
+				kinds["digit" if c.is_valid_int() else "other"] = true
+		if kinds.size()<3:
+			return "Użyj trzech grup: małe i wielkie litery, cyfry, symbole."
+	return ""
+
 static func set_password(user: Dictionary,password: String) -> void:
 	user.tickets = {}
 	user.salt = Crypto.new().generate_random_bytes(16).hex_encode()
@@ -61,8 +78,10 @@ static func add(disk: Dictionary,login: String,password: String,admin: bool) -> 
 			return "Taki login już istnieje."
 	if login in disk.get("custom_groups",[]):
 		return "Nazwa jest już zajęta przez grupę."
-	if disk.users and password.length()<4:
-		return "Użyj co najmniej 4 znaków."
+	if disk.users:
+		var problem := password_problem(disk,login,password)
+		if problem!="":
+			return problem
 	var profile := {}
 	Files.initialize(profile)
 	var user := {"login":login,"uid":disk.next_uid,"admin":admin,"team":admin,

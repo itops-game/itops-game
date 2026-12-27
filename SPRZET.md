@@ -461,7 +461,7 @@ Lista sieci wymaga sprawnej karty Wi-Fi PCIe albo adaptera Wi-Fi USB i włączon
 
 | Rodzina | Wersja na PC | Wersja serwerowa | Narzędzia |
 |---|---|---|---|
-| Fenora | 11 Pro | Server 25 | Menu Start, konsola, RDP, NTFS |
+| Fenora | 11 Pro | Server 25 | Menu Start, konsola, MMC, RDP, NTFS |
 | Lunaris | 24 LTS | Server LTS | Aplikacje, terminal, SSH, ext4 |
 
 - **Sieć i Internet** pozwala włączyć lub wyłączyć Wi-Fi (klawisz **W**) i przełączyć DHCP na konfigurację ręczną. Ustaw IPv4, prefiks, bramę i DNS, a następnie wybierz **Zastosuj**. Sieć biurowa używa `192.168.10.0/24`, a brama i DNS mają adres `192.168.10.1`.
@@ -477,6 +477,30 @@ Systemy, Internet, obrazy ISO i usługi działają jako symulacja w grze. Polece
 ![Ustawienia ról w Lunaris Server](docs/pc/os-roles.jpg)
 
 ![Terminal z listą dysków serwera](docs/pc/os-terminal.jpg)
+
+### Przystawki MMC w Fenorze
+
+Na wirtualnym komputerze lub serwerze wybierz **Start → Narzędzia MMC**. Możesz też nacisnąć **F3**, wpisać np. `services.msc` i zatwierdzić Enterem. Skrót **Ctrl+R** otwiera pole uruchamiania. W Konsoli działają zarówno `services.msc`, jak i `mmc services.msc`. Przystawki dotyczą wyłącznie bieżącego systemu w grze.
+
+![Konsola usług na serwerze Fenora z uruchomioną usługą SMB](docs/pc/msc-services.jpg)
+
+| Polecenie | Zastosowanie |
+|---|---|
+| `compmgmt.msc` | Przejdź do jednego z narzędzi zarządzania komputerem. |
+| `services.msc` | Uruchom, zatrzymaj lub zrestartuj usługę. Wybierz uruchamianie automatyczne, ręczne lub wyłączone. Role DNS, DHCP, WWW i katalogowe są dostępne w Fenora Server. |
+| `eventvwr.msc` | Przejrzyj 100 ostatnich zdarzeń i filtruj wpisy systemowe, zabezpieczenia lub zadania. |
+| `devmgmt.msc` | Sprawdź podzespoły i błędy sprzętu. Wyłącz lub włącz LAN i Wi-Fi w systemie. Blokada w BIOS-ie ma pierwszeństwo. |
+| `diskmgmt.msc` | Sprawdź woluminy, partycje, pojemność i wolne miejsce. Otwórz dostępny wolumin w Eksploratorze. Jeśli instalator pozostawił nieprzydzielone miejsce, możesz z niego utworzyć jeden dodatkowy wolumin NTFS do limitu czterech partycji. |
+| `lusrmgr.msc` | Wybierz konto, otwórz właściwości, załóż konto lub zmień członkostwo w grupach. |
+| `fsmgmt.msc` | Zarządzaj udziałami, sprawdź sesje przychodzące i rozłącz wybranego użytkownika SMB. |
+| `wf.msc` | Włącz lub wyłącz zaporę i ustaw wyjątek dla przychodzącego ruchu SMB w sieci lokalnej. |
+| `secpol.msc` | Określ minimalną długość i wymaganą złożoność nowych haseł. Istniejące hasła pozostają ważne. |
+| `gpedit.msc` | Ogranicz dostęp do wiersza poleceń lub zablokuj zapis na USB, w tym nagrywanie przez Puls USB. |
+| `taskschd.msc` | Uruchom kontrolę wolnego miejsca, sieci lub udziałów SMB od razu, przy logowaniu albo co 5 lub 15 minut podczas sesji. Wyniki trafiają do dziennika. |
+
+Wybierz pozycję myszą albo strzałkami. **Enter** wykonuje pierwszą akcję, **F5** odświeża widok. Zmiany administracyjne wymagają zatwierdzenia przez UAC.
+
+**Przykład diagnostyki SMB**. Jeśli klient nie może otworzyć udziału, na serwerze sprawdź w `services.msc`, czy działa usługa **Serwer**. Następnie w `wf.msc` zweryfikuj regułę TCP 445, a w `fsmgmt.msc` sprawdź prawa do udziału. Po ponownej próbie logowania w zakładce **Sesje** zobaczysz nazwę klienta i konto.
 
 ### Praca na monitorze i KVM
 

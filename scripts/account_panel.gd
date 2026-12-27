@@ -121,7 +121,7 @@ func _form() -> void:
 			label(40,361,"Grupa sudo" if unix else "Typ konta",18,ink,230)
 			chip(field_rect(3),Accounts.role(disk,{"admin":elevated})+"   ›",field==3)
 		else:
-			label(40,359,"Użyj fikcyjnego hasła do gry • 4–48 znaków",17,muted,size.x-80)
+			label(40,359,"Użyj fikcyjnego hasła do gry • %d–48 znaków" % disk.config.get("password_min",4),17,muted,size.x-80)
 	chip(action(false),"Anuluj")
 	chip(action(true),"Usuń" if deleting else "Utwórz" if adding else "Zapisz",true)
 
@@ -166,8 +166,10 @@ func submit() -> void:
 	if not form:
 		return
 	if form!="delete":
-		if fields[1].length()<4 or fields[1]!=fields[2]:
-			message = "Hasła muszą być jednakowe i mieć co najmniej 4 znaki."
+		message = Accounts.password_problem(disk,fields[0] if form=="add" else login,fields[1])
+		if fields[1]!=fields[2]:
+			message = "Hasła muszą być jednakowe."
+		if message!="":
 			queue_redraw()
 			return
 		if form=="password" and login==disk.config.admin:
