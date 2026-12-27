@@ -1,6 +1,16 @@
 extends "res://scripts/desktop_window.gd"
 ## In-game browser. Addresses resolve only to pages in this virtual network.
 const HOME := "iso.itops.com"
+const FORMATS := ["exe","deb","run"]
+var package_type := ""
+
+func format_rect(i: int) -> Rect2:
+	var span := minf(158,(size.x-336)/3)
+	return Rect2(46+i*span,292,span-6,43)
+
+func selected_format() -> String:
+	return package_type if package_type!="" else ("deb" if unix else "exe")
+
 const PULS := "puls.com"
 const SITES := {"fenora.com":"fen","fenora.com/server":"fen_srv","lunaris.com":"luna","lunaris.com/server":"luna_srv"}
 var history := [HOME]
@@ -109,10 +119,16 @@ func _draw() -> void:
 			draw_arc(art.get_center(),52+i*9,0,TAU,64,Color("1a6760"),1.8,true)
 		icon("Puls USB",art.get_center(),83)
 		label(46,235,"Puls USB 2.0",33,ink,size.x-338,true)
-		label(47,276,"Twórz rozruchowe pendrive’y z obrazów ISO.",19,ink,size.x-338)
-		label(47,312,"Fenora i Lunaris    /    x64    /    9,4 MB",17,muted,size.x-338)
-		label(47,352,"Aby zainstalować program, otwórz pakiet w folderze "+session.config.download_folder+".",16,tint,size.x-338)
-		chip(download_rect(),"↓   Pobierz instalator",choice==0)
+		label(47,271,"Wybierz wersję instalatora    /    x64    /    9,4 MB",17,muted,size.x-338)
+		for i in FORMATS.size():
+			chip(format_rect(i),["Fenora  .exe","Lunaris  .deb","Lunaris  .run"][i],selected_format()==FORMATS[i])
+		var hint: String = "Zapis do folderu "+session.config.download_folder+"."
+		if (selected_format()=="exe")==unix:
+			hint = "Ta wersja jest przeznaczona dla innego systemu."
+		elif selected_format()=="run":
+			hint = "Po pobraniu nadaj plikowi prawo wykonania."
+		label(47,362,hint,16,tint,size.x-338)
+		chip(download_rect(),"↓   Pobierz ."+selected_format(),choice==0)
 		chip(alternate_rect(),"Otwórz Puls USB" if session.config.puls else "Otwórz "+session.config.download_folder,choice==1)
 	else:
 		var edition: String = SITES[url]
@@ -142,7 +158,7 @@ func _follow(i: int) -> void:
 		_visit(["fenora.com","lunaris.com","fenora.com/server","lunaris.com/server",PULS][i])
 	elif url==PULS:
 		if i==0:
-			session.download("puls")
+			session.download("puls",selected_format())
 		elif session.config.puls:
 			shell.launch(shell.apps.find("Puls USB"))
 		else:
@@ -180,6 +196,10 @@ func activate(p: Vector2) -> void:
 				break
 	elif not session.config.puls and history[cursor] in SITES and session.net!="" and puls_link().has_point(p):
 		_visit(PULS)
+	elif history[cursor]==PULS and session.net!="" and p.y>=292 and p.y<335:
+		for i in FORMATS.size():
+			if format_rect(i).has_point(p):
+				package_type = FORMATS[i]
 	elif download_rect().has_point(p):
 		_follow(0)
 	elif alternate_rect().has_point(p) and (history[cursor] in SITES or history[cursor]==PULS) and session.net!="":
@@ -207,6 +227,8 @@ func key(event: InputEventKey) -> void:
 		elif event.unicode>32 and event.unicode<127:
 			address = (("" if replace_url else address)+String.chr(event.unicode)).left(72)
 			replace_url = false
+	elif history[cursor]==PULS and code in [KEY_LEFT,KEY_RIGHT]:
+		package_type = FORMATS[posmod(FORMATS.find(selected_format())+(1 if code==KEY_RIGHT else -1),FORMATS.size())]
 	elif code in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT]:
 		var front: bool = history[cursor]==HOME
 		var step := 2 if front and code in [KEY_UP,KEY_DOWN] else 1

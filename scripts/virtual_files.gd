@@ -1,5 +1,6 @@
 extends RefCounted
 ## Only dictionaries on simulated media. No host paths or OS clipboard.
+const Rights := preload("res://scripts/file_rights.gd")
 const Post := preload("res://scripts/post_codes.gd")
 const ISO_NAMES := {"fen":"Fenora-11-Pro","luna":"Lunaris-24-LTS","fen_srv":"Fenora-Server-25","luna_srv":"Lunaris-Server-LTS"}
 const MAX_DEPTH := 24
@@ -53,7 +54,7 @@ static func locate(host: Node, item: Dictionary) -> Dictionary:
 			var media: Dictionary = host._slots[slot].get("medium",{})
 			var chain := []
 			if media.has("root") and _trace(media.root,item,chain):
-				return {"slot":slot,"media":media,"chain":chain,"parent":chain[-2] if chain.size()>1 else {}}
+				return {"disk":host.startup.get("disk",{}),"slot":slot,"media":media,"chain":chain,"parent":chain[-2] if chain.size()>1 else {}}
 	return {}
 
 static func path(host: Node, item: Dictionary) -> String:
@@ -90,11 +91,10 @@ static func fixed(media: Dictionary,item: Dictionary) -> bool:
 	return media.has("edition") and (is_same(desktop_folder(media),item) or is_same(media.shared,item))
 
 static func writable(info: Dictionary) -> bool:
-	if not info:
-		return false
-	if not info.media.has("edition") or info.chain.size()<2:
-		return true
-	return not is_same(info.chain[1],info.media.shared) or info.media.shared_access==2
+	return Rights.permits(info,Rights.WRITE)
+
+static func readable(info: Dictionary) -> bool:
+	return Rights.permits(info,Rights.READ)
 
 static func reserved(info: Dictionary,label: String) -> bool:
 	return info.media.has("edition") and info.chain.size()==1 and label.to_lower()=="wspólne"
@@ -103,7 +103,7 @@ static func remove(host: Node, item: Dictionary) -> String:
 	var info := locate(host,item)
 	if not info or not info.parent or fixed(info.media,item):
 		return "Nie można usunąć tego elementu."
-	if not writable(info):
+	if not Rights.tree_allowed(info,true):
 		return "Brak uprawnień do usuwania."
 	_remove(info.parent,item)
 	return ""
@@ -124,6 +124,7 @@ static func put(host: Node, parent: Dictionary, item: Dictionary) -> String:
 		return "Taka nazwa już istnieje."
 	if dest.chain.size()+1>MAX_DEPTH or _count(dest.media.root)>=MAX_ENTRIES:
 		return "Osiągnięto limit elementów lub głębokości folderów."
+	Rights.owner(item,Rights.current(dest.disk))
 	parent.items.append(item)
 	return ""
 
@@ -131,7 +132,7 @@ static func rename_item(host: Node, item: Dictionary, label: String) -> String:
 	var source := locate(host,item)
 	if not source or not source.parent or fixed(source.media,item):
 		return "Element jest niedostępny."
-	if not writable(source) or reserved(locate(host,source.parent),label):
+	if not Rights.can_remove(source) or reserved(locate(host,source.parent),label):
 		return "Brak uprawnień lub nazwa zarezerwowana."
 	if not valid_name(label):
 		return "Wpisz poprawną nazwę (do 64 znaków)."
@@ -160,7 +161,12 @@ static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool)
 	var dst := locate(host,parent)
 	if not src or not src.parent or not dst or parent.kind!="folder":
 		return "Źródło lub folder docelowy jest niedostępny."
-	if not writable(dst) or (cut and not writable(src)) or reserved(dst,source.name):
+	var move: bool = cut and is_same(src.media,dst.media)
+	if (not move and not Rights.tree_allowed(src)) or (cut and not Rights.can_remove(src)):
+		return "Brak dostępu do źródła lub zawartości folderu."
+	if cut and not move and not Rights.tree_allowed(src,true):
+		return "Brak uprawnień do usuwania na nośniku źródłowym."
+	if not writable(dst) or reserved(dst,source.name):
 		return "Brak uprawnień lub nazwa zarezerwowana."
 	if cut and fixed(src.media,source):
 		return "Nie można przenieść folderu systemowego."
@@ -173,7 +179,9 @@ static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool)
 		return "Zbyt wiele poziomów folderów."
 	if not (cut and is_same(src.media,dst.media)) and _count(dst.media.root)+_count(source)>MAX_ENTRIES:
 		return "Osiągnięto limit elementów na nośniku."
-	var item: Dictionary = source if cut else source.duplicate(true)
+	var item: Dictionary = source if move else source.duplicate(true)
+	if not move:
+		Rights.owner(item,Rights.current(dst.disk),true)
 	item.name = unique(parent,source.name)
 	item.erase("cell")
 	if cut:
@@ -181,19 +189,26 @@ static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool)
 	parent.items.append(item)
 	return ""
 
-static func download(disk: Dictionary, id: String) -> Dictionary:
+static func download(disk: Dictionary, id: String,format := "") -> Dictionary:
 	var path_name: String = disk.config.download_folder
 	var dest := named(disk.root,path_name)
-	if not dest and _count(disk.root)<MAX_ENTRIES:
+	var base := {"media":disk,"disk":disk,"chain":[disk.root]}
+	if not dest and writable(base) and _count(disk.root)<MAX_ENTRIES:
 		dest = folder(path_name)
+		Rights.owner(dest,Rights.current(disk))
 		disk.root.items.append(dest)
-	if dest.get("kind")!="folder" or _count(disk.root)>=MAX_ENTRIES:
+	if dest.get("kind")!="folder" or not writable(Rights.child(base,dest)) or _count(disk.root)>=MAX_ENTRIES:
 		return {}
 	var file: Dictionary
 	if id=="puls":
-		file = {"name":unique(dest,"Puls-USB-2.0.pkg"),"kind":"installer","package":"puls"}
+		if format=="":
+			format = "deb" if disk.edition.begins_with("luna") else "exe"
+		if format not in ["exe","deb","run"]:
+			return {}
+		file = {"name":unique(dest,"Puls-USB-2.0."+format),"kind":"installer","package":"puls","format":format}
 	else:
 		file = {"name":unique(dest,ISO_NAMES[id]+"-x64.iso"),"kind":"iso","image":id}
+	Rights.owner(file,Rights.current(disk))
 	dest.items.append(file)
 	return file
 

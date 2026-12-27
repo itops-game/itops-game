@@ -35,11 +35,17 @@ func cell_at(p: Vector2) -> int:
 		return -1
 	return int(xy.x)*rows()+int(xy.y)
 
+func _sync_directory() -> void:
+	# The desktop cannot navigate away from its own folder.
+	if selected and _index(directory.items)<0:
+		selected = {}
+		prompt = ""
+
 func rebuild() -> void:
 	grid.clear()
 	if selected and _index(directory.items)<0:
 		selected = {}
-	if not session.config.show_files:
+	if not session.config.show_files or not Files.readable(Files.locate(ui.host,directory)):
 		selected = {}
 		return
 	var pending := []
@@ -67,7 +73,12 @@ func place_selected() -> void:
 	shell.desktop.queue_redraw()
 
 func tool(i: int) -> void:
+	if not Files.readable(Files.locate(ui.host,directory)):
+		shell.permissions.alert("Brak dostępu do folderu Pulpit.")
+		return
 	super.tool(i)
+	if i==4 and notice!="" and not notice.begins_with("Wklejono"):
+		shell.permissions.alert(notice)
 	if i==4 and notice.begins_with("Wklejono"):
 		place_selected()
 	if i in [0,1,4] and not session.config.show_files:
@@ -79,12 +90,17 @@ func tool(i: int) -> void:
 func commit() -> void:
 	var creating := prompt in ["Nowy folder","Nowy TXT"]
 	super.commit()
+	if not prompt and notice!="":
+		shell.permissions.alert(notice)
 	if not prompt and creating:
 		place_selected()
 	queue_redraw()
 	shell.desktop.queue_redraw()
 
 func open_item() -> void:
+	if selected and not Files.readable(Files.locate(ui.host,selected)):
+		shell.permissions.alert("Brak dostępu do tego elementu.")
+		return
 	if selected.get("kind")=="folder":
 		shell.browse_folder(selected)
 	else:

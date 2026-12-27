@@ -1,0 +1,108 @@
+extends RefCounted
+## Simulated access checks. Each mounted volume uses the current host identity.
+const READ := 4
+const WRITE := 2
+const EXECUTE := 1
+const DELETE := 8
+
+static func owner(item: Dictionary,user: Dictionary,copy := false) -> void:
+	item.owner = user.identity
+	item.owner_name = user.login
+	if copy:
+		item.erase("acl")
+		item.erase("mode")
+	for child in item.get("items",[]):
+		owner(child,user,copy)
+
+static func current(disk: Dictionary) -> Dictionary:
+	return disk.users[disk.config.admin]
+
+static func is_owner(item: Dictionary,user: Dictionary) -> bool:
+	return item.get("owner","")==user.identity
+
+static func native_mode(item: Dictionary,info: Dictionary) -> int:
+	# A private directory starts at 755 and a normal file at 644. Shared
+	# entries follow the simulated setgid directory's group and other bits.
+	var base := 0b111101101
+	if not info.media.has("edition"):
+		base = 0b111111111
+	elif in_share(info):
+		base = 0b111111000 | [0,5,7][info.disk.others]
+	return base if item.kind=="folder" else (base & 0b110110110)
+
+static func in_share(info: Dictionary) -> bool:
+	return info.media.has("shared") and info.chain.size()>1 and is_same(info.chain[1],info.media.shared)
+
+static func calculate(info: Dictionary,user: Dictionary,inherit := false) -> int:
+	var disk: Dictionary = info.disk
+	var linux: bool = disk.edition.begins_with("luna")
+	var shared := in_share(info)
+	var mask := 15
+	for i in info.chain.size():
+		var entry: Dictionary = info.chain[i]
+		var last: bool = i==info.chain.size()-1
+		if linux:
+			var mode := native_mode(entry,info)
+			if not (last and inherit):
+				mode = entry.get("mode",mode)
+			var shift := 6 if is_owner(entry,user) else (3 if user.team else 0)
+			mask = (mode>>shift)&7
+			if not last and not (mask & EXECUTE):
+				return 0
+		else:
+			if shared and i==1:
+				mask &= [0,5,15][user.access]
+			if not (last and inherit):
+				mask = entry.get("acl",{}).get(user.identity,mask)
+			if not last and (mask & 5)!=5:
+				return 0
+	return mask
+
+static func permits(info: Dictionary,bits: int) -> bool:
+	if not info or not info.get("disk",{}).has("users"):
+		return false
+	var mask := calculate(info,current(info.disk))
+	if info.chain.back().kind=="folder" and bits in [READ,WRITE]:
+		bits |= EXECUTE
+	return (mask & bits)==bits
+
+static func child(info: Dictionary,item: Dictionary) -> Dictionary:
+	return {"media":info.media,"disk":info.disk,"chain":info.chain+[item],"parent":info.chain.back()}
+
+static func parent(info: Dictionary) -> Dictionary:
+	return {"media":info.media,"disk":info.disk,"chain":info.chain.slice(0,-1)}
+
+static func can_remove(info: Dictionary) -> bool:
+	if info.chain.size()<2 or not permits(parent(info),WRITE):
+		return false
+	# POSIX unlink checks the parent directory, even for read-only files.
+	return info.disk.edition.begins_with("luna") or permits(info,DELETE)
+
+static func tree_allowed(info: Dictionary,remove := false) -> bool:
+	if not info:
+		return false
+	if remove:
+		if not can_remove(info):
+			return false
+	elif not permits(info,READ):
+		return false
+	for entry in info.chain.back().get("items",[]):
+		if not tree_allowed(child(info,entry),remove):
+			return false
+	return true
+
+static func package_error(info: Dictionary) -> String:
+	if not permits(info,READ):
+		return "Brak dostępu do pliku instalatora."
+	var file: Dictionary = info.chain.back()
+	var format: String = file.get("format","")
+	if file.get("package")!="puls" or format not in ["exe","deb","run"] or file.name.get_extension().to_lower()!=format:
+		return "Nieprawidłowy format lub rozszerzenie pliku."
+	var linux: bool = info.disk.edition.begins_with("luna")
+	if linux and format=="exe":
+		return "Lunaris nie obsługuje EXE. Pobierz pakiet DEB lub RUN."
+	if not linux and format!="exe":
+		return "Fenora wymaga programu EXE. Pobierz wersję dla Fenory."
+	if format!="deb" and not permits(info,EXECUTE):
+		return "Brak prawa wykonania. Wybierz Uprawnienia i zezwól na uruchamianie."
+	return ""

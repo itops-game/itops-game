@@ -18,6 +18,8 @@ var desktop := Backdrop.new()
 var layer := Control.new()
 var last_time := ""
 var hover := ""
+var permissions := preload("res://scripts/permissions_dialog.gd").new()
+var network := preload("res://scripts/network_flyout.gd").new()
 var items := preload("res://scripts/desktop_items.gd").new()
 var shortcuts := []
 var context_entries := []
@@ -71,6 +73,8 @@ func setup(view: SubViewport) -> void:
 	home = ui.system
 	apps = home.navigation()
 	shortcuts = home.config.shortcuts
+	if not home.config.has("pins"):
+		home.config.pins = range(app_count())
 	work = Rect2(72,44,1208,676) if unix else Rect2(0,0,1280,660)
 	size = Vector2(ui.size)
 	desktop.shell = self
@@ -83,6 +87,10 @@ func setup(view: SubViewport) -> void:
 	ui.add_child(self)
 	items.attach(self)
 	add_child(items)
+	add_child(network)
+	network.setup(self)
+	add_child(permissions)
+	permissions.setup(self)
 	last_time = clock_text()
 	apply_devices()
 
@@ -100,8 +108,22 @@ func apply_devices() -> void:
 func app_count() -> int:
 	return apps.size()-int(apps.back()=="Instalator")
 
-func task_count() -> int:
-	return apps.size() if apps.size()-1 in order else app_count()
+func task_ids() -> Array:
+	var result := []
+	for id in apps.size():
+		if id in order or (id<app_count() and id in home.config.pins):
+			result.append(id)
+	return result
+
+func toggle_pin(id: int) -> void:
+	if id<0 or id>=app_count():
+		return
+	if id in home.config.pins:
+		home.config.pins.erase(id)
+	else:
+		home.config.pins.append(id)
+	hover = ""
+	redraw()
 
 func toggle_shortcut(id: int) -> void:
 	if id<0 or id>=app_count():
@@ -123,10 +145,12 @@ func visit_tools() -> void:
 		browser._visit(browser.PULS)
 
 func open_package(file: Dictionary) -> void:
+	var error := Session.Files.Rights.package_error(Session.Files.locate(ui.host,file))
+	if error!="":
+		permissions.alert(error)
+		return
 	if home.config.puls:
 		launch(apps.find("Puls USB"))
-		return
-	if file.get("package")!="puls" or not Session.Files.locate(ui.host,file):
 		return
 	launch(apps.find("Instalator"),true)
 	if not windows[current].session.job:
@@ -140,7 +164,10 @@ func remove_package() -> bool:
 	if id in windows:
 		hide_app(id,true)
 	shortcuts.erase(id)
+	home.config.pins.erase(id)
 	for user in home.disk.users.values():
+		if user.prefs.has("pins"):
+			user.prefs.pins.erase(id)
 		if user.prefs.has("shortcuts"):
 			user.prefs.shortcuts.erase(id)
 	home.config.puls = false
@@ -161,15 +188,19 @@ func shortcut(id: int) -> Rect2:
 	return items.tile(shortcuts.find(id))
 
 func task(id: int) -> Rect2:
+	var ids := task_ids()
+	var index := ids.find(id)
+	if id>=0 and index<0:
+		return Rect2()
 	if unix:
-		return Rect2(8,56+id*64,56,56)
-	return Rect2(640-(task_count()+1)*29+(id+1)*58,665,52,50)
+		return Rect2(8,56+index*64,56,56)
+	return Rect2(640-(ids.size()+1)*29+(index+1)*58,665,52,50)
 
 func start_button() -> Rect2:
 	return Rect2(0,0,190,44) if unix else task(-1)
 
 func tray() -> Rect2:
-	return Rect2(1045,0,235,44) if unix else Rect2(1030,660,236,60)
+	return Rect2(1210,0,62,44) if unix else Rect2(1088,660,50,60)
 
 func menu_rect() -> Rect2:
 	return Rect2(12,52,690,436) if unix else Rect2(295,213,690,436)
@@ -199,13 +230,13 @@ func _bar() -> void:
 		if menu or hover=="start":
 			box(start_button(),paper,8)
 		icon("Start",start_button().get_center(),37)
-	for id in task_count():
+	for id in task_ids():
 		var r := task(id)
 		if id==current or hover=="task"+str(id):
 			box(r,paper,8,rule)
 		icon(apps[id],r.get_center(),35 if not unix else 39)
 		if id in order:
-			var active := id==current
+			var active: bool = id==current
 			var length := 23 if active else 9
 			var c := tint if active else muted
 			if unix:
@@ -219,11 +250,21 @@ func _bar() -> void:
 		box(tray().grow(-3),rule,6)
 	var y := 22 if unix else 690
 	var x := 1238 if unix else 1112
-	var online := home.net!=""
-	for i in 3:
-		draw_arc(Vector2(x,y+9),6+i*6,PI*1.24,PI*1.76,22,ink if online else muted,2.4,true)
-	draw_circle(Vector2(x,y+9),2.4,ink)
-	if not online:
+	var lan := Session.Media.lan_up(ui.host)
+	var associated: bool = not lan and network.associated
+	if lan or not Session.Media.has_radio(ui.host):
+		draw_rect(Rect2(x-14,y-11,28,18),ink,false,2.2)
+		line(Vector2(x,y+7),Vector2(x,y+12),ink,2.5)
+		line(Vector2(x-8,y+12),Vector2(x+8,y+12),ink,2.5)
+		if lan:
+			draw_circle(Vector2(x+12,y+6),4,Color("25bd81") if home.net=="Ethernet" else Color("ea982d"))
+	else:
+		for i in 3:
+			draw_arc(Vector2(x,y+9),6+i*6,PI*1.24,PI*1.76,22,ink if home.net!="" else muted,2.4,true)
+		draw_circle(Vector2(x,y+9),2.6,ink)
+	if associated and home.net=="":
+		draw_circle(Vector2(x+13,y+8),4,Color("ea982d"))
+	elif not lan and home.net=="":
 		line(Vector2(x-12,y-11),Vector2(x+12,y+11),Color("eb7154"),3)
 	if unix:
 		label(1040,29,home.config.admin,18,ink,160,true,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -245,7 +286,7 @@ func _draw() -> void:
 			label(r.position.x+14,r.position.y+26,context_entries[i],17,muted if disabled else ink,218)
 		return
 	if not menu:
-		if hover.begins_with("task"):
+		if hover.begins_with("task") and hover.to_int() in task_ids():
 			var id := hover.to_int()
 			var r := task(id)
 			var tip := Rect2(80,r.position.y+6,180,40) if unix else Rect2(r.get_center().x-90,610,180,40)
@@ -294,6 +335,7 @@ func appearance() -> void:
 	redraw()
 
 func tick(delta: float) -> void:
+	network.update()
 	var time := clock_text()
 	var net := Session.Media.uplink(ui.host,home.config)
 	if time!=last_time or net!=home.net:
@@ -311,11 +353,12 @@ func tick(delta: float) -> void:
 	if home.config.puls and apps.back()=="Instalator":
 		var id := apps.size()-1
 		var active := current==id
+		home.config.pins.append(id)
 		hide_app(id,true)
 		apps = home.navigation()
 		if active:
 			launch(id)
-			if Session.Files.locate(ui.host,pending_iso):
+			if Session.Files.readable(Session.Files.locate(ui.host,pending_iso)):
 				windows[id].choose_source(pending_iso)
 			windows[id].session.message = "Zainstalowano Puls USB. Wybierz obraz i pendrive."
 		pending_iso = {}
@@ -324,6 +367,7 @@ func tick(delta: float) -> void:
 		files_changed()
 
 func _focus(id: int) -> void:
+	network.hide()
 	context = Rect2()
 	hover = ""
 	desktop.queue_redraw()
@@ -348,10 +392,16 @@ func _focus(id: int) -> void:
 	redraw()
 
 func open_note(file: Dictionary) -> void:
+	if not Session.Files.readable(Session.Files.locate(ui.host,file)):
+		permissions.alert("Brak uprawnień do odczytu.")
+		return
 	ui.set_note(file)
 	launch(0)
 
 func open_iso(file: Dictionary) -> void:
+	if not Session.Files.readable(Session.Files.locate(ui.host,file)):
+		permissions.alert("Brak uprawnień do odczytu obrazu.")
+		return
 	if not home.config.puls:
 		pending_iso = file
 		visit_tools()
@@ -362,12 +412,12 @@ func open_iso(file: Dictionary) -> void:
 func files_changed() -> void:
 	items.rebuild()
 	desktop.queue_redraw()
-	if ui.note and not Session.Files.locate(ui.host,ui.note):
+	if ui.note and not Session.Files.readable(Session.Files.locate(ui.host,ui.note)):
 		ui.set_note({})
 	elif ui.note:
 		ui.read_only = not Session.Files.writable(Session.Files.locate(ui.host,ui.note))
 		ui.update_focus()
-	if clipboard and not Session.Files.locate(ui.host,clipboard):
+	if clipboard and not Session.Files.readable(Session.Files.locate(ui.host,clipboard)):
 		clipboard = {}
 	for id in order:
 		var w: Control = windows[id]
@@ -422,6 +472,7 @@ func show_desktop() -> void:
 	_focus(-1)
 
 func toggle_menu() -> void:
+	network.hide()
 	context = Rect2()
 	menu = not menu
 	menu_index = 0
@@ -433,6 +484,10 @@ func context_item(i: int) -> Rect2:
 	return Rect2(context.position+Vector2(5,5+i*40),Vector2(235,40))
 
 func right_click(p: Vector2) -> void:
+	if permissions.visible:
+		return
+	if network.visible:
+		network.toggle()
 	if items.prompt or items.dragging:
 		return
 	var target := _pointed(p)
@@ -453,11 +508,15 @@ func right_click(p: Vector2) -> void:
 	elif target.begins_with("icon") or target.begins_with("task"):
 		context_app = target.to_int()
 	if context_app>=0 and context_app<app_count():
-		context_entries = ["Otwórz","Usuń skrót z pulpitu" if context_app in shortcuts else "Dodaj skrót na pulpit"]
+		context_entries = ["Otwórz","Usuń skrót z pulpitu" if context_app in shortcuts else "Dodaj skrót na pulpit","Odepnij od paska zadań" if context_app in home.config.pins else "Przypnij do paska zadań"]
+	elif target=="tray":
+		context_entries = ["Ustawienia sieci"]
+		if Session.Media.has_radio(ui.host):
+			context_entries.append("Dostępne sieci Wi-Fi")
 	elif target.begins_with("file"):
 		_focus(-1)
 		items.selected = items.grid[target.to_int()]
-		context_entries = ["Otwórz","Kopiuj","Wytnij","Zmień nazwę","Usuń"]
+		context_entries = ["Otwórz","Kopiuj","Wytnij","Zmień nazwę","Usuń","Uprawnienia"]
 	elif target=="":
 		_focus(-1)
 		items.selected = {}
@@ -483,6 +542,7 @@ func context_action(action: String) -> void:
 				items.tool(4)
 		"Zmień nazwę": items.tool(5)
 		"Usuń": items.tool(6)
+		"Uprawnienia": permissions.open(items.selected)
 		"Usuń skrót z pulpitu","Dodaj skrót na pulpit": toggle_shortcut(context_app)
 		"Otwórz":
 			if context_app>=0:
@@ -491,6 +551,8 @@ func context_action(action: String) -> void:
 				items.open_item()
 		"Otwórz folder Pulpit": browse_folder(items.directory)
 		"Ustawienia sieci": launch(3)
+		"Dostępne sieci Wi-Fi": network.toggle()
+		"Przypnij do paska zadań","Odepnij od paska zadań": toggle_pin(context_app)
 		"Pokaż pulpit": show_desktop()
 		_: launch(apps.find("Terminal" if unix else "Konsola"))
 
@@ -499,7 +561,7 @@ func _pointed(p: Vector2) -> String:
 		return "start"
 	if tray().has_point(p):
 		return "tray"
-	for id in task_count():
+	for id in task_ids():
 		if task(id).has_point(p):
 			return "task"+str(id)
 	if not unix and p.x>=1266 and p.y>=660:
@@ -517,6 +579,12 @@ func _pointed(p: Vector2) -> String:
 	return ""
 
 func motion(p: Vector2) -> void:
+	if permissions.visible:
+		permissions.queue_redraw()
+		return
+	if network.visible:
+		network.queue_redraw()
+		return
 	if items.prompt:
 		items.queue_redraw()
 		return
@@ -549,6 +617,15 @@ func motion(p: Vector2) -> void:
 		queue_redraw()
 
 func press(p: Vector2) -> bool:
+	if permissions.visible:
+		permissions.press(p)
+		return true
+	if network.visible:
+		if network.get_rect().has_point(p):
+			network.press(p-network.position)
+		else:
+			network.toggle()
+		return true
 	if items.prompt:
 		items.activate(p)
 		return true
@@ -581,7 +658,7 @@ func press(p: Vector2) -> bool:
 	if target=="start":
 		toggle_menu()
 	elif target=="tray":
-		launch(3)
+		network.toggle()
 	elif target=="desktop":
 		show_desktop()
 	elif target.begins_with("task"):
@@ -630,6 +707,13 @@ func press(p: Vector2) -> bool:
 	return true
 
 func key(event: InputEventKey) -> void:
+	if permissions.visible:
+		permissions.key(event)
+		return
+	if network.visible:
+		if event.keycode in [KEY_TAB,KEY_F4]:
+			network.toggle()
+		return
 	if context.has_area():
 		context = Rect2()
 		redraw()

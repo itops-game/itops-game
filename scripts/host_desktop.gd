@@ -111,6 +111,8 @@ func authorize(reason: String,run: Callable) -> void:
 		auth.request(reason,run)
 
 func set_note(file: Dictionary) -> void:
+	if file and not Session.Files.readable(Session.Files.locate(host,file)):
+		file = {}
 	note = file
 	read_only = not file.is_empty() and not Session.Files.writable(Session.Files.locate(host,file))
 	editor.text = note.get("text","")
@@ -152,7 +154,7 @@ func set_devices(mouse: bool, keyboard: bool) -> void:
 	update_focus()
 
 func update_focus() -> void:
-	var keyboard := keyboard_ready and shell!=null and shell.current==0 and not shell.menu and not read_only and not auth.visible
+	var keyboard := keyboard_ready and shell!=null and shell.current==0 and not shell.menu and not shell.network.visible and not shell.permissions.visible and not read_only and not auth.visible
 	if editor.editable!=keyboard:
 		editor.editable = keyboard
 	if keyboard and editor.is_visible_in_tree():
@@ -199,6 +201,11 @@ func _row_rect(i: int) -> Rect2:
 
 func _mouse(event: InputEventMouseButton) -> void:
 	if shell and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		if shell.permissions.visible:
+			return
+		if shell.network.visible:
+			shell.network.scroll(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
+			return
 		var target := shell._pointed(pointer.position)
 		if not shell.menu and target.begins_with("window"):
 			var window: Control = shell.windows[target.to_int()]
@@ -250,7 +257,7 @@ func send(event: InputEvent, mouse: bool, keyboard: bool, _kvm: bool) -> void:
 			shell.motion(pointer.position)
 			if shell.current!=-1:
 				shell.windows[shell.current].queue_redraw()
-			if shell.current==0 and not shell.menu and shell.drag=="":
+			if shell.current==0 and not shell.menu and not shell.permissions.visible and not shell.network.visible and shell.drag=="":
 				var motion := event.duplicate() as InputEventMouseMotion
 				motion.position = pointer.position
 				motion.global_position = pointer.position

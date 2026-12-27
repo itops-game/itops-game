@@ -230,7 +230,7 @@ Zgoda dotyczy jednej operacji. Jest wymagana m.in. przy zmianie nazwy komputera,
 
 Folder **Wspólne** znajdziesz na dysku systemowym w Eksploratorze. W Lunaris użyj `sudo usermod -aG zespol ola` lub `sudo gpasswd -d ola zespol`, aby zmienić członkostwo. Polecenie `sudo chmod 2770 /srv/zespol` wyłącza dostęp pozostałych użytkowników. Tryb `2775` pozwala im czytać, a `2777` również pisać. Polecenie `passwd` otwiera zmianę własnego hasła.
 
-Gra symuluje lokalne konta i wybrane reguły uprawnień. Dla uproszczenia cała zawartość folderu **Wspólne** dziedziczy jego prawa. Polecenia, hasła i strony internetowe działają wyłącznie w grze. Profile pozostają na wirtualnym dysku w ramach bieżącej sesji gry.
+Gra symuluje lokalne konta i wybrane reguły uprawnień. Dostęp do folderu **Wspólne** określa, kto może do niego wejść. Poszczególne pliki i katalogi mogą mieć własne uprawnienia. Polecenia, hasła i strony internetowe działają wyłącznie w grze. Profile pozostają na wirtualnym dysku w ramach bieżącej sesji gry.
 
 ![Konta i dostęp do folderu w Fenorze](docs/pc/accounts-fenora.jpg)
 
@@ -241,9 +241,11 @@ Gra symuluje lokalne konta i wybrane reguły uprawnień. Dla uproszczenia cała 
 Nowy system wymaga osobnej instalacji Puls USB. Wystarczy zainstalować go na komputerze, na którym przygotowujesz pendrive’y.
 
 1. Na komputerze z dostępem do sieci uruchom **Przeglądarkę**. Kliknij **Narzędzia / Puls USB** na stronie startowej albo wpisz `puls.com` w pasku adresu.
-2. Wybierz **Pobierz instalator**. Po zakończeniu pobierania naciśnij **Ctrl+J** i otwórz plik `Puls-USB-2.0.pkg`. Możesz też skopiować pakiet na pendrive i otworzyć go na innym komputerze bez dostępu do sieci.
+2. Wybierz wersję dla systemu docelowego i kliknij **Pobierz**. Fenora obsługuje `.exe`, a Lunaris pakiety `.deb` i instalatory `.run`. Naciśnij **Ctrl+J** i otwórz pobrany plik. Jeśli szykujesz instalator dla innej maszyny, skopiuj go na pendrive. Sama zmiana rozszerzenia nie zmieni formatu programu.
 3. Zdecyduj, czy chcesz skrót na pulpicie. Kliknij **Zainstaluj**, zatwierdź uprawnienia i poczekaj na zakończenie instalacji. Program znajdziesz w menu **Start** lub **Aplikacje**. Możesz teraz usunąć pobrany pakiet.
 4. W **Ustawienia → Aplikacje** możesz odinstalować Puls USB. Obrazy ISO pozostaną na dysku. Dopóki program zapisuje pendrive, trzeba najpierw zakończyć lub anulować zapis.
+
+W Lunaris plikowi `.run` trzeba najpierw nadać [prawo wykonania](#uprawnienia-plików-i-folderów). W domyślnym folderze pobierania możesz użyć polecenia `chmod u+x Pobrane/Puls-USB-2.0.run`. Pakiet `.deb` nie wymaga tego kroku. Gra obsługuje symulowane instalatory Puls USB. Nie uruchamia programów z komputera gracza.
 
 ![Pobieranie instalatora ze strony Puls](docs/pc/puls-download.jpg)
 
@@ -269,6 +271,19 @@ Nowy dysk z magazynu jest pusty. Sprawny dysk przechodzi POST, ale do uruchomien
 ![Wybór obrazu i pendrive’a w Puls USB](docs/pc/os-usb.jpg)
 
 ![Wybór dysku i administratora w instalatorze Lunaris Server](docs/pc/os-setup.jpg)
+
+### Uprawnienia plików i folderów
+
+Kliknij prawym przyciskiem plik lub katalog i wybierz **Uprawnienia**. W oknie menedżera plików możesz też zaznaczyć element i nacisnąć **Alt+Enter**. Właściciel może zmienić prawa bez dodatkowego potwierdzenia. Przy zmianie praw cudzego pliku gra sprawdza uprawnienia administratora.
+
+- **Fenora**. Wybierz konto strzałkami. Ustaw oddzielnie odczyt, zapis, wykonanie lub przechodzenie przez katalog oraz usuwanie. **Dziedzicz z folderu** przywraca prawa z katalogu nadrzędnego dla wybranego konta.
+- **Lunaris**. Ustaw prawa właściciela, grupy `zespol` i pozostałych. Litery `r`, `w`, `x` oznaczają odczyt, zapis i wykonanie. Dla katalogu `x` pozwala przez niego przechodzić. Usuwanie i zmiana nazwy zależą od praw do katalogu nadrzędnego. Polecenie `chmod 640 Dokumenty/plik.txt` daje właścicielowi odczyt i zapis, grupie sam odczyt, a pozostałym odbiera dostęp.
+
+Przy kopiowaniu folderu gra sprawdza dostęp do całej jego zawartości. Kopia dostaje nowego właściciela i domyślne prawa w miejscu docelowym. Przeniesienie w obrębie dysku zachowuje własne ustawienia pliku.
+
+![Uprawnienia wybranego konta w Fenorze](docs/pc/permissions-fenora.jpg)
+
+![Prawa właściciela, grupy i pozostałych w Lunaris](docs/pc/permissions-lunaris.jpg)
 
 ### Eksplorator i pobrane pliki
 
@@ -303,7 +318,10 @@ Po zalogowaniu zobaczysz swój pulpit. W **Fenorze** menu **Start** i pasek zada
 - Przyciski w prawym górnym rogu minimalizują, powiększają i zamykają okno. Kliknięcie ikony aktywnej aplikacji na pasku minimalizuje ją. Kliknij ponownie, żeby wrócić do pracy.
 - Podczas pobierania ISO lub nagrywania USB zamknięcie okna **Przeglądarki** lub **Puls USB** chowa je na pasku. Postęp widać przy ikonie programu. Jeśli chcesz przerwać operację, wybierz **Anuluj** w oknie.
 - Kliknij prawym przyciskiem puste miejsce na pulpicie i wybierz **Personalizacja**. Dostępne są cztery tapety i tryb ciemny. Ustawienia wyglądu pozostają na dysku po restarcie maszyny w grze.
-- Kliknij obszar stanu sieci, aby otworzyć konfigurację połączenia. W menu **Start** lub **Aplikacje** można uruchomić ponownie albo wyłączyć maszynę.
+- Kliknij prawym przyciskiem ikonę aplikacji na pulpicie, w menu lub na pasku i wybierz **Przypnij do paska zadań** albo **Odepnij od paska zadań**. Odpięta aplikacja pozostaje widoczna do zamknięcia ostatniego okna. Każde konto ma własny zestaw ikon.
+- Kliknij ikonę sieci lewym przyciskiem, aby zobaczyć połączenia, albo prawym, aby wybrać **Ustawienia sieci**. W menu **Start** lub **Aplikacje** można uruchomić ponownie albo wyłączyć maszynę.
+
+![Przypinanie aplikacji w Fenorze](docs/pc/taskbar-pin.jpg)
 
 | Skrót w widoku ekranu | Działanie |
 |---|---|
@@ -326,6 +344,16 @@ Ustawienia, skróty, pliki i zainstalowane programy pozostają na dysku po resta
 ![Opcje pulpitu i folderu pobierania](docs/pc/desktop-settings.jpg)
 
 ![Skróty i zarządzanie Puls USB](docs/pc/desktop-apps.jpg)
+
+### Wi-Fi i Ethernet
+
+Aktywne połączenie przewodowe zmienia ikonę na pasku na symbol Ethernetu, nawet gdy podłączony switch zapewnia tylko sieć lokalną. Kliknij ikonę, żeby sprawdzić stan łącza.
+
+Lista sieci wymaga sprawnej karty Wi-Fi PCIe albo adaptera Wi-Fi USB i włączonego Wi-Fi. Wybierz **Połącz** przy nazwie sieci lub **Rozłącz** przy bieżącym połączeniu. Na liście znajdziesz sieć **Office** oraz zasilane punkty dostępowe i routery bezprzewodowe w grze. Punkt dostępowy bez łącza do Internetu pojawi się jako sieć lokalna. Po wypięciu jedynego adaptera lista znika.
+
+![Sieci dostępne w Fenorze z kartą Wi-Fi](docs/pc/network-wifi.jpg)
+
+![Połączenie przewodowe serwera bez karty Wi-Fi](docs/pc/network-lan.jpg)
 
 ### Administracja systemem
 

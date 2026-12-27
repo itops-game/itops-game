@@ -1,7 +1,7 @@
 extends "res://scripts/desktop_window.gd"
 ## Explorer and the read-only ISO picker both browse the actual mounted media.
 const Files := Session.Files
-const TOOLS := ["Nowy folder","Nowy TXT","Kopiuj","Wytnij","Wklej","Zmień nazwę","Usuń"]
+const TOOLS := ["Nowy folder","Nowy TXT","Kopiuj","Wytnij","Wklej","Zmień nazwę","Usuń","Uprawnienia"]
 var directory := {}
 var selected := {}
 var offset := 0
@@ -31,6 +31,8 @@ func places() -> Array:
 func entries() -> Array:
 	var result := []
 	if directory:
+		if not Files.readable(Files.locate(ui.host,directory)):
+			return []
 		for item in directory.items:
 			if not picking or item.kind=="folder" or (item.kind=="iso" and item.name.to_lower().ends_with(".iso")):
 				result.append(item)
@@ -44,6 +46,9 @@ func entries() -> Array:
 	return result
 
 func browse(folder: Dictionary, highlight := {}) -> void:
+	if folder and not Files.readable(Files.locate(ui.host,folder)):
+		shell.permissions.alert("Brak prawa odczytu lub wejścia do folderu.")
+		return
 	directory = folder
 	selected = highlight
 	offset = 0
@@ -93,8 +98,8 @@ func popup_item(i: int) -> Rect2:
 	return Rect2(popup.position+Vector2(5,5+i*34),Vector2(180,34))
 
 func _sync_directory() -> void:
-	if directory and not Files.locate(ui.host,directory):
-		browse(session.disk.root)
+	if directory and not Files.readable(Files.locate(ui.host,directory)):
+		browse({})
 		notice = "Folder lub nośnik jest niedostępny."
 	if selected and _index(entries())<0:
 		selected = {}
@@ -156,6 +161,7 @@ func _browser() -> void:
 			text = ui.host.target_label(slot)+"   •   "+Session.Hardware.label_of(ui.host._slots[slot].comp)
 			description = "Pendrive" if symbol=="Puls USB" else "Dysk"
 		elif kind=="installer":
+			description = "Program "+item.format.to_upper() if item.format!="deb" else "Pakiet DEB"
 			length = "9,4 MB"
 		elif kind in ["iso","payload"]:
 			length = Session.Media.IMAGES[item.image].size
@@ -204,6 +210,8 @@ func _dialog() -> void:
 	chip(dialog_button(true),"Usuń" if prompt=="Usuń" else "Zapisz",true)
 
 func allowed(i: int) -> bool:
+	if i==7:
+		return not picking and not selected.is_empty()
 	return not picking and directory and (i<2 or (shell.clipboard if i==4 else selected))
 
 func tool(i: int) -> void:
@@ -216,6 +224,7 @@ func tool(i: int) -> void:
 		return
 	notice = ""
 	match i:
+		7: shell.permissions.open(selected)
 		0,1,5,6:
 			prompt = TOOLS[i]
 			buffer = selected.name if i>=5 else ""
@@ -259,6 +268,9 @@ func open_item() -> void:
 	last_hit = 0
 	if not selected:
 		return
+	if not Files.readable(Files.locate(ui.host,selected)):
+		shell.permissions.alert("Brak uprawnień do odczytu lub wejścia.")
+		return
 	match selected.kind:
 		"folder": browse(selected)
 		"iso": shell.open_iso(selected)
@@ -279,7 +291,7 @@ func context_at(p: Vector2) -> void:
 	for i in mini(capacity(),list.size()-offset):
 		if item_rect(i).has_point(p):
 			selected = list[i+offset]
-	var extent := Vector2(190,248)
+	var extent := Vector2(190,10+TOOLS.size()*34)
 	popup = Rect2(p.clamp(Vector2(0,48),size-extent),extent)
 	queue_redraw()
 
@@ -358,7 +370,10 @@ func key(event: InputEventKey) -> void:
 			offset = clampi(offset,maxi(0,index-capacity()+1),index)
 	elif not event.echo:
 		if code in [KEY_ENTER,KEY_KP_ENTER]:
-			open_item()
+			if event.alt_pressed:
+				tool(7)
+			else:
+				open_item()
 		elif code==KEY_BACKSPACE:
 			up()
 		elif code==KEY_DELETE:

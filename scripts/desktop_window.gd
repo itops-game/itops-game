@@ -173,7 +173,8 @@ func _rows() -> void:
 	if id==3:
 		label(28,89,"Karta sieciowa   /   IPv4",23,ink,310,true)
 		label(size.x-416,87,session.status,17,muted,195,true,HORIZONTAL_ALIGNMENT_RIGHT)
-		chip(wifi_rect(),"Wi-Fi   •   "+("Włączone" if session.config.wifi else "Wyłączone"),session.config.wifi)
+		if Session.Media.has_radio(ui.host):
+			chip(wifi_rect(),"Wi-Fi   •   "+("Włączone" if session.config.wifi else "Wyłączone"),session.config.wifi)
 	elif id!=4:
 		label(28,89,{"Role serwera":"Zarządzanie usługami","Dziennik":"Ostatnie zdarzenia"}.get(app,app),23,ink,size.x-300,true)
 		label(size.x-246,88,session.status,17,muted,214,true,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -234,6 +235,8 @@ func wifi_rect() -> Rect2:
 	return Rect2(size.x-199,59,172,40)
 
 func toggle_wifi() -> void:
+	if not Session.Media.has_radio(ui.host):
+		return
 	session.config.wifi = not session.config.wifi
 	session.refresh()
 	changed()

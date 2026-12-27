@@ -1,7 +1,7 @@
 extends RefCounted
 ## Simulated local users on one OS disk. Never contacts the player's OS.
 const Files := preload("res://scripts/virtual_files.gd")
-const PERSONAL := ["shortcuts","dark","wallpaper","download_folder","small_icons","show_files","seconds","date","single_click","pointer_size","mouse_speed","scroll_rows","invert_scroll","editor_size","double_ms"]
+const PERSONAL := ["shortcuts","pins","dark","wallpaper","download_folder","small_icons","show_files","seconds","date","single_click","pointer_size","mouse_speed","scroll_rows","invert_scroll","editor_size","double_ms"]
 
 static func _prefs(config: Dictionary) -> Dictionary:
 	var prefs := {}
@@ -13,11 +13,13 @@ static func _prefs(config: Dictionary) -> Dictionary:
 static func initialize(disk: Dictionary) -> void:
 	disk.users = {}
 	disk.next_uid = 1000
+	disk.realm = Crypto.new().generate_random_bytes(8).hex_encode()
 	disk.defaults = _prefs(disk.config)
 	disk.shared = Files.folder("Wspólne")
 	disk.others = 1
 	add(disk,disk.config.admin,"",true)
 	disk.root = current(disk).home
+	Files.Rights.owner(disk.shared,current(disk))
 	mount(disk)
 
 static func current(disk: Dictionary) -> Dictionary:
@@ -60,6 +62,8 @@ static func add(disk: Dictionary,login: String,password: String,admin: bool) -> 
 	Files.initialize(profile)
 	var user := {"login":login,"uid":disk.next_uid,"admin":admin,"team":admin,
 		"access":2 if admin else 1,"home":profile.root,"prefs":disk.defaults.duplicate(true)}
+	user.identity = disk.realm+"-"+str(user.uid)
+	Files.Rights.owner(user.home,user)
 	if password!="":
 		set_password(user,password)
 	disk.next_uid += 1

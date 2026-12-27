@@ -19,7 +19,7 @@ static func format_disk(disk: Dictionary, edition: String, hostname: String, adm
 		"single_click":false,"pointer_size":1.0,"mouse_speed":1.0,"scroll_rows":2,
 		"invert_scroll":false,"editor_size":25,"double_ms":500,
 		"host":hostname,"admin":admin,"dhcp":true,"ip":"192.168.10.20","prefix":"24",
-		"gateway":"192.168.10.1","dns":"192.168.10.1","wifi":true,
+		"gateway":"192.168.10.1","dns":"192.168.10.1","wifi":true,"ssid":"Office",
 		"firewall":true,"remote":false,"updates":true,"files":false,
 		"web":false,"directory":false,"dns_service":false,"dhcp_service":false
 	}
@@ -101,15 +101,37 @@ static func network_error(config: Dictionary) -> String:
 		return "Brama musi mieć inny adres w tej samej podsieci."
 	return ""
 
+static func has_radio(unit: Node) -> bool:
+	for slot in unit._slots.values():
+		if slot.comp in ["wifi_pcie","wifi_usb"] and not slot.get("faulty",false):
+			return true
+	return false
+
+static func lan_up(unit: Node) -> bool:
+	return unit.get_meta("internet",false) or not unit.get_meta("links",{}).is_empty()
+
+static func networks(unit: Node) -> Dictionary:
+	if not has_radio(unit):
+		return {}
+	var available := {"Office":true}
+	if unit.is_inside_tree():
+		for router in unit.get_tree().get_nodes_in_group("wireless_routers"):
+			if router.get_meta("powered",false):
+				available[Hardware.NETWORK[router.get_meta("network_id")].model] = true
+		for ap in unit.get_tree().get_nodes_in_group("ap_mounts"):
+			if ap.get_meta("powered",false) and ap.device_type in Hardware.ACCESS_POINTS:
+				var ssid: String = Hardware.ACCESS_POINTS[ap.device_type].model
+				available[ssid] = available.get(ssid,false) or ap.get_meta("internet",false)
+	return available
+
 static func uplink(unit: Node, config: Dictionary) -> String:
 	if not config.dhcp and (config.gateway!="192.168.10.1" or not config.ip.begins_with("192.168.10.")):
 		return ""
 	if unit.get_meta("internet",false):
 		return "Ethernet"
-	if config.wifi:
-		for slot in unit._slots.values():
-			if slot.comp in ["wifi_pcie","wifi_usb"] and not slot.get("faulty",false):
-				return "Wi-Fi • Office"
+	if config.wifi and config.ssid!="" and has_radio(unit):
+		if config.ssid=="Office" or networks(unit).get(config.ssid,false):
+			return "Wi-Fi • "+config.ssid
 	return ""
 
 static func log_event(disk: Dictionary, message: String) -> void:

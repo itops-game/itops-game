@@ -33,6 +33,8 @@ func build(id: String, mounted: bool) -> Node3D:
 	var root := Node3D.new()
 	root.name = id
 	root.set_meta("network_id",id)
+	if id in ["router_home","mesh"]:
+		root.add_to_group("wireless_routers")
 	if spec.kind=="ups":
 		# Simplified reserve time in game seconds, separate for each physical unit.
 		var capacity := maxf(120.0,float(spec.va)/10.0)

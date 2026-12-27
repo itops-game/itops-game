@@ -153,8 +153,63 @@ func _apply_group(target: String,operation: String,enable: bool) -> void:
 	history.append("Zapisano uprawnienia." if error=="" else error)
 
 
+# Only paths inside the current virtual profile are accepted.
+func _chmod(line: String) -> bool:
+	var sudo := line.begins_with("sudo ")
+	var cmd := line.trim_prefix("sudo ")
+	if not image.unix or not cmd.begins_with("chmod "):
+		return false
+	var args := cmd.split(" ",false,2)
+	if args.size()!=3:
+		history.append("chmod 640 Dokumenty/plik.txt")
+		return true
+	var path := args[2].strip_edges().trim_prefix('"').trim_suffix('"').trim_suffix("/")
+	if path=="/srv/zespol" and sudo and args[1] in ["2770","2775","2777"]:
+		return false
+	path = path.trim_prefix("/home/"+config.admin+"/").trim_prefix("~/")
+	if path.begins_with("/srv/zespol/"):
+		path = "Wspólne/"+path.trim_prefix("/srv/zespol/")
+	var item: Dictionary = disk.root
+	for part in path.split("/",false):
+		item = Files.named(item,part)
+		if not item:
+			break
+	var location := Files.locate(host,item)
+	if not location or not location.parent or not Files.Rights.permits(Files.Rights.parent(location),1):
+		history.append("Brak dostępu lub nieznana ścieżka.")
+		return true
+	var mode: int = item.get("mode",Files.Rights.native_mode(item,location))
+	if args[1] in ["+x","u+x"]:
+		mode |= 0b001001001 if args[1]=="+x" else 0b001000000
+	elif args[1].length()==3:
+		mode = 0
+		for digit in args[1]:
+			if digit not in "01234567":
+				history.append("Nieprawidłowy tryb.")
+				return true
+			mode = (mode<<3)+int(digit)
+	else:
+		history.append("Użyj trzech cyfr 0–7, +x lub u+x.")
+		return true
+	if sudo:
+		host.desktop.authorize(cmd,_set_mode.bind(item,mode))
+	elif Files.Rights.is_owner(item,Media.Accounts.current(disk)):
+		_set_mode(item,mode)
+	else:
+		history.append("Zmiana wymaga praw właściciela lub sudo.")
+	return true
+
+func _set_mode(item: Dictionary,mode: int) -> void:
+	if not Files.locate(host,item):
+		history.append("Element niedostępny.")
+		return
+	item.mode = mode
+	Media.log_event(disk,"chmod • "+config.admin+" • "+item.name)
+	history.append("Zapisano uprawnienia.")
+	host.desktop.shell.files_changed()
+
 func _execute(line: String) -> void:
-	if _account_command(line):
+	if _chmod(line.strip_edges()) or _account_command(line):
 		history = history.slice(-10)
 		return
 	var unix: bool = image.unix
@@ -164,7 +219,7 @@ func _execute(line: String) -> void:
 	match line.strip_edges().to_lower():
 		"help","?":
 			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig   disklist   systeminfo   services   cls")
-			result += "\n"+("id   groups   sudo -l   sudo whoami" if unix else "whoami /groups   net user   net localgroup Administratorzy")
+			result += "\n"+("id   groups   chmod   sudo -l   sudo whoami" if unix else "whoami /groups   net user   net localgroup Administratorzy")
 			result += "\n"+("passwd   sudo adduser LOGIN   sudo deluser LOGIN" if unix else "net user LOGIN /add   net user LOGIN /delete")
 		"hostname": result = config.host
 		"whoami": result = config.admin
@@ -317,21 +372,21 @@ func refresh() -> void:
 					_add(entry,"","")
 	row = clampi(row,0,maxi(0,rows.size()-1))
 
-func download(id: String) -> void:
+func download(id: String,format := "") -> void:
 	if mode!="system" or heading!="Przeglądarka" or (id not in Media.IMAGES and id!="puls") or job:
 		return
 	message = ""
 	if Media.uplink(host,config)=="":
 		message = "Brak Internetu. Sprawdź połączenie sieciowe."
 		return
-	_start({"kind":"fetch" if id=="puls" else "download","iso":id,"duration":2.0 if id=="puls" else 4.0})
+	_start({"kind":"fetch" if id=="puls" else "download","iso":id,"format":format,"duration":2.0 if id=="puls" else 4.0})
 	refresh()
 
 func install_package(file: Dictionary,pin: bool,approved := false) -> void:
 	if mode!="system" or heading!="Instalator" or config.puls or job:
 		return
-	if file.get("package")!="puls" or not Files.locate(host,file):
-		message = "Brak pliku instalatora. Pobierz go ponownie."
+	message = Files.Rights.package_error(Files.locate(host,file))
+	if message!="":
 		return
 	if not approved:
 		host.desktop.authorize("Instalacja Puls USB",install_package.bind(file,pin,true))
@@ -344,7 +399,7 @@ func burn_error(file: Dictionary, slot: String) -> String:
 	if not config.puls:
 		return "Zainstaluj Puls USB."
 	var src := Files.locate(host,file)
-	if not src or file.get("kind")!="iso" or not file.name.to_lower().ends_with(".iso") or file.image not in Media.IMAGES:
+	if not Files.readable(src) or file.get("kind")!="iso" or not file.name.to_lower().ends_with(".iso") or file.image not in Media.IMAGES:
 		return "Wybierz dostępny plik ISO pobrany w przeglądarce."
 	if slot not in Media.sticks(host):
 		return "Podłącz pendrive do wolnego portu USB-A."
@@ -397,7 +452,7 @@ func hint() -> String:
 	if mode=="error":
 		return "Enter   /   Restart"
 	if heading=="Sieć":
-		return "W    Wi-Fi    •    Sieć biura   192.168.10.0/24    •    Brama i DNS   192.168.10.1"
+		return ("W    Wi-Fi    •    " if Media.has_radio(host) else "")+"Sieć biura   192.168.10.0/24    •    Brama i DNS   192.168.10.1"
 	if mode=="install":
 		return "Kliknij dysk, aby go zmienić. Wpisz nazwę komputera i administratora."
 	return "↑ ↓   Wybierz     •     Enter   Zmień     •     Tab   Następny widok"
@@ -534,7 +589,7 @@ func tick(delta: float) -> bool:
 		return true
 	if job.kind in ["download","fetch"] and Media.uplink(host,config)=="":
 		message = "Utracono połączenie. Pobierz plik ponownie."
-	elif job.kind=="package" and not Files.locate(host,job.source):
+	elif job.kind=="package" and Files.Rights.package_error(Files.locate(host,job.source))!="":
 		message = "Plik instalatora jest niedostępny. Instalacja przerwana."
 	elif job.kind=="burn" and not _stick_present(job.slot,job.media):
 		message = "Odłączono pendrive. Zapis przerwany."
@@ -552,7 +607,7 @@ func tick(delta: float) -> bool:
 				config.shortcuts.append(page)
 			message = "Zainstalowano Puls USB 2.0"
 		elif job.kind in ["download","fetch"]:
-			recent_download = Files.download(disk,job.iso)
+			recent_download = Files.download(disk,job.iso,job.format)
 			message = "Zapisano   •   "+config.download_folder+" / "+recent_download.name if recent_download else "Nie można zapisać pliku w folderze "+config.download_folder+"."
 		elif job.kind=="burn":
 			Files.write_usb(job.media,job.iso)
