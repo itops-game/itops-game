@@ -15,7 +15,7 @@ static func format_disk(disk: Dictionary, edition: String, hostname: String, adm
 		"invert_scroll":false,"editor_size":25,"double_ms":500,
 		"host":hostname,"admin":admin,"dhcp":true,"ip":"192.168.10.20","prefix":"24",
 		"gateway":"192.168.10.1","dns":"192.168.10.1","wifi":true,"ssid":"Office",
-		"firewall":true,"remote":false,"updates":true,"files":false,
+		"firewall":true,"smb_rule":false,"remote":false,"updates":true,"files":false,
 		"web":false,"directory":false,"dns_service":false,"dhcp_service":false
 	}
 	Accounts.initialize(disk)

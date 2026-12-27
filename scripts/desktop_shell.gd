@@ -19,6 +19,10 @@ var desktop := Backdrop.new()
 var layer := Control.new()
 var last_time := ""
 var hover := ""
+const Shares := preload("res://scripts/network_shares.gd")
+var shares: Shares
+var sharing := preload("res://scripts/share_dialog.gd").new()
+var check_time := 0.0
 var permissions := preload("res://scripts/permissions_dialog.gd").new()
 var network := preload("res://scripts/network_flyout.gd").new()
 var items := preload("res://scripts/desktop_items.gd").new()
@@ -72,6 +76,7 @@ class Backdrop extends "res://scripts/desktop_art.gd":
 func setup(view: SubViewport) -> void:
 	configure(view)
 	home = ui.system
+	shares = Shares.new(ui.host)
 	apps = home.navigation()
 	shortcuts = home.config.shortcuts
 	if not home.config.has("pins"):
@@ -92,6 +97,8 @@ func setup(view: SubViewport) -> void:
 	network.setup(self)
 	add_child(permissions)
 	permissions.setup(self)
+	add_child(sharing)
+	sharing.setup(self)
 	last_time = clock_text()
 	apply_devices()
 
@@ -360,6 +367,21 @@ func appearance() -> void:
 
 func tick(delta: float) -> void:
 	network.update()
+	check_time -= delta
+	if check_time<=0:
+		check_time = 0.5
+		if shares.boot or home.disk.shares:
+			shares.valid()
+			refresh_access()
+			for id in order:
+				var window: Control = windows[id]
+				if window.app=="Pliki":
+					window._sync_directory()
+					window.queue_redraw()
+				elif window.app=="Dziennik":
+					window.session.refresh()
+					window.queue_redraw()
+		ui.sync_note()
 	var time := clock_text()
 	var net := Session.Media.uplink(ui.host,home.config)
 	if time!=last_time or net!=home.net:
@@ -435,7 +457,7 @@ func open_iso(file: Dictionary) -> void:
 	launch(apps.find("Puls USB"))
 	windows[current].choose_source(file)
 
-func files_changed() -> void:
+func refresh_access() -> void:
 	items.rebuild()
 	desktop.queue_redraw()
 	if ui.note and not Session.Files.readable(Session.Files.locate(ui.host,ui.note)):
@@ -445,6 +467,9 @@ func files_changed() -> void:
 		ui.update_focus()
 	if clipboard and not Session.Files.readable(Session.Files.locate(ui.host,clipboard)):
 		clipboard = {}
+
+func files_changed() -> void:
+	refresh_access()
 	for id in order:
 		var w: Control = windows[id]
 		w.session.refresh()
@@ -511,7 +536,7 @@ func context_item(i: int) -> Rect2:
 	return Rect2(context.position+Vector2(5,5+i*40),Vector2(235,40))
 
 func right_click(p: Vector2) -> void:
-	if permissions.visible:
+	if permissions.visible or sharing.visible:
 		return
 	if network.visible:
 		network.toggle()
@@ -545,6 +570,8 @@ func right_click(p: Vector2) -> void:
 		_focus(-1)
 		items.selected = items.grid[target.to_int()]
 		context_entries = ["Otwórz","Kopiuj","Wytnij","Zmień nazwę","Usuń","Uprawnienia"]
+		if items.selected.kind=="folder":
+			context_entries.append("Udostępnij")
 	elif target=="":
 		_focus(-1)
 		items.selected = {}
@@ -571,6 +598,7 @@ func context_action(action: String) -> void:
 		"Zmień nazwę": items.tool(5)
 		"Usuń": items.tool(6)
 		"Uprawnienia": permissions.open(items.selected)
+		"Udostępnij": sharing.manage(items.selected)
 		"Usuń skrót z pulpitu","Dodaj skrót na pulpit": toggle_shortcut(context_app)
 		"Otwórz":
 			if context_app>=0:
@@ -607,6 +635,9 @@ func _pointed(p: Vector2) -> String:
 	return ""
 
 func motion(p: Vector2) -> void:
+	if sharing.visible:
+		sharing.queue_redraw()
+		return
 	if permissions.visible:
 		permissions.queue_redraw()
 		return
@@ -645,6 +676,9 @@ func motion(p: Vector2) -> void:
 		queue_redraw()
 
 func press(p: Vector2) -> bool:
+	if sharing.visible:
+		sharing.press(p)
+		return true
 	if permissions.visible:
 		permissions.press(p)
 		return true
@@ -742,6 +776,9 @@ func press(p: Vector2) -> bool:
 	return true
 
 func key(event: InputEventKey) -> void:
+	if sharing.visible:
+		sharing.key(event)
+		return
 	if permissions.visible:
 		permissions.key(event)
 		return

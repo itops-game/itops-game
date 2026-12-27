@@ -11,23 +11,31 @@ static func association(host: Node) -> String:
 		return config.ssid
 	return ""
 
+static func address(host: Node) -> String:
+	var config: Dictionary = host.startup.disk.config
+	if not config.dhcp:
+		return config.ip
+	if Media.uplink(host,config)=="":
+		return ""
+	return "192.168.10.%d" % (30+host.get_instance_id()%210)
+
 static func describe(unit: Node) -> Dictionary:
 	if unit.is_in_group("system_hosts"):
 		if unit.startup.get("mode")!="system":
 			return {}
 		var disk: Dictionary = unit.startup.disk
 		var config: Dictionary = disk.config
-		var ip: String = config.ip
-		if config.dhcp:
-			ip = "192.168.10.%d" % (30+unit.get_instance_id()%210) if Media.uplink(unit,config)!="" else "Brak DHCP"
+		var ip := address(unit)
+		if ip=="":
+			ip = "Brak DHCP"
 		var services := []
 		for role in ["files","web","directory","dns_service","dhcp_service","remote"]:
 			if config[role]:
 				services.append({"files":"Pliki","web":"WWW","directory":"Katalog","dns_service":"DNS","dhcp_service":"DHCP","remote":"Pulpit zdalny"}[role])
 		var status := ", ".join(services) if services else "Brak aktywnych usług"
 		if services and config.firewall:
-			status = "Blokada zapory   •   "+status
-		return {"name":config.host,"type":"Serwer" if Media.IMAGES[disk.edition].server else "Komputer","info":ip,"detail":Media.IMAGES[disk.edition].name+"   •   "+status}
+			status = "SMB w sieci lokalnej" if config.files and config.smb_rule else "Blokada zapory   •   "+status
+		return {"id":unit.get_instance_id(),"name":config.host,"type":"Serwer" if Media.IMAGES[disk.edition].server else "Komputer","info":ip,"detail":Media.IMAGES[disk.edition].name+"   •   "+status}
 	if unit.is_in_group("ap_mounts") and unit.device_type in Hardware.ACCESS_POINTS:
 		var ap: Dictionary = Hardware.ACCESS_POINTS[unit.device_type]
 		return {"name":ap.model,"type":"Punkt dostępowy","info":ap.wifi,"detail":Hardware.label_of(unit.device_type)}

@@ -56,6 +56,12 @@ static func _trace(node: Dictionary, item: Dictionary, chain: Array) -> bool:
 	return false
 
 static func locate(host: Node, item: Dictionary) -> Dictionary:
+	var info := local_info(host,item)
+	if not info and item and host.get("desktop") and host.desktop.shell:
+		return host.desktop.shell.shares.locate(item)
+	return info
+
+static func local_info(host: Node, item: Dictionary) -> Dictionary:
 	if item:
 		for slot in slots(host):
 			var media: Dictionary = host._slots[slot].get("medium",{})
@@ -69,6 +75,11 @@ static func path(host: Node, item: Dictionary) -> String:
 	var info := locate(host,item)
 	if not info:
 		return ""
+	if info.has("remote"):
+		var remote := PackedStringArray(["Sieć",info.remote])
+		for entry in info.chain.slice(info.boundary):
+			remote.append(entry.name)
+		return "  /  ".join(remote)
 	var parts := PackedStringArray([host.target_label(info.slot)])
 	if info.media.has("partition"):
 		parts.append("P%d   •   %s" % [info.media.partition,info.media.fs])
@@ -162,7 +173,7 @@ static func put(host: Node, parent: Dictionary, item: Dictionary) -> String:
 		return "Osiągnięto limit elementów lub głębokości folderów."
 	if not fits(dest.media,item):
 		return "Brak miejsca na partycji."
-	Rights.owner(item,Rights.current(dest.disk))
+	Rights.owner(item,Rights.account(dest))
 	parent.items.append(item)
 	return ""
 
@@ -200,7 +211,7 @@ static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool)
 	if not src or not src.parent or not dst or parent.kind!="folder":
 		return "Źródło lub folder docelowy jest niedostępny."
 	var move: bool = cut and is_same(src.media,dst.media)
-	if (not move and not Rights.tree_allowed(src)) or (cut and not Rights.can_remove(src)):
+	if ((not move or src.has("remote")) and not Rights.tree_allowed(src)) or (cut and not Rights.can_remove(src)):
 		return "Brak dostępu do źródła lub zawartości folderu."
 	if cut and not move and not Rights.tree_allowed(src,true):
 		return "Brak uprawnień do usuwania na nośniku źródłowym."
@@ -221,7 +232,7 @@ static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool)
 		return "Brak miejsca na partycji docelowej."
 	var item: Dictionary = source if move else source.duplicate(true)
 	if not move:
-		Rights.owner(item,Rights.current(dst.disk),true)
+		Rights.owner(item,Rights.account(dst),true)
 	item.name = unique(parent,source.name)
 	item.erase("cell")
 	if cut:

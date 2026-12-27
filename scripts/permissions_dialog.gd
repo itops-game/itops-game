@@ -19,7 +19,7 @@ func setup(manager: Control) -> void:
 	hide()
 
 func open(file: Dictionary) -> void:
-	info = Files.locate(ui.host,file)
+	info = Files.local_info(ui.host,file)
 	if not info:
 		alert("Nie znaleziono pliku lub folderu.")
 		return
@@ -51,7 +51,7 @@ func close() -> void:
 	ui.update_focus()
 
 func save(approved := false) -> void:
-	var live := Files.locate(ui.host,target)
+	var live := Files.local_info(ui.host,target)
 	if not live:
 		alert("Odłączono nośnik lub usunięto element.")
 		return

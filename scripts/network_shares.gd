@@ -1,0 +1,195 @@
+extends RefCounted
+## Simulated SMB session. No real sockets or credentials from the host OS.
+const Discovery := preload("res://scripts/network_discovery.gd")
+const Media := Discovery.Media
+const Files := Media.Files
+const Accounts := Media.Accounts
+const LEVELS := ["Brak dostępu","Odczyt","Modyfikacja"]
+var client: Node
+var peer: Node
+var boot := {}
+var login := ""
+var identity := ""
+var revision := ""
+var active := {}
+var reason := ""
+
+func _init(machine: Node) -> void:
+	client = machine
+
+static func published(disk: Dictionary,folder: Dictionary) -> Dictionary:
+	for share in disk.shares:
+		if is_same(share.folder,folder):
+			return share
+	return {}
+
+# Locate published folders without switching the account on the other screen.
+# All profiles may contain a reference to the same Wspólne directory.
+static func origin(machine: Node,folder: Dictionary) -> Dictionary:
+	var disk: Dictionary = machine.startup.disk
+	var chain := []
+	for user in disk.users.values():
+		if Files._trace(user.home,folder,chain):
+			return {"disk":disk,"media":disk,"chain":chain,"slot":machine.startup.slot}
+	if Files._trace(disk.shared,folder,chain):
+		return {"disk":disk,"media":disk,"chain":[disk.root]+chain,"slot":machine.startup.slot}
+	return Files.local_info(machine,folder)
+
+static func publish(machine: Node,folder: Dictionary,label: String,grants: Dictionary,enable: bool) -> String:
+	var info := Files.local_info(machine,folder)
+	if not info or not info.parent or folder.kind!="folder":
+		return "Wybierz folder na podłączonym dysku."
+	if not Files.valid_name(label) or label.ends_with("$"):
+		return "Podaj poprawną nazwę udziału (1–64 znaki)."
+	var disk: Dictionary = info.disk
+	var share := published(disk,folder)
+	for other in disk.shares:
+		if not is_same(share,other) and other.name.to_lower()==label.to_lower() and origin(machine,other.folder):
+			return "Ta nazwa udziału jest już zajęta."
+	var access := {}
+	for user in disk.users.values():
+		var level: int = grants.get(user.identity,0)
+		if level in [1,2]:
+			access[user.identity] = level
+	if not access:
+		return "Wybierz co najmniej jedno konto z dostępem."
+	if not share:
+		share = {"folder":folder}
+		disk.shares.append(share)
+	share.name = label
+	share.grants = access
+	if enable:
+		disk.config.files = true
+		disk.config.smb_rule = true
+	Media.log_event(disk,"SMB • Udostępniono "+label)
+	return ""
+
+static func unpublish(disk: Dictionary,folder: Dictionary) -> void:
+	var share := published(disk,folder)
+	if share:
+		disk.shares.erase(share)
+		Media.log_event(disk,"SMB • Zakończono udostępnianie "+share.name)
+
+func endpoint_error(machine: Node) -> String:
+	if not is_instance_valid(machine) or machine.startup.get("mode")!="system":
+		return "Komputer jest wyłączony lub został uruchomiony ponownie."
+	var id := machine.get_instance_id()
+	if not Discovery.scan(client).any(func(device):return device.get("id")==id):
+		return "Utracono połączenie z komputerem w sieci lokalnej."
+	var config: Dictionary = machine.startup.disk.config
+	if not same_network(client,machine):
+		return "Sprawdź adresy IPv4 i maski podsieci obu komputerów."
+	if not config.files:
+		return "Na tym komputerze usługa udostępniania plików jest wyłączona."
+	if config.firewall and not config.smb_rule:
+		return "Zapora blokuje SMB. Włącz wyjątek na komputerze docelowym."
+	return ""
+
+static func same_network(a: Node,b: Node) -> bool:
+	# Active physical path is checked separately. No routing between subnets.
+	var first := Discovery.address(a)
+	var second := Discovery.address(b)
+	if first=="" or second=="":
+		return first==second
+	var x := Media.ipv4(first)
+	var y := Media.ipv4(second)
+	for host in [a,b]:
+		var config: Dictionary = host.startup.disk.config
+		var bits := 24 if config.dhcp else int(config.prefix)
+		if (x>>(32-bits))!=(y>>(32-bits)):
+			return false
+	return x!=y or (a.startup.disk.config.dhcp and b.startup.disk.config.dhcp)
+
+func end_session(message := "") -> void:
+	peer = null
+	boot = {}
+	login = ""
+	identity = ""
+	revision = ""
+	active = {}
+	reason = message
+
+func authenticate(machine: Node,account: String,password: String) -> String:
+	var error := endpoint_error(machine)
+	if error!="":
+		return error
+	var disk: Dictionary = machine.startup.disk
+	var name := account.strip_edges()
+	if not Accounts.is_unix(disk):
+		for key in disk.users:
+			if key.to_lower()==name.to_lower():
+				name = key
+				break
+	var user: Dictionary = disk.users.get(name,{})
+	if not user or not Accounts.verify(user,password):
+		Media.log_event(disk,"SMB • Nieudane logowanie z "+client.startup.disk.config.host)
+		return "Nieprawidłowy użytkownik lub hasło."
+	end_session()
+	peer = machine
+	boot = peer.startup
+	login = user.login
+	identity = user.identity
+	revision = user.salt
+	Media.log_event(disk,"SMB • "+login+" z "+client.startup.disk.config.host)
+	return ""
+
+func valid() -> bool:
+	if not boot:
+		return false
+	var error := endpoint_error(peer) if is_instance_valid(peer) else "Komputer jest niedostępny."
+	if error=="":
+		var user: Dictionary = boot.disk.users.get(login,{})
+		if not is_same(peer.startup,boot) or user.get("identity")!=identity or user.get("salt")!=revision:
+			error = "Sesja wygasła. Zaloguj się ponownie."
+	if error!="":
+		end_session(error)
+		return false
+	return true
+
+func _mount(share: Dictionary) -> Dictionary:
+	var disk: Dictionary = boot.disk
+	var level: int = share.grants.get(identity,0)
+	if level==0 or not is_same(published(disk,share.folder),share):
+		return {}
+	var info := origin(peer,share.folder)
+	if not info:
+		return {}
+	info.account = disk.users[login]
+	info.level = level
+	info.boundary = info.chain.size()
+	info.parent = {}
+	info.remote = disk.config.host+"   /   "+share.name
+	if not Files.readable(info):
+		return {}
+	return info
+
+func accessible() -> Array:
+	var result := []
+	if valid():
+		for share in boot.disk.shares:
+			var info := _mount(share)
+			if info:
+				result.append({"name":share.name,"level":2 if Files.writable(info) else 1,"share":share})
+	result.sort_custom(func(a,b):return a.name.naturalnocasecmp_to(b.name)<0)
+	return result
+
+func enter(share: Dictionary) -> bool:
+	if not valid() or not _mount(share):
+		return false
+	active = share
+	return true
+
+func locate(item: Dictionary) -> Dictionary:
+	if not active or not valid():
+		return {}
+	var info := _mount(active)
+	if not info:
+		active = {}
+		return {}
+	var tail := []
+	if not Files._trace(active.folder,item,tail):
+		return {}
+	info.chain.append_array(tail.slice(1))
+	if tail.size()>1:
+		info.parent = tail[-2]
+	return info

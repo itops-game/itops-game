@@ -8,6 +8,7 @@ var read_only := false
 var keyboard_ready := false
 var editor_drag := false
 var note := {}
+var note_snapshot := ""
 var editor := TextEdit.new()
 var background := Control.new()
 var pointer := Polygon2D.new()
@@ -115,8 +116,23 @@ func set_note(file: Dictionary) -> void:
 		file = {}
 	note = file
 	read_only = not file.is_empty() and not Session.Files.writable(Session.Files.locate(host,file))
-	editor.text = note.get("text","")
+	note_snapshot = note.get("text","")
+	editor.text = note_snapshot
 	editor.clear_undo_history()
+
+func sync_note() -> void:
+	if not shell or not note:
+		return
+	var info := Session.Files.locate(host,note)
+	if not Session.Files.readable(info):
+		set_note({})
+	elif note.text!=note_snapshot and editor.text==note_snapshot:
+		set_note(note)
+	else:
+		var locked := not Session.Files.writable(info)
+		if read_only!=locked:
+			read_only = locked
+			update_focus()
 
 func _save_note() -> void:
 	if not shell or read_only:
@@ -131,12 +147,17 @@ func _save_note() -> void:
 		note = file
 		shell.files_changed()
 	var info := Session.Files.locate(host,note)
+	if note and (not Session.Files.writable(info) or note.text!=note_snapshot):
+		set_note(note)
+		shell.permissions.alert("Plik zmienił się lub utracono dostęp. Odświeżono widok.")
+		return
 	if note and Session.Files.writable(info):
 		if info.media.has("gb") and editor.text.to_utf8_buffer().size()>Session.Files.available_bytes(info.media)+Session.Files.byte_size(note):
 			editor.text = note.text
 			shell.permissions.alert("Brak miejsca na partycji. Zachowano poprzednią treść.")
 			return
 		note.text = editor.text
+		note_snapshot = note.text
 
 func style_editor(dark: bool) -> void:
 	editor.add_theme_color_override("font_color",Color("d8e9f8") if dark else Color("193452"))
@@ -159,7 +180,7 @@ func set_devices(mouse: bool, keyboard: bool) -> void:
 	update_focus()
 
 func update_focus() -> void:
-	var keyboard := keyboard_ready and shell!=null and shell.current==0 and not shell.menu and not shell.network.visible and not shell.permissions.visible and not read_only and not auth.visible
+	var keyboard := keyboard_ready and shell!=null and shell.current==0 and not shell.menu and not shell.network.visible and not shell.permissions.visible and not shell.sharing.visible and not read_only and not auth.visible
 	if editor.editable!=keyboard:
 		editor.editable = keyboard
 	if keyboard and editor.is_visible_in_tree():
@@ -206,7 +227,7 @@ func _row_rect(i: int) -> Rect2:
 
 func _mouse(event: InputEventMouseButton) -> void:
 	if shell and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		if shell.permissions.visible:
+		if shell.permissions.visible or shell.sharing.visible:
 			return
 		if shell.network.visible:
 			shell.network.scroll(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
@@ -262,7 +283,7 @@ func send(event: InputEvent, mouse: bool, keyboard: bool, _kvm: bool) -> void:
 			shell.motion(pointer.position)
 			if shell.current!=-1:
 				shell.windows[shell.current].queue_redraw()
-			if shell.current==0 and not shell.menu and not shell.permissions.visible and not shell.network.visible and shell.drag=="":
+			if shell.current==0 and not shell.menu and not shell.permissions.visible and not shell.sharing.visible and not shell.network.visible and shell.drag=="":
 				var motion := event.duplicate() as InputEventMouseMotion
 				motion.position = pointer.position
 				motion.global_position = pointer.position

@@ -162,7 +162,7 @@ func _terminal() -> void:
 func row_rect(i: int) -> Rect2:
 	if session.confirm or session.job:
 		return Rect2(size.x-407+i*192,size.y-122,179,52)
-	var step := (size.y-166)/6.0
+	var step := (size.y-166)/float(maxi(6,session.rows.size()))
 	return Rect2(19,111+i*step,size.x-38,step-4)
 
 func _switch(center: Vector2,enabled: bool) -> void:

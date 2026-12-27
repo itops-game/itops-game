@@ -311,13 +311,50 @@ Otwórz **Eksplorator** w Fenorze albo **Pliki** w Lunaris. Możesz też klikną
 
 ![Folder Pobrane i podłączony pendrive](docs/pc/os-files.jpg)
 
+### Udostępnianie folderów w sieci
+
+Fenora i Lunaris obsługują symulowane udziały SMB, również w edycjach serwerowych. Możesz udostępnić folder z Fenory i otworzyć go w Lunaris albo odwrotnie. Do pracy w tej samej sieci lokalnej wystarczą połączenie LAN lub Wi-Fi i zgodne ustawienia IPv4. Dostęp do Internetu nie jest wymagany.
+
+**Na komputerze, który ma udostępnić folder**
+
+1. W **Ustawienia → Konta** sprawdź, czy osoba, której nadajesz dostęp, ma konto z hasłem na tym komputerze. W razie potrzeby [dodaj konto](#logowanie-i-konta-lokalne). Na fabrycznym komputerze ustaw najpierw hasło przy pierwszym logowaniu.
+2. W Eksploratorze lub na pulpicie kliknij lokalny folder prawym przyciskiem i wybierz **Udostępnij**. Możesz też zaznaczyć folder i użyć przycisku na pasku. Nazwa udziału może być inna niż nazwa folderu.
+3. Strzałkami wybieraj kolejne konta i ustawiaj im dostęp. Domyślnie modyfikację otrzymuje tylko konto tworzące udział. Poniżej przycisków sprawdzisz wynik po uwzględnieniu [lokalnych uprawnień](#uprawnienia-plików-i-folderów).
+4. Pozostaw zaznaczoną opcję włączenia usługi SMB i wyjątku w zaporze dla sieci lokalnej. Kliknij **Udostępnij** i zatwierdź przez UAC lub sudo. Zapora pozostanie włączona.
+5. Żeby zmienić prawa, ponownie otwórz **Udostępnij**. Przycisk **Przestań udostępniać** usuwa udział, a pliki pozostają na dysku.
+
+| Prawo do udziału | Co może zrobić użytkownik |
+|---|---|
+| Brak dostępu | Folder jest ukryty dla tego konta. |
+| Odczyt | Przeglądać foldery, czytać dokumenty i kopiować pliki na własny komputer. |
+| Modyfikacja | Dodatkowo tworzyć, edytować, przenosić i usuwać pliki oraz podfoldery w granicach praw lokalnych. |
+
+**Przykład.** Na komputerze BIURO-04 udostępnij folder Dokumenty pod nazwą „Dział IT”. Kontu ola przyznaj modyfikację. Jeśli plik w tym folderze ma dla oli tylko prawo odczytu, Notatnik otworzy go w trybie tylko do odczytu. W Lunaris sprawdź też prawa grupy i pozostałych oraz prawo przechodzenia przez katalogi. Folder **Wspólne** służy do wymiany między miejscowymi profilami. Widoczność w sieci wymaga jego osobnego udostępnienia.
+
+![Udostępnianie folderu Dokumenty użytkownikowi ola](docs/pc/share-access.jpg)
+
+![Zmiana uprawnień i zakończenie udostępniania](docs/pc/share-manage.jpg)
+
 ### Sieć w Eksploratorze
 
-Wybierz **Sieć** w lewym panelu. Widok pokazuje inne uruchomione komputery i serwery oraz urządzenia sieciowe dostępne przez LAN lub Wi-Fi. Do wykrycia switcha wystarczy aktywne połączenie lokalne. Kliknij komputer, aby sprawdzić jego system, aktywne usługi i ewentualną blokadę zapory. Lista odświeża się automatycznie. Przycisk **Odśwież** ponawia wyszukiwanie od razu.
+1. Na drugim komputerze otwórz **Eksplorator → Sieć** lub **Pliki → Sieć**. Lista odświeża się automatycznie. Przycisk **Odśwież** ponawia wyszukiwanie od razu. Strzałkami możesz wybrać urządzenie i odczytać szczegóły w dolnym pasku.
+2. Kliknij nazwę komputera lub serwera. Wpisz **login i hasło konta z komputera udostępniającego**. W przykładzie będzie to konto ola z BIURO-04. **Tab** zmienia pole, a **Enter** w polu hasła zatwierdza logowanie. Używaj wyłącznie fikcyjnych danych z gry.
+3. Otwórz jeden z dostępnych udziałów. Do kopiowania użyj **Ctrl+C** i **Ctrl+V**. Plik TXT otwiera się w Notatniku, który zapisuje zmiany w oryginale. Instalatory i obrazy ISO skopiuj przed użyciem na dysk lokalny.
+4. **Backspace** lub strzałka w górę przy ścieżce przenosi do folderu nadrzędnego. Z głównego folderu udziału wrócisz do listy dostępnych udziałów. Użyj **Rozłącz SMB**, żeby zakończyć sesję lub podać inne konto.
 
-Symulacja grupuje urządzenia bezprzewodowe według nazwy sieci. Widok służy do sprawdzania urządzeń i usług. Otwieranie zdalnych folderów nie jest dostępne.
+![Komputer udostępniający widoczny w sieci](docs/pc/explorer-network.jpg)
 
-![Komputery i serwer w sieci biurowej](docs/pc/explorer-network.jpg)
+![Logowanie z Lunaris do udziałów Fenory](docs/pc/share-login.jpg)
+
+![Udziały z różnymi uprawnieniami dla tego samego konta](docs/pc/share-list.jpg)
+
+![Zawartość zdalnego folderu w Lunaris](docs/pc/share-remote.jpg)
+
+**Gdy połączenie nie działa**, sprawdź na maszynie docelowej **Ustawienia → Administracja → Udostępnianie plików (SMB)** i **Zapora / Zezwalaj na SMB w sieci lokalnej**. Na serwerze ten sam przełącznik usługi znajdziesz również w **Rolach serwera**. Sprawdź zasilanie urządzeń, przewody, aktywność kart sieciowych w BIOS-ie i podsieci IPv4. Gra grupuje sieci bezprzewodowe według ich nazw.
+
+![Usługa SMB i reguła zapory w administracji](docs/pc/share-settings.jpg)
+
+Każdy pulpit utrzymuje jedną sesję SMB naraz. Zalogowanie do udziałów nie zmienia użytkownika przy zdalnym monitorze. Usługa działa po wylogowaniu właściciela folderu. Utrata łączności, restart komputera udostępniającego, zmiana hasła lub usunięcie konta kończą sesję. Odebranie uprawnienia blokuje dalszy dostęp do danego folderu. Dziennik komputera udostępniającego zawiera zdarzenia logowania SMB.
 
 ### Pliki i skróty na pulpicie
 

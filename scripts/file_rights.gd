@@ -58,19 +58,33 @@ static func calculate(info: Dictionary,user: Dictionary,inherit := false) -> int
 				return 0
 	return mask
 
+static func account(info: Dictionary) -> Dictionary:
+	return info.account if info.has("account") else current(info.disk)
+
 static func permits(info: Dictionary,bits: int) -> bool:
 	if not info or not info.get("disk",{}).has("users"):
 		return false
-	var mask := calculate(info,current(info.disk))
+	var user := account(info)
+	if info.has("account") and in_share(info):
+		if info.disk.edition.begins_with("luna"):
+			if not user.team and info.disk.others==0:
+				return false
+		elif user.access==0:
+			return false
+	var mask := calculate(info,user)
+	if info.get("level",2)==1:
+		mask &= READ|EXECUTE
 	if info.chain.back().kind=="folder" and bits in [READ,WRITE]:
 		bits |= EXECUTE
 	return (mask & bits)==bits
 
 static func child(info: Dictionary,item: Dictionary) -> Dictionary:
-	return {"media":info.media,"disk":info.disk,"chain":info.chain+[item],"parent":info.chain.back()}
+	return info.merged({"chain":info.chain+[item],"parent":info.chain.back()},true)
 
 static func parent(info: Dictionary) -> Dictionary:
-	return {"media":info.media,"disk":info.disk,"chain":info.chain.slice(0,-1)}
+	if info.chain.size()<=info.get("boundary",1):
+		return {}
+	return info.merged({"chain":info.chain.slice(0,-1)},true)
 
 static func can_remove(info: Dictionary) -> bool:
 	if info.chain.size()<2 or not permits(parent(info),WRITE):

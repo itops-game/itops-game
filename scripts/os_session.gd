@@ -373,6 +373,8 @@ func refresh() -> void:
 				_toggle("Zdalny dostęp   /   "+("SSH" if image.unix else "RDP"),"remote")
 				_toggle("Automatyczne aktualizacje","updates")
 				_add("Zasilanie","Uruchom ponownie","reboot")
+				_toggle("Udostępnianie plików (SMB)","files")
+				_toggle("Zapora   /   Zezwalaj na SMB w sieci lokalnej","smb_rule")
 			"Role serwera":
 				for key in ROLES:
 					_toggle(ROLES[key],key)
@@ -445,6 +447,8 @@ func service_state(remote := false) -> String:
 	if net=="" and not Media.lan_up(host) and not (config.wifi and config.ssid in Media.networks(host)):
 		return "Brak połączenia"
 	if config.firewall:
+		if not remote and config.files and config.smb_rule:
+			return "Tylko SMB w sieci lokalnej"
 		return "Blokada zapory przychodzącej"
 	return "Dostępne w sieci lokalnej"
 
@@ -547,7 +551,7 @@ func activate(index: int,approved := false) -> void:
 	message = ""
 	var action: String = rows[row][2]
 	if mode=="system" and not approved:
-		var privileged := action in ["apply","firewall","remote","updates"] or action in ROLES
+		var privileged := action in ["apply","firewall","remote","updates","smb_rule"] or action in ROLES
 		var writing: bool = action=="confirm" and confirm.get("kind")=="burn"
 		if privileged or writing:
 			var reason: String = "Zapisywanie obrazu na USB" if writing else rows[row][0]

@@ -12,6 +12,7 @@ static func _prefs(config: Dictionary) -> Dictionary:
 
 static func initialize(disk: Dictionary) -> void:
 	disk.users = {}
+	disk.shares = []
 	disk.next_uid = 1000
 	disk.realm = Crypto.new().generate_random_bytes(8).hex_encode()
 	disk.defaults = _prefs(disk.config)
@@ -81,6 +82,8 @@ static func remove(disk: Dictionary,user: Dictionary) -> String:
 		return "Nie można usunąć bieżącego konta."
 	if user.admin and disk.users.values().filter(func(u):return u.admin).size()<=1:
 		return "Nie można usunąć ostatniego administratora."
+	for share in disk.shares:
+		share.grants.erase(user.identity)
 	disk.users.erase(user.login)
 	return ""
 

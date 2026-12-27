@@ -237,6 +237,21 @@ func run():
 	field.unplug(jack(router,"C14"))
 	check(Media.uplink(server,app.config)=="","Unpowered router cuts access")
 	check(discovery.scan(server).size()==1,"Local switch visible offline")
+	# The two powered hosts have static LAN addresses, no Internet and no Wi-Fi.
+	var net = pc.startup.disk.config
+	net.wifi = false
+	net.dhcp = false
+	net.ip = "192.168.10.51"
+	field.install_lead("patch7",pc,switch)
+	var shares := preload("res://scripts/network_shares.gd")
+	var docs = Media.Files.named(app.disk.root,"Dokumenty")
+	var user = Media.Accounts.current(app.disk)
+	check(shares.publish(server,docs,"Archiwum",{user.identity:1},true)=="","Publish from installed server")
+	var smb = pc.desktop.shell.shares
+	check(smb.authenticate(server,user.login,"test-34")=="" and smb.accessible().size()==1,"Authenticate through physical switch without Internet")
+	game.held_device = ""
+	check(field.unplug(jack(pc,"RJ45"))=="","Remove the network cable")
+	check(not smb.valid(),"Unplug LAN during file sharing")
 	server.press_power()
 	pc.press_power()
 	var drive: String = server.take_out("bay0")

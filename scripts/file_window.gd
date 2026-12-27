@@ -1,7 +1,8 @@
 extends "res://scripts/desktop_window.gd"
 ## Explorer and the read-only ISO picker both browse the actual mounted media.
 const Files := Session.Files
-const TOOLS := ["Nowy folder","Nowy TXT","Kopiuj","Wytnij","Wklej","Zmień nazwę","Usuń","Uprawnienia"]
+const Shares := preload("res://scripts/network_shares.gd")
+const TOOLS := ["Nowy folder","Nowy TXT","Kopiuj","Wytnij","Wklej","Zmień nazwę","Usuń","Uprawnienia","Udostępnij"]
 var directory := {}
 var selected := {}
 var offset := 0
@@ -13,6 +14,8 @@ var last_hit := 0
 var picking := false
 var notice := ""
 var network_view := false
+var exports_view := false
+var mounted := false
 var nearby := []
 var network_time := 0.0
 const Discovery := preload("res://scripts/network_discovery.gd")
@@ -34,12 +37,32 @@ func places() -> Array:
 		result.append({"name":"Sieć","item":{},"icon":"Sieć","network":true})
 	return result
 
+func show_exports() -> void:
+	browse({})
+	network_view = true
+	exports_view = true
+	nearby = []
+	refresh_network(1.0)
+
+func show_network(message := "") -> void:
+	browse({})
+	network_view = true
+	nearby = []
+	refresh_network(1.0)
+	notice = message
+
+func disconnect_rect() -> Rect2:
+	return Rect2(size.x-213,59,190,31)
+
 func refresh_network(delta: float) -> void:
 	network_time -= delta
 	if network_time>0:
 		return
 	network_time = 1.0
-	var devices := Discovery.scan(ui.host)
+	var devices: Array = shell.shares.accessible() if exports_view else Discovery.scan(ui.host)
+	if exports_view and not shell.shares.boot:
+		show_network(shell.shares.reason)
+		return
 	if devices!=nearby:
 		selected = {}
 		nearby = devices
@@ -69,10 +92,13 @@ func entries() -> Array:
 	return result
 
 func browse(folder: Dictionary, highlight := {}) -> void:
-	if folder and not Files.readable(Files.locate(ui.host,folder)):
+	var info := Files.locate(ui.host,folder)
+	if folder and not Files.readable(info):
 		shell.permissions.alert("Brak prawa odczytu lub wejścia do folderu.")
 		return
 	network_view = false
+	exports_view = false
+	mounted = info.has("remote")
 	directory = folder
 	selected = highlight
 	offset = 0
@@ -86,11 +112,16 @@ func browse(folder: Dictionary, highlight := {}) -> void:
 	queue_redraw()
 
 func up() -> void:
-	if network_view:
+	if exports_view:
+		show_network()
+	elif network_view:
 		browse({})
 	elif directory:
 		var info := Files.locate(ui.host,directory)
-		browse(info.get("parent",{}),directory if info else {})
+		if mounted and (not info or not info.parent):
+			show_exports()
+		else:
+			browse(info.get("parent",{}),directory if info else {})
 
 func capacity() -> int:
 	return maxi(1,int((size.y-236)/39.0))
@@ -126,14 +157,23 @@ func popup_item(i: int) -> Rect2:
 
 func _sync_directory() -> void:
 	if directory and not Files.readable(Files.locate(ui.host,directory)):
-		browse({})
-		notice = "Folder lub nośnik jest niedostępny."
+		if mounted:
+			if shell.shares.valid():
+				show_exports()
+				notice = "Udział lub folder jest niedostępny."
+			else:
+				show_network(shell.shares.reason)
+		else:
+			browse({})
+			notice = "Folder lub nośnik jest niedostępny."
 	if selected and _index(entries())<0:
 		selected = {}
 		prompt = ""
 		popup = Rect2()
 
 func _path() -> String:
+	if exports_view and shell.shares.boot:
+		return "Sieć   /   "+shell.shares.boot.disk.config.host+"   /   "+shell.shares.login
 	if network_view:
 		return "Sieć   /   Urządzenia w sieci lokalnej"
 	if not directory:
@@ -152,9 +192,13 @@ func _browser() -> void:
 	offset = clampi(offset,0,maxi(0,list.size()-capacity()))
 	chip(Rect2(15,57,51,35),"↑",false,network_view or not directory.is_empty())
 	box(Rect2(76,57,size.x-92,35),panel,6,rule)
-	label(90,81,_path(),17,ink,size.x-120)
+	var connected: bool = (mounted or network_view) and not shell.shares.boot.is_empty()
+	label(90,81,_path(),17,ink,size.x-(320 if connected else 120))
+	if connected:
+		chip(disconnect_rect(),"Rozłącz SMB")
 	if network_view:
-		label(23,126,"Urządzenia w sieci lokalnej    •    "+str(nearby.size()),19,tint,size.x-360,true)
+		var title := "Udostępnione foldery" if exports_view else "Urządzenia w sieci lokalnej"
+		label(23,126,title+"    •    "+str(nearby.size()),19,tint,size.x-248,true)
 		chip(action_rect(),"Odśwież",true)
 	elif picking:
 		label(23,126,"Wybierz obraz ISO",19,tint,size.x-360,true)
@@ -168,7 +212,7 @@ func _browser() -> void:
 	for i in links.size():
 		var r := place_rect(i)
 		var dest: Dictionary = links[i].item
-		if links[i].get("network",false)==network_view and (is_same(dest,directory) or (not dest and not directory)):
+		if (mounted and links[i].get("network",false)) or (links[i].get("network",false)==network_view and (is_same(dest,directory) or (not dest and not directory))):
 			box(r,paper,6,rule)
 		icon(links[i].icon,Vector2(34,r.get_center().y),22)
 		label(53,r.get_center().y+6,links[i].name,16,ink,140)
@@ -200,6 +244,8 @@ func _browser() -> void:
 				text = ui.host.target_label(slot)+"   /   P%d" % mount.media.partition
 				description = ("System" if mount.media.has("edition") else "Dane")+"   •   "+mount.media.fs
 				length = "%d GB" % mount.media.gb
+		elif kind=="folder" and not mounted and Shares.published(session.disk,item):
+			description = "Udostępniony"
 		elif kind=="installer":
 			description = "Program "+item.format.to_upper() if item.format!="deb" else "Pakiet DEB"
 			length = "9,4 MB"
@@ -239,6 +285,23 @@ func _browser() -> void:
 		_dialog()
 
 func _draw_network() -> void:
+	if exports_view:
+		label(231,167,"Nazwa udziału",16,muted,300,true)
+		label(size.x-230,167,"Dostęp do folderu",16,muted,205,true)
+		for i in mini(nearby.size()-offset,capacity()):
+			var item: Dictionary = nearby[offset+i]
+			var r := item_rect(i)
+			var y := r.get_center().y
+			var focus := is_same(item,selected)
+			if focus or r.has_point(ui.pointer.position-position):
+				box(r,panel,6,tint if focus else rule)
+			icon("Pliki",Vector2(236,y),25)
+			label(260,y+6,item.name,17,ink,size.x-502,focus)
+			label(size.x-230,y+6,"Modyfikacja" if item.level==2 else "Odczyt",16,tint,205,true)
+		if not nearby:
+			label(232,222,"To konto nie ma dostępnych udziałów.",18,muted,size.x-265)
+		_footer(notice if notice else "Wybierz folder. Prawa do plików mogą być bardziej ograniczone.")
+		return
 	label(231,167,"Nazwa",16,muted,200,true)
 	label(size.x-380,167,"Typ",16,muted,155,true)
 	label(size.x-200,167,"IPv4 / interfejs",16,muted,170,true)
@@ -256,7 +319,7 @@ func _draw_network() -> void:
 	if nearby.is_empty():
 		var online := Session.Media.lan_up(ui.host) or Discovery.association(ui.host)!=""
 		label(232,222,"Nie znaleziono innych urządzeń." if online else "Brak połączenia z siecią lokalną.",18,muted,size.x-265)
-	_footer(selected.get("detail","Wybierz urządzenie, aby sprawdzić szczegóły. Lista odświeża się automatycznie."))
+	_footer(notice if notice else selected.get("detail","Kliknij komputer lub serwer, żeby połączyć się z jego udziałami SMB."))
 
 func _dialog() -> void:
 	var p := size/2
@@ -276,8 +339,12 @@ func _dialog() -> void:
 func allowed(i: int) -> bool:
 	if network_view:
 		return false
+	if i==8:
+		return not mounted and not picking and directory and selected.get("kind")=="folder"
 	if i==7:
-		return not picking and not selected.is_empty()
+		return not mounted and not picking and not selected.is_empty()
+	if mounted and i in [0,1,3,4,5,6] and not Files.writable(Files.locate(ui.host,directory)):
+		return false
 	return not picking and directory and (i<2 or (shell.clipboard if i==4 else selected))
 
 func tool(i: int) -> void:
@@ -289,9 +356,12 @@ func tool(i: int) -> void:
 		notice = "To jest folder systemowy."
 		return
 	if not allowed(i):
+		if mounted:
+			notice = "Uprawnienia i udziały zmienisz na komputerze źródłowym." if i>=7 else "Ta operacja jest niedostępna."
 		return
 	notice = ""
 	match i:
+		8: shell.sharing.manage(selected)
 		7: shell.permissions.open(selected)
 		0,1,5,6:
 			prompt = TOOLS[i]
@@ -334,7 +404,21 @@ func commit() -> void:
 
 func open_item() -> void:
 	last_hit = 0
-	if network_view or not selected:
+	if not selected:
+		return
+	if network_view:
+		if exports_view and selected.has("share"):
+			if shell.shares.enter(selected.share):
+				browse(selected.share.folder)
+				shell.files_changed()
+			else:
+				refresh_network(1.0)
+				notice = "Udział jest niedostępny."
+		elif not exports_view and selected.has("id"):
+			shell.sharing.connect_to(self,selected)
+		return
+	if mounted and selected.kind in ["iso","installer"]:
+		notice = "Skopiuj plik na lokalny dysk, aby go uruchomić."
 		return
 	if not Files.readable(Files.locate(ui.host,selected)):
 		shell.permissions.alert("Brak uprawnień do odczytu lub wejścia.")
@@ -384,6 +468,11 @@ func _click(p: Vector2) -> void:
 		popup = Rect2()
 		return
 	notice = ""
+	if (mounted or network_view) and shell.shares.boot and disconnect_rect().has_point(p):
+		shell.shares.end_session()
+		show_network("Rozłączono sesję SMB.")
+		shell.files_changed()
+		return
 	if Rect2(15,57,51,35).has_point(p):
 		up()
 		return
@@ -415,7 +504,7 @@ func _click(p: Vector2) -> void:
 			var double: bool = last_hit>0 and is_same(selected,list[i+offset]) and now-last_hit<session.config.double_ms
 			selected = list[i+offset]
 			last_hit = now
-			if double or session.config.single_click:
+			if network_view or double or session.config.single_click:
 				open_item()
 			return
 
