@@ -1,5 +1,6 @@
 extends RefCounted
 ## Local operations on the simulated Fenora installation only.
+const Plan := preload("res://scripts/install_plan.gd")
 const Media := preload("res://scripts/os_media.gd")
 const Snap := {
 	"compmgmt.msc":["Zarządzanie komputerem","Komputer lokalny","Sprzęt"],
@@ -54,12 +55,37 @@ static func schedule(disk: Dictionary,key: String) -> Dictionary:
 		disk.tasks[key] = {"mode":0,"last":"Jeszcze nie uruchomiono"}
 	return disk.tasks[key]
 
+static func volume_size(host: Node,slot: String,volume: Dictionary) -> int:
+	if volume.has("gb"):
+		return volume.gb
+	if slot.begins_with("usb"):
+		return 64
+	return Plan.capacity_gb(host._slots[slot].comp)
+
+static func free_space(host: Node,slot: String,volume: Dictionary) -> float:
+	var size := volume_size(host,slot,volume)
+	if not volume.has("root"):
+		return float(size)
+	var info := volume.merged({"gb":size})
+	return maxf(0.0,Media.Files.available_bytes(info)/1e9)
+
+static func allocate(disk: Dictionary) -> String:
+	var space: int = disk.get("free_gb",0)
+	if space<=0 or not disk.has("volumes") or disk.volumes.size()+1>=Plan.MAX_PARTS:
+		return "Brak wolnego miejsca lub osiągnięto limit partycji."
+	var number: int = disk.volumes.size()+2
+	var folder := Media.Files.folder("Dane P%d" % number)
+	Media.Files.Rights.owner(folder,Media.Accounts.current(disk))
+	disk.volumes.append({"partition":number,"gb":space,"fs":"NTFS","root":folder})
+	disk.free_gb = 0
+	return ""
+
 static func execute_task(host: Node,key: String) -> void:
 	var disk: Dictionary = host.startup.disk
 	var result := ""
 	match key:
 		"storage":
-			result = "%.2f GB wolnego miejsca" % (Media.Files.available_bytes(disk)/1e9) if disk.has("gb") else "Wykryte dyski: %d" % Media.disks(host).size()
+			result = "%.2f GB wolnego miejsca" % free_space(host,host.startup.slot,disk)
 		"network":
 			result = Media.uplink(host,disk.config)
 			if not result:

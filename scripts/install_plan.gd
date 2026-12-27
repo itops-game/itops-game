@@ -12,11 +12,13 @@ var fs := ""
 var password := ""
 var repeat := ""
 
-func reset(part: String,unix: bool) -> void:
-	var spec := Hardware.part(part)
-	var value: String = spec.capacity
+static func capacity_gb(part: String) -> int:
+	var value: String = Hardware.part(part).get("capacity","0 GB")
 	var amount := value.get_slice(" ",0).to_float()
-	capacity = roundi(amount*(1000 if value.ends_with("TB") else 1))
+	return roundi(amount*(1000 if value.ends_with("TB") else 1))
+
+func reset(part: String,unix: bool) -> void:
+	capacity = capacity_gb(part)
 	fs = "ext4" if unix else "NTFS"
 	sizes = []
 	system = 0

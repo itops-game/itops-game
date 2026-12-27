@@ -137,15 +137,22 @@ func _disks() -> void:
 		for volume in [medium]+medium.get("volumes",[]):
 			var part := "   /   P%d" % volume.partition if volume.has("partition") else ""
 			var system := is_same(volume,disk)
-			var capacity := "%d GB" % volume.gb if volume.has("gb") else "—"
+			var gb := Tools.volume_size(ui.host,slot,volume)
+			var capacity := "%d GB" % gb if gb else "—"
 			var detail: String = model
-			if volume.has("gb"):
-				detail += "   •   %.2f GB wolnego" % (Files.available_bytes(volume)/1e9)
+			if gb:
+				detail += "   •   %.2f GB wolnego" % Tools.free_space(ui.host,slot,volume)
+			if system and volume.get("efi_gb",0)>0:
+				detail += "   •   EFI %d GB" % volume.efi_gb
 			var allowed: bool = slot in Files.slots(ui.host)
 			if not allowed:
 				detail += "   •   Inna instalacja systemu"
-			var fs: String = volume.get("fs","System" if volume.has("edition") else ("USB" if slot in Media.sticks(ui.host) else "Dane"))
-			add_row(slot+part,base+part+("   (C:)" if system else ""),fs,capacity,detail,["Otwórz"] if allowed else [],volume)
+			var fs: String = volume.get("fs","NTFS" if system else ("USB" if slot in Media.sticks(ui.host) else "Dane"))
+			add_row(slot+part,base+part+("   (C:)" if system else ""),fs,capacity,detail,["Otwórz"] if allowed else [],volume if allowed else {})
+		if is_same(medium,disk) and disk.get("free_gb",0)>0:
+			var possible: bool = disk.volumes.size()+1<Tools.Plan.MAX_PARTS
+			var help := "Utwórz wolumin NTFS z całego nieprzydzielonego miejsca." if possible else "Osiągnięto limit partycji."
+			add_row("unallocated",base+"   /   Nieprzydzielone","—","%d GB" % disk.free_gb,help,["Nowy wolumin"] if possible else [])
 
 func _accounts() -> void:
 	if filter_index==0:
@@ -185,7 +192,7 @@ func _events() -> void:
 		var group := "System"
 		if message.begins_with("Zadanie"):
 			group = "Zadania"
-		elif message.get_slice(" • ",0) in ["SMB","Uprawnienia","Ochrona"] or message.to_lower().contains("logowanie"):
+		elif message.get_slice(" • ",0) in ["SMB","Uprawnienia","Ochrona","UAC","Zalogowano","Wylogowano"] or message.to_lower().contains("logowanie"):
 			group = "Ochrona"
 		if filter_index and group!=tabs()[filter_index]:
 			continue
@@ -204,7 +211,8 @@ func nav_rect(i: int) -> Rect2:
 	return Rect2(11,127+i*h,LEFT-21,h-2)
 
 func tab_rect(i: int) -> Rect2:
-	return Rect2(size.x-18-(tabs().size()-i)*101,103,96,32)
+	var span := 121 if section=="lusrmgr.msc" else 101
+	return Rect2(size.x-18-(tabs().size()-i)*span,103,span-5,32)
 
 func item_rect(i: int) -> Rect2:
 	return Rect2(LEFT+14,179+i*35,size.x-LEFT-32,34)
@@ -236,7 +244,7 @@ func _draw() -> void:
 			box(nav,accent if active else rule,5)
 		icon(Tools.Snap[file][2],Vector2(nav.position.x+20,nav.get_center().y),22)
 		label(nav.position.x+39,nav.get_center().y+6,Tools.Snap[file][1],16,Color.WHITE if active else ink,nav.size.x-44,active)
-	var available := size.x-LEFT-40-tabs().size()*101
+	var available := size.x-LEFT-40-tabs().size()*(121 if section=="lusrmgr.msc" else 101)
 	label(LEFT+18,127,Tools.Snap[section][0],21,ink,210 if section=="fsmgmt.msc" else available,true)
 	for i in tabs().size():
 		chip(tab_rect(i),tabs()[i],filter_index==i)
@@ -371,6 +379,9 @@ func perform(index: int) -> void:
 			panel_view.queue_redraw()
 			return
 		"diskmgmt.msc":
+			if entry.key=="unallocated":
+				ui.authorize("Nowy wolumin NTFS   /   %d GB" % disk.free_gb,_apply.bind(entry,action))
+				return
 			var root_folder := Files.root(entry.data)
 			if Files.local_info(ui.host,root_folder):
 				shell.browse_folder(root_folder)
@@ -407,6 +418,11 @@ func _apply(entry: Dictionary,action: String) -> void:
 	var key: String = entry.key
 	var value := ""
 	match section:
+		"diskmgmt.msc":
+			notice = Tools.allocate(disk)
+			if not notice:
+				value = "Utworzono wolumin NTFS"
+				choice = disk.volumes.size()
 		"services.msc":
 			var op: String = {"Uruchom":"start","Zatrzymaj":"stop","Uruchom ponownie":"restart","Zmień typ":"mode"}[action]
 			notice = Tools.change_service(ui.host,key,op)

@@ -75,6 +75,17 @@ func run():
 	change(d,w,"nic",0)
 	check(Media.has_radio(server),"Adapter re-enabled")
 	w.open_page("diskmgmt.msc")
+	check(w.entries[0].extra=="512 GB" and w.entries[0].state=="NTFS","Factory disk capacity from hardware")
+	disk.volumes = []
+	disk.gb = 479
+	disk.partition = 1
+	disk.free_gb = 32
+	disk.efi_gb = 1
+	w.refresh_list()
+	change(d,w,"unallocated",0)
+	check(disk.free_gb==0 and disk.volumes.size()==1 and disk.volumes[0].gb==32 and disk.volumes[0].fs=="NTFS","Use leftover space without replacing existing partitions")
+	check(Tools.allocate(disk)!="" and is_same(Files.named(disk.root,"Dokumenty"),docs),"Prevent duplicate partition allocation")
+	w._select(0)
 	button(d,w,w.action_rect(0))
 	check(sh.apps[sh.current]=="Pliki" and is_same(sh.windows[sh.current].directory,disk.root),"Open real system volume")
 	sh.open_msc("lusrmgr.msc")

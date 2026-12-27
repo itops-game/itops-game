@@ -17,10 +17,16 @@ func run():
 		w.open_page(s)
 		await shot(d,s.get_slice(".",0))
 	d.shell.hide_app(w.id,true)
+	disk.config.puls = true
+	d.shell.tick(1.0)
 	d.shell.toggle_menu()
 	await shot(d,"menu")
 	send_password(d,"devmgmt.msc")
 	check(d.shell.windows[d.shell.current].section=="devmgmt.msc","Menu start")
+	var pc = machine("fen","biuro")
+	pc.desktop.shell.open_msc("services.msc")
+	await shot(pc.desktop,"light")
+	pc.queue_free()
 	a.queue_free()
 	await process_frame
 	print("MSC previews failures = ",failures)
