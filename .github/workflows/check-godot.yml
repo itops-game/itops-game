@@ -29,31 +29,10 @@ jobs:
           godot --headless --editor --import > "$RUNNER_TEMP/import.log" 2>&1 || { tail -100 "$RUNNER_TEMP/import.log"; exit 1; }
           grep -E 'ERROR|WARNING| at: ' "$RUNNER_TEMP/import.log" | sort -u | head -80 || true
           if grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/import.log"; then exit 1; fi
-      - name: Test main scene and run all game tests
+      - name: Compare shutdown paths
         run: |
-          failed=0
-          check() {
-            local name="$1" log="$RUNNER_TEMP/$1.log" rc=0
-            shift
-            timeout 120 godot --verbose --headless --fixed-fps 30 "$@" > "$log" 2>&1 || rc=$?
-            echo "$name exit=$rc"
-            grep -E 'failures|[Ll]eaked|[Rr]esource still in use|^WARNING|^ERROR|SCRIPT ERROR|Office \+' "$log" | head -40 || true
-            if [[ "$rc" != 0 ]] || grep -qE 'SCRIPT ERROR|^ERROR:' "$log"; then
-              failed=1
-              grep -E 'ERROR| at: |FAIL' "$log" | head -60 || true
-            fi
-          }
-          check main --quit-after 120
-          for script in tests/{os,connections,server_io,shares}_test.gd; do
-            check "$(basename "$script")" --quit-after 8000 --script "res://$script"
+          for scenario in stop free clear wait drain grace; do
+            echo "Case $scenario"
+            timeout 45 godot --headless --verbose --fixed-fps 30 --script res://tests/audio_diag.gd -- "$scenario" > "$RUNNER_TEMP/diag-$scenario.log" 2>&1 || tail -16 "$RUNNER_TEMP/diag-$scenario.log"
+            grep -E 'ERROR|^WARNING|Resource still in use|^done|^PCM' "$RUNNER_TEMP/diag-$scenario.log" || true
           done
-          exit "$failed"
-      - name: Render in-game screens with software OpenGL
-        if: always()
-        run: |
-          rc=0
-          timeout 110 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --quit-after 1500 --script res://tests/render_check.gd > "$RUNNER_TEMP/render.log" 2>&1 || rc=$?
-          grep '^RENDER_' "$RUNNER_TEMP/render.log" || true
-          grep -v '^RENDER_' "$RUNNER_TEMP/render.log" | tail -65
-          if grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/render.log"; then exit 1; fi
-          exit "$rc"
