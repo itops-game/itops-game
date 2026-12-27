@@ -89,11 +89,12 @@ static func _smooth(route_points: Array) -> PackedVector3Array:
 	return line
 
 func _desk_route(points: Array) -> PackedVector3Array:
-	var index := 0 if ends[0].unit.is_in_group("desk_slots") else 1
+	var index := 0 if (ends[0].unit.is_in_group("desk_slots") or ends[0].unit.is_in_group("office_printers")) else 1
 	var screen: Node3D = ends[index].unit
 	var pc: Node3D = ends[1-index].unit
 	var power: bool = cable=="cord_pc" and pc.get("device_type")=="power_socket" and pc.get_parent()==screen.get_parent()
-	if not screen.is_in_group("desk_slots") or (not power and pc.get("case_id") not in Ports.Hardware.PC.CASES):
+	var printer := screen.is_in_group("office_printers")
+	if not (printer or screen.is_in_group("desk_slots")) or (not power and pc.get("case_id") not in Ports.Hardware.PC.CASES):
 		return []
 	var desk := screen.get_parent() as Node3D
 	var rim := desk.get_node_or_null("CablePassage") as Node3D
@@ -101,7 +102,7 @@ func _desk_route(points: Array) -> PackedVector3Array:
 		return []
 	var hole := rim.position
 	# Separate the two monitor leads and the existing keyboard cable.
-	hole.x += -0.024 if screen.position.x<=0 else 0.024
+	hole.x += 0.003 if printer else -0.024 if screen.position.x<=0 else 0.024
 	hole.z += 0.011 if power else -0.006
 	var start := desk.to_local(points[index*2+1])
 	var end := desk.to_local(points[(1-index)*2+1])
@@ -130,7 +131,7 @@ func _desk_route(points: Array) -> PackedVector3Array:
 	return _smooth(path)
 
 func route(points: Array) -> PackedVector3Array:
-	if cable in ["vga","hdmi","cord_pc"]:
+	if cable in ["vga","hdmi","cord_pc"] or cable.begins_with("patch"):
 		var desk_line := _desk_route(points)
 		if not desk_line.is_empty():
 			return desk_line

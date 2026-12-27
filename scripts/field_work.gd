@@ -135,6 +135,8 @@ func target(body: Node) -> Node3D:
 		return null
 	if body.get("ports") is Node and body.get("rack") and body.ports.is_in_group("kvm_ports"):
 		return body.ports.get_parent().get_parent()
+	if body.is_in_group("office_printers"):
+		return body
 	if body.is_in_group("receiver_ports"):
 		return body.tower
 	if body.has_method("aimed_slot"):

@@ -20,6 +20,10 @@ static func address(host: Node) -> String:
 	return "192.168.10.%d" % (30+host.get_instance_id()%210)
 
 static func describe(unit: Node) -> Dictionary:
+	if unit.is_in_group("office_printers"):
+		if not unit.connected():
+			return {}
+		return {"id":unit.get_instance_id(),"name":unit.device_type,"type":"Drukarka","info":unit.ip,"detail":"IPP   •   "+unit.status()}
 	if unit.is_in_group("system_hosts"):
 		if unit.startup.get("mode")!="system":
 			return {}
@@ -80,7 +84,7 @@ static func scan(host: Node) -> Array:
 			if not info:
 				continue
 			result.append(info)
-			if device.is_in_group("system_hosts"):
+			if device.is_in_group("system_hosts") or device.is_in_group("office_printers"):
 				continue
 		var radio: String = ssid if device==host else info.get("name","")
 		if radio in wifi:

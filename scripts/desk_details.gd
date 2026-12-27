@@ -83,7 +83,7 @@ static func accessories(desk: Node3D, height: float, executive: bool) -> void:
 	desk.add_child(p)
 	var mug := Node3D.new()
 	p.add_child(mug)
-	mug.position = Vector3(0.93,0,0.08) if executive else Vector3(0.62,0,0.12)
+	mug.position = Vector3(0.455,0,0.12) if executive else Vector3(0.62,0,0.12)
 	_disc(mug,0,2,0,55,4,SLATE)
 	_disc(mug,0,51,0,40,94,WHITE)
 	_disc(mug,0,98,0,35,1,Color("3d2315"))

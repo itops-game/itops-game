@@ -478,6 +478,28 @@ Systemy, Internet, obrazy ISO i usługi działają jako symulacja w grze. Polece
 
 ![Terminal z listą dysków serwera](docs/pc/os-terminal.jpg)
 
+### Drukarki, urządzenia i dyski
+
+W **Ustawieniach → Urządzenia** znajdziesz trzy narzędzia dostępne po zalogowaniu w Fenorze i Lunaris.
+
+- **Drukarki**. Połącz komputer z siecią Wi-Fi **Office** lub z działającą siecią przewodową biura. Wybierz **Dodaj drukarkę**, wskaż **Vela Mono 410** (`192.168.10.15`) albo **Vela Color 820** (`192.168.10.16`) i kliknij **Zainstaluj**. Możesz też wpisać adres IPv4 ręcznie. Nieznany adres pozostanie offline. Zatwierdź instalację jako administrator.
+- **Menedżer urządzeń** pokazuje podzespoły komputera, blokady BIOS-u, usterki oraz zainstalowane drukarki. Możesz włączać i wyłączać LAN oraz Wi-Fi, otworzyć kolejkę drukarki i przejść do dysków.
+- **Zarządzanie dyskami**. Zaznacz wolumin do zmniejszenia lub nieprzydzielone miejsce na dysku. Kliknij **Nowa partycja**, podaj rozmiar w pełnych GB i etykietę. Kliknij nazwę systemu plików, by wybrać NTFS w Fenorze, ext4 w Lunaris albo exFAT w obu systemach. Sprawdź podsumowanie i wybierz **Utwórz**. **F2** anuluje operację. Na jednym dysku mieszczą się maksymalnie cztery partycje. System zachowuje dane i rezerwuje co najmniej 32 GB na partycji systemowej. Nowy wolumin znajdziesz w **Ten komputer** lub **Komputer**.
+
+Po instalacji drukarki wybierz **Ustaw domyślną** dla bieżącego konta. Wydrukuj stronę testową lub naciśnij **Ctrl+P** w Notatniku. Kolejka zachowuje dokumenty po utracie łączności i wznawia pracę po jej odzyskaniu. Możesz anulować własne zadania. Wstrzymanie całej kolejki, anulowanie cudzych zadań i usunięcie drukarki wymagają autoryzacji. Przed usunięciem drukarki opróżnij kolejkę. Gra symuluje drukowanie bez wysyłania dokumentów poza grę.
+
+![Kolejka z wydrukiem strony testowej](docs/pc/system-printers.jpg)
+
+![Wydzielenie 64 GB z dysku systemowego bez reinstalacji](docs/pc/system-wizard.jpg)
+
+### Menedżer zadań i Monitor systemu
+
+Naciśnij **Ctrl+Shift+M** lub **Ctrl+Shift+Esc**, gdy korzystasz z monitora. Jeśli skrót przejmuje komputer gracza, znajdź **Menedżer zadań** w menu Fenory albo **Monitor systemu** w Lunaris. W konsoli Fenory działa też `taskmgr.exe`, a w terminalu Lunaris `gnome-system-monitor`.
+
+W zakładce **Procesy** zaznacz aplikację. Wybierz **Przełącz do**, aby przywrócić okno, lub **Zakończ zadanie** i potwierdź, aby zatrzymać program wraz z trwającą operacją. Możesz stracić niezapisane zmiany. Zakładka **Wydajność** pokazuje symulowane obciążenie procesora i wykorzystanie pamięci RAM komputera w grze.
+
+![Menedżer zadań z listą aplikacji w Fenorze](docs/pc/system-tasks.jpg)
+
 ### Przystawki MMC w Fenorze
 
 Na wirtualnym komputerze lub serwerze wybierz **Start → Narzędzia MMC**. Możesz też nacisnąć **F3**, wpisać np. `services.msc` i zatwierdzić Enterem. Skrót **Ctrl+R** otwiera pole uruchamiania. W Konsoli działają zarówno `services.msc`, jak i `mmc services.msc`. Przystawki dotyczą wyłącznie bieżącego systemu w grze.
@@ -490,7 +512,7 @@ Na wirtualnym komputerze lub serwerze wybierz **Start → Narzędzia MMC**. Moż
 | `services.msc` | Uruchom, zatrzymaj lub zrestartuj usługę. Wybierz uruchamianie automatyczne, ręczne lub wyłączone. Role DNS, DHCP, WWW i katalogowe są dostępne w Fenora Server. |
 | `eventvwr.msc` | Przejrzyj 100 ostatnich zdarzeń i filtruj wpisy systemowe, zabezpieczenia lub zadania. |
 | `devmgmt.msc` | Sprawdź podzespoły i błędy sprzętu. Wyłącz lub włącz LAN i Wi-Fi w systemie. Blokada w BIOS-ie ma pierwszeństwo. |
-| `diskmgmt.msc` | Sprawdź woluminy, partycje, pojemność i wolne miejsce. Otwórz dostępny wolumin w Eksploratorze. Jeśli instalator pozostawił nieprzydzielone miejsce, możesz z niego utworzyć jeden dodatkowy wolumin NTFS do limitu czterech partycji. |
+| `diskmgmt.msc` | Sprawdź woluminy, partycje, pojemność i wolne miejsce. Otwórz dostępny wolumin w Eksploratorze. Utwórz partycję NTFS lub exFAT z nieprzydzielonego miejsca albo zmniejsz istniejący wolumin. |
 | `lusrmgr.msc` | Wybierz konto, otwórz właściwości, załóż konto lub zmień członkostwo w grupach. |
 | `fsmgmt.msc` | Zarządzaj udziałami, sprawdź sesje przychodzące i rozłącz wybranego użytkownika SMB. |
 | `wf.msc` | Włącz lub wyłącz zaporę i ustaw wyjątek dla przychodzącego ruchu SMB w sieci lokalnej. |

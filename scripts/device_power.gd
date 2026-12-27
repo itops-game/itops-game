@@ -177,6 +177,8 @@ static func _update_lights(unit: Node) -> void:
 	var bulb := unit.find_child("PowerLED",true,false) as MeshInstance3D
 	if bulb:
 		bulb.material_override.albedo_color = bulb.get_meta("on_color") if powered else OFF
+	if unit.is_in_group("office_printers"):
+		unit.refresh_display()
 	if unit.get("device_type")=="monitor" and unit.has_method("refresh_video"):
 		unit.refresh_video()
 	if unit.has_meta("running"):
