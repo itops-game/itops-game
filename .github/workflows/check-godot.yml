@@ -1,0 +1,50 @@
+name: Check IT Ops in Godot 4.7
+on:
+  push:
+    branches: [codex/godot-verify]
+permissions:
+  contents: read
+jobs:
+  godot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install official Godot 4.7
+        run: |
+          cd "$RUNNER_TEMP"
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7-stable
+          archive=Godot_v4.7-stable_linux.x86_64.zip
+          curl -fsSL --retry 3 "$base/$archive" -o "$archive"
+          curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" | grep -F "$archive" | sha512sum -c -
+          unzip -q "$archive"
+          mv "${archive%.zip}" godot
+          ./godot --version
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import project in a clean workspace
+        run: |
+          rm -rf .godot
+          godot --headless --editor --import > "$RUNNER_TEMP/import.log" 2>&1 || { tail -100 "$RUNNER_TEMP/import.log"; exit 1; }
+          grep -E 'ERROR|WARNING| at: ' "$RUNNER_TEMP/import.log" | sort -u | head -80 || true
+          if grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Test main scene and run all game tests
+        run: |
+          failed=0
+          check() {
+            local name="$1" log="$RUNNER_TEMP/$1.log" rc=0
+            shift
+            timeout 120 godot --headless --fixed-fps 30 "$@" > "$log" 2>&1 || rc=$?
+            echo "$name exit=$rc"
+            tail -8 "$log"
+            if [[ "$rc" != 0 ]] || grep -qE 'SCRIPT ERROR|^ERROR:' "$log"; then
+              failed=1
+              grep -E 'ERROR| at: |FAIL' "$log" | head -60 || true
+            fi
+          }
+          check main --quit-after 120
+          for script in tests/*_test.gd; do
+            check "$(basename "$script")" --quit-after 8000 --script "res://$script"
+          done
+          exit "$failed"
