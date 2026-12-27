@@ -102,7 +102,7 @@ func _devices() -> void:
 	headers = ["Urządzenie","Stan","Lokalizacja"]
 	var host: Node = ui.host
 	var lan: bool = host.bios_settings.get("lan",true)
-	var active := not cfg.get("lan_disabled",false)
+	var active: bool = not cfg.get("lan_disabled",false)
 	add_row("lan_disabled","Kontroler Ethernet",("Aktywny" if active else "Wyłączony") if lan else "Blokada BIOS","Sieć LAN","Łącze LAN   •   "+("Połączono" if Media.lan_up(host) else "Brak łącza"),[_switch_label(active),"Ustawienia sieci"] if lan else [])
 	for slot in host._slots:
 		var part: Dictionary = host._slots[slot]
@@ -120,7 +120,7 @@ func _devices() -> void:
 			if not host.bios_settings.get("radio",true):
 				state = "Blokada BIOS"
 			else:
-				var enabled := not cfg.get("radio_disabled",false)
+				var enabled: bool = not cfg.get("radio_disabled",false)
 				state = "Aktywne" if enabled else "Wyłączone"
 				actions = [_switch_label(enabled),"Ustawienia sieci"]
 				desc += "   •   Ustawienie dotyczy wszystkich kart Wi-Fi."
@@ -424,7 +424,7 @@ func _apply(entry: Dictionary,action: String) -> void:
 			cfg[key] = not cfg.get(key,false)
 		"fsmgmt.msc":
 			if action=="Zakończ sesję":
-				Tools.disconnect(ui.host,entry.data)
+				Tools.disconnect_session(ui.host,entry.data)
 			else:
 				Shares.unpublish(disk,entry.data.folder)
 		"taskschd.msc":

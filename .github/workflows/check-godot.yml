@@ -24,6 +24,7 @@ jobs:
           ./godot --version
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Import project in a clean workspace
+        id: import
         run: |
           rm -rf .godot
           godot --headless --editor --import > "$RUNNER_TEMP/import.log" 2>&1 || { tail -100 "$RUNNER_TEMP/import.log"; exit 1; }
@@ -38,17 +39,17 @@ jobs:
             timeout 120 godot --verbose --headless --fixed-fps 30 "$@" > "$log" 2>&1 || rc=$?
             echo "$name exit=$rc"
             grep -E 'failures|[Ll]eaked|[Rr]esource still in use|^WARNING|^ERROR|SCRIPT ERROR|Office \+' "$log" | head -40 || true
-            if [[ "$rc" != 0 ]] || grep -qE 'SCRIPT ERROR|^ERROR:' "$log"; then
+            if [[ "$rc" != 0 ]] || ! grep -q 'failures = 0' "$log" || grep -qE 'SCRIPT ERROR|^ERROR:' "$log"; then
               failed=1
               grep -E 'ERROR| at: |FAIL' "$log" | head -60 || true
             fi
           }
-          for script in tests/{os,accounts,os_controls,desktop,connections}_test.gd; do
+          for script in tests/{msc,os,accounts,os_controls,desktop,connections}_test.gd; do
             check "$(basename "$script")" --quit-after 8000 --script "res://$script"
           done
           exit "$failed"
       - name: Render in-game screens with software OpenGL
-        if: always()
+        if: ${{ !cancelled() && steps.import.outcome == 'success' }}
         run: |
           rc=0
           timeout 110 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --quit-after 1500 --script res://tests/msc_render.gd > "$RUNNER_TEMP/render.log" 2>&1 || rc=$?

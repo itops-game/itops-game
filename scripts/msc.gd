@@ -101,7 +101,7 @@ static func incoming(host: Node) -> Array:
 			result.append({"manager":manager,"link":link,"host":pc.startup.disk.config.host})
 	return result
 
-static func disconnect(host: Node,entry: Dictionary) -> void:
+static func disconnect_session(host: Node,entry: Dictionary) -> void:
 	var realm: String = host.startup.disk.realm
 	var manager = entry.manager
 	if is_same(manager.sessions.get(realm),entry.link):
@@ -126,7 +126,7 @@ static func change_service(host: Node,key: String,action: String) -> String:
 		config.service_modes[key] = mode
 	if key=="files" and action in ["restart","stop"]:
 		for entry in incoming(host):
-			disconnect(host,entry)
+			disconnect_session(host,entry)
 			if action=="restart":
 				entry.manager.paused.erase(host.startup.disk.realm)
 	config[key] = action!="stop"
