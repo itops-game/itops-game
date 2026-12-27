@@ -20,6 +20,7 @@ var personal: bool:
 var removing := false
 var notice := ""
 
+var printers := preload("res://scripts/printer_panel.gd").new()
 var accounts := preload("res://scripts/account_panel.gd").new()
 
 func setup(manager: Control,index: int,client: Session) -> void:
@@ -27,6 +28,8 @@ func setup(manager: Control,index: int,client: Session) -> void:
 	add_child(accounts)
 	accounts.setup(ui)
 	accounts.hide()
+	add_child(printers)
+	printers.setup(ui)
 
 func settings_tab(index: int) -> Rect2:
 	var span := (size.x-32)/TABS.size()
@@ -39,6 +42,7 @@ func select_tab(index: int) -> void:
 	session.editing = ""
 	session.message = ""
 	session.refresh()
+	printers.hide()
 	tab = index
 	accounts.reset()
 	accounts.visible = tab==6
@@ -94,15 +98,36 @@ func _draw() -> void:
 		6:
 			accounts.palette()
 			accounts.queue_redraw()
+		5:
+			if printers.visible:
+				printers.palette()
+				printers.queue_redraw()
+			else:
+				_preferences()
 		_: _preferences()
 
+func device_button(i: int) -> Rect2:
+	var span := (size.x-38)/3
+	return Rect2(19+i*span,112,span-5,42)
+
+func open_printers() -> void:
+	select_tab(5)
+	printers.open()
+	queue_redraw()
+
 func row_rect(i: int) -> Rect2:
+	if tab==5:
+		var step := (size.y-216)/INPUTS.size()
+		return Rect2(19,163+i*step,size.x-38,step-4)
 	if tab!=3:
 		return super.row_rect(i)
 	var step := (size.y-166)/DESKTOP.size()
 	return Rect2(19,111+i*step,size.x-38,step-4)
 
 func _preferences() -> void:
+	if tab==5:
+		for i in 3:
+			chip(device_button(i),["Drukarki","Menedżer urządzeń","Zarządzanie dyskami"][i],i==0)
 	var fields := DESKTOP if tab==3 else INPUTS
 	for i in fields.size():
 		var field: Array = fields[i]
@@ -223,6 +248,18 @@ func activate(p: Vector2) -> void:
 			elif removing and abort_rect().has_point(p):
 				_application(shell.app_count()+1)
 		_:
+			if tab==5:
+				if printers.visible:
+					printers.press(p)
+					queue_redraw()
+					return
+				for i in 3:
+					if device_button(i).has_point(p):
+						if i==0:
+							open_printers()
+						else:
+							shell.open_devices("devmgmt.msc" if i==1 else "diskmgmt.msc")
+						return
 			for i in (DESKTOP.size() if tab==3 else INPUTS.size()):
 				if row_rect(i).has_point(p):
 					_preference(i)
@@ -230,6 +267,10 @@ func activate(p: Vector2) -> void:
 
 func key(event: InputEventKey) -> void:
 	var code := event.keycode
+	if printers.visible:
+		printers.key(event)
+		queue_redraw()
+		return
 	if tab==6 and not (event.ctrl_pressed and code in [KEY_LEFT,KEY_RIGHT]):
 		accounts.key(event)
 		return

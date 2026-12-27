@@ -482,6 +482,8 @@ Systemy, Internet, obrazy ISO i usługi działają jako symulacja w grze. Polece
 
 Na wirtualnym komputerze lub serwerze wybierz **Start → Narzędzia MMC**. Możesz też nacisnąć **F3**, wpisać np. `services.msc` i zatwierdzić Enterem. Skrót **Ctrl+R** otwiera pole uruchamiania. W Konsoli działają zarówno `services.msc`, jak i `mmc services.msc`. Przystawki dotyczą wyłącznie bieżącego systemu w grze.
 
+![Konsola usług na serwerze Fenora z uruchomioną usługą SMB](docs/pc/msc-services.jpg)
+
 | Polecenie | Zastosowanie |
 |---|---|
 | `compmgmt.msc` | Przejdź do jednego z narzędzi zarządzania komputerem. |
