@@ -44,7 +44,16 @@ jobs:
               grep -E 'ERROR| at: |FAIL' "$log" | head -60 || true
             fi
           }
-          for script in tests/{system_tools,office,installation,connections}_test.gd; do
+          for script in tests/*_test.gd; do
             check "$(basename "$script")" --quit-after 8000 --script "res://$script"
           done
           exit "$failed"
+      - name: Render in-game screens with software OpenGL
+        if: ${{ !cancelled() && steps.import.outcome == 'success' }}
+        run: |
+          rc=0
+          timeout 200 xvfb-run -a godot --resolution 1080x675 --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --quit-after 1500 --script res://tests/printer_render.gd > "$RUNNER_TEMP/render.log" 2>&1 || rc=$?
+          grep '^RENDER_' "$RUNNER_TEMP/render.log" || true
+          grep -v '^RENDER_' "$RUNNER_TEMP/render.log" | tail -65
+          if ! grep -q 'Printer previews failures = 0' "$RUNNER_TEMP/render.log" || grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/render.log"; then exit 1; fi
+          exit "$rc"

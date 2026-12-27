@@ -1,0 +1,49 @@
+extends "res://tests/printer_test.gd"
+
+func shot(label: String, eye: Vector3, target: Vector3):
+	player.global_position = eye-Vector3.UP*player.cam.position.y
+	player.cam.look_at(target)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var img = root.get_texture().get_image()
+	if img.get_width()>1080:
+		img.resize(1080,roundi(1080.0*img.get_height()/img.get_width()))
+	var data := Marshalls.raw_to_base64(img.save_jpg_to_buffer(0.9))
+	for off in range(0,data.length(),5000):
+		print("RENDER_"+label+" "+data.substr(off,5000))
+
+func run():
+	await start_office()
+	var hud = game.hud_hint.get_parent().get_parent()
+	hud.hide()
+	var disk = pc.startup.disk
+	await shot("office",Vector3(0,1.58,-4.75),Vector3(0.12,0.87,-7.2))
+	for p in [mono,color_unit]:
+		var suffix = "color" if p.large else "mono"
+		var pos = p.global_position
+		pair("patch7",jack(pc,"RJ45"),jack(p,"RJ45"))
+		pair("cord_pc",outlet,jack(p,"C14"))
+		Print.install(disk,p.ip)
+		var printer = Print.find(disk,p.ip)
+		Print.enqueue(disk,printer,"odbior.txt","BIURO   /   DZIAŁ IT\n\nProtokół odbioru sprzętu\n\nStanowisko 04   •   Łódź\n\nMonitor 27 cali                 2 szt.\nMysz bezprzewodowa      1 szt.\nKlawiatura USB                  1 szt.\nDrukarka   /   "+p.device_type+"\n\nUżytkownik sprawdził działanie urządzeń.\n\n\nPodpis   _______________________")
+		Print.tick(pc,5)
+		p._process(2)
+		if p.large:
+			await shot(suffix,pos+Vector3(0.74,1.47,1.05),pos+Vector3(0,0.66,0))
+		else:
+			await shot(suffix,pos+Vector3(-0.31,0.48,0.64),pos+Vector3(0,0.108,0.077))
+			await shot("paper",pos+Vector3(0,0.376,0.388),pos+Vector3(0,0.135,0.326))
+			p.interact(player)
+			await shot("reader",pos+Vector3(0,0.49,0.64),pos)
+			p.reader.close()
+			player.input_locked = true
+			hud.hide()
+			field.open(p)
+			await shot("ports",pos+Vector3(0,0.49,0.64),pos)
+			field.view.close()
+			player.input_locked = true
+			hud.hide()
+		unplug(jack(p,"RJ45"))
+		unplug(jack(p,"C14"))
+	print("Printer previews failures = ",failures)
+	await game.shutdown(1 if failures else 0)
