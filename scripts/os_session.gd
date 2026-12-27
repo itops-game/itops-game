@@ -360,7 +360,9 @@ func refresh() -> void:
 					_toggle("Zapora   /   Zezwalaj na SMB w sieci lokalnej","smb_rule")
 			"Role serwera":
 				for key in ROLES:
-					if not image.unix or key!="files":
+					if image.unix and key=="files":
+						_add("Samba   /   konfiguracja w terminalu","Aktywna" if config.files else "Nieaktywna","")
+					else:
 						_toggle(ROLES[key],key)
 				_add("Dostęp z sieci",service_state(),"")
 			"Dziennik":

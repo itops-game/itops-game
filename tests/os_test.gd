@@ -36,6 +36,13 @@ func choose_usb(machine):
 	check(machine.bios_settings.boot=="usb","Persist boot order on reboot")
 	machine.finish_bios(false)
 
+func press_dhcp_service(app):
+	for i in app.rows.size():
+		if app.rows[i][2]=="dhcp_service":
+			press_row(app,i)
+			return
+	check(false,"Missing DHCP server control")
+
 func test_settings(app):
 	app.change_page(4)
 	press_row(app,0)
@@ -49,8 +56,10 @@ func test_settings(app):
 	press_row(app,3)
 	check(app.config.remote,"Remote administration")
 	app.change_page(5)
-	press_row(app,4)
-	check(not app.config.dhcp_service,"DHCP server requires a static address")
+	press_dhcp_service(app)
+	check(not app.config.dhcp_service and app.message.contains("IPv4"),"DHCP server requires a static address")
+	if app.image.unix:
+		check(not app.rows.any(func(item): return item[2]=="files"),"Lunaris shows Samba status without a GUI switch")
 	app.change_page(3)
 	press_row(app,0)
 	app.draft.ip = "192.168.10.999"
@@ -63,7 +72,7 @@ func test_settings(app):
 	app.draft.gateway = "192.168.10.1"
 	press_row(app,5)
 	app.change_page(5)
-	press_row(app,4)
+	press_dhcp_service(app)
 	check(app.config.dhcp_service and app.config.ip=="192.168.10.42","Apply IPv4 and activate DHCP server")
 
 func run():
