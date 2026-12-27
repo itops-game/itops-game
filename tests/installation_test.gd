@@ -257,4 +257,4 @@ func run():
 	await create_timer(0.6).timeout
 	check(game.held_device=="router" and not game.mount_active,"Cancel fitting")
 	print("Installation failures = ",failures)
-	quit(1 if failures else 0)
+	await game.shutdown(1 if failures else 0)

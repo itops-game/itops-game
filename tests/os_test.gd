@@ -285,4 +285,4 @@ func run():
 	check(tower.is_in_group("kvm_hosts"),"Warehouse PC selectable from KVM")
 	await create_timer(0.5).timeout
 	print("OS and media failures = ",failures)
-	quit(failures)
+	await game.shutdown(failures)

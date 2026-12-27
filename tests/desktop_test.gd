@@ -146,4 +146,4 @@ func run():
 	pc.press_power()
 	await create_timer(0.5).timeout
 	print("Desktop, settings and packages failures = ",failures)
-	quit(failures)
+	await game.shutdown(failures)

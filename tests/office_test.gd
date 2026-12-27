@@ -94,7 +94,7 @@ func run():
 	await _check_rear(game)
 
 	print("Office test ",counts," failures = ",failed)
-	quit(1 if failed else 0)
+	await game.shutdown(1 if failed else 0)
 
 func _check_accessories(game: Node) -> void:
 	var player = game.player

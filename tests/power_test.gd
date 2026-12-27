@@ -149,4 +149,4 @@ func run():
 	Power.tick(field.occupied,ups.get_meta("capacity")+1)
 	check(not Power.live(ups) and not Power.live(strip) and not Power.live(peer),"Loop without wall supply stays dark")
 	print("Power test failures = ",failures)
-	quit(failures)
+	await game.shutdown(failures)

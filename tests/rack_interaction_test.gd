@@ -106,4 +106,4 @@ func run():
 	look_at_u(rack,22).remove_item(player)
 	check(game._held_server_node==server and rack.slots[32]==second and rack.has_rails(22),"Keep selected build and leave rails in place")
 	print("Rack interaction failures = ",failures)
-	quit(failures)
+	await game.shutdown(failures)

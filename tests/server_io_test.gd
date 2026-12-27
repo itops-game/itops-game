@@ -126,4 +126,4 @@ func run():
 	check(bare.Post.diagnose(bare)=="-..","Memory code")
 	check(is_equal_approx(Sound._signal_clip("-..").get_length(),8*Sound.DOT_SECONDS),"Dash is three dots with gaps")
 	print("Server I/O and audio failures = ",failures)
-	quit(failures)
+	await game.shutdown(failures)

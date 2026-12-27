@@ -238,4 +238,4 @@ func run():
 	server.press_power()
 	check(not lcd.albedo_texture and not video.albedo_texture,"Video loss on unplug and shutdown")
 	print("POST and guide failures = ",failures)
-	quit(failures)
+	await game.shutdown(failures)
