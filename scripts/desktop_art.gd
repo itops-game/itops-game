@@ -116,6 +116,27 @@ func icon(id: String,pos: Vector2,s: float) -> void:
 			for i in 3:
 				draw_arc(Vector2(0,11),7+i*6,PI*1.24,PI*1.76,28,white,3,true)
 			draw_circle(Vector2(0,11),2.6,white)
+		"MMC":
+			box(Rect2(-23,-19,46,38),Color("b1c9de"),4)
+			box(Rect2(-20,-16,40,7),Color("1966ab"),2)
+			box(Rect2(-19,-6,11,22),Color("466785"),1)
+			box(Rect2(-5,-6,24,22),white,1)
+			for i in 3:
+				line(Vector2(-1,-1+i*6),Vector2(14,-1+i*6),Color("3585c5"),2)
+		"Konta":
+			for x in [-9,9]:
+				var c := Color("218be0") if x<0 else Color("21b79a")
+				draw_circle(Vector2(x,-8),9,c,true,-1,true)
+				box(Rect2(x-12,3,24,16),c,7)
+		"Zegar":
+			draw_circle(Vector2.ZERO,22,Color("236eb3"),true,-1,true)
+			draw_circle(Vector2.ZERO,17,white,true,-1,true)
+			line(Vector2(0,-12),Vector2.ZERO,Color("22518c"),3)
+			line(Vector2.ZERO,Vector2(9,4),Color("22518c"),3)
+		"Ochrona":
+			draw_colored_polygon(PackedVector2Array([Vector2(0,-22),Vector2(20,-15),Vector2(17,7),Vector2(0,23),Vector2(-17,7),Vector2(-20,-15)]),Color("2987d3"))
+			line(Vector2(-9,-2),Vector2(-2,6),white,4)
+			line(Vector2(-2,6),Vector2(11,-8),white,4)
 		"Administracja":
 			for i in 8:
 				var axis := Vector2.RIGHT.rotated(i*TAU/8)

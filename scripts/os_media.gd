@@ -101,6 +101,8 @@ static func network_error(config: Dictionary) -> String:
 	return ""
 
 static func has_radio(unit: Node) -> bool:
+	if unit.get("startup") and unit.startup.get("disk",{}).get("config",{}).get("radio_disabled",false):
+		return false
 	if not unit.bios_settings.get("radio",true):
 		return false
 	for id in unit._slots:
@@ -110,6 +112,8 @@ static func has_radio(unit: Node) -> bool:
 	return false
 
 static func lan_up(unit: Node) -> bool:
+	if unit.get("startup") and unit.startup.get("disk",{}).get("config",{}).get("lan_disabled",false):
+		return false
 	return unit.bios_settings.get("lan",true) and (unit.get_meta("internet",false) or not unit.get_meta("links",{}).is_empty())
 
 static func networks(unit: Node) -> Dictionary:
@@ -137,5 +141,10 @@ static func uplink(unit: Node, config: Dictionary) -> String:
 	return ""
 
 static func log_event(disk: Dictionary, message: String) -> void:
+	if not disk.has("events"):
+		disk.events = []
+	disk.events.push_front({"time":Time.get_datetime_string_from_system(false,true),"message":message})
+	if disk.events.size()>100:
+		disk.events.pop_back()
 	disk.journal.push_front(message)
 	disk.journal.resize(mini(12,disk.journal.size()))

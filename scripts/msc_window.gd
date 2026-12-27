@@ -1,0 +1,445 @@
+extends "res://scripts/desktop_window.gd"
+## Fenora management console. Rows are rebuilt from live virtual devices and profiles.
+const Tools := Session.MSC
+const Media := Session.Media
+const Accounts := Media.Accounts
+const Files := Media.Files
+const Shares := preload("res://scripts/network_shares.gd")
+const LEFT := 280
+var section := "compmgmt.msc"
+var entries := []
+var offset := 0
+var notice := ""
+var headers := []
+var filter_index := 0
+var last_click := 0
+var selected_id := ""
+var disk: Dictionary
+var cfg: Dictionary
+
+func setup(manager: Control,index: int,client: Session) -> void:
+	super.setup(manager,index,client)
+	disk = session.disk
+	cfg = disk.config
+	minimum = Vector2(940,556)
+	size = Vector2(1088,616)
+	position = (shell.work.get_center()-size/2).round()
+	open_page(section)
+
+func open_page(file: String) -> void:
+	if file not in Tools.Snap:
+		return
+	section = file
+	filter_index = 0
+	choice = 0
+	offset = 0
+	last_click = 0
+	selected_id = ""
+	notice = ""
+	refresh_list()
+
+func add_row(key: String,title: String,state: String,extra: String,detail: String,actions := [],data := {}) -> void:
+	entries.append({"key":key,"title":title,"state":state,"extra":extra,"detail":detail,"actions":actions,"data":data})
+
+func tabs() -> Array:
+	match section:
+		"fsmgmt.msc": return ["Udziały","Sesje"]
+		"lusrmgr.msc": return ["Użytkownicy","Grupy"]
+		"eventvwr.msc": return ["Wszystkie","System","Ochrona","Zadania"]
+	return []
+
+func refresh_list() -> void:
+	entries = []
+	headers = ["Nazwa","Stan","Szczegóły"]
+	match section:
+		"compmgmt.msc":
+			headers = ["Narzędzie","Zakres","Polecenie"]
+			for file in Tools.Snap:
+				if file!=section:
+					add_row(file,Tools.Snap[file][1],"Lokalny",file,Tools.Snap[file][0]+"   •   "+cfg.host,["Otwórz"])
+		"services.msc":
+			headers = ["Nazwa wyświetlana","Stan","Typ uruchomienia"]
+			for key in Tools.SERVICES:
+				if key not in ["files","updates","remote"] and not session.image.server:
+					continue
+				var spec: Array = Tools.SERVICES[key]
+				var mode := Tools.service_mode(cfg,key)
+				var actions := ["Zatrzymaj","Uruchom ponownie","Zmień typ"] if cfg[key] else ["Uruchom","Zmień typ"]
+				add_row(key,spec[0],"Uruchomiona" if cfg[key] else "Zatrzymana",Tools.START[mode],spec[1]+"   •   "+spec[2],actions)
+		"devmgmt.msc": _devices()
+		"diskmgmt.msc": _disks()
+		"lusrmgr.msc": _accounts()
+		"fsmgmt.msc": _shares()
+		"eventvwr.msc": _events()
+		"wf.msc":
+			headers = ["Zapora i reguły przychodzące","Stan","Zakres"]
+			add_row("firewall","Zapora systemu Fenora",_on(cfg.firewall),"Komputer","Wyłączenie zapory znosi filtrowanie ruchu przychodzącego.",[_switch_label(cfg.firewall)])
+			add_row("smb_rule","Udostępnianie plików","Zezwalaj" if cfg.smb_rule else "Blokuj","TCP 445","SMB   •   Sieć lokalna   •   "+("Reguła aktywna" if cfg.firewall else "Zapora jest wyłączona"),["Blokuj" if cfg.smb_rule else "Zezwalaj","Otwórz usługi"])
+		"secpol.msc":
+			headers = ["Zasady haseł","Ustawienie","Zastosowanie"]
+			add_row("password_min","Minimalna długość hasła","%d znaków" % cfg.get("password_min",4),"Nowe hasła","Zmiana dotyczy nowych kont i zmiany haseł lokalnych.",["Zwiększ","Zmniejsz"])
+			add_row("complex","Wymagaj złożoności hasła",_on(cfg.get("complex",false)),"Nowe hasła","Bez loginu. Trzy z czterech grup znaków: a–z, A–Z, cyfry i symbole.",[_switch_label(cfg.get("complex",false))])
+		"gpedit.msc":
+			headers = ["Konfiguracja komputera","Stan zasady","Kategoria"]
+			add_row("no_cmd","Zablokuj wiersz poleceń",_on(cfg.get("no_cmd",false)),"System","Blokuje polecenia z Konsoli. Narzędzia MMC pozostają dostępne z menu Start.",[_switch_label(cfg.get("no_cmd",false))])
+			add_row("no_usb_write","Odmów zapisu na USB",_on(cfg.get("no_usb_write",false)),"Nośniki wymienne","Blokuje zapis plików i tworzenie nośników rozruchowych. Odczyt pozostaje dostępny.",[_switch_label(cfg.get("no_usb_write",false))])
+		"taskschd.msc":
+			headers = ["Biblioteka zadań","Wyzwalacz","Ostatni wynik"]
+			for key in Tools.JOBS:
+				var job := Tools.schedule(disk,key)
+				add_row(key,Tools.JOBS[key],Tools.TRIGGERS[job.mode],"Sukces" if job.has("ran") else "Brak",job.last,["Uruchom teraz","Zmień wyzwalacz","Dziennik"])
+	var idx := entries.find_custom(func(row): return row.key==selected_id)
+	_select(idx if idx>=0 else choice)
+	queue_redraw()
+
+func _on(value: bool) -> String:
+	return "Włączona" if value else "Wyłączona"
+
+func _switch_label(value: bool) -> String:
+	return "Wyłącz" if value else "Włącz"
+
+func _devices() -> void:
+	headers = ["Urządzenie","Stan","Lokalizacja"]
+	var host: Node = ui.host
+	var lan: bool = host.bios_settings.get("lan",true)
+	var active := not cfg.get("lan_disabled",false)
+	add_row("lan_disabled","Kontroler Ethernet",("Aktywny" if active else "Wyłączony") if lan else "Blokada BIOS","Sieć LAN","Łącze LAN   •   "+("Połączono" if Media.lan_up(host) else "Brak łącza"),[_switch_label(active),"Ustawienia sieci"] if lan else [])
+	for slot in host._slots:
+		var part: Dictionary = host._slots[slot]
+		var comp: String = part.comp
+		if comp=="":
+			continue
+		var actions := []
+		var state := "Sprawne"
+		var desc: String = host.target_label(slot)+"   •   "+Session.Hardware.label_of(comp)
+		if part.get("faulty",false):
+			state = "Błąd sprzętu"
+		elif not host.bios_settings.get(slot,true):
+			state = "Blokada BIOS"
+		elif comp in ["wifi_pcie","wifi_usb"]:
+			if not host.bios_settings.get("radio",true):
+				state = "Blokada BIOS"
+			else:
+				var enabled := not cfg.get("radio_disabled",false)
+				state = "Aktywne" if enabled else "Wyłączone"
+				actions = [_switch_label(enabled),"Ustawienia sieci"]
+				desc += "   •   Ustawienie dotyczy wszystkich kart Wi-Fi."
+		elif slot in Media.disks(host) or slot in Media.sticks(host):
+			actions = ["Zarządzaj dyskami"]
+		add_row(slot,Session.Hardware.label_of(comp),state,host.target_label(slot),desc,actions)
+
+func _disks() -> void:
+	headers = ["Dysk / partycja","System plików","Pojemność"]
+	for slot in Media.disks(ui.host)+Media.sticks(ui.host):
+		var medium: Dictionary = ui.host.medium(slot)
+		var base: String = ui.host.target_label(slot)
+		var model: String = Session.Hardware.label_of(ui.host._slots[slot].comp)
+		for volume in [medium]+medium.get("volumes",[]):
+			var part := "   /   P%d" % volume.partition if volume.has("partition") else ""
+			var system := is_same(volume,disk)
+			var capacity := "%d GB" % volume.gb if volume.has("gb") else "—"
+			var detail: String = model
+			if volume.has("gb"):
+				detail += "   •   %.2f GB wolnego" % (Files.available_bytes(volume)/1e9)
+			var allowed: bool = slot in Files.slots(ui.host)
+			if not allowed:
+				detail += "   •   Inna instalacja systemu"
+			var fs: String = volume.get("fs","System" if volume.has("edition") else ("USB" if slot in Media.sticks(ui.host) else "Dane"))
+			add_row(slot+part,base+part+("   (C:)" if system else ""),fs,capacity,detail,["Otwórz"] if allowed else [],volume)
+
+func _accounts() -> void:
+	if filter_index==0:
+		headers = ["Nazwa użytkownika","Typ konta","Sesja"]
+		for user in disk.users.values():
+			var groups := Accounts.Groups.memberships(disk,user)
+			add_row(user.login,user.login,Accounts.role(disk,user),"Bieżąca" if user.login==cfg.admin else "—",", ".join(groups),["Właściwości","Członkostwo","Nowe konto"])
+	else:
+		headers = ["Grupa lokalna","Członkowie","Typ"]
+		for group in Accounts.Groups.names(disk):
+			var members := []
+			for user in disk.users.values():
+				if group in Accounts.Groups.memberships(disk,user):
+					members.append(user.login)
+			add_row(group,group,str(members.size()),"Automatyczna" if group in Accounts.Groups.AUTO else "Lokalna",", ".join(members) if members else "Brak członków.",["Członkostwo"])
+
+func _shares() -> void:
+	if filter_index==0:
+		headers = ["Udział","Protokół","Reguły dostępu"]
+		for share in disk.shares:
+			var info := Shares.origin(ui.host,share.folder)
+			if not info:
+				continue
+			var own := Files.local_info(ui.host,share.folder)
+			add_row(share.name,share.name,"SMB" if cfg.files else "Usługa wył.",str(share.grants.size()),Files.path(ui.host,share.folder) if own else "Folder innego profilu",["Uprawnienia","Otwórz","Zatrzymaj udział"] if own else ["Zatrzymaj udział"],share)
+	else:
+		headers = ["Komputer","Użytkownik","Protokół"]
+		for entry in Tools.incoming(ui.host):
+			var link = entry.link
+			var active: String = link.active.get("name","Brak otwartego udziału")
+			add_row(str(link.get_instance_id()),entry.host,link.login,"SMB",active,["Zakończ sesję"],entry)
+
+func _events() -> void:
+	headers = ["Zdarzenie","Dziennik","Data i godzina"]
+	for event in disk.get("events",[]):
+		var message: String = event.message
+		var group := "System"
+		if message.begins_with("Zadanie"):
+			group = "Zadania"
+		elif message.get_slice(" • ",0) in ["SMB","Uprawnienia","Ochrona"] or message.to_lower().contains("logowanie"):
+			group = "Ochrona"
+		if filter_index and group!=tabs()[filter_index]:
+			continue
+		add_row(event.time+message,message,group,event.time,message)
+
+func _select(index: int) -> void:
+	choice = clampi(index,0,maxi(0,entries.size()-1))
+	selected_id = entries[choice].key if entries else ""
+	offset = clampi(offset,maxi(0,choice-capacity()+1),mini(choice,maxi(0,entries.size()-capacity())))
+
+func capacity() -> int:
+	return maxi(1,int((size.y-344)/35))
+
+func nav_rect(i: int) -> Rect2:
+	var h := minf(38,(size.y-179)/Tools.Snap.size())
+	return Rect2(11,127+i*h,LEFT-21,h-2)
+
+func tab_rect(i: int) -> Rect2:
+	return Rect2(size.x-18-(tabs().size()-i)*101,103,96,32)
+
+func item_rect(i: int) -> Rect2:
+	return Rect2(LEFT+14,179+i*35,size.x-LEFT-32,34)
+
+func action_rect(i: int) -> Rect2:
+	return Rect2(LEFT+28+i*184,size.y-99,176,39)
+
+func refresh_rect() -> Rect2:
+	return Rect2(size.x-137,55,118,32)
+
+func share_rect() -> Rect2:
+	return Rect2(LEFT+241,103,153,32)
+
+func _draw() -> void:
+	_chrome()
+	box(Rect2(1,48,size.x-2,46),panel)
+	box(Rect2(1,94,LEFT-1,size.y-137),panel)
+	line(Vector2(LEFT,94),Vector2(LEFT,size.y-42),rule,1)
+	icon("Sprzęt",Vector2(28,71),24)
+	label(49,77,cfg.host,17,ink,LEFT-60,true)
+	label(LEFT+18,77,"Konsola   /   "+section,16,muted,size.x-LEFT-170)
+	chip(refresh_rect(),"Odśwież   F5")
+	label(21,116,"DRZEWO KONSOLI",14,muted,240,true)
+	for i in Tools.Snap.size():
+		var file: String = Tools.Snap.keys()[i]
+		var nav := nav_rect(i)
+		var active := file==section
+		if active or nav.has_point(ui.pointer.position-position):
+			box(nav,accent if active else rule,5)
+		icon(Tools.Snap[file][2],Vector2(nav.position.x+20,nav.get_center().y),22)
+		label(nav.position.x+39,nav.get_center().y+6,Tools.Snap[file][1],16,Color.WHITE if active else ink,nav.size.x-44,active)
+	var available := size.x-LEFT-40-tabs().size()*101
+	label(LEFT+18,127,Tools.Snap[section][0],21,ink,210 if section=="fsmgmt.msc" else available,true)
+	for i in tabs().size():
+		chip(tab_rect(i),tabs()[i],filter_index==i)
+	if section=="fsmgmt.msc" and filter_index==0:
+		chip(share_rect(),"Nowy udział…")
+	var w := size.x-LEFT-32
+	var cols := [LEFT+25,LEFT+20+w*0.49,LEFT+20+w*0.72]
+	var widths := [w*0.49-15,w*0.23-10,w*0.28-12]
+	box(Rect2(LEFT+14,143,w,34),panel,4)
+	for j in 3:
+		label(cols[j],166,headers[j],15,muted,widths[j],true)
+	offset = mini(offset,maxi(0,entries.size()-capacity()))
+	for i in mini(entries.size()-offset,capacity()):
+		var entry: Dictionary = entries[offset+i]
+		var r := item_rect(i)
+		var active := offset+i==choice
+		if active or r.has_point(ui.pointer.position-position):
+			box(r,panel,4,tint if active else rule)
+		for j in 3:
+			var value: String = [entry.title,entry.state,entry.extra][j]
+			label(cols[j],r.position.y+23,value,16,tint if active and j==0 else ink,widths[j],active and j==0)
+	if entries.size()>capacity():
+		var height := capacity()*35.0
+		box(Rect2(size.x-12,179,5,height),panel,2)
+		box(Rect2(size.x-12,179+height*offset/entries.size(),5,height*capacity()/entries.size()),muted,2)
+	if entries:
+		var entry: Dictionary = entries[choice]
+		box(Rect2(LEFT+13,size.y-164,w,117),panel,8,rule)
+		var detail: String = entry.detail
+		var split := maxi(48,int((w-32)/9.3))
+		if detail.length()>split:
+			var at := detail.rfind(" ",split)
+			if at>split/2:
+				split = at
+		label(LEFT+28,size.y-137,detail.left(split),16,ink,w-30)
+		label(LEFT+28,size.y-116,detail.substr(split).strip_edges(),16,ink,w-30)
+		for i in entry.actions.size():
+			chip(action_rect(i),entry.actions[i],i==0)
+	else:
+		label(LEFT+26,222,"Brak pozycji w tym widoku.",18,muted,w-40)
+	var hint := "↑ ↓   Wybierz     •     Enter   Pierwsza akcja     •     ← →   Zmień narzędzie"
+	_footer(notice if notice else "%d / %d     •     %s" % [choice+1 if entries else 0,entries.size(),hint])
+
+func scroll(amount: int) -> void:
+	_select(choice+amount)
+	queue_redraw()
+
+func select_tab(index: int) -> void:
+	filter_index = index
+	selected_id = ""
+	choice = 0
+	offset = 0
+	notice = ""
+	last_click = 0
+	refresh_list()
+
+func activate(p: Vector2) -> void:
+	for i in Tools.Snap.size():
+		if nav_rect(i).has_point(p):
+			open_page(Tools.Snap.keys()[i])
+			return
+	for i in tabs().size():
+		if tab_rect(i).has_point(p):
+			select_tab(i)
+			return
+	if refresh_rect().has_point(p):
+		notice = "Odświeżono widok."
+		refresh_list()
+		return
+	if section=="fsmgmt.msc" and filter_index==0 and share_rect().has_point(p):
+		shell.browse_folder(disk.root)
+		shell.windows[shell.current].notice = "Zaznacz lokalny folder i kliknij Udostępnij."
+		return
+	if not entries:
+		return
+	for i in mini(capacity(),entries.size()-offset):
+		if item_rect(i).has_point(p):
+			var now := Time.get_ticks_msec()
+			var double: bool = last_click>0 and now-last_click<cfg.double_ms and choice==offset+i
+			last_click = now
+			notice = ""
+			_select(offset+i)
+			if double:
+				perform(0)
+			queue_redraw()
+			return
+	for i in entries[choice].actions.size():
+		if action_rect(i).has_point(p):
+			perform(i)
+			return
+
+func key(event: InputEventKey) -> void:
+	var code := event.keycode
+	notice = ""
+	if code in [KEY_LEFT,KEY_RIGHT]:
+		var keys := Tools.Snap.keys()
+		open_page(keys[posmod(keys.find(section)+(1 if code==KEY_RIGHT else -1),keys.size())])
+	elif code in [KEY_UP,KEY_DOWN]:
+		scroll(1 if code==KEY_DOWN else -1)
+	elif code in [KEY_PAGEUP,KEY_PAGEDOWN]:
+		scroll(capacity() if code==KEY_PAGEDOWN else -capacity())
+	elif code==KEY_F5:
+		refresh_list()
+	elif code in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
+		perform(0)
+	queue_redraw()
+
+func perform(index: int) -> void:
+	if not entries or index>=entries[choice].actions.size():
+		return
+	var entry: Dictionary = entries[choice]
+	var action: String = entry.actions[index]
+	notice = ""
+	last_click = 0
+	match section:
+		"compmgmt.msc":
+			open_page(entry.key)
+			return
+		"lusrmgr.msc":
+			shell.launch(4)
+			var settings: Control = shell.windows[4]
+			settings.select_tab(6)
+			var panel_view = settings.accounts
+			if filter_index==0 and disk.users.has(entry.key):
+				panel_view.login = entry.key
+			if action=="Członkostwo":
+				panel_view.pick(8)
+				if filter_index==1:
+					panel_view.choice = maxi(0,Accounts.Groups.names(disk).find(entry.key))
+			elif action=="Nowe konto":
+				panel_view.pick(2)
+			panel_view.queue_redraw()
+			return
+		"diskmgmt.msc":
+			var root_folder := Files.root(entry.data)
+			if Files.local_info(ui.host,root_folder):
+				shell.browse_folder(root_folder)
+			else:
+				notice = "Odłączono nośnik."
+				refresh_list()
+			return
+		"fsmgmt.msc":
+			if action=="Uprawnienia":
+				shell.sharing.manage(entry.data.folder)
+				return
+			if action=="Otwórz":
+				shell.browse_folder(entry.data.folder)
+				return
+		"devmgmt.msc":
+			if action=="Ustawienia sieci":
+				shell.launch(3)
+				return
+			if action=="Zarządzaj dyskami":
+				open_page("diskmgmt.msc")
+				return
+		"taskschd.msc":
+			if action=="Dziennik":
+				open_page("eventvwr.msc")
+				select_tab(3)
+				return
+		"wf.msc":
+			if action=="Otwórz usługi":
+				open_page("services.msc")
+				return
+	ui.authorize(action+"   /   "+entry.title,_apply.bind(entry,action))
+
+func _apply(entry: Dictionary,action: String) -> void:
+	var key: String = entry.key
+	var value := ""
+	match section:
+		"services.msc":
+			var op: String = {"Uruchom":"start","Zatrzymaj":"stop","Uruchom ponownie":"restart","Zmień typ":"mode"}[action]
+			notice = Tools.change_service(ui.host,key,op)
+			value = Tools.START[Tools.service_mode(cfg,key)] if op=="mode" else ("Uruchomiona" if cfg[key] else "Zatrzymana")
+		"devmgmt.msc":
+			var device := "lan_disabled" if key=="lan_disabled" else "radio_disabled"
+			cfg[device] = action=="Wyłącz"
+		"secpol.msc":
+			if key=="password_min":
+				cfg[key] = clampi(cfg.get(key,4)+(1 if action=="Zwiększ" else -1),4,32)
+				value = "%d znaków" % cfg[key]
+			else:
+				cfg[key] = not cfg.get(key,false)
+		"wf.msc","gpedit.msc":
+			cfg[key] = not cfg.get(key,false)
+		"fsmgmt.msc":
+			if action=="Zakończ sesję":
+				Tools.disconnect(ui.host,entry.data)
+			else:
+				Shares.unpublish(disk,entry.data.folder)
+		"taskschd.msc":
+			var task := Tools.schedule(disk,key)
+			if action=="Uruchom teraz":
+				Tools.execute_task(ui.host,key)
+				value = task.last
+			else:
+				task.mode = (task.mode+1)%Tools.TRIGGERS.size()
+				task.elapsed = 0.0
+				value = Tools.TRIGGERS[task.mode]
+	if notice=="":
+		notice = entry.title+"   •   "+(value if value else action)
+		if action!="Uruchom teraz":
+			var source := "Ochrona" if section in ["secpol.msc","gpedit.msc","wf.msc"] else section
+			Media.log_event(disk,source+" • "+cfg.admin+" • "+notice)
+	shell.files_changed()
+	refresh_list()

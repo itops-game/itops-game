@@ -70,6 +70,8 @@ static func account(info: Dictionary) -> Dictionary:
 static func permits(info: Dictionary,bits: int) -> bool:
 	if not info or not info.get("disk",{}).has("users"):
 		return false
+	if (bits & (WRITE|DELETE)) and str(info.get("slot","")).begins_with("usb") and info.disk.get("config",{}).get("no_usb_write",false):
+		return false
 	var user := account(info)
 	if info.has("account") and in_share(info):
 		if info.disk.edition.begins_with("luna"):

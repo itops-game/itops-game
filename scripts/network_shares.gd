@@ -43,6 +43,8 @@ static func publish(machine: Node,folder: Dictionary,label: String,grants: Dicti
 	if not Files.valid_name(label) or label.ends_with("$"):
 		return "Podaj poprawną nazwę udziału (1–64 znaki)."
 	var disk: Dictionary = info.disk
+	if enable and disk.config.get("service_modes",{}).get("files",-1)==2:
+		return "Usługa Serwer jest wyłączona. Zmień typ w services.msc."
 	var share := published(disk,folder)
 	for other in disk.shares:
 		if not is_same(share,other) and other.name.to_lower()==label.to_lower() and origin(machine,other.folder):

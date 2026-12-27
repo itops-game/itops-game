@@ -43,7 +43,7 @@ jobs:
               grep -E 'ERROR| at: |FAIL' "$log" | head -60 || true
             fi
           }
-          for script in tests/*_test.gd; do
+          for script in tests/{os,accounts,os_controls,desktop,connections}_test.gd; do
             check "$(basename "$script")" --quit-after 8000 --script "res://$script"
           done
           exit "$failed"
@@ -51,8 +51,8 @@ jobs:
         if: always()
         run: |
           rc=0
-          timeout 110 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --quit-after 1500 --script res://tests/render_check.gd > "$RUNNER_TEMP/render.log" 2>&1 || rc=$?
-          grep '^RENDER_drives ' "$RUNNER_TEMP/render.log" || true
+          timeout 110 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --quit-after 1500 --script res://tests/msc_render.gd > "$RUNNER_TEMP/render.log" 2>&1 || rc=$?
+          grep '^RENDER_' "$RUNNER_TEMP/render.log" || true
           grep -v '^RENDER_' "$RUNNER_TEMP/render.log" | tail -65
-          if grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/render.log"; then exit 1; fi
+          if ! grep -q 'MSC previews failures = 0' "$RUNNER_TEMP/render.log" || grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/render.log"; then exit 1; fi
           exit "$rc"

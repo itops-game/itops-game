@@ -138,8 +138,9 @@ func _preference(i: int) -> void:
 	changed()
 
 func app_rect(i: int) -> Rect2:
-	var span := (size.x-48)/5
-	return Rect2(24+i%5*span,154+floori(i/5.0)*94,span-7,86)
+	var cols := 6 if shell.app_count()>10 else 5
+	var span := (size.x-48)/cols
+	return Rect2(24+i%cols*span,154+floori(float(i)/cols)*94,span-7,86)
 
 func package_rect() -> Rect2:
 	return Rect2(size.x-218,size.y-131,175,44)
