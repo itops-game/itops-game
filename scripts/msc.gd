@@ -153,7 +153,7 @@ static func change_service(host: Node,key: String,action: String) -> String:
 	if key=="files" and action in ["restart","stop"]:
 		for entry in incoming(host):
 			disconnect_session(host,entry)
-			if action=="restart":
-				entry.manager.paused.erase(host.startup.disk.realm)
+			# Keep saved drives eligible for reconnection when the service returns.
+			entry.manager.paused.erase(host.startup.disk.realm)
 	config[key] = action!="stop"
 	return ""

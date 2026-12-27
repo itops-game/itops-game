@@ -49,10 +49,6 @@ func _init(machine: Node, view := -1) -> void:
 			config.shortcuts = [1,navigation().find("Pliki"),2,0,5 if image.server else 4]
 		page = maxi(view,0)
 		if view<0:
-			if not image.unix and not boot.get("services_started",false):
-				boot.services_started = true
-				for key in config.get("service_modes",{}):
-					config[key] = config.service_modes[key]==0 and (key!="dhcp_service" or not config.dhcp)
 			Media.log_event(disk,"Rozruch • "+config.host)
 		draft = config.duplicate()
 		history.append(image.name+"    /    "+config.host)

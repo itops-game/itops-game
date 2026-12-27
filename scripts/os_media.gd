@@ -62,7 +62,12 @@ static func boot(unit: Node) -> Dictionary:
 	if slot=="" or slot not in ids:
 		slot = auto_disk(unit)
 	if slot in ids and unit.medium(slot).get("edition","") in IMAGES:
-		return {"mode":"system","slot":slot,"disk":unit.medium(slot)}
+		# Servers may start without a monitor or an active desktop.
+		var disk: Dictionary = unit.medium(slot)
+		var config: Dictionary = disk.config
+		for key in config.get("service_modes",{}):
+			config[key] = config.service_modes[key]==0 and (key!="dhcp_service" or not config.dhcp)
+		return {"mode":"system","slot":slot,"disk":disk}
 	return {"mode":"error","message":"Nie znaleziono systemu operacyjnego"}
 
 static func valid_name(value: String) -> bool:

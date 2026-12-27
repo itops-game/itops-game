@@ -432,7 +432,8 @@ func tick(delta: float) -> void:
 		var id := apps.size()-1
 		var active := current==id
 		home.config.pins.append(id)
-		hide_app(id,true)
+		if windows.has(id):
+			hide_app(id,true)
 		apps = home.navigation()
 		if active:
 			launch(id)
