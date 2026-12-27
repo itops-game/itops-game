@@ -69,15 +69,48 @@ static func free_space(host: Node,slot: String,volume: Dictionary) -> float:
 	var info := volume.merged({"gb":size})
 	return maxf(0.0,Media.Files.available_bytes(info)/1e9)
 
-static func allocate(disk: Dictionary) -> String:
-	var space: int = disk.get("free_gb",0)
-	if space<=0 or not disk.has("volumes") or disk.volumes.size()+1>=Plan.MAX_PARTS:
-		return "Brak wolnego miejsca lub osiągnięto limit partycji."
-	var number: int = disk.volumes.size()+2
-	var folder := Media.Files.folder("Dane P%d" % number)
+static func max_volume(host: Node,source: Dictionary) -> int:
+	var slot: String = source.slot
+	if slot not in Media.disks(host) or slot not in Media.Files.slots(host):
+		return 0
+	var medium: Dictionary = host.medium(slot)
+	if not is_same(medium,source.medium) or medium.get("volumes",[]).size()+1>=Plan.MAX_PARTS:
+		return 0
+	if not source.volume:
+		return medium.get("free_gb",0)
+	var volume: Dictionary = source.volume
+	if not is_same(volume,medium) and not medium.get("volumes",[]).any(func(v): return is_same(v,volume)):
+		return 0
+	var size := volume_size(host,slot,volume)
+	var minimum := Plan.MIN_SYSTEM if volume.has("edition") else 1
+	var free := floori(free_space(host,slot,volume))
+	return maxi(0,mini(size-minimum,free))
+
+static func split_volume(host: Node,source: Dictionary,gb: int,volume_name: String,fs: String) -> String:
+	# Validate again after UAC, including a possible drive swap or file write.
+	var limit := max_volume(host,source)
+	var disk: Dictionary = host.startup.disk
+	var native := "ext4" if Media.Accounts.is_unix(disk) else "NTFS"
+	if gb<=0 or gb>limit:
+		return "Zmieniono nośnik lub brakuje miejsca. Sprawdź dostępny rozmiar."
+	if fs not in [native,"exFAT"] or not Media.Files.valid_name(volume_name) or volume_name.length()>24:
+		return "Sprawdź etykietę i system plików."
+	var medium: Dictionary = source.medium
+	var number: int = medium.get("volumes",[]).size()+2
+	var folder := Media.Files.folder(volume_name)
 	Media.Files.Rights.owner(folder,Media.Accounts.current(disk))
-	disk.volumes.append({"partition":number,"gb":space,"fs":"NTFS","root":folder})
-	disk.free_gb = 0
+	if source.volume:
+		var parent: Dictionary = source.volume
+		parent.gb = volume_size(host,source.slot,parent)-gb
+		parent.partition = parent.get("partition",1)
+		parent.fs = parent.get("fs",native)
+		Media.Files.root(parent)
+	else:
+		medium.free_gb -= gb
+	if not medium.has("volumes"):
+		medium.volumes = []
+	medium.volumes.append({"partition":number,"label":volume_name,"gb":gb,"fs":fs,"root":folder})
+	Media.log_event(disk,"Dyski • "+volume_name+" • %d GB • " % gb+fs)
 	return ""
 
 static func execute_task(host: Node,key: String) -> void:

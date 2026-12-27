@@ -287,6 +287,8 @@ func _browser() -> void:
 			description = "Pendrive" if symbol=="Puls USB" else "Dysk"
 			if mount.media.has("partition"):
 				text = ui.host.target_label(slot)+"   /   P%d" % mount.media.partition
+				if mount.media.has("label"):
+					text = mount.media.label+"   •   "+text
 				description = ("System" if mount.media.has("edition") else "Dane")+"   •   "+mount.media.fs
 				length = "%d GB" % mount.media.gb
 		elif kind=="folder" and not mounted and Shares.published(session.disk,item):

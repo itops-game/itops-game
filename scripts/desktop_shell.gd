@@ -903,6 +903,8 @@ func key(event: InputEventKey) -> void:
 		redraw()
 	elif event.ctrl_pressed and code==KEY_D:
 		show_desktop()
+	elif code==KEY_TAB and current>=0 and windows[current].get("wizard") and windows[current].wizard.visible:
+		windows[current].key(event)
 	elif code==KEY_TAB and current==4 and windows[4].tab==6 and windows[4].accounts.form!="":
 		windows[4].key(event)
 	elif code==KEY_TAB and current>=0 and (windows[current].get("prompt") or windows[current].get("editing_path")):

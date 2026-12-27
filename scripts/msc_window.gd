@@ -16,6 +16,10 @@ var last_click := 0
 var selected_id := ""
 var disk: Dictionary
 var cfg: Dictionary
+var wizard := preload("res://scripts/volume_dialog.gd").new()
+
+func pages() -> Array:
+	return ["devmgmt.msc","diskmgmt.msc"] if unix else Tools.Snap.keys()
 
 func setup(manager: Control,index: int,client: Session) -> void:
 	super.setup(manager,index,client)
@@ -24,11 +28,14 @@ func setup(manager: Control,index: int,client: Session) -> void:
 	minimum = Vector2(940,556)
 	size = Vector2(1088,616)
 	position = (shell.work.get_center()-size/2).round()
-	open_page(section)
+	add_child(wizard)
+	wizard.setup(ui)
+	open_page("devmgmt.msc" if unix else section)
 
 func open_page(file: String) -> void:
-	if file not in Tools.Snap:
+	if file not in pages():
 		return
+	wizard.hide()
 	section = file
 	filter_index = 0
 	choice = 0
@@ -100,6 +107,10 @@ func _switch_label(value: bool) -> String:
 
 func _devices() -> void:
 	headers = ["Urządzenie","Stan","Lokalizacja"]
+	var printers := preload("res://scripts/printers.gd")
+	for printer in printers.installed(disk):
+		var online: bool = printers.reachable(ui.host,printer.ip)
+		add_row("printer_"+printer.ip,printer.name,"Gotowa" if online else "Offline",printer.ip,"Drukarka sieciowa   •   IPP   •   Kolejka: %d" % printer.queue.size(),["Drukarki"])
 	var host: Node = ui.host
 	var lan: bool = host.bios_settings.get("lan",true)
 	var active: bool = not cfg.get("lan_disabled",false)
@@ -147,12 +158,22 @@ func _disks() -> void:
 			var allowed: bool = slot in Files.slots(ui.host)
 			if not allowed:
 				detail += "   •   Inna instalacja systemu"
-			var fs: String = volume.get("fs","NTFS" if system else ("USB" if slot in Media.sticks(ui.host) else "Dane"))
-			add_row(slot+part,base+part+("   (C:)" if system else ""),fs,capacity,detail,["Otwórz"] if allowed else [],volume if allowed else {})
-		if is_same(medium,disk) and disk.get("free_gb",0)>0:
-			var possible: bool = disk.volumes.size()+1<Tools.Plan.MAX_PARTS
-			var help := "Utwórz wolumin NTFS z całego nieprzydzielonego miejsca." if possible else "Osiągnięto limit partycji."
-			add_row("unallocated",base+"   /   Nieprzydzielone","—","%d GB" % disk.free_gb,help,["Nowy wolumin"] if possible else [])
+			var fs: String = volume.get("fs",("ext4" if unix else "NTFS") if system else ("USB" if slot in Media.sticks(ui.host) else "Dane"))
+			var source := {"slot":slot,"medium":medium,"volume":volume}
+			var actions := ["Otwórz"] if allowed else []
+			if allowed and Tools.max_volume(ui.host,source)>0:
+				actions.append("Nowa partycja")
+			var name_text: String = volume.get("label",base+part)
+			if system:
+				name_text += "   (/)" if unix else "   (C:)"
+			elif volume.has("label"):
+				name_text += "   •   "+base+part
+			add_row(slot+part,name_text,fs,capacity,detail,actions,source)
+		if slot in Files.slots(ui.host) and medium.get("free_gb",0)>0:
+			var source := {"slot":slot,"medium":medium,"volume":{}}
+			var possible := Tools.max_volume(ui.host,source)>0
+			var help := "Wybierz rozmiar, etykietę i system plików." if possible else "Osiągnięto limit partycji."
+			add_row("unallocated" if is_same(medium,disk) else slot+"_free",base+"   /   Nieprzydzielone","—","%d GB" % medium.free_gb,help,["Nowa partycja"] if possible else [],source)
 
 func _accounts() -> void:
 	if filter_index==0:
@@ -207,7 +228,7 @@ func capacity() -> int:
 	return maxi(1,int((size.y-344)/35))
 
 func nav_rect(i: int) -> Rect2:
-	var h := minf(38,(size.y-179)/Tools.Snap.size())
+	var h := minf(38,(size.y-179)/pages().size())
 	return Rect2(11,127+i*h,LEFT-21,h-2)
 
 func tab_rect(i: int) -> Rect2:
@@ -233,11 +254,11 @@ func _draw() -> void:
 	line(Vector2(LEFT,94),Vector2(LEFT,size.y-42),rule,1)
 	icon("Sprzęt",Vector2(28,71),24)
 	label(49,77,cfg.host,17,ink,LEFT-60,true)
-	label(LEFT+18,77,"Konsola   /   "+section,16,muted,size.x-LEFT-170)
+	label(LEFT+18,77,"System   /   Sprzęt" if unix else "Konsola   /   "+section,16,muted,size.x-LEFT-170)
 	chip(refresh_rect(),"Odśwież   F5")
-	label(21,116,"DRZEWO KONSOLI",14,muted,240,true)
-	for i in Tools.Snap.size():
-		var file: String = Tools.Snap.keys()[i]
+	label(21,116,"URZĄDZENIA" if unix else "DRZEWO KONSOLI",14,muted,240,true)
+	for i in pages().size():
+		var file: String = pages()[i]
 		var nav := nav_rect(i)
 		var active := file==section
 		if active or nav.has_point(ui.pointer.position-position):
@@ -289,6 +310,8 @@ func _draw() -> void:
 	_footer(notice if notice else "%d / %d     •     %s" % [choice+1 if entries else 0,entries.size(),hint])
 
 func scroll(amount: int) -> void:
+	if wizard.visible:
+		return
 	_select(choice+amount)
 	queue_redraw()
 
@@ -302,9 +325,12 @@ func select_tab(index: int) -> void:
 	refresh_list()
 
 func activate(p: Vector2) -> void:
-	for i in Tools.Snap.size():
+	if wizard.visible:
+		wizard.press(p)
+		return
+	for i in pages().size():
 		if nav_rect(i).has_point(p):
-			open_page(Tools.Snap.keys()[i])
+			open_page(pages()[i])
 			return
 	for i in tabs().size():
 		if tab_rect(i).has_point(p):
@@ -337,10 +363,13 @@ func activate(p: Vector2) -> void:
 			return
 
 func key(event: InputEventKey) -> void:
+	if wizard.visible:
+		wizard.key(event)
+		return
 	var code := event.keycode
 	notice = ""
 	if code in [KEY_LEFT,KEY_RIGHT]:
-		var keys := Tools.Snap.keys()
+		var keys := pages()
 		open_page(keys[posmod(keys.find(section)+(1 if code==KEY_RIGHT else -1),keys.size())])
 	elif code in [KEY_UP,KEY_DOWN]:
 		scroll(1 if code==KEY_DOWN else -1)
@@ -379,10 +408,10 @@ func perform(index: int) -> void:
 			panel_view.queue_redraw()
 			return
 		"diskmgmt.msc":
-			if entry.key=="unallocated":
-				ui.authorize("Nowy wolumin NTFS   /   %d GB" % disk.free_gb,_apply.bind(entry,action))
+			if action=="Nowa partycja":
+				wizard.open(entry.data)
 				return
-			var root_folder := Files.root(entry.data)
+			var root_folder := Files.root(entry.data.volume)
 			if Files.local_info(ui.host,root_folder):
 				shell.browse_folder(root_folder)
 			else:
@@ -397,6 +426,12 @@ func perform(index: int) -> void:
 				shell.browse_folder(entry.data.folder)
 				return
 		"devmgmt.msc":
+			if action=="Drukarki":
+				shell.launch(4)
+				var settings: Control = shell.windows[4]
+				settings.open_printers()
+				settings.printers.select(entry.key.trim_prefix("printer_"))
+				return
 			if action=="Ustawienia sieci":
 				shell.launch(3)
 				return
@@ -418,11 +453,6 @@ func _apply(entry: Dictionary,action: String) -> void:
 	var key: String = entry.key
 	var value := ""
 	match section:
-		"diskmgmt.msc":
-			notice = Tools.allocate(disk)
-			if not notice:
-				value = "Utworzono wolumin NTFS"
-				choice = disk.volumes.size()
 		"services.msc":
 			var op: String = {"Uruchom":"start","Zatrzymaj":"stop","Uruchom ponownie":"restart","Zmień typ":"mode"}[action]
 			notice = Tools.change_service(ui.host,key,op)

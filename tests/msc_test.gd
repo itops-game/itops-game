@@ -82,9 +82,14 @@ func run():
 	disk.free_gb = 32
 	disk.efi_gb = 1
 	w.refresh_list()
-	change(d,w,"unallocated",0)
+	set_row(w,"unallocated")
+	var source = w.entries[w.choice].data
+	button(d,w,w.action_rect(0))
+	check(w.wizard.visible and w.wizard.amount=="32","Wizard defaults to remaining space")
+	button(d,w,w.wizard.action(true))
+	approve(d)
 	check(disk.free_gb==0 and disk.volumes.size()==1 and disk.volumes[0].gb==32 and disk.volumes[0].fs=="NTFS","Use leftover space without replacing existing partitions")
-	check(Tools.allocate(disk)!="" and is_same(Files.named(disk.root,"Dokumenty"),docs),"Prevent duplicate partition allocation")
+	check(Tools.split_volume(server,source,32,"Dane","NTFS")!="" and is_same(Files.named(disk.root,"Dokumenty"),docs),"Prevent duplicate partition allocation")
 	w._select(0)
 	button(d,w,w.action_rect(0))
 	check(sh.apps[sh.current]=="Pliki" and is_same(sh.windows[sh.current].directory,disk.root),"Open real system volume")

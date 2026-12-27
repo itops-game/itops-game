@@ -82,7 +82,7 @@ static func enqueue(disk: Dictionary,printer: Dictionary,title: String,content: 
 	return ""
 
 static func tick(host: Node,delta: float) -> void:
-	var disk: Dictionary = host.startup.disk
+	var disk: Dictionary = host.startup.get("disk",{})
 	for printer in disk.get("printers",[]):
 		if not printer.queue or printer.paused or not reachable(host,printer.ip):
 			continue
