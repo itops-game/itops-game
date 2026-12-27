@@ -151,4 +151,4 @@ func run():
 	server.press_power()
 	await create_timer(0.55).timeout
 	print("BIOS and GPU failures = ",failures)
-	quit(failures)
+	await game.shutdown(failures)

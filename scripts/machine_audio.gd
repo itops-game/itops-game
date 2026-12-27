@@ -18,6 +18,7 @@ var _idle_level: float
 var running := false
 
 func _ready() -> void:
+	add_to_group("machine_audio")
 	_pc = get_parent().case_id in get_parent().Hardware.PC.CASES
 	# Let a row of machines build up naturally but soften loud group starts.
 	if AudioServer.get_bus_index(BUS)<0:

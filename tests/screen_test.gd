@@ -259,4 +259,4 @@ func run():
 	game.player_pc.press_power()
 	await create_timer(0.5).timeout
 	print("Interactive screens failures = ",failures)
-	quit(failures)
+	await game.shutdown(failures)

@@ -157,7 +157,13 @@ var _clock_second_hand: Node3D
 const DAY_START_HOUR := 6    # 06:00 -> dzien
 const DAY_END_HOUR := 20     # 20:00 -> noc
 
+var _closing := false
+var _auto_quit := true
+
 func _ready() -> void:
+	_auto_quit = get_tree().auto_accept_quit
+	get_tree().auto_accept_quit = false
+	get_window().close_requested.connect(shutdown)
 	add_to_group("game")
 	_load_textures()
 	_setup_environment()
@@ -261,6 +267,23 @@ func _ready() -> void:
 	print("[ITOps] Office + rack room ready")
 	if "--shot" in OS.get_cmdline_user_args():
 		_take_shot()
+
+func _exit_tree() -> void:
+	get_tree().auto_accept_quit = _auto_quit
+
+func shutdown(exit_code := 0) -> void:
+	if _closing:
+		return
+	_closing = true
+	var tree := get_tree()
+	# Stop positional loops while the players and mixer are still alive.
+	tree.call_group("machine_audio","set_running",false)
+	process_mode = Node.PROCESS_MODE_DISABLED
+	# Let the audio thread retire pending playbacks before freeing the scene.
+	var deadline := Time.get_ticks_msec()+50
+	while Time.get_ticks_msec()<deadline:
+		await tree.process_frame
+	tree.quit(exit_code)
 
 func _process(delta: float) -> void:
 	_update_clock(delta)
@@ -404,7 +427,7 @@ func _take_shot() -> void:
 				path = "/home/user/itops_rails.png"
 	img.save_png(path)
 	print("[ITOps] screenshot saved: ", path)
-	get_tree().quit()
+	await shutdown()
 
 # ---------------------------------------------------------------- environment
 func _setup_environment() -> void:

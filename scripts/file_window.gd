@@ -260,7 +260,8 @@ func _browser() -> void:
 		return
 	label(231,167,"Nazwa",16,muted,200,true)
 	label(size.x-305,167,"Typ",16,muted,128,true)
-	label(size.x-124,167,"Rozmiar",16,muted,96,true)
+	var show_state: bool = not directory and not picking and not shell.shares.maps.is_empty()
+	label(size.x-145,167,"Rozmiar / stan" if show_state else "Rozmiar",16,muted,125,true)
 	for i in mini(list.size()-offset,capacity()):
 		var item: Dictionary = list[offset+i]
 		var r := item_rect(i)
@@ -299,8 +300,8 @@ func _browser() -> void:
 			length = "%d B" % item.text.to_utf8_buffer().size()
 		icon(symbol,Vector2(236,y),25)
 		label(260,y+6,text,17,ink,size.x-581,focus)
-		label(size.x-305,y+6,description,16,muted,169)
-		label(size.x-124,y+6,length,16,muted,99)
+		label(size.x-305,y+6,description,16,muted,156)
+		label(size.x-145,y+6,length,16,muted,121)
 	if list.is_empty():
 		label(232,222,"Brak folderów i obrazów ISO" if picking else "Folder jest pusty",18,muted,400)
 	if list.size()>capacity():
