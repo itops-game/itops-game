@@ -68,8 +68,8 @@ func navigation() -> Array:
 		tabs.append("Role serwera")
 	tabs.append("Terminal" if image.unix else "Konsola")
 	tabs.append_array(["Dziennik","Pliki"])
-	if not image.unix:
-		tabs.append("MMC")
+	tabs.append("Urządzenia" if image.unix else "MMC")
+	tabs.append("Zadania")
 	tabs.append("Puls USB" if config.get("puls",false) else "Instalator")
 	return tabs
 
@@ -198,6 +198,11 @@ func _set_mode(item: Dictionary,mode: int) -> void:
 	host.desktop.shell.files_changed()
 
 func _execute(line: String) -> void:
+	if host.desktop and host.desktop.shell and not config.get("no_cmd",false):
+		var verb := line.strip_edges().to_lower()
+		if (not image.unix and verb in ["taskmgr","taskmgr.exe"]) or (image.unix and verb=="gnome-system-monitor"):
+			host.desktop.shell.launch(host.desktop.shell.apps.find("Zadania"))
+			return
 	if not image.unix:
 		if config.get("no_cmd",false):
 			history.append("Wiersz poleceń został wyłączony przez administratora.")

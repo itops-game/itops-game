@@ -20,6 +20,7 @@ var desktop := Backdrop.new()
 var layer := Control.new()
 var last_time := ""
 var hover := ""
+const Printers := preload("res://scripts/printers.gd")
 const Shares := preload("res://scripts/smb_connections.gd")
 var shares: Shares
 var sharing := preload("res://scripts/share_dialog.gd").new()
@@ -189,6 +190,7 @@ func remove_package() -> bool:
 
 func title(id: int) -> String:
 	match apps[id]:
+		"Zadania": return "Monitor systemu" if unix else "Menedżer zadań"
 		"MMC": return "Narzędzia MMC"
 		"Pliki": return "Pliki" if unix else "Eksplorator"
 		"Sprzęt": return "Komputer" if unix else "Ten komputer"
@@ -205,7 +207,8 @@ func task(id: int) -> Rect2:
 	if id>=0 and index<0:
 		return Rect2()
 	if unix:
-		return Rect2(8,56+index*64,56,56)
+		var step := minf(64,656.0/maxi(1,ids.size()))
+		return Rect2(8,56+index*step,56,minf(56,step-2))
 	return Rect2(640-(ids.size()+1)*29+(index+1)*58,665,52,50)
 
 func start_button() -> Rect2:
@@ -214,6 +217,26 @@ func start_button() -> Rect2:
 func tray() -> Rect2:
 	return Rect2(1210,0,62,44) if unix else Rect2(1088,660,50,60)
 
+func open_devices(page: String) -> void:
+	if page in ["devmgmt.msc","diskmgmt.msc"]:
+		launch(apps.find("Urządzenia" if unix else "MMC"))
+		windows[current].open_page(page)
+
+func print_document() -> void:
+	var printer := Printers.preferred(home.disk)
+	var message := ""
+	if not printer:
+		message = "Dodaj drukarkę i ponownie użyj Ctrl+P w Notatniku."
+	elif ui.editor.text.is_empty():
+		message = "Dokument jest pusty."
+	else:
+		message = Printers.enqueue(home.disk,printer,ui.note.get("name","Bez tytułu"),ui.editor.text)
+		if message=="":
+			message = "Wysłano dokument do kolejki   •   "+printer.name
+	launch(4)
+	windows[4].open_printers()
+	windows[4].printers.message = message
+
 func open_msc(file: String) -> void:
 	if unix or file not in Session.MSC.Snap:
 		return
@@ -221,8 +244,16 @@ func open_msc(file: String) -> void:
 	windows[current].open_page(file)
 
 func open_result(id: int) -> void:
-	if apps[id]=="MMC":
+	var term := query.strip_edges().to_lower()
+	if id==4 and term.begins_with("druk"):
+		launch(4)
+		windows[4].open_printers()
+	elif unix and apps[id]=="Urządzenia":
+		open_devices("diskmgmt.msc" if "dysk" in term or "partyc" in term else "devmgmt.msc")
+	elif apps[id]=="MMC":
 		var file := Session.MSC.search(query.strip_edges().to_lower())
+		if term in ["dysk","dyski"] or "partyc" in term:
+			file = "diskmgmt.msc"
 		open_msc(file if file else "compmgmt.msc")
 	else:
 		launch(id)
@@ -233,7 +264,11 @@ func results() -> Array:
 	var snap := "" if unix else Session.MSC.search(term)
 	if snap!="" and (run_box or Session.MSC.command(term)!=""):
 		return [apps.find("MMC")]
-	var aliases := {"Pliki":"eksplorator plików explorer foldery", "Konsola":"cmd terminal", "Terminal":"konsola bash", "Sprzęt":"ten komputer sprzęt", "Sieć":"wifi wi-fi lan ethernet", "Przeglądarka":"internet www", "Notatnik":"edytor tekstu"}
+	if term.begins_with("druk"):
+		return [4]
+	if "partyc" in term or term in ["dyski","dysk"]:
+		return [apps.find("Urządzenia" if unix else "MMC")]
+	var aliases := {"Zadania":"monitor systemu" if unix else "taskmgr.exe menedzer zadan", "Urządzenia":"menedżer urządzeń zarządzanie dyskami", "Pliki":"eksplorator plików explorer foldery", "Konsola":"cmd terminal", "Terminal":"konsola bash", "Sprzęt":"ten komputer sprzęt", "Sieć":"wifi wi-fi lan ethernet", "Przeglądarka":"internet www", "Notatnik":"edytor tekstu"}
 	for id in app_count():
 		var keywords: String = title(id)+" "+apps[id]+" "+aliases.get(apps[id],"")
 		if term=="" or term in keywords.to_lower() or (apps[id]=="MMC" and snap!=""):
@@ -355,8 +390,13 @@ func _draw() -> void:
 		var r := menu_item(i)
 		if menu_index==i:
 			box(r,paper,10,rule)
-		var snap := Session.MSC.search(query.strip_edges().to_lower()) if apps[id]=="MMC" else ""
-		icon(apps[id],r.get_center()-Vector2(0,11),38 if app_count()>10 else 46)
+		var term := query.strip_edges().to_lower()
+		var snap := Session.MSC.search(term) if apps[id]=="MMC" else ""
+		if id==4 and term.begins_with("druk"):
+			snap = "Drukarki"
+		elif term in ["dysk","dyski"] or "partyc" in term:
+			snap = "Dyski" if unix else "diskmgmt.msc"
+		icon("Drukarki" if snap=="Drukarki" else apps[id],r.get_center()-Vector2(0,11),38 if app_count()>10 else 46)
 		label(r.position.x,r.end.y-16,snap if snap else title(id),17,ink,r.size.x,true,HORIZONTAL_ALIGNMENT_CENTER)
 	line(p+Vector2(20,355),p+Vector2(670,355),rule,1)
 	draw_circle(p+Vector2(48,397),21,accent,true,-1,true)
@@ -390,12 +430,18 @@ func appearance() -> void:
 
 func tick(delta: float) -> void:
 	network.update()
+	Printers.tick(ui.host,delta)
 	if not unix:
 		Session.MSC.tick(ui.host,delta)
 	check_time -= delta
 	if check_time<=0:
 		check_time = 0.5
-		var console_id := apps.find("MMC")
+		var tasks_id := apps.find("Zadania")
+		if tasks_id in order:
+			windows[tasks_id].sample()
+		if 4 in order and windows[4].printers.visible:
+			windows[4].printers.queue_redraw()
+		var console_id := apps.find("Urządzenia" if unix else "MMC")
 		if console_id in order and windows[console_id].visible:
 			windows[console_id].refresh_list()
 		if shares.sessions or shares.maps or home.disk.shares:
@@ -462,6 +508,8 @@ func _focus(id: int) -> void:
 		order.append(id)
 		ui.system = w.session
 		w.session.refresh()
+		if w.app=="Zadania":
+			w.sample()
 		w.queue_redraw()
 	else:
 		ui.system = home
@@ -513,7 +561,8 @@ func launch(id: int,installer := false) -> void:
 	if not windows.has(id):
 		var w: Control
 		match apps[id]:
-			"MMC": w = preload("res://scripts/msc_window.gd").new()
+			"Zadania": w = preload("res://scripts/task_window.gd").new()
+			"MMC","Urządzenia": w = preload("res://scripts/msc_window.gd").new()
 			"Administracja": w = preload("res://scripts/settings_window.gd").new()
 			"Pliki": w = preload("res://scripts/file_window.gd").new()
 			"Przeglądarka": w = preload("res://scripts/web_window.gd").new()
@@ -826,6 +875,10 @@ func key(event: InputEventKey) -> void:
 	if items.prompt:
 		items.key(event)
 		items.queue_redraw()
+	elif event.ctrl_pressed and event.shift_pressed and code in [KEY_ESCAPE,KEY_M] and not event.echo:
+		launch(apps.find("Zadania"))
+	elif current==0 and not menu and event.ctrl_pressed and code==KEY_P and not event.echo:
+		print_document()
 	elif not unix and code==KEY_R and (event.ctrl_pressed or event.meta_pressed) and not event.echo:
 		if not menu:
 			toggle_menu()
@@ -850,6 +903,8 @@ func key(event: InputEventKey) -> void:
 		redraw()
 	elif event.ctrl_pressed and code==KEY_D:
 		show_desktop()
+	elif code==KEY_TAB and current>=0 and windows[current].get("wizard") and windows[current].wizard.visible:
+		windows[current].key(event)
 	elif code==KEY_TAB and current==4 and windows[4].tab==6 and windows[4].accounts.form!="":
 		windows[4].key(event)
 	elif code==KEY_TAB and current>=0 and (windows[current].get("prompt") or windows[current].get("editing_path")):

@@ -116,7 +116,18 @@ func icon(id: String,pos: Vector2,s: float) -> void:
 			for i in 3:
 				draw_arc(Vector2(0,11),7+i*6,PI*1.24,PI*1.76,28,white,3,true)
 			draw_circle(Vector2(0,11),2.6,white)
-		"MMC":
+		"Zadania":
+			box(Rect2(-23,-20,46,40),Color("19a1ab"),6)
+			box(Rect2(-19,-16,38,32),Color("103f60"),4)
+			draw_polyline(PackedVector2Array([Vector2(-16,4),Vector2(-9,4),Vector2(-5,-10),Vector2(2,10),Vector2(7,-3),Vector2(10,4),Vector2(16,4)]),Color("77f1cf"),3,true)
+		"Drukarki":
+			box(Rect2(-15,-22,30,22),white,2)
+			box(Rect2(-23,-10,46,25),Color("516b8b"),4)
+			draw_circle(Vector2(15,-3),2.5,Color("65ffb0"))
+			box(Rect2(-15,5,30,17),white,2)
+			for i in 2:
+				line(Vector2(-10,10+6*i),Vector2(10,10+6*i),Color("4674ad"),2)
+		"MMC","Urządzenia":
 			box(Rect2(-23,-19,46,38),Color("b1c9de"),4)
 			box(Rect2(-20,-16,40,7),Color("1966ab"),2)
 			box(Rect2(-19,-6,11,22),Color("466785"),1)

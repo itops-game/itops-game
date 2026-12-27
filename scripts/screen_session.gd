@@ -157,7 +157,7 @@ func handle(event: InputEvent) -> bool:
 	if not active:
 		return true
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode==KEY_ESCAPE:
+		if event.keycode==KEY_ESCAPE and not (keyboard and event.ctrl_pressed and event.shift_pressed and is_instance_valid(_desktop)):
 			close()
 			return true
 		if kvm and event.keycode in [KEY_PAGEUP,KEY_PAGEDOWN]:
