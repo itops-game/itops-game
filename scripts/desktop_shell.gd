@@ -19,7 +19,7 @@ var desktop := Backdrop.new()
 var layer := Control.new()
 var last_time := ""
 var hover := ""
-const Shares := preload("res://scripts/network_shares.gd")
+const Shares := preload("res://scripts/smb_connections.gd")
 var shares: Shares
 var sharing := preload("res://scripts/share_dialog.gd").new()
 var check_time := 0.0
@@ -370,13 +370,15 @@ func tick(delta: float) -> void:
 	check_time -= delta
 	if check_time<=0:
 		check_time = 0.5
-		if shares.boot or home.disk.shares:
-			shares.valid()
+		if shares.sessions or shares.maps or home.disk.shares:
+			shares.refresh()
 			refresh_access()
 			for id in order:
 				var window: Control = windows[id]
 				if window.app=="Pliki":
 					window._sync_directory()
+					window.queue_redraw()
+				elif window.app=="Sprzęt":
 					window.queue_redraw()
 				elif window.app=="Dziennik":
 					window.session.refresh()
@@ -570,7 +572,7 @@ func right_click(p: Vector2) -> void:
 		_focus(-1)
 		items.selected = items.grid[target.to_int()]
 		context_entries = ["Otwórz","Kopiuj","Wytnij","Zmień nazwę","Usuń","Uprawnienia"]
-		if items.selected.kind=="folder":
+		if not unix and items.selected.kind=="folder":
 			context_entries.append("Udostępnij")
 	elif target=="":
 		_focus(-1)
@@ -812,7 +814,7 @@ func key(event: InputEventKey) -> void:
 		show_desktop()
 	elif code==KEY_TAB and current==4 and windows[4].tab==6 and windows[4].accounts.form!="":
 		windows[4].key(event)
-	elif code==KEY_TAB and current>=0 and windows[current].get("prompt"):
+	elif code==KEY_TAB and current>=0 and (windows[current].get("prompt") or windows[current].get("editing_path")):
 		windows[current].key(event)
 	elif code==KEY_TAB and (current<0 or ui.system.editing==""):
 		if not event.echo:

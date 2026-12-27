@@ -1,5 +1,6 @@
 extends RefCounted
 ## Simulated access checks. Each mounted volume uses the current host identity.
+const Groups := preload("res://scripts/local_groups.gd")
 const READ := 4
 const WRITE := 2
 const EXECUTE := 1
@@ -9,6 +10,7 @@ static func owner(item: Dictionary,user: Dictionary,copy := false) -> void:
 	item.owner = user.identity
 	item.owner_name = user.login
 	if copy:
+		item.erase("file_group")
 		item.erase("acl")
 		item.erase("mode")
 	for child in item.get("items",[]):
@@ -33,6 +35,9 @@ static func native_mode(item: Dictionary,info: Dictionary) -> int:
 static func in_share(info: Dictionary) -> bool:
 	return info.media.has("shared") and info.chain.size()>1 and is_same(info.chain[1],info.media.shared)
 
+static func group_of(item: Dictionary,info: Dictionary) -> String:
+	return item.get("file_group","zespol" if in_share(info) else item.get("owner_name","root"))
+
 static func calculate(info: Dictionary,user: Dictionary,inherit := false) -> int:
 	var disk: Dictionary = info.disk
 	var linux: bool = disk.edition.begins_with("luna")
@@ -45,7 +50,8 @@ static func calculate(info: Dictionary,user: Dictionary,inherit := false) -> int
 			var mode := native_mode(entry,info)
 			if not (last and inherit):
 				mode = entry.get("mode",mode)
-			var shift := 6 if is_owner(entry,user) else (3 if user.team else 0)
+			var member: bool = group_of(entry,info) in Groups.memberships(disk,user)
+			var shift := 6 if is_owner(entry,user) else (3 if member else 0)
 			mask = (mode>>shift)&7
 			if not last and not (mask & EXECUTE):
 				return 0
@@ -53,7 +59,7 @@ static func calculate(info: Dictionary,user: Dictionary,inherit := false) -> int
 			if shared and i==1:
 				mask &= [0,5,15][user.access]
 			if not (last and inherit):
-				mask = entry.get("acl",{}).get(user.identity,mask)
+				mask = Groups.effective(disk,user,entry.get("acl",{}),mask)
 			if not last and (mask & 5)!=5:
 				return 0
 	return mask

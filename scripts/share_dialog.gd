@@ -34,6 +34,8 @@ func _show_form() -> void:
 	queue_redraw()
 
 func manage(folder: Dictionary) -> void:
+	if unix:
+		return
 	var info := Files.local_info(ui.host,folder)
 	if not info or not info.parent or folder.kind!="folder":
 		shell.permissions.alert("Wybierz lokalny folder do udostępnienia.")
@@ -42,7 +44,7 @@ func manage(folder: Dictionary) -> void:
 	var disk: Dictionary = info.disk
 	var share := Shares.published(disk,folder)
 	existing = not share.is_empty()
-	users = disk.users.values()
+	users = Shares.Accounts.Groups.principals(disk)
 	index = disk.users.keys().find(disk.config.admin)
 	share_name = share.get("name",folder.name)
 	grants = share.get("grants",{}).duplicate()
@@ -59,8 +61,8 @@ func connect_to(window: Control,device: Dictionary) -> void:
 	if issue!="":
 		shell.permissions.alert(issue)
 		return
-	if shell.shares.valid() and peer==shell.shares.peer:
-		window.show_exports()
+	if shell.shares.focus(peer):
+		window.after_login()
 		return
 	peer_id = id
 	share_name = device.name
@@ -90,7 +92,7 @@ func submit(remove := false) -> void:
 			var view := explorer
 			close()
 			shell.files_changed()
-			view.show_exports()
+			view.after_login()
 		else:
 			field = 1
 			queue_redraw()
@@ -163,28 +165,29 @@ func _draw_access() -> void:
 	label(387,146,shell.home.config.host+"   /   "+target.name,16,muted,568)
 	label(324,201,"Nazwa udziału",18,ink,162)
 	_draw_entry(0,share_name,"Nazwa folderu w sieci")
-	label(324,251,"Konto lokalne",17,muted,300,true)
+	label(324,251,"Konto lub grupa lokalna",17,muted,300,true)
 	var user: Dictionary = users[index]
 	chip(arrow(0),"‹")
 	chip(arrow(1),"›")
 	label(378,298,user.login+"    ·    "+str(index+1)+" / "+str(users.size()),20,ink,524,true,HORIZONTAL_ALIGNMENT_CENTER)
-	var level: int = grants.get(user.identity,0)
+	var group: bool = user.get("group",false)
+	var level: int = grants.get(user.identity,0) if group else mini(2,Shares.Accounts.Groups.effective(shell.home.disk,user,grants))
 	for i in 3:
 		chip(level_rect(i),Shares.LEVELS[i],i==level)
 	var info := Files.local_info(ui.host,target)
 	var effective := level
-	if info:
+	if info and not group:
 		info.account = user
 		if not Files.readable(info):
 			effective = 0
 		elif not Files.writable(info):
 			effective = mini(level,1)
-	label(325,405,"Dostęp do folderu po uwzględnieniu praw lokalnych   •   "+Shares.LEVELS[effective],16,muted,632)
+	label(325,405,"Obowiązują też indywidualne prawa do plików." if group else "Dostęp po uwzględnieniu praw lokalnych   •   "+Shares.LEVELS[effective],16,muted,632)
 	if shell.home.config.files and shell.home.config.smb_rule:
 		chip(rule_rect(),"SMB w sieci lokalnej   •   Włączone w ustawieniach administracji",false,false)
 	else:
 		chip(rule_rect(),("✓   " if enable else "○   ")+"Włącz usługę SMB i zezwól na SMB w zaporze dla sieci lokalnej",enable)
-	var hint := "Wybierz konto strzałkami. Zapis obejmie wszystkie ustawione konta."
+	var hint := "Strzałki zmieniają konto lub grupę. Delete usuwa jawny wpis."
 	if effective<level:
 		hint = "Lokalne prawa ograniczają dostęp. Sprawdź opcję Uprawnienia."
 	label(325,514,error if error else hint,16,tint if error or effective<level else muted,630)
@@ -247,6 +250,8 @@ func key(event: InputEventKey) -> void:
 	elif not peer_id and field==-1:
 		if code in [KEY_LEFT,KEY_RIGHT]:
 			index = posmod(index+(-1 if code==KEY_LEFT else 1),users.size())
+		elif code==KEY_DELETE:
+			grants.erase(users[index].identity)
 		elif code in [KEY_0,KEY_1,KEY_2]:
 			grants[users[index].identity] = code-KEY_0
 	queue_redraw()

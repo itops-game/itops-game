@@ -22,6 +22,10 @@ var page := 0
 var row := 0
 var rows: Array
 var dialog := ""
+var password_step := ""
+var typed := ""
+var pending := {}
+var warning_text := ""
 var screen := preload("res://scripts/bios_screen.gd").new()
 
 func _ready() -> void:
@@ -49,6 +53,7 @@ func _ready() -> void:
 	tabs = ["System","CPU i RAM","Dyski","PCIe","Zarządzanie" if server else "Urządzenia","Rozruch","USB","Wyjście"]
 	if server:
 		tabs.insert(6,"Dziennik")
+	tabs.append("Ochrona")
 	screen.size = Vector2(size)
 	add_child(screen)
 	refresh()
@@ -68,7 +73,11 @@ func redraw() -> void:
 	render_target_update_mode = UPDATE_ONCE
 
 func enter() -> void:
+	if setup:
+		return
 	setup = true
+	if draft.has("lock"):
+		password_step = "unlock"
 	set_process(false)
 	refresh()
 
@@ -190,6 +199,11 @@ func refresh() -> void:
 				_add(entry.time+"    /    POST",Post.LABELS[entry.result]+"    "+Post.marks(entry.code))
 			if rows.is_empty():
 				_add("Historia POST","Brak zapisów")
+		"Ochrona":
+			_add("Hasło administratora BIOS","Zmień" if draft.has("lock") else "Ustaw","new")
+			if draft.has("lock"):
+				_add("Usuń hasło","Potwierdź obecnym hasłem","remove")
+			_add("Ochrona","Tylko wejście do ustawień")
 		"Wyjście":
 			_add("Zapisz i uruchom ponownie","F10","save")
 			_add("Wyjdź bez zapisywania","Esc","discard")
@@ -197,13 +211,20 @@ func refresh() -> void:
 	row = clampi(row,0,rows.size()-1)
 	redraw()
 
-func handle(key: Key) -> void:
+func handle(key: Key,unicode := 0) -> void:
+	if password_step!="":
+		_password_key(key,unicode)
+		refresh()
+		return
 	if dialog!="":
 		if key==KEY_ESCAPE:
 			dialog = ""
 		elif key==KEY_ENTER or key==KEY_KP_ENTER:
 			if dialog=="defaults":
+				var lock_data: Dictionary = draft.get("lock",{})
 				draft = DEFAULTS.duplicate()
+				if lock_data:
+					draft.lock = lock_data
 				dialog = ""
 			else:
 				if dialog=="save":
@@ -227,6 +248,47 @@ func handle(key: Key) -> void:
 				var values: Array = options[id]
 				var step := -1 if key in [KEY_MINUS,KEY_KP_SUBTRACT] else 1
 				draft[id] = values[posmod(values.find(draft[id])+step,values.size())]
+			elif id in ["new","remove"]:
+				password_step = "current" if id=="new" and draft.has("lock") else id
 			elif id!="":
 				dialog = id
 	refresh()
+
+func _password_key(key: Key,unicode: int) -> void:
+	warning_text = ""
+	if key==KEY_ESCAPE:
+		typed = ""
+		pending = {}
+		if password_step=="unlock":
+			unit.finish_bios(false)
+		else:
+			password_step = ""
+	elif key==KEY_BACKSPACE:
+		typed = typed.left(-1)
+	elif key in [KEY_ENTER,KEY_KP_ENTER]:
+		match password_step:
+			"unlock","remove","current":
+				if not Media.Accounts.verify(draft.lock,typed):
+					warning_text = "Nieprawidłowe hasło."
+				else:
+					if password_step=="remove":
+						draft.erase("lock")
+					password_step = "new" if password_step=="current" else ""
+			"new":
+				if typed.length()<4:
+					warning_text = "Wprowadź co najmniej 4 znaki."
+				else:
+					pending = {}
+					Media.Accounts.set_password(pending,typed)
+					password_step = "confirm"
+			"confirm":
+				if Media.Accounts.verify(pending,typed):
+					draft.lock = pending
+					password_step = ""
+				else:
+					warning_text = "Hasła różnią się. Wpisz nowe hasło ponownie."
+					password_step = "new"
+				pending = {}
+		typed = ""
+	elif unicode>=32 and unicode!=127:
+		typed = (typed+String.chr(unicode)).left(32)

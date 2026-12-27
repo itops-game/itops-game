@@ -93,31 +93,17 @@ func _account_command(line: String) -> bool:
 	var target := ""
 	var form := ""
 	var operation := ""
-	var enable := false
 	if unix and verb=="passwd" and args.size()==1:
 		target = config.admin
 		form = "password"
 	elif unix and verb=="sudo" and args.size()==3 and args[1] in ["adduser","deluser","passwd"]:
 		form = {"adduser":"add","deluser":"delete","passwd":"password"}[args[1]]
 		target = args[2]
-	elif unix and verb=="sudo" and args.size()==5 and args[3] in ["sudo","zespol"]:
-		if args[1]!="usermod" or args[2]!="-aG":
-			return false
-		target = args[4]
-		enable = true
-		operation = args[3]
-	elif unix and verb=="sudo" and args.size()==5 and args[1]=="gpasswd" and args[2]=="-d" and args[4] in ["sudo","zespol"]:
-		target = args[3]
-		operation = args[4]
 	elif unix and verb=="sudo" and args.size()==4 and args[1]=="chmod" and args[2] in ["2770","2775","2777"] and args[3]=="/srv/zespol":
 		operation = args[2]
 	elif not unix and verb=="net" and args.size()==4 and args[1].to_lower()=="user" and args[3].to_lower() in ["/add","/delete"]:
 		target = args[2]
 		form = "add" if args[3].to_lower()=="/add" else "delete"
-	elif not unix and verb=="net" and args.size()==5 and args[1].to_lower()=="localgroup" and args[2].to_lower()=="administratorzy" and args[4].to_lower() in ["/add","/delete"]:
-		target = args[3]
-		operation = "sudo"
-		enable = args[4].to_lower()=="/add"
 	else:
 		return false
 	if not unix:
@@ -143,17 +129,13 @@ func _account_command(line: String) -> bool:
 			panel.login = target
 			panel.pick(7 if form=="delete" else 6)
 	else:
-		host.desktop.authorize(line,_apply_group.bind(target,operation,enable))
+		host.desktop.authorize(line,_apply_shared_mode.bind(operation))
 	return true
 
-func _apply_group(target: String,operation: String,enable: bool) -> void:
-	var error := ""
-	match operation:
-		"sudo": error = Media.Accounts.set_role(disk,disk.users[target],enable)
-		"zespol": disk.users[target].team = enable
-		_: disk.others = ["2770","2775","2777"].find(operation)
+func _apply_shared_mode(operation: String) -> void:
+	disk.others = ["2770","2775","2777"].find(operation)
 	Media.Accounts.mount(disk)
-	history.append("Zapisano uprawnienia." if error=="" else error)
+	history.append("Zapisano uprawnienia.")
 
 
 # Only paths inside the current virtual profile are accepted.
@@ -212,17 +194,17 @@ func _set_mode(item: Dictionary,mode: int) -> void:
 	host.desktop.shell.files_changed()
 
 func _execute(line: String) -> void:
-	if _chmod(line.strip_edges()) or _account_command(line):
+	if preload("res://scripts/admin_commands.gd").run(self,line) or _chmod(line.strip_edges()) or _account_command(line):
 		history = history.slice(-10)
 		return
 	var unix: bool = image.unix
 	var result := ""
 	var user := Media.Accounts.current(disk)
-	var groups: String = user.login+(" sudo" if user.admin else "")+(" zespol" if user.team else "")
+	var groups: String = " ".join(Media.Accounts.Groups.memberships(disk,user))
 	match line.strip_edges().to_lower():
 		"help","?":
 			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig   disklist   systeminfo   services   cls")
-			result += "\n"+("id   groups   chmod   sudo -l   sudo whoami" if unix else "whoami /groups   net user   net localgroup Administratorzy")
+			result += "\n"+("id   groups   getent group   chmod   sudo -l   net usershare help" if unix else "whoami /groups   net user   net localgroup Administratorzy")
 			result += "\n"+("passwd   sudo adduser LOGIN   sudo deluser LOGIN" if unix else "net user LOGIN /add   net user LOGIN /delete")
 		"hostname": result = config.host
 		"whoami": result = config.admin
@@ -244,7 +226,7 @@ func _execute(line: String) -> void:
 			if unix:
 				result = "Użyj id lub groups."
 			elif line.strip_edges().to_lower()=="whoami /groups":
-				result = "Użytkownicy"+("   Administratorzy" if user.admin else "")
+				result = groups
 			else:
 				var admins_only := line.strip_edges().to_lower()!="net user"
 				result = "    ".join(disk.users.keys().filter(func(k):return not admins_only or disk.users[k].admin))
@@ -373,11 +355,13 @@ func refresh() -> void:
 				_toggle("Zdalny dostęp   /   "+("SSH" if image.unix else "RDP"),"remote")
 				_toggle("Automatyczne aktualizacje","updates")
 				_add("Zasilanie","Uruchom ponownie","reboot")
-				_toggle("Udostępnianie plików (SMB)","files")
-				_toggle("Zapora   /   Zezwalaj na SMB w sieci lokalnej","smb_rule")
+				if not image.unix:
+					_toggle("Udostępnianie plików (SMB)","files")
+					_toggle("Zapora   /   Zezwalaj na SMB w sieci lokalnej","smb_rule")
 			"Role serwera":
 				for key in ROLES:
-					_toggle(ROLES[key],key)
+					if not image.unix or key!="files":
+						_toggle(ROLES[key],key)
 				_add("Dostęp z sieci",service_state(),"")
 			"Dziennik":
 				for entry in disk.journal.slice(0,6):
@@ -486,8 +470,8 @@ func key(event: InputEventKey) -> void:
 			command = ""
 		elif event.keycode==KEY_BACKSPACE:
 			command = command.left(-1)
-		elif event.unicode>=32 and event.unicode<127:
-			command = (command+String.chr(event.unicode)).left(84)
+		elif event.unicode>=32 and event.unicode!=127:
+			command = (command+String.chr(event.unicode)).left(384)
 		return
 	if editing!="":
 		if event.keycode==KEY_TAB:

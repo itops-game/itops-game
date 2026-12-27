@@ -1,5 +1,6 @@
 extends RefCounted
 ## Simulated local users on one OS disk. Never contacts the player's OS.
+const Groups := preload("res://scripts/local_groups.gd")
 const Files := preload("res://scripts/virtual_files.gd")
 const PERSONAL := ["shortcuts","pins","dark","wallpaper","download_folder","small_icons","show_files","seconds","date","single_click","pointer_size","mouse_speed","scroll_rows","invert_scroll","editor_size","double_ms"]
 
@@ -37,7 +38,7 @@ static func role(disk: Dictionary,user: Dictionary) -> String:
 static func valid_login(login: String,unix: bool) -> bool:
 	if login.length()<1 or login.length()>20 or login.begins_with("-") or login.to_lower() in ["root","system","nobody"]:
 		return false
-	if unix and (login.to_lower()!=login or login.left(1).is_valid_int()):
+	if unix and (login in Groups.POSIX or login.to_lower()!=login or login.left(1).is_valid_int()):
 		return false
 	for c in login.to_lower():
 		if c not in "abcdefghijklmnopqrstuvwxyz0123456789-_":
@@ -45,6 +46,7 @@ static func valid_login(login: String,unix: bool) -> bool:
 	return true
 
 static func set_password(user: Dictionary,password: String) -> void:
+	user.tickets = {}
 	user.salt = Crypto.new().generate_random_bytes(16).hex_encode()
 	user.digest = (user.salt+password).sha256_text()
 
@@ -57,12 +59,15 @@ static func add(disk: Dictionary,login: String,password: String,admin: bool) -> 
 	for key in disk.users:
 		if key.to_lower()==login.to_lower():
 			return "Taki login już istnieje."
+	if login in disk.get("custom_groups",[]):
+		return "Nazwa jest już zajęta przez grupę."
 	if disk.users and password.length()<4:
 		return "Użyj co najmniej 4 znaków."
 	var profile := {}
 	Files.initialize(profile)
 	var user := {"login":login,"uid":disk.next_uid,"admin":admin,"team":admin,
 		"access":2 if admin else 1,"home":profile.root,"prefs":disk.defaults.duplicate(true)}
+	user.groups = ["users"] if is_unix(disk) else ["Użytkownicy"]
 	user.identity = disk.realm+"-"+str(user.uid)
 	Files.Rights.owner(user.home,user)
 	if password!="":
@@ -84,6 +89,11 @@ static func remove(disk: Dictionary,user: Dictionary) -> String:
 		return "Nie można usunąć ostatniego administratora."
 	for share in disk.shares:
 		share.grants.erase(user.identity)
+	if is_unix(disk):
+		for share in disk.shares:
+			share.grants.erase("@"+user.login)
+		for other in disk.users.values():
+			other.groups.erase(user.login)
 	disk.users.erase(user.login)
 	return ""
 
@@ -110,3 +120,19 @@ static func switch_profile(disk: Dictionary,login: String) -> void:
 	disk.config.admin = login
 	disk.root = user.home
 	mount(disk)
+
+static func membership(disk: Dictionary,user: Dictionary,group: String,enable: bool) -> String:
+	if not user or group not in Groups.names(disk):
+		return "Nieznane konto lub grupa."
+	var unix := is_unix(disk)
+	if group in Groups.AUTO or (unix and group==user.login):
+		return "Członkostwo automatyczne."
+	if group==("sudo" if unix else "Administratorzy"):
+		return set_role(disk,user,enable)
+	if unix and group=="zespol":
+		user.team = enable
+	elif not enable:
+		user.groups.erase(group)
+	elif group not in user.groups:
+		user.groups.append(group)
+	return ""

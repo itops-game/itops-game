@@ -88,6 +88,9 @@ func _draw() -> void:
 		_rack_header()
 	else:
 		_desktop_header()
+	if b.password_step!="":
+		_password()
+		return
 	_menu()
 	_rows()
 	_footer()
@@ -143,10 +146,10 @@ func _menu() -> void:
 		box(0,top,268,580,panel)
 		box(266,top,2,580,rule)
 		for i in b.tabs.size():
-			var y: int = top+17+i*(56 if b.server else 63)
+			var y: int = top+17+i*(50 if b.server else 54)
 			var active: bool = b.page==i
 			if active:
-				box(12,y,243,54,accent)
+				box(12,y,243,48,accent)
 			txt(26,y+34,"%02d" % (i+1),16,contrast if active else muted)
 			txt(65,y+35,b.tabs[i],20,contrast if active else ink,active)
 		txt(29,620,"SERWER   /   UEFI" if b.server else "PC   /   UEFI",16,muted,true)
@@ -158,7 +161,7 @@ func _menu() -> void:
 			var active: bool = b.page==i
 			if active:
 				box(x,top,space,56,accent)
-			txt(x,top+36,b.tabs[i],20,contrast if active else ink,active,space,HORIZONTAL_ALIGNMENT_CENTER)
+			txt(x,top+36,b.tabs[i],17,contrast if active else ink,active,space,HORIZONTAL_ALIGNMENT_CENTER)
 		box(0,top+56,1280,2,rule)
 
 func _rows() -> void:
@@ -188,8 +191,10 @@ func _rows() -> void:
 		if editable and b.options.has(data[2]):
 			val = "‹   "+val+"   ›"
 		txt(x+split,y+31,val,20,contrast if active else (accent if editable else muted),editable,w-split-16)
-	var help: String = HELP[7 if b.tabs[b.page]=="Wyjście" else b.page]
-	if b.tabs[b.page]=="USB":
+	var help: String = HELP[7 if b.tabs[b.page]=="Wyjście" else mini(7,b.page)]
+	if b.tabs[b.page]=="Ochrona":
+		help = "Enter zmienia hasło. F10 zapisuje zmiany. Przywrócenie ustawień domyślnych zachowuje hasło."
+	elif b.tabs[b.page]=="USB":
 		help = "Blokada portu obejmuje rozruch i urządzenia USB w systemie. BIOS nadal obsługuje klawiaturę."
 	elif b.tabs[b.page]=="PCIe":
 		help = "Przełącznik LAN w ustawieniach urządzeń ma pierwszeństwo przed ustawieniami poszczególnych kart."
@@ -209,3 +214,14 @@ func _confirm() -> void:
 	middle(308,b.model+"     /     UEFI",19,muted,true)
 	middle(361,question,25,ink,true)
 	middle(431,"[ Enter ]   Potwierdź             [ Esc ]   Anuluj",21,accent,true)
+
+func _password() -> void:
+	var titles := {"unlock":"Podaj hasło administratora BIOS","current":"Podaj obecne hasło","remove":"Potwierdź usunięcie obecnym hasłem","new":"Ustaw hasło administratora BIOS","confirm":"Powtórz nowe hasło"}
+	box(266,183,748,355,panel)
+	box(266,183,748,6,accent)
+	middle(239,b.model+"    /    UEFI",18,muted,true)
+	middle(294,titles[b.password_step],25,ink,true)
+	box(348,322,584,57,bg)
+	middle(358,"•".repeat(b.typed.length())+"▏",23,ink,true)
+	middle(421,b.warning_text if b.warning_text else "Użyj fikcyjnego hasła do gry   •   4–32 znaki",18,muted)
+	middle(489,"Enter   Potwierdź          Esc   "+("Uruchom system" if b.password_step=="unlock" else "Anuluj"),19,accent,true)

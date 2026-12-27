@@ -25,7 +25,7 @@ func open(file: Dictionary) -> void:
 		return
 	target = file
 	error = ""
-	users = info.disk.users.values()
+	users = Rights.Groups.principals(info.disk)
 	index = info.disk.users.keys().find(info.disk.config.admin)
 	mode = target.get("mode",Rights.native_mode(target,info))
 	clear_mode = not target.has("mode")
@@ -76,7 +76,9 @@ func principal(step: int) -> void:
 
 func mask() -> int:
 	var user: Dictionary = users[index]
-	return acl.get(user.identity,Rights.calculate(info,user,true))
+	if user.get("group",false):
+		return acl.get(user.identity,0)
+	return Rights.Groups.effective(info.disk,user,acl,Rights.calculate(info,user,true))
 
 func bit_rect(i: int) -> Rect2:
 	if unix:
@@ -120,7 +122,7 @@ func _linux() -> void:
 	label(364,283,"Tryb   "+digits+("   •   domyślny" if clear_mode else ""),18,tint,230,true)
 	for j in 3:
 		label(607+j*106,283,["Odczyt","Zapis","Wejście" if target.kind=="folder" else "Wykonanie"][j],16,ink,102,true,HORIZONTAL_ALIGNMENT_CENTER)
-		label(363,333+j*50,["Właściciel","Grupa   /   zespol","Pozostali"][j],18,ink,234)
+		label(363,333+j*50,["Właściciel","Grupa   /   "+Rights.group_of(target,info),"Pozostali"][j],18,ink,234)
 	for i in 9:
 		var on := bool(mode & (1<<(8-i)))
 		chip(bit_rect(i),"rwx"[i%3] if on else "–",on)
@@ -137,8 +139,10 @@ func _windows() -> void:
 		var text: String = ["Odczyt","Zapis","Przechodzenie" if target.kind=="folder" else "Wykonanie","Usuwanie"][i]
 		chip(bit_rect(i),text+("    •    Tak" if on else "    •    Nie"),on)
 	var state := "Uprawnienia jawne" if acl.has(user.identity) else "Uprawnienia dziedziczone"
+	if user.get("group",false) and not acl.has(user.identity):
+		state = "Brak wpisu grupowego"
 	label(361,478,state+"   /   "+user.login,17,muted,555)
-	label(361,504,"Wybierz konto strzałkami. Kliknij uprawnienie, aby je zmienić.",16,muted,560)
+	label(361,504,"Strzałki zmieniają konto lub grupę. Kliknij prawo, aby je zmienić.",16,muted,560)
 
 func toggle_bit(i: int) -> void:
 	if unix:

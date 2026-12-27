@@ -41,7 +41,7 @@ func _find_display(source: Node) -> Node:
 func handle(event: InputEvent) -> bool:
 	if visible:
 		if event is InputEventKey and event.pressed and not event.echo and _valid():
-			host.bios.handle(event.keycode)
+			host.bios.handle(event.keycode,event.unicode)
 			if not _valid():
 				_close()
 		return true

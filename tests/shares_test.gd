@@ -23,9 +23,20 @@ func share_folder(pc,folder,level):
 	var d = pc.desktop
 	var f = explorer(pc)
 	f.browse(pc.startup.disk.root,folder)
+	if d.unix:
+		check(f.tool_count()==8 and not f.allowed(8),"No graphical Samba publishing")
+		d.shell.launch(d.shell.apps.find("Terminal"))
+		if not d.system.config.files:
+			d.system._execute("sudo systemctl enable --now smbd")
+			approve(d)
+			d.system._execute("sudo ufw allow Samba")
+			approve(d)
+		d.system._execute('sudo net usershare add Dokumenty ~/Dokumenty "" technik:F,ola:'+("R" if level==1 else "F")+" guest_ok=n")
+		approve(d)
+		return
 	button(d,f,f.tool_rect(8))
 	var form = d.shell.sharing
-	check(form.visible and form.users.size()==2,"Open local sharing dialog")
+	check(form.visible and form.users.size()>2 and form.users[2].login=="Wszyscy","Open local sharing dialog")
 	tap(d,form.arrow(1))
 	tap(d,form.level_rect(level))
 	tap(d,form.save_rect())

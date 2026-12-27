@@ -1,0 +1,162 @@
+extends RefCounted
+## One credential context per remote installation, scoped to this desktop.
+const Link := preload("res://scripts/network_shares.gd")
+var client: Node
+var current: Link
+var sessions := {}
+var paused := {}
+var maps: Array
+var boot: Dictionary:
+	get:
+		return current.boot
+var login: String:
+	get:
+		return current.login
+var peer: Node:
+	get:
+		return current.peer
+var reason: String:
+	get:
+		return current.reason
+
+func _init(machine: Node) -> void:
+	client = machine
+	current = Link.new(client)
+	var user := Link.Accounts.current(client.startup.disk)
+	if not user.has("maps"):
+		user.maps = []
+	maps = user.maps
+	refresh()
+
+func endpoint_error(machine: Node) -> String:
+	return current.endpoint_error(machine)
+
+func valid() -> bool:
+	return current.valid()
+
+func focus(machine: Node) -> bool:
+	if not is_instance_valid(machine) or machine.startup.get("mode")!="system":
+		return false
+	var link: Link = sessions.get(machine.startup.disk.realm)
+	if link and link.valid() and link.peer==machine:
+		current = link
+		return true
+	return false
+
+func authenticate(machine: Node,name: String,password: String) -> String:
+	var link := Link.new(client)
+	var error := link.authenticate(machine,name,password)
+	if error=="":
+		current = link
+		sessions[boot.disk.realm] = link
+		paused.erase(boot.disk.realm)
+		for drive in maps:
+			if drive.realm==boot.disk.realm and drive.account==current.identity:
+				_remember(drive)
+	return error
+
+func end_session() -> void:
+	if boot:
+		paused[boot.disk.realm] = true
+		sessions.erase(boot.disk.realm)
+	current.end_session()
+
+func accessible() -> Array:
+	return current.accessible()
+
+func enter(share: Dictionary) -> bool:
+	return current.enter(share)
+
+func locate(item: Dictionary) -> Dictionary:
+	for link in sessions.values():
+		var info: Dictionary = link.locate(item)
+		if info:
+			return info
+	return {}
+
+func _remember(drive: Dictionary) -> void:
+	# The remote account revokes all persistent logins on password change.
+	var user: Dictionary = boot.disk.users[login]
+	if not user.has("tickets"):
+		user.tickets = {}
+	if not user.tickets.has(drive.get("ticket","")):
+		drive.ticket = Crypto.new().generate_random_bytes(16).hex_encode()
+		user.tickets[drive.ticket] = true
+
+func _restore(drive: Dictionary,devices: Array) -> void:
+	for device in devices:
+		if not device.has("id") or not is_instance_id_valid(device.id):
+			continue
+		var machine: Node = instance_from_id(device.id)
+		if machine.startup.disk.realm!=drive.realm or endpoint_error(machine)!="":
+			continue
+		var user: Dictionary = machine.startup.disk.users.get(drive.login,{})
+		if user.get("identity")!=drive.account or not user.get("tickets",{}).has(drive.ticket):
+			return
+		var link := Link.new(client)
+		link.start(machine,user)
+		sessions[drive.realm] = link
+		return
+
+func refresh() -> void:
+	for realm in sessions.keys():
+		if not sessions[realm].valid():
+			sessions.erase(realm)
+	var devices := []
+	var scanned := false
+	for drive in maps:
+		if not sessions.has(drive.realm) and not paused.has(drive.realm):
+			if not scanned:
+				devices = Link.Discovery.scan(client)
+				scanned = true
+			_restore(drive,devices)
+		drive.online = not export_for(drive).is_empty()
+
+func export_for(drive: Dictionary) -> Dictionary:
+	var link: Link = sessions.get(drive.realm)
+	if link and link.identity==drive.account and link.valid():
+		drive.host = link.boot.disk.config.host
+		for entry in link.accessible():
+			if entry.name.to_lower()==drive.share.to_lower():
+				return entry.share
+	return {}
+
+func mapped() -> Dictionary:
+	if valid() and current.active:
+		for drive in maps:
+			if drive.realm==boot.disk.realm and drive.share==current.active.name:
+				return drive
+	return {}
+
+func mount() -> String:
+	if not valid() or not current.active or not current._mount(current.active):
+		return "Udział niedostępny."
+	if mapped():
+		return "Udział już podłączony."
+	var unix := Link.Accounts.is_unix(client.startup.disk)
+	var local_count := 0
+	if not unix:
+		for slot in Link.Files.slots(client):
+			var volume: Dictionary = client.medium(slot)
+			if not is_same(volume,client.startup.disk):
+				local_count += 1
+			local_count += volume.get("volumes",[]).size()
+	for i in 14:
+		if not unix and 90-i<68+local_count:
+			break
+		var path := "/mnt/net%d" % (i+1) if unix else String.chr(90-i)+":"
+		if maps.any(func(d): return d.name==path):
+			continue
+		var drive := {"kind":"network","name":path,"realm":boot.disk.realm,
+			"share":current.active.name,"login":login,"account":current.identity,
+			"host":boot.disk.config.host,"online":true}
+		_remember(drive)
+		maps.append(drive)
+		return "Podłączono "+path+"   •   Automatycznie po zalogowaniu"
+	return "Brak wolnych miejsc na dyski sieciowe."
+
+func unmount(drive: Dictionary) -> void:
+	var link: Link = sessions.get(drive.realm)
+	if link and link.valid() and link.identity==drive.account:
+		link.boot.disk.users[link.login].tickets.erase(drive.ticket)
+	maps.erase(drive)

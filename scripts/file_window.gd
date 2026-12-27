@@ -89,6 +89,8 @@ func entries() -> Array:
 			result.append(Files.root(media))
 			for volume in media.get("volumes",[]):
 				result.append(volume.root)
+		if not picking:
+			result.append_array(shell.shares.maps)
 	return result
 
 func browse(folder: Dictionary, highlight := {}) -> void:
@@ -96,6 +98,7 @@ func browse(folder: Dictionary, highlight := {}) -> void:
 	if folder and not Files.readable(info):
 		shell.permissions.alert("Brak prawa odczytu lub wejścia do folderu.")
 		return
+	editing_path = false
 	network_view = false
 	exports_view = false
 	mounted = info.has("remote")
@@ -140,7 +143,7 @@ func place_rect(i: int) -> Rect2:
 	return Rect2(14,150+i*step,185,step-1)
 
 func tool_rect(i: int) -> Rect2:
-	var width := (size.x-32)/TOOLS.size()
+	var width := (size.x-32)/tool_count()
 	return Rect2(16+width*i,101,width-3,35)
 
 func action_rect() -> Rect2:
@@ -171,16 +174,47 @@ func _sync_directory() -> void:
 		prompt = ""
 		popup = Rect2()
 
+const Paths := preload("res://scripts/explorer_paths.gd")
+var pending_path := []
+var editing_path := false
+
 func _path() -> String:
-	if exports_view and shell.shares.boot:
-		return "Sieć   /   "+shell.shares.boot.disk.config.host+"   /   "+shell.shares.login
-	if network_view:
-		return "Sieć   /   Urządzenia w sieci lokalnej"
-	if not directory:
-		return "Dyski i urządzenia"
-	var text := Files.path(ui.host,directory)
-	var max_chars := int((size.x-192)/10)
-	return "…"+text.right(max_chars) if text.length()>max_chars else text
+	return Paths.address(self)
+
+func after_login() -> void:
+	var parts := pending_path
+	pending_path = []
+	show_exports()
+	if not parts:
+		return
+	var share: String = parts.pop_front()
+	for entry in nearby:
+		if entry.name.to_lower()==share.to_lower() and shell.shares.enter(entry.share):
+			Paths.follow(self,entry.share.folder,parts)
+			return
+	notice = "Udział nie istnieje lub nie masz uprawnień."
+
+func edit_path() -> void:
+	if not picking and app=="Pliki":
+		editing_path = true
+		buffer = _path()
+		replace = true
+		notice = "Wpisz ścieżkę i zatwierdź Enterem."
+
+func map_rect() -> Rect2:
+	return Rect2(size.x-377,59,157,31)
+
+func drive_target() -> Dictionary:
+	if mounted:
+		return shell.shares.mapped()
+	return selected if selected.get("kind")=="network" else {}
+
+func open_drive(drive: Dictionary) -> void:
+	Paths.open_drive(self,drive)
+	queue_redraw()
+
+func tool_count() -> int:
+	return TOOLS.size()-int(unix)
 
 func _draw() -> void:
 	_chrome()
@@ -192,8 +226,13 @@ func _browser() -> void:
 	offset = clampi(offset,0,maxi(0,list.size()-capacity()))
 	chip(Rect2(15,57,51,35),"↑",false,network_view or not directory.is_empty())
 	box(Rect2(76,57,size.x-92,35),panel,6,rule)
-	var connected: bool = (mounted or network_view) and not shell.shares.boot.is_empty()
-	label(90,81,_path(),17,ink,size.x-(320 if connected else 120))
+	var connected: bool = (mounted or exports_view) and not shell.shares.boot.is_empty()
+	var drive := drive_target()
+	var width: float = size.x-(480 if mounted or drive else (320 if connected else 120))
+	var address := buffer+"▏" if editing_path else _path()
+	label(90,81,address.right(maxi(8,int(width/10))),17,tint if editing_path else ink,width)
+	if mounted or drive:
+		chip(map_rect(),"Odłącz dysk" if drive else ("Zamontuj" if unix else "Mapuj dysk"),not drive)
 	if connected:
 		chip(disconnect_rect(),"Rozłącz SMB")
 	if network_view:
@@ -205,7 +244,7 @@ func _browser() -> void:
 		chip(cancel_rect(),"Anuluj")
 		chip(action_rect(),"Wybierz ISO",true,selected.get("kind")=="iso")
 	else:
-		for i in TOOLS.size():
+		for i in tool_count():
 			chip(tool_rect(i),TOOLS[i],i==0,allowed(i))
 	box(Rect2(10,144,194,size.y-194),panel,7)
 	var links := places()
@@ -234,7 +273,12 @@ func _browser() -> void:
 		var symbol: String = {"folder":"Pliki","iso":"ISO","installer":"Instalator"}.get(kind,"Notatnik")
 		var description: String = {"installer":"Instalator","folder":"Folder","iso":"Obraz ISO","text":"Dokument tekstowy","loader":"EFI","payload":"Obraz instalacji"}.get(kind,"Plik")
 		var length := ""
-		if not directory:
+		if kind=="network":
+			text = item.name+"   "+item.host+" / "+item.share
+			description = "Dysk sieciowy"
+			length = "Online" if item.online else "Offline"
+			symbol = "Sieć"
+		elif not directory:
 			var mount := Files.locate(ui.host,item)
 			var slot: String = mount.slot
 			symbol = "Puls USB" if slot.begins_with("usb") else "Sprzęt"
@@ -265,7 +309,7 @@ func _browser() -> void:
 		box(Rect2(size.x-21,178+height*offset/list.size(),6,height*capacity()/list.size()),muted,3)
 	var info := "Liczba elementów: %d    •    " % list.size()
 	info += "Kliknij lub naciśnij Enter, aby otworzyć." if session.config.single_click else "Kliknij dwukrotnie lub naciśnij Enter, aby otworzyć."
-	if not directory and selected:
+	if not directory and selected and selected.kind!="network":
 		var volume: Dictionary = Files.locate(ui.host,selected).media
 		if volume.has("gb"):
 			info = "Wolne miejsce   •   %.2f GB z %d GB" % [Files.available_bytes(volume)/1000000000.0,volume.gb]
@@ -276,7 +320,7 @@ func _browser() -> void:
 	_footer(notice if notice!="" else info)
 	if popup.has_area():
 		box(popup,paper,9,rule,10)
-		for i in TOOLS.size():
+		for i in tool_count():
 			var r := popup_item(i)
 			if r.has_point(ui.pointer.position-position):
 				box(r,panel,5)
@@ -314,7 +358,8 @@ func _draw_network() -> void:
 			box(r,panel,6,tint if focus else rule)
 		icon("Sprzęt" if item.type in ["Serwer","Komputer"] else "Sieć",Vector2(236,y),25)
 		label(260,y+6,item.name,17,ink,size.x-655,focus)
-		label(size.x-380,y+6,item.type,16,muted,172)
+		var linked: bool = item.has("id") and shell.shares.sessions.values().any(func(link): return is_instance_valid(link.peer) and link.peer.get_instance_id()==item.id)
+		label(size.x-380,y+6,item.type+(" • SMB" if linked else ""),16,tint if linked else muted,172)
 		label(size.x-200,y+6,item.info,16,muted,170)
 	if nearby.is_empty():
 		var online := Session.Media.lan_up(ui.host) or Discovery.association(ui.host)!=""
@@ -337,7 +382,7 @@ func _dialog() -> void:
 	chip(dialog_button(true),"Usuń" if prompt=="Usuń" else "Zapisz",true)
 
 func allowed(i: int) -> bool:
-	if network_view:
+	if network_view or selected.get("kind")=="network" or i>=tool_count():
 		return false
 	if i==8:
 		return not mounted and not picking and directory and selected.get("kind")=="folder"
@@ -415,7 +460,11 @@ func open_item() -> void:
 				refresh_network(1.0)
 				notice = "Udział jest niedostępny."
 		elif not exports_view and selected.has("id"):
+			pending_path = []
 			shell.sharing.connect_to(self,selected)
+		return
+	if selected.kind=="network":
+		open_drive(selected)
 		return
 	if mounted and selected.kind in ["iso","installer"]:
 		notice = "Skopiuj plik na lokalny dysk, aby go uruchomić."
@@ -443,7 +492,7 @@ func context_at(p: Vector2) -> void:
 	for i in mini(capacity(),list.size()-offset):
 		if item_rect(i).has_point(p):
 			selected = list[i+offset]
-	var extent := Vector2(190,10+TOOLS.size()*34)
+	var extent := Vector2(190,10+tool_count()*34)
 	popup = Rect2(p.clamp(Vector2(0,48),size-extent),extent)
 	queue_redraw()
 
@@ -461,17 +510,32 @@ func _click(p: Vector2) -> void:
 			notice = ""
 		return
 	if popup.has_area():
-		for i in TOOLS.size():
+		for i in tool_count():
 			if popup_item(i).has_point(p):
 				tool(i)
 				break
 		popup = Rect2()
 		return
 	notice = ""
-	if (mounted or network_view) and shell.shares.boot and disconnect_rect().has_point(p):
+	editing_path = false
+	var drive := drive_target()
+	if (mounted or drive) and map_rect().has_point(p):
+		if drive:
+			shell.shares.unmount(drive)
+			if not mounted:
+				selected = {}
+			notice = "Usunięto mapowanie dysku."
+		else:
+			notice = shell.shares.mount()
+		shell.files_changed()
+		return
+	if (mounted or exports_view) and shell.shares.boot and disconnect_rect().has_point(p):
 		shell.shares.end_session()
 		show_network("Rozłączono sesję SMB.")
 		shell.files_changed()
+		return
+	if Rect2(76,57,size.x-92,35).has_point(p):
+		edit_path()
 		return
 	if Rect2(15,57,51,35).has_point(p):
 		up()
@@ -485,7 +549,7 @@ func _click(p: Vector2) -> void:
 		elif action_rect().has_point(p) and selected.get("kind")=="iso":
 			open_item()
 	else:
-		for i in TOOLS.size():
+		for i in tool_count():
 			if tool_rect(i).has_point(p):
 				tool(i)
 				return
@@ -512,7 +576,22 @@ func key(event: InputEventKey) -> void:
 	_sync_directory()
 	var code := event.keycode
 	popup = Rect2()
-	if prompt:
+	if not prompt and event.ctrl_pressed and code==KEY_L:
+		edit_path()
+	elif editing_path:
+		if code in [KEY_ENTER,KEY_KP_ENTER]:
+			editing_path = false
+			notice = ""
+			Paths.navigate(self,buffer)
+		elif code in [KEY_TAB,KEY_ESCAPE]:
+			editing_path = false
+			notice = ""
+		elif code==KEY_BACKSPACE or (event.unicode>=32 and event.unicode!=127):
+			if replace:
+				buffer = ""
+			buffer = buffer.left(-1) if code==KEY_BACKSPACE else (buffer+String.chr(event.unicode)).left(1024)
+			replace = false
+	elif prompt:
 		if code in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 			commit()
 		elif code==KEY_TAB:

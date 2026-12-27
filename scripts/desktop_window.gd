@@ -129,11 +129,17 @@ func _hardware() -> void:
 	box(Rect2(x+10,65,size.x-x-30,size.y-125),panel,9)
 	label(x+30,99,"Dyski i urządzenia",21,ink,320,true)
 	var devices := Session.Media.disks(host)+Session.Media.sticks(host)
+	devices.append_array(shell.shares.maps)
 	for i in devices.size():
 		var rect := drive_rect(i,devices.size())
 		var step := rect.size.y
 		if shell.current==id and rect.has_point(ui.pointer.position-position) and ui.pointer.visible:
 			box(rect,paper,6,rule)
+		if devices[i] is Dictionary:
+			var drive: Dictionary = devices[i]
+			var status := "Online" if drive.online else "Offline"
+			label(x+30,rect.position.y+minf(20,step*0.83),drive.name+"   "+drive.host+" / "+drive.share+"   •   "+status,mini(17,int(step)-2),tint if drive.online else muted,size.x-x-64,true)
+			continue
 		var slot: String = devices[i]
 		var medium: Dictionary = host.medium(slot)
 		var image: String = medium.get("edition","")
@@ -156,7 +162,7 @@ func _terminal() -> void:
 	var step := minf(32,(size.y-105)/11)
 	for i in session.history.size():
 		label(21,72+i*step,session.history[i],19,Color("dce5f7"),size.x-42)
-	label(21,72+session.history.size()*step,session.prompt()+session.command+"▌",19,Color("8cf0bd") if unix else Color("90cdff"),size.x-42,true)
+	label(21,72+session.history.size()*step,(session.prompt()+session.command+"▌").right(maxi(25,int((size.x-52)/11))),19,Color("8cf0bd") if unix else Color("90cdff"),size.x-42,true)
 	_footer(session.hint())
 
 func row_rect(i: int) -> Rect2:
@@ -244,8 +250,13 @@ func toggle_wifi() -> void:
 func activate(p: Vector2) -> void:
 	if id==1:
 		var devices := Session.Media.disks(ui.host)+Session.Media.sticks(ui.host)
+		devices.append_array(shell.shares.maps)
 		for i in devices.size():
 			if drive_rect(i,devices.size()).has_point(p):
+				if devices[i] is Dictionary:
+					shell.launch(shell.apps.find("Pliki"))
+					shell.windows[shell.current].open_drive(devices[i])
+					return
 				if devices[i] not in Session.Files.slots(ui.host):
 					session.message = "Uruchom system z tego dysku i zaloguj się."
 					queue_redraw()

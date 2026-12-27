@@ -12,6 +12,7 @@ var login := ""
 var identity := ""
 var revision := ""
 var active := {}
+var opened := []
 var reason := ""
 
 func _init(machine: Node) -> void:
@@ -47,12 +48,11 @@ static func publish(machine: Node,folder: Dictionary,label: String,grants: Dicti
 		if not is_same(share,other) and other.name.to_lower()==label.to_lower() and origin(machine,other.folder):
 			return "Ta nazwa udziału jest już zajęta."
 	var access := {}
-	for user in disk.users.values():
-		var level: int = grants.get(user.identity,0)
-		if level in [1,2]:
-			access[user.identity] = level
-	if not access:
-		return "Wybierz co najmniej jedno konto z dostępem."
+	for user in Accounts.Groups.principals(disk):
+		if grants.get(user.identity,-1) in [0,1,2]:
+			access[user.identity] = grants[user.identity]
+	if not access.values().any(func(value): return value>0):
+		return "Wybierz przynajmniej jedno konto lub grupę z dostępem."
 	if not share:
 		share = {"folder":folder}
 		disk.shares.append(share)
@@ -107,6 +107,7 @@ func end_session(message := "") -> void:
 	identity = ""
 	revision = ""
 	active = {}
+	opened.clear()
 	reason = message
 
 func authenticate(machine: Node,account: String,password: String) -> String:
@@ -124,14 +125,17 @@ func authenticate(machine: Node,account: String,password: String) -> String:
 	if not user or not Accounts.verify(user,password):
 		Media.log_event(disk,"SMB • Nieudane logowanie z "+client.startup.disk.config.host)
 		return "Nieprawidłowy użytkownik lub hasło."
+	start(machine,user)
+	return ""
+
+func start(machine: Node,user: Dictionary) -> void:
 	end_session()
 	peer = machine
 	boot = peer.startup
 	login = user.login
 	identity = user.identity
 	revision = user.salt
-	Media.log_event(disk,"SMB • "+login+" z "+client.startup.disk.config.host)
-	return ""
+	Media.log_event(boot.disk,"SMB • "+login+" z "+client.startup.disk.config.host)
 
 func valid() -> bool:
 	if not boot:
@@ -148,7 +152,7 @@ func valid() -> bool:
 
 func _mount(share: Dictionary) -> Dictionary:
 	var disk: Dictionary = boot.disk
-	var level: int = share.grants.get(identity,0)
+	var level := mini(2,Accounts.Groups.effective(disk,disk.users[login],share.grants))
 	if level==0 or not is_same(published(disk,share.folder),share):
 		return {}
 	var info := origin(peer,share.folder)
@@ -177,18 +181,27 @@ func enter(share: Dictionary) -> bool:
 	if not valid() or not _mount(share):
 		return false
 	active = share
+	opened = opened.filter(func(s): return not is_same(s,share))
+	opened.push_front(share)
 	return true
 
 func locate(item: Dictionary) -> Dictionary:
-	if not active or not valid():
+	if not valid() or not opened:
 		return {}
-	var info := _mount(active)
-	if not info:
-		active = {}
-		return {}
+	for share in opened:
+		var info := _locate_share(share,item)
+		if info:
+			return info
+	return {}
+
+func _locate_share(share: Dictionary,item: Dictionary) -> Dictionary:
 	var tail := []
-	if not Files._trace(active.folder,item,tail):
+	if not Files._trace(share.folder,item,tail):
 		return {}
+	var info := _mount(share)
+	if not info:
+		return {}
+	info.share_name = share.name
 	info.chain.append_array(tail.slice(1))
 	if tail.size()>1:
 		info.parent = tail[-2]

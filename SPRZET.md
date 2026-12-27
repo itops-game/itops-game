@@ -192,6 +192,8 @@ Po udanym POST na ekranie pojawią się model płyty, wybrany dysk, klawisz BIOS
 | Velqiron | **Del** | [VL4 i VL5](docs/pc/bios-velqiron.jpg) | [VX-4E i VQ-2D](docs/pc/bios-vq-rack.jpg) |
 | Orvexa | **F1** | [OM4 i OM5](docs/pc/bios-orvexa.jpg) | [OR-4S i OX-2D](docs/pc/bios-ox-rack.jpg) |
 
+W **Ochrona → Hasło administratora BIOS** naciśnij **Enter**, wpisz fikcyjne hasło do gry (4–32 znaki) i powtórz je. Zapisz przez **F10** i **Enter**. Hasło zabezpiecza dostęp do ustawień komputera lub serwera. Zwykły rozruch działa bez hasła. Na ekranie hasła **Esc** kontynuuje rozruch. Zmiana i usunięcie hasła wymagają podania obecnego. **F9** zachowuje blokadę.
+
 **← →** zmieniają zakładki, a **↑ ↓** wybierają pozycję. **Enter** lub **+ / −** zmieniają wartość. **F9** przywraca ustawienia domyślne, **F10** zapisuje i restartuje, **Esc** wychodzi bez zapisu. Potwierdź operację klawiszem **Enter** albo anuluj ją klawiszem **Esc**.
 
 - W **System**, **CPU i RAM**, **Dyski** i **PCIe** sprawdzisz zamontowane części.
@@ -286,12 +288,21 @@ Nowy dysk z magazynu jest pusty. Sprawny dysk przechodzi POST, ale do uruchomien
 
 ![Dysk systemowy i dwie partycje danych po instalacji](docs/pc/os-volumes.jpg)
 
+### Użytkownicy i grupy
+
+Otwórz **Ustawienia → Konta → Użytkownicy i grupy**. Strzałkami w lewo i prawo wybierz konto, również innej osoby. Pionowe strzałki przewijają grupy. Kliknij grupę lub naciśnij **Enter**, a następnie zatwierdź zmianę jako administrator. **F2** wraca do listy kont.
+
+- W Fenorze grupy **Wszyscy** i **Uwierzytelnieni użytkownicy** są automatyczne. Dostępne są też grupy Użytkownicy, Administratorzy, Goście, Użytkownicy pulpitu zdalnego i Operatorzy kopii zapasowych. Polecenia `net localgroup Projekty /add` i `net localgroup Projekty ola /add` tworzą grupę i dodają do niej konto. Do wyświetlenia członków służy `net localgroup Projekty`.
+- W Lunaris użytkownik ma własną grupę podstawową i może należeć m.in. do `sudo`, `users`, `zespol`, `adm`, `audio`, `video`, `plugdev`, `netdev`, `lpadmin` i `sambashare`. Sprawdź `getent group`, `id ola` i `groups ola`. Polecenie `sudo gpasswd -d ola projekty` odbiera członkostwo.
+
+Gra symuluje prawa do plików, udziałów i uprawnienia administratora. Sama nazwa grupy nie uruchamia dodatkowych usług.
+
 ### Uprawnienia plików i folderów
 
 Kliknij prawym przyciskiem plik lub katalog i wybierz **Uprawnienia**. W oknie menedżera plików możesz też zaznaczyć element i nacisnąć **Alt+Enter**. Właściciel może zmienić prawa bez dodatkowego potwierdzenia. Przy zmianie praw cudzego pliku gra sprawdza uprawnienia administratora.
 
-- **Fenora**. Wybierz konto strzałkami. Ustaw oddzielnie odczyt, zapis, wykonanie lub przechodzenie przez katalog oraz usuwanie. **Dziedzicz z folderu** przywraca prawa z katalogu nadrzędnego dla wybranego konta.
-- **Lunaris**. Ustaw prawa właściciela, grupy `zespol` i pozostałych. Litery `r`, `w`, `x` oznaczają odczyt, zapis i wykonanie. Dla katalogu `x` pozwala przez niego przechodzić. Usuwanie i zmiana nazwy zależą od praw do katalogu nadrzędnego. Polecenie `chmod 640 Dokumenty/plik.txt` daje właścicielowi odczyt i zapis, grupie sam odczyt, a pozostałym odbiera dostęp.
+- **Fenora**. Wybierz konto lub grupę strzałkami. Ustaw oddzielnie odczyt, zapis, wykonanie lub przechodzenie przez katalog oraz usuwanie. **Dziedzicz z folderu** przywraca prawa z katalogu nadrzędnego dla wybranego konta.
+- **Lunaris**. Ustaw prawa właściciela, przypisanej grupy i pozostałych. Domyślna grupa dla prywatnych plików odpowiada właścicielowi, a dla katalogu Wspólne to `zespol`. Grupy zmienisz przez `sudo chgrp projekty ~/Dokumenty`. Litery `r`, `w`, `x` oznaczają odczyt, zapis i wykonanie. Dla katalogu `x` pozwala przez niego przechodzić. Usuwanie i zmiana nazwy zależą od praw do katalogu nadrzędnego. Polecenie `chmod 640 Dokumenty/plik.txt` daje właścicielowi odczyt i zapis, grupie sam odczyt, a pozostałym odbiera dostęp.
 
 Przy kopiowaniu folderu gra sprawdza dostęp do całej jego zawartości. Kopia dostaje nowego właściciela i domyślne prawa w miejscu docelowym. Przeniesienie w obrębie dysku zachowuje własne ustawienia pliku.
 
@@ -315,12 +326,12 @@ Otwórz **Eksplorator** w Fenorze albo **Pliki** w Lunaris. Możesz też klikną
 
 Fenora i Lunaris obsługują symulowane udziały SMB, również w edycjach serwerowych. Możesz udostępnić folder z Fenory i otworzyć go w Lunaris albo odwrotnie. Do pracy w tej samej sieci lokalnej wystarczą połączenie LAN lub Wi-Fi i zgodne ustawienia IPv4. Dostęp do Internetu nie jest wymagany.
 
-**Na komputerze, który ma udostępnić folder**
+**Udostępnianie z Fenory**
 
 1. W **Ustawienia → Konta** sprawdź, czy osoba, której nadajesz dostęp, ma konto z hasłem na tym komputerze. W razie potrzeby [dodaj konto](#logowanie-i-konta-lokalne). Na fabrycznym komputerze ustaw najpierw hasło przy pierwszym logowaniu.
 2. W Eksploratorze lub na pulpicie kliknij lokalny folder prawym przyciskiem i wybierz **Udostępnij**. Możesz też zaznaczyć folder i użyć przycisku na pasku. Nazwa udziału może być inna niż nazwa folderu.
-3. Strzałkami wybieraj kolejne konta i ustawiaj im dostęp. Domyślnie modyfikację otrzymuje tylko konto tworzące udział. Poniżej przycisków sprawdzisz wynik po uwzględnieniu [lokalnych uprawnień](#uprawnienia-plików-i-folderów).
-4. Pozostaw zaznaczoną opcję włączenia usługi SMB i wyjątku w zaporze dla sieci lokalnej. Kliknij **Udostępnij** i zatwierdź przez UAC lub sudo. Zapora pozostanie włączona.
+3. Strzałkami wybieraj konta lub grupy i ustawiaj im dostęp. Jawne ustawienie konta ma pierwszeństwo przed grupami. **Delete** usuwa jawny wpis. Prawa kilku grup sumują się. Nawet przy dostępie dla grupy **Wszyscy** SMB wymaga logowania. Domyślnie modyfikację otrzymuje tylko konto tworzące udział. Poniżej przycisków sprawdzisz wynik po uwzględnieniu [lokalnych uprawnień](#uprawnienia-plików-i-folderów).
+4. Pozostaw zaznaczoną opcję włączenia usługi SMB i wyjątku w zaporze dla sieci lokalnej. Kliknij **Udostępnij** i zatwierdź przez UAC. Zapora pozostanie włączona.
 5. Żeby zmienić prawa, ponownie otwórz **Udostępnij**. Przycisk **Przestań udostępniać** usuwa udział, a pliki pozostają na dysku.
 
 | Prawo do udziału | Co może zrobić użytkownik |
@@ -334,6 +345,23 @@ Fenora i Lunaris obsługują symulowane udziały SMB, również w edycjach serwe
 ![Udostępnianie folderu Dokumenty użytkownikowi ola](docs/pc/share-access.jpg)
 
 ![Zmiana uprawnień i zakończenie udostępniania](docs/pc/share-manage.jpg)
+
+### Samba w Lunaris
+
+Udziały na komputerach i serwerach Lunaris tworzy się w terminalu. W tym przykładzie istnieje już lokalne konto `ola` z hasłem. Wykonaj polecenia jako użytkownik z uprawnieniami sudo.
+
+```sh
+sudo groupadd projekty
+sudo usermod -aG projekty ola
+sudo chgrp projekty ~/Dokumenty
+sudo chmod 770 ~/Dokumenty
+sudo systemctl enable --now smbd
+sudo ufw allow Samba
+sudo net usershare add Dzial ~/Dokumenty "" @projekty:F guest_ok=n
+net usershare info
+```
+
+W symulacji `R` oznacza odczyt, `F` pozwala również zmieniać zawartość, a `D` odmawia dostępu. Możesz połączyć wpisy, np. `@projekty:R,ola:F`. Prawa plików nadal obowiązują. Polecenie `sudo net usershare delete Dzial` usuwa udział i zostawia dane. Pomoc znajdziesz pod `net usershare help`.
 
 ### Sieć w Eksploratorze
 
@@ -350,11 +378,22 @@ Fenora i Lunaris obsługują symulowane udziały SMB, również w edycjach serwe
 
 ![Zawartość zdalnego folderu w Lunaris](docs/pc/share-remote.jpg)
 
-**Gdy połączenie nie działa**, sprawdź na maszynie docelowej **Ustawienia → Administracja → Udostępnianie plików (SMB)** i **Zapora / Zezwalaj na SMB w sieci lokalnej**. Na serwerze ten sam przełącznik usługi znajdziesz również w **Rolach serwera**. Sprawdź zasilanie urządzeń, przewody, aktywność kart sieciowych w BIOS-ie i podsieci IPv4. Gra grupuje sieci bezprzewodowe według ich nazw.
+**Gdy połączenie nie działa**, w Lunaris sprawdź usługę smbd i regułę zapory dla Samby. W Fenorze sprawdź **Ustawienia → Administracja → Udostępnianie plików (SMB)** i **Zapora / Zezwalaj na SMB w sieci lokalnej**. Na serwerze ten sam przełącznik usługi znajdziesz również w **Rolach serwera**. Sprawdź zasilanie urządzeń, przewody, aktywność kart sieciowych w BIOS-ie i podsieci IPv4. Gra grupuje sieci bezprzewodowe według ich nazw.
 
 ![Usługa SMB i reguła zapory w administracji](docs/pc/share-settings.jpg)
 
-Każdy pulpit utrzymuje jedną sesję SMB naraz. Zalogowanie do udziałów nie zmienia użytkownika przy zdalnym monitorze. Usługa działa po wylogowaniu właściciela folderu. Utrata łączności, restart komputera udostępniającego, zmiana hasła lub usunięcie konta kończą sesję. Odebranie uprawnienia blokuje dalszy dostęp do danego folderu. Dziennik komputera udostępniającego zawiera zdarzenia logowania SMB.
+Możesz zalogować się równocześnie na kilku komputerach, na każdym innym kontem. Wróć do **Sieć** i wybierz następny komputer. Połączone urządzenia mają oznaczenie **SMB**. Można kopiować między udziałami różnych serwerów. **Rozłącz SMB** dotyczy tylko otwartego serwera. Zalogowanie do udziałów nie zmienia użytkownika przy zdalnym monitorze. Usługa działa po wylogowaniu właściciela folderu. Utrata łączności, restart komputera udostępniającego, zmiana hasła lub usunięcie konta kończą sesję. Odebranie uprawnienia blokuje dalszy dostęp do danego folderu. Dziennik komputera udostępniającego zawiera zdarzenia logowania SMB.
+
+### Pasek adresu i dyski sieciowe
+
+Kliknij pasek u góry okna lub użyj **Ctrl+L**, wpisz ścieżkę i zatwierdź **Enterem**. Spróbuj `C:\Users\technik\Dokumenty`, `/home/technik/Dokumenty`, `\\nas-a\Dzial` albo `smb://nas-b/Kopie`. Przy pierwszym połączeniu wpisz dane konta z serwera.
+
+1. W otwartym udziale kliknij **Mapuj dysk** w Fenorze albo **Zamontuj** w Lunaris. Mapowanie obejmuje cały udział.
+2. Otwórz **Ten komputer** lub **Komputer**. Fenora przypisuje wolne litery od `Z:` w dół, Lunaris używa `/mnt/net1`, `/mnt/net2` itd. Możesz wpisać np. `Z:\Raporty`.
+3. Po restarcie wirtualnego komputera zaloguj się na to samo konto. Dyski połączą się ponownie. Niedostępny serwer ma status **Offline**. Po przywróceniu łączności gra ponawia próbę. Zmiana hasła wymaga ponownego logowania do serwera.
+4. **Rozłącz SMB** wstrzymuje połączenie do ponownego otwarcia dysku lub kolejnego logowania. **Odłącz dysk** usuwa mapowanie z profilu. Pliki pozostają na serwerze.
+
+Trwałość mapowań dotyczy restartów systemów w bieżącej rozgrywce.
 
 ### Pliki i skróty na pulpicie
 
@@ -427,7 +466,7 @@ Lista sieci wymaga sprawnej karty Wi-Fi PCIe albo adaptera Wi-Fi USB i włączon
 
 - **Sieć i Internet** pozwala włączyć lub wyłączyć Wi-Fi (klawisz **W**) i przełączyć DHCP na konfigurację ręczną. Ustaw IPv4, prefiks, bramę i DNS, a następnie wybierz **Zastosuj**. Sieć biurowa używa `192.168.10.0/24`, a brama i DNS mają adres `192.168.10.1`.
 - **Ustawienia → Administracja** pozwala zmienić nazwę komputera, przejść do kont, ustawić zaporę, zdalny dostęp, automatyczne aktualizacje i ponownie uruchomić maszynę.
-- **Role serwera** są dostępne w obu edycjach serwerowych. Możesz włączać udostępnianie plików, WWW, usługi katalogowe, DNS i DHCP. Rola DHCP wymaga stałego adresu IPv4. Panel pokazuje stan dostępu z sieci. W **Dzienniku** zobaczysz ostatnie zmiany.
+- **Role serwera** są dostępne w obu edycjach serwerowych. Możesz włączać WWW, usługi katalogowe, DNS i DHCP. Fenora pozwala też w tym miejscu włączyć udostępnianie plików. Rola DHCP wymaga stałego adresu IPv4. Panel pokazuje stan dostępu z sieci. W **Dzienniku** zobaczysz ostatnie zmiany.
 - W **Konsoli** lub **Terminalu** wpisz `help`. Sprawdź adres przez `ipconfig` lub `ip addr`, dyski przez `disklist` lub `lsblk` i włączone usługi przez `services` lub `systemctl`.
 - Do nawigacji bez myszy służą **Tab**, **Shift+Tab**, **↑ ↓** i **Enter**. Przy edycji pola wpisz nową wartość i zatwierdź ją przez **Enter**. **Tab** anuluje edycję.
 

@@ -43,7 +43,7 @@ func control(i: int) -> Rect2:
 		0: return Rect2(24,128,45,43)
 		1: return Rect2(size.x-276,128,45,43)
 		2: return Rect2(size.x-215,128,189,43)
-	var height := (size.y-245)/5
+	var height := (size.y-245)/6
 	return Rect2(24,191+(i-3)*height,size.x-48,height-4)
 
 func field_rect(i: int) -> Rect2:
@@ -55,12 +55,16 @@ func action(save: bool) -> Rect2:
 func _draw() -> void:
 	if not visible:
 		return
-	if form=="":
+	if form=="groups":
+		_groups()
+	elif form=="":
 		_overview()
 	else:
 		_form()
 	box(Rect2(1,size.y-42,size.x-2,41),panel,7)
 	var help := "← →   Zmień konto    •    ↑ ↓   Wybierz opcję    •    Enter   Zatwierdź" if not form else "Tab   Następne pole    •    Enter   Dalej    •    F2   Anuluj"
+	if form=="groups":
+		help = "← →   Zmień konto    •    ↑ ↓   Grupa    •    Enter   Zmień członkostwo    •    F2   Wróć"
 	label(20,size.y-15,message if message!="" else help,16,tint if message!="" else muted,size.x-48)
 
 func _overview() -> void:
@@ -77,13 +81,14 @@ func _overview() -> void:
 	var rows := [
 		["Grupa sudo" if unix else "Typ konta", ("Członek" if user.admin else "Poza grupą") if unix else Accounts.role(disk,user)],
 		["Grupa zespol   /   Wspólne" if unix else "Wspólne   /   Uprawnienia NTFS", ("Członek" if user.team else "Poza grupą") if unix else RIGHTS[user.access]],
-		["Wspólne   /   root:zespol" if unix else "Grupy lokalne", MODES[disk.others] if unix else ("Użytkownicy, Administratorzy" if user.admin else "Użytkownicy")],
+		["Wspólne   /   root:zespol" if unix else "Grupy lokalne", MODES[disk.others] if unix else "Pokaż grupy"],
 		["Hasło lokalne","Zmień hasło" if active else "Resetuj hasło"],
-		["Usuń konto i jego pliki","Bieżące konto" if active else "Usuń konto"]
+		["Usuń konto i jego pliki","Bieżące konto" if active else "Usuń konto"],
+		["Użytkownicy i grupy","Edytuj członkostwo"]
 	]
-	for i in 5:
+	for i in rows.size():
 		var r := control(i+3)
-		var enabled: bool = (i!=4 or not active) and (i!=2 or unix)
+		var enabled: bool = i!=4 or not active
 		var focused := choice==i+1
 		if focused or r.has_point(ui.pointer.position-global_position):
 			box(r,panel,6)
@@ -184,6 +189,9 @@ func pick(i: int) -> void:
 		5:
 			if unix:
 				ui.authorize("chmod   /   Wspólne",_apply.bind("mode"))
+			else:
+				_edit("groups")
+		8: _edit("groups")
 		6:
 			_edit("password")
 			if login!=disk.config.admin:
@@ -194,8 +202,21 @@ func pick(i: int) -> void:
 	queue_redraw()
 
 func activate(p: Vector2) -> void:
-	if not form:
-		for i in 8:
+	if form=="groups":
+		if control(0).has_point(p) or control(1).has_point(p):
+			select_user(-1 if control(0).has_point(p) else 1)
+		elif control(2).has_point(p):
+			_edit("")
+		elif group_nav(0).has_point(p) or group_nav(1).has_point(p):
+			choice = posmod(choice+(-1 if group_nav(0).has_point(p) else 1),Accounts.Groups.names(disk).size())
+		else:
+			for i in 6:
+				var pos: int = choice-choice%6+i
+				if control(3+i).has_point(p) and pos<Accounts.Groups.names(disk).size():
+					choice = pos
+					_toggle_group()
+	elif not form:
+		for i in 9:
 			if control(i).has_point(p):
 				pick(i)
 				return
@@ -217,11 +238,18 @@ func key(event: InputEventKey) -> void:
 	var code := event.keycode
 	if code==KEY_F2:
 		_edit("")
+	elif form=="groups":
+		if code in [KEY_LEFT,KEY_RIGHT]:
+			select_user(-1 if code==KEY_LEFT else 1)
+		elif code in [KEY_DOWN,KEY_UP]:
+			choice = posmod(choice+(1 if code==KEY_DOWN else -1),Accounts.Groups.names(disk).size())
+		elif code in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
+			_toggle_group()
 	elif not form:
 		if code in [KEY_LEFT,KEY_RIGHT]:
 			select_user(-1 if code==KEY_LEFT else 1)
 		elif code in [KEY_DOWN,KEY_UP]:
-			choice = posmod(choice+(1 if code==KEY_DOWN else -1),6)
+			choice = posmod(choice+(1 if code==KEY_DOWN else -1),7)
 		elif code in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 			pick(choice+2)
 	elif code in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
@@ -240,4 +268,46 @@ func key(event: InputEventKey) -> void:
 			fields[field] = fields[field].left(-1)
 		elif event.unicode>=32 and event.unicode!=127:
 			fields[field] = (fields[field]+String.chr(event.unicode)).left(20 if form=="add" and field==0 else 48)
+	queue_redraw()
+
+func group_nav(i: int) -> Rect2:
+	return Rect2(size.x-392+54*i,128,48,43)
+
+func _groups() -> void:
+	var all := Accounts.Groups.names(disk)
+	var selected := Accounts.Groups.memberships(disk,disk.users[login])
+	chip(control(0),"‹")
+	chip(control(1),"›")
+	chip(control(2),"Wróć")
+	label(86,156,login+"   •   Grupy   "+str(choice+1)+" / "+str(all.size()),19,ink,size.x-484,true)
+	chip(group_nav(0),"↑")
+	chip(group_nav(1),"↓")
+	for i in 6:
+		var pos: int = choice-choice%6+i
+		if pos>=all.size():
+			break
+		var group: String = all[pos]
+		var r := control(i+3)
+		var fixed: bool = group in Accounts.Groups.AUTO or (unix and group==login)
+		if choice==pos or r.has_point(ui.pointer.position-global_position):
+			box(r,panel,6)
+		label(42,r.get_center().y+6,group,18,ink,size.x-265,choice==pos)
+		chip(Rect2(size.x-213,r.position.y,185,r.size.y),"Automatycznie" if fixed else ("Członek" if group in selected else "Dodaj"),group in selected,not fixed)
+
+func _toggle_group() -> void:
+	var group: String = Accounts.Groups.names(disk)[choice]
+	if group in Accounts.Groups.AUTO or (unix and group==login):
+		message = "Członkostwo automatyczne."
+		return
+	var user: Dictionary = disk.users[login]
+	var enable: bool = group not in Accounts.Groups.memberships(disk,user)
+	ui.authorize(login+"   /   "+group,_change_group.bind(user,group,enable))
+
+func _change_group(user: Dictionary,group: String,enable: bool) -> void:
+	message = Accounts.membership(disk,user,group,enable)
+	if message=="":
+		message = ("Dodano do grupy " if enable else "Usunięto z grupy ")+group
+		Accounts.mount(disk)
+		Media.log_event(disk,user.login+" • "+message)
+		ui.shell.files_changed()
 	queue_redraw()
