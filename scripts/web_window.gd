@@ -68,7 +68,7 @@ func _office_page() -> void:
 	label(x,295,system+"    /    x64    /    "+Software.size_text(product),16,muted,size.x-370)
 	for i in info.formats.size():
 		chip(office_type(i),"."+info.formats[i],office_format==info.formats[i])
-	var hint := "Zapis do folderu "+session.config.download_folder
+	var hint: String = "Zapis do folderu "+session.config.download_folder
 	if not compatible:
 		hint = "Pakiet do przeniesienia na komputer z systemem "+system+"."
 	elif installed:
