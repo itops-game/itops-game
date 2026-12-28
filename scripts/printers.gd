@@ -29,7 +29,9 @@ static func endpoint(host: Node,ip: String) -> Node:
 		if cfg.ip==ip or (Media.ipv4(cfg.ip)>>shift)!=(Media.ipv4(ip)>>shift):
 			return null
 	# Walk the powered LAN and associated access points, never a global Wi-Fi flag.
-	for entry in Discovery.scan(host):
+	if not Discovery.Firewall.permits(host,true,4,"TCP",631,ip):
+		return null
+	for entry in Discovery.scan(host,false):
 		if entry.type=="Drukarka" and entry.info==ip:
 			return instance_from_id(entry.printer_id)
 	return null
@@ -40,7 +42,7 @@ static func reachable(host: Node,ip: String) -> bool:
 static func discover(host: Node) -> Array:
 	var result := []
 	for ip in OFFICE:
-		if reachable(host,ip) and not find(host.startup.disk,ip):
+		if not find(host.startup.disk,ip) and Discovery.Firewall.permits(host,true,5,"UDP",3702,ip) and reachable(host,ip):
 			result.append(ip)
 	return result
 

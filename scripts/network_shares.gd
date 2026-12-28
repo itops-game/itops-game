@@ -76,15 +76,17 @@ func endpoint_error(machine: Node) -> String:
 	if not is_instance_valid(machine) or machine.startup.get("mode")!="system":
 		return "Komputer jest wyłączony lub został uruchomiony ponownie."
 	var id := machine.get_instance_id()
-	if not Discovery.scan(client).any(func(device):return device.get("id")==id):
+	if not Discovery.scan(client,false).any(func(device):return device.get("id")==id):
 		return "Utracono połączenie z komputerem w sieci lokalnej."
 	var config: Dictionary = machine.startup.disk.config
 	if not same_network(client,machine):
 		return "Sprawdź adresy IPv4 i maski podsieci obu komputerów."
 	if not config.files:
 		return "Na tym komputerze usługa udostępniania plików jest wyłączona."
-	if config.firewall and not config.smb_rule:
-		return "Zapora blokuje SMB. Włącz wyjątek na komputerze docelowym."
+	if not Discovery.Firewall.permits(client,true,1,"TCP",445,Discovery.address(machine)):
+		return "Zapora klienta blokuje wychodzący ruch SMB (TCP 445)."
+	if not Discovery.Firewall.permits(machine,false,1,"TCP",445,Discovery.address(client)):
+		return "Zapora komputera docelowego blokuje SMB (TCP 445)."
 	return ""
 
 static func same_network(a: Node,b: Node) -> bool:

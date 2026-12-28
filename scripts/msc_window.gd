@@ -16,6 +16,7 @@ var last_click := 0
 var selected_id := ""
 var disk: Dictionary
 var cfg: Dictionary
+var firewall := preload("res://scripts/firewall_console.gd").new()
 var wizard := preload("res://scripts/volume_dialog.gd").new()
 
 func pages() -> Array:
@@ -30,13 +31,22 @@ func setup(manager: Control,index: int,client: Session) -> void:
 	position = (shell.work.get_center()-size/2).round()
 	add_child(wizard)
 	wizard.setup(ui)
+	add_child(firewall)
+	firewall.setup(ui)
 	open_page("devmgmt.msc" if unix else section)
+
+func firewall_modal() -> bool:
+	return firewall.visible and (firewall.editor.visible or firewall.confirm!="")
 
 func open_page(file: String) -> void:
 	if file not in pages():
 		return
 	wizard.hide()
+	firewall.hide()
+	firewall.editor.hide()
 	section = file
+	if section=="wf.msc":
+		firewall.open()
 	filter_index = 0
 	choice = 0
 	offset = 0
@@ -79,9 +89,7 @@ func refresh_list() -> void:
 		"fsmgmt.msc": _shares()
 		"eventvwr.msc": _events()
 		"wf.msc":
-			headers = ["Zapora i reguły przychodzące","Stan","Zakres"]
-			add_row("firewall","Zapora systemu Fenora",_on(cfg.firewall),"Komputer","Wyłączenie zapory znosi filtrowanie ruchu przychodzącego.",[_switch_label(cfg.firewall)])
-			add_row("smb_rule","Udostępnianie plików","Zezwalaj" if cfg.smb_rule else "Blokuj","TCP 445","SMB   •   Sieć lokalna   •   "+("Reguła aktywna" if cfg.firewall else "Zapora jest wyłączona"),["Blokuj" if cfg.smb_rule else "Zezwalaj","Otwórz usługi"])
+			firewall.refresh()
 		"secpol.msc":
 			headers = ["Zasady haseł","Ustawienie","Zastosowanie"]
 			add_row("password_min","Minimalna długość hasła","%d znaków" % cfg.get("password_min",4),"Nowe hasła","Zmiana dotyczy nowych kont i zmiany haseł lokalnych.",["Zwiększ","Zmniejsz"])
@@ -249,6 +257,11 @@ func share_rect() -> Rect2:
 
 func _draw() -> void:
 	_chrome()
+	if firewall.visible:
+		firewall.palette()
+		firewall.queue_redraw()
+		_footer(firewall.message if firewall.message else "wf.msc     •     ← →   Widok      ↑ ↓   Wybierz      Ins   Nowa reguła      Enter   Właściwości")
+		return
 	box(Rect2(1,48,size.x-2,46),panel)
 	box(Rect2(1,94,LEFT-1,size.y-137),panel)
 	line(Vector2(LEFT,94),Vector2(LEFT,size.y-42),rule,1)
@@ -310,6 +323,9 @@ func _draw() -> void:
 	_footer(notice if notice else "%d / %d     •     %s" % [choice+1 if entries else 0,entries.size(),hint])
 
 func scroll(amount: int) -> void:
+	if firewall.visible:
+		firewall.scroll(amount)
+		return
 	if wizard.visible:
 		return
 	_select(choice+amount)
@@ -325,6 +341,9 @@ func select_tab(index: int) -> void:
 	refresh_list()
 
 func activate(p: Vector2) -> void:
+	if firewall.visible:
+		firewall.press(p)
+		return
 	if wizard.visible:
 		wizard.press(p)
 		return
@@ -363,6 +382,9 @@ func activate(p: Vector2) -> void:
 			return
 
 func key(event: InputEventKey) -> void:
+	if firewall.visible:
+		firewall.key(event)
+		return
 	if wizard.visible:
 		wizard.key(event)
 		return
@@ -443,10 +465,6 @@ func perform(index: int) -> void:
 				open_page("eventvwr.msc")
 				select_tab(3)
 				return
-		"wf.msc":
-			if action=="Otwórz usługi":
-				open_page("services.msc")
-				return
 	ui.authorize(action+"   /   "+entry.title,_apply.bind(entry,action))
 
 func _apply(entry: Dictionary,action: String) -> void:
@@ -466,7 +484,7 @@ func _apply(entry: Dictionary,action: String) -> void:
 				value = "%d znaków" % cfg[key]
 			else:
 				cfg[key] = not cfg.get(key,false)
-		"wf.msc","gpedit.msc":
+		"gpedit.msc":
 			cfg[key] = not cfg.get(key,false)
 		"fsmgmt.msc":
 			if action=="Zakończ sesję":
@@ -485,7 +503,7 @@ func _apply(entry: Dictionary,action: String) -> void:
 	if notice=="":
 		notice = entry.title+"   •   "+(value if value else action)
 		if action!="Uruchom teraz":
-			var source := "Ochrona" if section in ["secpol.msc","gpedit.msc","wf.msc"] else section
+			var source := "Ochrona" if section in ["secpol.msc","gpedit.msc"] else section
 			Media.log_event(disk,source+" • "+cfg.admin+" • "+notice)
 	shell.files_changed()
 	refresh_list()

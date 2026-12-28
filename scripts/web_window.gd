@@ -53,6 +53,8 @@ func _visit(url: String,remember := true) -> void:
 		history.resize(cursor+1)
 		history.append(normalized)
 		cursor += 1
+	if session.net!="":
+		Session.Firewall.web(ui.host)
 	address = normalized
 	editing_url = false
 	choice = 0
@@ -91,7 +93,12 @@ func _draw() -> void:
 	label(230,83,(address+"▏") if editing_url else "https://"+history[cursor],17,ink,bar.size.x-58)
 	chip(downloads_rect(),"↓   "+session.config.download_folder)
 	var url: String = history[cursor]
-	if session.net=="" or (url not in [HOME,PULS] and url not in SITES):
+	if session.net!="" and not Session.Firewall.web(ui.host,false):
+		icon("Ochrona",Vector2(86,198),70)
+		label(49,288,"Zapora blokuje połączenie",30,ink,size.x-100,true)
+		label(50,337,"Sprawdź reguły wychodzące dla DNS i HTTPS.",20,muted,size.x-100)
+		chip(download_rect(),"Otwórz zaporę",true)
+	elif session.net=="" or (url not in [HOME,PULS] and url not in SITES):
 		icon("Przeglądarka",Vector2(86,198),70)
 		label(49,288,"Brak połączenia z Internetem" if session.net=="" else "Nie znaleziono strony",30,ink,size.x-100,true)
 		label(50,337,"Sprawdź połączenie w ustawieniach sieci." if session.net=="" else "Wróć do portalu, aby znaleźć witryny producentów.",20,muted,size.x-100)
@@ -154,6 +161,8 @@ func _follow(i: int) -> void:
 	var url: String = history[cursor]
 	if session.net=="":
 		shell.launch(3)
+	elif not Session.Firewall.web(ui.host):
+		shell.open_msc("wf.msc")
 	elif url==HOME:
 		_visit(["fenora.com","lunaris.com","fenora.com/server","lunaris.com/server",PULS][i])
 	elif url==PULS:
@@ -187,6 +196,9 @@ func activate(p: Vector2) -> void:
 		_visit(HOME)
 	elif downloads_rect().has_point(p):
 		_open_downloads()
+	elif session.net!="" and not Session.Firewall.web(ui.host):
+		if download_rect().has_point(p):
+			shell.open_msc("wf.msc")
 	elif session.net!="" and history[cursor]==HOME:
 		if tools_rect().has_point(p):
 			_follow(4)

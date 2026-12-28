@@ -30,6 +30,8 @@ const TRIGGERS := ["Wyłączone","Przy logowaniu","Co 5 minut","Co 15 minut"]
 
 static func command(value: String) -> String:
 	var name := value.strip_edges().to_lower()
+	if name in ["firewall.cpl","control firewall.cpl","firewall","zapora"]:
+		return "wf.msc"
 	if name in ["mmc","mmc.exe"]:
 		return "compmgmt.msc"
 	name = name.trim_prefix("mmc.exe ").trim_prefix("mmc ").strip_edges()
