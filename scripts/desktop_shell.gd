@@ -23,6 +23,7 @@ var hover := ""
 const Printers := preload("res://scripts/printers.gd")
 const Shares := preload("res://scripts/smb_connections.gd")
 var shares: Shares
+var printing := preload("res://scripts/print_dialog.gd").new()
 var sharing := preload("res://scripts/share_dialog.gd").new()
 var check_time := 0.0
 var permissions := preload("res://scripts/permissions_dialog.gd").new()
@@ -103,6 +104,8 @@ func setup(view: SubViewport) -> void:
 	permissions.setup(self)
 	add_child(sharing)
 	sharing.setup(self)
+	add_child(printing)
+	printing.setup(self)
 	last_time = clock_text()
 	apply_devices()
 
@@ -222,24 +225,25 @@ func open_devices(page: String) -> void:
 		launch(apps.find("Urządzenia" if unix else "MMC"))
 		windows[current].open_page(page)
 
-func print_document(file := {},page := {}) -> void:
+func print_document(file := {},pages := []) -> void:
 	var printer := Printers.preferred(home.disk)
-	var message := ""
 	if not printer:
-		message = "Dodaj drukarkę i ponownie użyj Ctrl+P."
-	elif file and page:
-		message = Printers.enqueue(home.disk,printer,file.name,page.text,page.channels)
-		if message=="":
-			message = "Wysłano PDF do kolejki   •   "+printer.name
+		show_queue("","Dodaj drukarkę i ponownie użyj Ctrl+P.")
+	elif file and pages:
+		printing.open(printer,file.name,pages,file)
 	elif ui.editor.text.is_empty():
-		message = "Dokument jest pusty."
+		show_queue(printer.ip,"Dokument jest pusty.")
 	else:
-		message = Printers.enqueue(home.disk,printer,ui.note.get("name","Bez tytułu"),ui.editor.text)
-		if message=="":
-			message = "Wysłano dokument do kolejki   •   "+printer.name
+		printing.open(printer,ui.note.get("name","Bez tytułu"),Printers.document_pages(ui.editor.text),ui.note)
+
+func show_queue(ip: String,message: String) -> void:
 	launch(4)
 	windows[4].open_printers()
-	windows[4].printers.message = message
+	var panel_view: Control = windows[4].printers
+	if ip:
+		panel_view.select(ip)
+	panel_view.message = message
+	panel_view.queue_redraw()
 
 func open_msc(file: String) -> void:
 	if unix or file not in Session.MSC.Snap:
@@ -633,7 +637,7 @@ func context_item(i: int) -> Rect2:
 	return Rect2(context.position+Vector2(5,5+i*40),Vector2(235,40))
 
 func right_click(p: Vector2) -> void:
-	if permissions.visible or sharing.visible:
+	if permissions.visible or sharing.visible or printing.visible:
 		return
 	if network.visible:
 		network.toggle()
@@ -732,6 +736,9 @@ func _pointed(p: Vector2) -> String:
 	return ""
 
 func motion(p: Vector2) -> void:
+	if printing.visible:
+		printing.queue_redraw()
+		return
 	if sharing.visible:
 		sharing.queue_redraw()
 		return
@@ -773,6 +780,9 @@ func motion(p: Vector2) -> void:
 		queue_redraw()
 
 func press(p: Vector2) -> bool:
+	if printing.visible:
+		printing.press(p)
+		return true
 	if sharing.visible:
 		sharing.press(p)
 		return true
@@ -873,6 +883,9 @@ func press(p: Vector2) -> bool:
 	return true
 
 func key(event: InputEventKey) -> void:
+	if printing.visible:
+		printing.key(event)
+		return
 	if sharing.visible:
 		sharing.key(event)
 		return

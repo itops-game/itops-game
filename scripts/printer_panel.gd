@@ -135,7 +135,7 @@ func _queue_view(pr: Dictionary,default_device: bool) -> void:
 		chip(queue_button(1),"↓",false,job_offset+_queue_size()<pr.queue.size())
 	for i in mini(_queue_size(),pr.queue.size()-job_offset):
 		var job: Dictionary = pr.queue[i+job_offset]
-		label(307,355+i*37,"%s   •   %s   •   %d str." % [job.title,job.login,job.pages],16,ink,size.x-446)
+		label(307,355+i*37,"%d × %d str.  •  %s  •  %s  •  %s" % [job.copies,job.sheets.size(),"dupleks" if job.duplex else "1-str.",job.title,job.login],16,ink,size.x-446)
 		chip(cancel_rect(i),"Anuluj")
 	if not pr.queue:
 		label(307,361,"Brak oczekujących dokumentów",16,muted,size.x-360)

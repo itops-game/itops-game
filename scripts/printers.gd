@@ -77,16 +77,45 @@ static func remove(disk: Dictionary,ip: String) -> String:
 	return ""
 
 static func enqueue(disk: Dictionary,printer: Dictionary,title: String,content: String,channels := "K") -> String:
+	return submit(disk,printer,title,document_pages(content,channels),1,true,false)
+
+static func document_pages(content: String,channels := "K") -> Array:
+	var pages := []
+	for body in Page.paginate(content):
+		pages.append({"text":body,"channels":channels})
+	return pages
+
+static func supports_color(printer: Dictionary) -> bool:
+	return printer.get("ip")=="192.168.10.16"
+
+static func sheets_per_copy(count: int,duplex: bool) -> int:
+	return ceili(count/2.0) if duplex else count
+
+static func submit(disk: Dictionary,printer: Dictionary,title: String,pages: Array,copies: int,color: bool,duplex: bool) -> String:
 	if not printer or not is_same(find(disk,printer.ip),printer):
 		return "Najpierw dodaj drukarkę."
 	if printer.queue.size()>=32:
 		return "Kolejka jest pełna."
-	if channels not in ["C","M","Y","K","CMYK"]:
-		return "Nieobsługiwane kolory wydruku."
-	var sheets := Page.paginate(content)
+	if copies<1 or copies>99 or not pages:
+		return "Sprawdź dokument i liczbę kopii (1–99)."
+	var sheets := []
+	var inks := []
+	color = color and supports_color(printer)
+	for page in pages:
+		var code: String = page.get("channels","K")
+		if code not in ["C","M","Y","K","CMYK","GRAY"]:
+			return "Nieobsługiwane kolory wydruku."
+		sheets.append(page.text)
+		inks.append(Page.print_color(code,color))
 	var user := Media.Accounts.current(disk)
-	printer.queue.append({"title":title,"pages":sheets.size(),"login":user.login,"identity":user.identity,"left":3.0,"sheets":sheets,"channels":channels,"next":0})
+	printer.queue.append({"title":title,"pages":pages.size()*copies,"login":user.login,"identity":user.identity,
+		"left":3.0,"sheets":sheets,"inks":inks,"channels":inks[0],"next":0,
+		"copies":copies,"color":color,"duplex":duplex,"per_copy":sheets_per_copy(pages.size(),duplex)})
 	return ""
+
+static func side(job: Dictionary,index: int) -> Dictionary:
+	return {"title":job.title,"number":index+1,"pages":job.sheets.size(),"text":job.sheets[index],
+		"channels":job.inks[index],"copy_index":floori(float(job.next)/job.per_copy)+1}
 
 static func tick(host: Node,delta: float) -> void:
 	var disk: Dictionary = host.startup.get("disk",{})
@@ -100,11 +129,17 @@ static func tick(host: Node,delta: float) -> void:
 		job.left = maxf(0,job.left-delta)
 		if job.left>0 or not device.available(job.get("channels","K")):
 			continue
-		var page := {"title":job.title,"number":job.next+1,"pages":job.pages,"text":job.sheets[job.next],"channels":job.get("channels","K")}
+		# Each copy begins on a fresh sheet, including odd-length documents.
+		var index: int = (job.next%job.per_copy)*(2 if job.duplex else 1)
+		var page := side(job,index)
+		if job.duplex and index+1<job.sheets.size():
+			page.reverse_side = side(job,index+1)
 		device.feed(page)
-		printer.pages += 1
+		printer.pages += 2 if page.has("reverse_side") else 1
 		job.next += 1
 		job.left = 1.5
-		if job.next==job.pages:
+		if job.next<job.per_copy*job.copies:
+			job.channels = job.inks[(job.next%job.per_copy)*(2 if job.duplex else 1)]
+		else:
 			printer.queue.pop_front()
 			Media.log_event(disk,"Drukarki • "+printer.name+" • "+job.login+" • Liczba stron: "+str(job.pages))

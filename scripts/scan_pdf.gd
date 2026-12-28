@@ -1,5 +1,5 @@
 extends RefCounted
-## A self-contained, one-page PDF 1.4 profile for simulated scanner output.
+## A self-contained, multi-page PDF 1.4 profile for simulated scanner output.
 ## All syntax is ASCII, so xref offsets are also byte offsets. ActualText
 ## preserves the Unicode original even for glyphs outside the base font.
 const EXTRA := "ĄĆĘŁŃÓŚŹŻąćęłńóśźż–—•…€„”“’"
@@ -26,24 +26,42 @@ static func _line(line: String) -> String:
 		data.append(code)
 	return "<"+data.hex_encode()+"> Tj\n"
 
-static func encode(text: String,channels: String) -> PackedByteArray:
+static func _stream(text: String,channels: String) -> String:
 	var content: String = PAINT.get(channels,PAINT.K)+"\n"
 	content += "/Span << "+MARKER+_swap(text.to_utf16_buffer()).hex_encode()+"> >> BDC\n"
 	content += "BT\n/F1 12 Tf\n42 785 Td\n18 TL\n"
 	for line in text.split("\n"):
 		content += _line(line)+"T*\n"
 	content += "ET\nEMC\n"
-	if channels=="CMYK":
+	if channels in ["CMYK","GRAY"]:
 		for i in 4:
-			content += PAINT["CMYK"[i]]+"\n%d 49 118 16 re f\n" % (42+i*127)
+			var paint: String = PAINT["CMYK"[i]] if channels=="CMYK" else ["0.51 g","0.28 g","0.77 g","0.13 g"][i]
+			content += paint+"\n%d 49 118 16 re f\n" % (42+i*127)
+	return content
+
+static func encode(text: String,channels: String) -> PackedByteArray:
+	return encode_pages([{"text":text,"channels":channels}])
+
+static func encode_pages(pages: Array) -> PackedByteArray:
+	# Keep the original font and first page IDs for existing single-page scans.
 	var objects := [
-		"<< /Type /Catalog /Pages 2 0 R >>",
-		"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [128 "+GLYPHS+"] >> >>",
-		"<< /Length %d >>\nstream\n" % content.length()+content+"endstream"
+		"<< /Type /Catalog /Pages 2 0 R >>","","",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [128 "+GLYPHS+"] >> >>"
 	]
-	var body := "%PDF-1.4\n%Vela "+channels+"\n"
+	var kids := PackedStringArray()
+	var colors := PackedStringArray()
+	for i in pages.size():
+		var channels: String = pages[i].get("channels","K")
+		colors.append(channels)
+		var content := _stream(pages[i].text,channels)
+		var id := 3 if i==0 else objects.size()+1
+		if i>0:
+			objects.append("")
+		kids.append("%d 0 R" % id)
+		objects[id-1] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents %d 0 R >>" % (objects.size()+1)
+		objects.append("<< /Length %d >>\nstream\n" % content.length()+content+"endstream")
+	objects[1] = "<< /Type /Pages /Count %d /Kids [%s] >>" % [kids.size()," ".join(kids)]
+	var body := "%PDF-1.4\n%Vela "+",".join(colors)+"\n"
 	var count := objects.size()+1
 	var xref := "xref\n0 %d\n0000000000 65535 f \n" % count
 	for i in objects.size():
@@ -53,22 +71,33 @@ static func encode(text: String,channels: String) -> PackedByteArray:
 	return body.to_ascii_buffer()
 
 static func create(name: String,page: Dictionary) -> Dictionary:
-	return {"name":name,"kind":"pdf","data":encode(page.text,page.get("channels","K"))}
+	return create_pages(name,[page])
+
+static func create_pages(name: String,pages: Array) -> Dictionary:
+	return {"name":name,"kind":"pdf","data":encode_pages(pages)}
 
 static func read(file: Dictionary) -> Dictionary:
-	if file.get("kind")!="pdf" or not file.get("data") is PackedByteArray or file.data.size()>262144:
-		return {}
+	var pages := read_pages(file)
+	return pages[0] if pages else {}
+
+static func read_pages(file: Dictionary) -> Array:
+	if file.get("kind")!="pdf" or not file.get("data") is PackedByteArray or file.data.size()>26214400:
+		return []
 	var src: String = file.data.get_string_from_ascii()
-	if not src.begins_with("%PDF-1.4\n%Vela ") or not src.contains(MARKER):
-		return {}
-	var channels := src.get_slice("\n",1).trim_prefix("%Vela ")
-	if channels!="CMYK" and channels not in PAINT:
-		return {}
-	var raw := src.get_slice(MARKER,1).get_slice(">",0)
-	if raw.length()%4 or (raw!="" and not raw.is_valid_hex_number(false)):
-		return {}
-	var text := _swap(raw.hex_decode()).get_string_from_utf16()
-	# This viewer only handles documents created by the in-game scanner.
-	if encode(text,channels)!=file.data:
-		return {}
-	return {"text":text,"channels":channels}
+	if not src.begins_with("%PDF-1.4\n%Vela "):
+		return []
+	var colors := src.get_slice("\n",1).trim_prefix("%Vela ").split(",")
+	if colors.size()>100 or src.count(MARKER)!=colors.size():
+		return []
+	var streams := src.split(MARKER)
+	var pages := []
+	for i in colors.size():
+		var channels := colors[i]
+		if channels not in ["CMYK","GRAY"] and channels not in PAINT:
+			return []
+		var raw := streams[i+1].get_slice(">",0)
+		if raw.length()%4 or (raw!="" and not raw.is_valid_hex_number(false)):
+			return []
+		pages.append({"text":_swap(raw.hex_decode()).get_string_from_utf16(),"channels":channels})
+	# Only display intact documents generated by the in-game scanner.
+	return pages if encode_pages(pages)==file.data else []

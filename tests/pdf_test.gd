@@ -37,6 +37,8 @@ func exercise_pdf(edition):
 	shortcut.ctrl_pressed = true
 	desk.send(shortcut,true,true,false)
 	var jobs = disk.printers[0].queue
+	check(sh.printing.visible and not jobs,"Print dialog waits for confirmation")
+	desk.send(key_event(KEY_ENTER),true,true,false)
 	check(jobs.size()==1 and jobs[0].sheets[0]==BODY and jobs[0].channels=="CMYK","Reprint preserves the document")
 	var desktop = Files.desktop_folder(disk)
 	check(Files.paste(pc,desktop,scan,false)=="","Copy to desktop")

@@ -157,6 +157,9 @@ func handle(event: InputEvent) -> bool:
 	if not active:
 		return true
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode==KEY_ESCAPE and keyboard and is_instance_valid(_desktop) and _desktop.shell and _desktop.shell.printing.visible and not _desktop.auth.visible:
+			_desktop.shell.printing.close()
+			return true
 		if event.keycode==KEY_ESCAPE and not (keyboard and event.ctrl_pressed and event.shift_pressed and is_instance_valid(_desktop)):
 			close()
 			return true

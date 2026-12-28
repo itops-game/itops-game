@@ -20,7 +20,13 @@ const Kit := preload("res://scripts/installation_kit.gd")
 const Files := Printers.Media.Files
 var paper := 0
 var levels := {"K":0}
-var original := {}
+const CAPACITY := 50
+var originals := []
+var selected := 0
+var original: Dictionary:
+	get: return originals[selected] if originals else {}
+var back_pending := false
+var printing_back := false
 var input_sheet: Node3D
 var panel: Control
 var scan := {}
@@ -41,11 +47,14 @@ func stocks() -> String:
 func supply_error(channels := "K") -> String:
 	if not paper:
 		return "Brak papieru"
-	for code in (channels if large else "K"):
-		if levels.get(code,0)<=0:
-			return "Brak toneru "+code if large else "Brak toneru"
 	if output.size()>=100:
 		return "Pełna taca"
+	return toner_error(channels)
+
+func toner_error(channels: String) -> String:
+	for code in (channels if large and channels!="GRAY" else "K"):
+		if levels.get(code,0)<=0:
+			return "Brak toneru "+code if large else "Brak toneru"
 	return ""
 
 func load_item(item: String) -> String:
@@ -91,6 +100,10 @@ func status() -> String:
 	if scan:
 		return "Ksero" if scan.copying else "Skanowanie"
 	if feeding:
+		if back_pending:
+			var error := toner_error(feeding.reverse_side.channels)
+			if error:
+				return error
 		return "Drukowanie"
 	if not connected():
 		return "Brak LAN"
@@ -159,10 +172,9 @@ func feed(page: Dictionary) -> void:
 
 func _print(page: Dictionary) -> void:
 	paper -= 1
-	if not large:
-		page.channels = "K"
-	for code in page.get("channels","K"):
-		levels[code] -= 1
+	_consume(page)
+	back_pending = false
+	printing_back = false
 	feeding = page
 	progress = 0.0
 	moving = Page.paper(page)
@@ -170,6 +182,11 @@ func _print(page: Dictionary) -> void:
 	moving.position = exit_slot-Vector3.BACK*0.149
 	refresh_display()
 	set_process(true)
+
+func _consume(page: Dictionary) -> void:
+	page.channels = Page.print_color(page.get("channels","K"),large)
+	for code in ("K" if page.channels=="GRAY" else page.channels):
+		levels[code] -= 1
 
 func _process(delta: float) -> void:
 	if not Power.live(self):
@@ -179,10 +196,23 @@ func _process(delta: float) -> void:
 		return
 	if not feeding:
 		return
-	# Once the printer has buffered a sheet, only a power loss stops its rollers.
+	# The reverse pass uses the same sheet even when the input tray is empty.
+	if back_pending:
+		if toner_error(feeding.reverse_side.channels):
+			return
+		_consume(feeding.reverse_side)
+		back_pending = false
+		printing_back = true
+		refresh_display()
 	progress = minf(1.0,progress+delta/(1.05 if large else 1.45))
 	moving.position.z = exit_slot.z-0.149+0.300*progress
 	if progress<1:
+		return
+	if feeding.has("reverse_side") and not printing_back:
+		back_pending = true
+		progress = 0
+		moving.position.z = exit_slot.z-0.149
+		refresh_display()
 		return
 	output.append(feeding)
 	if result=="Kopiowanie na papier A4":
@@ -241,34 +271,57 @@ func insert_original(page: Dictionary) -> String:
 		_settle()
 		refresh_display()
 		return ""
-	if original:
-		return "Najpierw odbierz poprzedni oryginał"
-	original = page
-	input_sheet = Page.paper(original)
-	add_child(input_sheet)
-	input_sheet.rotation.y = PI/2
-	input_sheet.position = Vector3(0.098,1.166,-0.020)
+	if scan:
+		return "Trwa odczyt dokumentu"
+	if originals.size()>=CAPACITY:
+		return "Podajnik jest pełny (50 arkuszy)"
+	originals.append(page)
+	_show_original()
 	result = ""
 	return ""
+
+func _show_original() -> void:
+	if input_sheet:
+		input_sheet.queue_free()
+		input_sheet = null
+	if originals:
+		input_sheet = Page.paper(originals.back())
+		add_child(input_sheet)
+		input_sheet.rotation.y = PI/2
+		input_sheet.position = Vector3(0.098,1.166+originals.size()*0.00009,-0.020)
 
 func collect_original(game: Node) -> bool:
 	if scan or not original or game.held_device:
 		return false
 	game.held_device = "printed_a4"
 	game.held_media = original
-	original = {}
-	input_sheet.queue_free()
-	input_sheet = null
+	originals.remove_at(selected)
+	selected = clampi(selected,0,maxi(0,originals.size()-1))
+	_show_original()
+	result = ""
 	game._update_held()
 	return true
 
-func from_tray() -> String:
+func from_tray(all_sheets := false) -> String:
 	if not output:
 		return "Taca jest pusta"
-	var error := insert_original(output.back())
-	if not error:
-		remove_sheet(output.size()-1)
-	return error
+	if all_sheets and originals.size()+output.size()>CAPACITY:
+		return "Za dużo arkuszy. Dodaj je pojedynczo."
+	# The oldest output is page one of the first copy.
+	for i in (output.size() if all_sheets else 1):
+		var error := insert_original(output.front())
+		if error:
+			return error
+		remove_sheet(0)
+	return ""
+
+func scan_pages() -> Array:
+	var pages := []
+	for sheet in originals:
+		pages.append(sheet)
+		if sheet.has("reverse_side"):
+			pages.append(sheet.reverse_side)
+	return pages
 
 func can_scan_to(pc: Node) -> bool:
 	return is_instance_valid(pc) and pc.startup.get("mode")=="system" and pc.desktop and pc.desktop.shell and Printers.find(pc.startup.disk,ip) and Printers.endpoint(pc,ip)==self
@@ -296,7 +349,8 @@ func start_scan(pc: Node = null) -> String:
 			return reason
 	elif not can_scan_to(pc):
 		return "Sprawdź połączenie, instalację i logowanie na komputerze"
-	scan = {"copying":pc==null,"pc":pc,"session":pc.desktop.shell.get_instance_id() if pc else 0,"elapsed":0.0}
+	scan = {"copying":pc==null,"pc":pc,"session":pc.desktop.shell.get_instance_id() if pc else 0,"elapsed":0.0,
+		"pages":scan_pages() if pc else [original],"index":0}
 	result = ""
 	$ScanBar.show()
 	$ScanBar.position.x = -0.048
@@ -306,6 +360,9 @@ func start_scan(pc: Node = null) -> String:
 
 func _scan_step(delta: float) -> void:
 	scan.elapsed += delta
+	while scan.elapsed>=2.0 and scan.index+1<scan.pages.size():
+		scan.index += 1
+		scan.elapsed -= 2.0
 	$ScanBar.position.x = lerpf(-0.048,0.245,minf(1,scan.elapsed/2.0))
 	if scan.elapsed<2.0:
 		return
@@ -315,6 +372,7 @@ func _scan_step(delta: float) -> void:
 	set_process(false)
 	if job.copying:
 		var copy := original.duplicate(true)
+		copy.erase("reverse_side")
 		copy.title = "Kopia • "+original.title
 		_print(copy)
 		result = "Kopiowanie na papier A4"
@@ -329,7 +387,7 @@ func _save_scan(job: Dictionary) -> String:
 	var folder := Files.named(pc.startup.disk.root,"Dokumenty")
 	if not folder or folder.kind!="folder":
 		return "Brak folderu Dokumenty"
-	var file := preload("res://scripts/scan_pdf.gd").create(Files.unique(folder,"Skan.pdf"),original)
+	var file := preload("res://scripts/scan_pdf.gd").create_pages(Files.unique(folder,"Skan.pdf"),job.pages)
 	var error := Files.put(pc,folder,file)
 	if error:
 		return error

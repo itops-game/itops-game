@@ -503,21 +503,25 @@ Weź paczkę papieru, podejdź do drukarki i naciśnij **E**. W taki sam sposób
 | Vela Mono 410 | Do 100 arkuszy | Czarny 410 K na 100 stron |
 | Vela Color 820 | Do 250 arkuszy | Cztery osobne wkłady C, M, Y i K, każdy na 200 stron danego koloru |
 
-Paczka zawiera 50 arkuszy. Zwykły tekst zużywa tylko czarny toner. Na panelu Vela Color 820 (**F**) kliknij wskaźnik koloru, aby wydrukować próbkę z wybranego wkładu. Strona testowa z ustawień systemu wykorzystuje wszystkie cztery kolory. Ksero i wydruk skanu zachowują kolory oryginału.
+Paczka zawiera 50 arkuszy. Zwykły tekst zużywa tylko czarny toner. Na panelu Vela Color 820 (**F**) kliknij wskaźnik koloru, aby wydrukować próbkę z wybranego wkładu. Strona testowa z ustawień systemu wykorzystuje wszystkie cztery kolory. Ksero i wydruk w trybie kolorowym zachowują kolory oryginału. Vela Mono 410 drukuje tylko w czerni.
 
 Stan każdego wkładu sprawdzisz na panelu i w kolejce wydruku. Gdy zabraknie potrzebnego koloru, kolejka poczeka na właściwy wkład. Wymień go przyciskiem **E**. Pozostałe poziomy się nie zmienią. Niepasujący lub zbędny wkład zostanie w ręce.
 
 1. Z magazynu weź **przewód zasilający PC**. Wyceluj w drukarkę i naciśnij **T**, aby obejrzeć tylne złącza. Połącz **C14** z wolnym gniazdem **230 V**. Jedno wolne gniazdo znajdziesz pod biurkiem gracza. Po podaniu zasilania włącza się wyświetlacz.
 2. Weź pomarańczowy **patchcord kat. 7** o długości 3 m. Połącz **RJ45** drukarki bezpośrednio z portem LAN komputera. Żeby korzystać z obu drukarek jednocześnie, połącz je i komputer przez zasilany switch. Komputer może też korzystać z Wi-Fi routera lub punktu dostępowego połączonego z drukarką. Sama sieć **Office** nie zapewnia połączenia z drukarką.
 3. Na komputerze wybierz **Ustawienia → Urządzenia → Drukarki → Dodaj drukarkę**. Kliknij wykryty model i **Zainstaluj**. Zatwierdź instalację jako administrator. Możesz też kliknąć drukarkę w zakładce **Sieć** w Eksploratorze lub wpisać jej adres IPv4 ręcznie. Bez połączenia urządzenie pozostanie offline.
-4. W Notatniku wpisz tekst i naciśnij **Ctrl+P**. Kolejka zapamięta treść z chwili wysłania dokumentu. Długie wiersze zostaną zawinięte, a dłuższy dokument podzielony na kartki A4.
-5. Podejdź do drukarki i naciśnij **E**, aby przeczytać wydruk. Użyj **← / →** do zmiany kartek, **+ / −** do zmiany powiększenia i kółka myszy do przewijania. **G** pozwala wziąć oglądaną kartkę do ręki, **R** usuwa ją z tacy, a **Esc** zamyka podgląd. Taca mieści 100 kartek. Po jej zapełnieniu zdejmij kartki, aby wznowić druk.
+4. W Notatniku lub Czytniku PDF naciśnij **Ctrl+P**. Strzałkami przy nazwie wybierz zainstalowaną drukarkę. Ustaw **1–99 kopii**, **Kolor** lub **Czarno-biały** oraz **Jednostronnie** lub **Dwustronnie**. Podgląd pokazuje kolejne strony i łączną liczbę arkuszy. Zatwierdź przyciskiem **Drukuj** lub klawiszem **Enter**. Wybór urządzenia dotyczy tylko tego zadania.
+5. Podejdź do drukarki i naciśnij **E**, aby przeczytać wydruk. Użyj **← / →** do zmiany kartek, **+ / −** do zmiany powiększenia i kółka myszy do przewijania. **F** odwraca dwustronny wydruk. **G** pozwala wziąć oglądaną kartkę do ręki, **R** usuwa ją z tacy, a **Esc** zamyka podgląd. Taca mieści 100 kartek. Po jej zapełnieniu zdejmij kartki, aby wznowić druk.
 
 | Tylne złącza | Podgląd kartki |
 | --- | --- |
 | ![Zasilanie i LAN](docs/pc/printer-ports.jpg) | ![Odczyt wydruku](docs/pc/printer-reader.jpg) |
 
-Odłączenie zasilania zatrzymuje papier w trakcie wysuwania. Jeśli odłączysz tylko sieć, drukarka dokończy już odebraną stronę, a kolejne poczekają na ponowne połączenie.
+![Ustawienia drukowania i podgląd dokumentu](docs/pc/copier-dialog.jpg)
+
+Przy druku dwustronnym każda kopia zaczyna się na nowym arkuszu. Przykładowo dwie kopie trzystronicowego PDF-u zużyją cztery arkusze i toner na sześć stron. Jeśli zabraknie toneru przed zadrukowaniem odwrotu, wymień pusty wkład. Drukarka dokończy tę samą kartkę.
+
+Odłączenie zasilania zatrzymuje papier w trakcie wysuwania. Jeśli odłączysz tylko sieć, drukarka dokończy już odebrany arkusz, a kolejne poczekają na ponowne połączenie.
 
 Po instalacji drukarki wybierz **Ustaw domyślną** dla bieżącego konta. Wydrukuj stronę testową lub naciśnij **Ctrl+P** w Notatniku. Kolejka zachowuje dokumenty po utracie łączności i wznawia pracę po jej odzyskaniu. Możesz anulować własne zadania. Wstrzymanie całej kolejki, anulowanie cudzych zadań i usunięcie drukarki wymagają autoryzacji. Przed usunięciem drukarki opróżnij kolejkę. Gra symuluje drukowanie bez wysyłania dokumentów poza grę.
 
@@ -527,10 +531,10 @@ Po instalacji drukarki wybierz **Ustaw domyślną** dla bieżącego konta. Wydru
 | --- | --- |
 | ![Skanowanie kartki A4](docs/pc/copier-color.jpg) | ![Podgląd i wybór komputera](docs/pc/copier-panel.jpg) |
 
-1. Weź kartkę z podglądu wydruku klawiszem **G**. Podejdź do dużej drukarki i naciśnij **E**, żeby umieścić ją na górnym podajniku. Kartkę możesz przenieść z dowolnej drukarki. Jeśli wydruk leży już na tacy Vela Color 820, możesz zamiast tego wybrać **Włóż z tacy** na panelu.
-2. Wyceluj w urządzenie i naciśnij **F**. Na panelu zobaczysz podgląd oryginału.
-3. **K** wykonuje jedną kopię na papierze. Wystarczą zasilanie, papier i toner. Kopia wysunie się na tacę, a oryginał pozostanie w podajniku.
-4. Wybierz komputer strzałkami **← / →** i naciśnij **S**, aby zapisać stronę A4 jako **Dokumenty / Skan.pdf**. Następne skany otrzymają nazwy **Skan (2).pdf**, **Skan (3).pdf** itd. Skanowanie nie zużywa papieru ani toneru. Komputer musi mieć połączenie z drukarką, zainstalowaną Vela Color 820 i zalogowanego użytkownika z prawem zapisu do folderu.
+1. Weź wydruk z dowolnej drukarki klawiszem **G**. Podejdź do Vela Color 820 i włóż go klawiszem **E**. Dokładaj kolejne arkusze w kolejności czytania. Podajnik mieści **50 arkuszy**.
+2. Naciśnij **F**, aby otworzyć panel. **+ Z tacy** dodaje najstarszą kartkę z tacy wyjściowej, a **Cała taca** przenosi komplet w kolejności wydruku. Przyciskami **‹ / ›** lub klawiszami **↑ / ↓** wybierz arkusz do podglądu, kserowania lub odebrania.
+3. **K** wykonuje jedną kopię przedniej strony wybranego arkusza. Wystarczą zasilanie, papier i toner. Oryginał pozostaje w podajniku.
+4. Wybierz komputer strzałkami **← / →** i naciśnij **S**, aby zapisać cały stos w jednym pliku **Dokumenty / Skan.pdf**. Skaner odczytuje także zadrukowane odwroty, maksymalnie 100 stron w jednym pliku. Następne skany otrzymają nazwy **Skan (2).pdf**, **Skan (3).pdf** itd. Skanowanie nie zużywa papieru ani toneru. Komputer musi mieć połączenie z drukarką, zainstalowaną Vela Color 820 i zalogowanego użytkownika z prawem zapisu do folderu.
 5. Odbierz oryginał klawiszem **G** na panelu. Możesz go odłożyć klawiszem **Q**, a następnie podnieść przez **E**. Klawisz **Esc** zamyka panel.
 
 ![Wydzielenie 64 GB z dysku systemowego bez reinstalacji](docs/pc/system-wizard.jpg)
@@ -539,9 +543,9 @@ Po instalacji drukarki wybierz **Ustaw domyślną** dla bieżącego konta. Wydru
 
 ![Czytnik z otwartym skanem Vela Color 820](docs/pc/copier-pdf.jpg)
 
-Fenora i Lunaris, również w wersjach serwerowych, mają aplikację **Czytnik PDF**. Otwórz skan bezpośrednio w Eksploratorze lub Plikach. Możesz też uruchomić czytnik z menu i nacisnąć **Ctrl+O**, aby przejść do Dokumentów. Czytnik obsługuje jednostronicowe pliki PDF tworzone przez skaner w grze, również po skopiowaniu na pulpit, pendrive lub do udziału SMB. Obowiązują uprawnienia do odczytu pliku.
+Fenora i Lunaris, również w wersjach serwerowych, mają aplikację **Czytnik PDF**. Otwórz skan bezpośrednio w Eksploratorze lub Plikach. Możesz też uruchomić czytnik z menu i nacisnąć **Ctrl+O**, aby przejść do Dokumentów. Czytnik obsługuje jedno- i wielostronicowe pliki PDF tworzone przez skaner w grze, również po skopiowaniu na pulpit, pendrive lub do udziału SMB. Obowiązują uprawnienia do odczytu pliku.
 
-Kółkiem myszy lub strzałkami przewijasz dokument, **+ / −** zmienia powiększenie, a **Dopasuj** pokazuje całą kartkę. **Ctrl+P** wysyła skan na domyślną drukarkę.
+Przyciskami **‹ / ›** lub klawiszami **← / →** zmieniasz strony, a kółkiem myszy przewijasz bieżącą stronę. **+ / −** zmienia powiększenie, a **Dopasuj** pokazuje całą kartkę. **Ctrl+P** otwiera okno drukowania całego pliku.
 
 ### Menedżer zadań i Monitor systemu
 

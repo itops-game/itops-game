@@ -6,17 +6,27 @@ const ROWS := 40
 const INK := Color("172232")
 const CHANNELS := {"C":Color("00a2c6"),"M":Color("d61d71"),"Y":Color("f7c918"),"K":INK}
 
+static func print_color(code: String,color: bool) -> String:
+	if color or code=="GRAY":
+		return code
+	return "GRAY" if code=="CMYK" else "K"
+
+static func bar_color(page: Dictionary,i: int) -> Color:
+	var color: Color = CHANNELS["CMYK"[i]]
+	return Color.from_hsv(0,0,color.get_luminance()) if page.channels=="GRAY" else color
+
 static func ink_for(page: Dictionary) -> Color:
 	return CHANNELS.get(page.get("channels","K"),INK)
 
 static func swatches(view: CanvasItem,page: Dictionary) -> void:
-	if page.get("channels","K")=="CMYK":
+	if page.get("channels","K") in ["CMYK","GRAY"]:
 		for i in 4:
-			view.draw_rect(Rect2(i*374,2160,350,48),CHANNELS["CMYK"[i]])
+			view.draw_rect(Rect2(i*374,2160,350,48),bar_color(page,i))
 var tray: Node
 var player: Node
 var hud: CanvasLayer
 var selected := 0
+var flipped := false
 var zoom := 2.0
 var scroll := 0.0
 
@@ -54,6 +64,16 @@ static func paper(page: Dictionary) -> Node3D:
 	white.roughness = 0.97
 	surface.material_override = white
 	root.add_child(surface)
+	_imprint(root,page)
+	if page.has("reverse_side"):
+		var back := Node3D.new()
+		back.name = "Back"
+		back.rotation.z = PI
+		root.add_child(back)
+		_imprint(back,page.reverse_side)
+	return root
+
+static func _imprint(root: Node3D,page: Dictionary) -> void:
 	var printout := Label3D.new()
 	printout.name = "Text"
 	printout.font = ThemeDB.fallback_font
@@ -68,18 +88,17 @@ static func paper(page: Dictionary) -> Node3D:
 	printout.rotation.x = -PI/2
 	printout.double_sided = false
 	root.add_child(printout)
-	if page.get("channels","K")=="CMYK":
+	if page.get("channels","K") in ["CMYK","GRAY"]:
 		for i in 4:
 			var bar := MeshInstance3D.new()
 			var shape := BoxMesh.new()
 			shape.size = Vector3(0.042,0.0002,0.0058)
 			bar.mesh = shape
 			var mat := StandardMaterial3D.new()
-			mat.albedo_color = CHANNELS["CMYK"[i]]
+			mat.albedo_color = bar_color(page,i)
 			bar.material_override = mat
 			bar.position = Vector3(-0.069+i*0.04488,0.00058,0.129)
 			root.add_child(bar)
-	return root
 
 func begin(printer: Node, user: Node) -> void:
 	tray = printer
@@ -95,7 +114,8 @@ func _draw() -> void:
 	if not is_instance_valid(tray) or selected>=tray.output.size():
 		return
 	zoom = minf(zoom,maxf(1.0,size.x*1.40/maxf(1.0,size.y-104)))
-	var page: Dictionary = tray.output[selected]
+	var sheet: Dictionary = tray.output[selected]
+	var page: Dictionary = sheet.reverse_side if flipped else sheet
 	var font := ThemeDB.fallback_font
 	draw_rect(Rect2(Vector2.ZERO,size),Color("0a1422e8"))
 	var h := (size.y-104)*zoom
@@ -116,9 +136,12 @@ func _draw() -> void:
 	for pos in [0,size.y-45]:
 		draw_rect(Rect2(0,pos,size.x,45),Color("132133"))
 	var title := "%s    /    %s    •    strona %d z %d" % [tray.device_type,page.title,page.number,page.pages]
+	if sheet.has("reverse_side"):
+		title += "    /    Tył" if flipped else "    /    Przód"
 	draw_string(font,Vector2(24,30),title,HORIZONTAL_ALIGNMENT_LEFT,size.x-220,18,Color.WHITE)
 	draw_string(font,Vector2(size.x-188,30),"Taca    %d / %d" % [selected+1,tray.output.size()],HORIZONTAL_ALIGNMENT_RIGHT,160,17,Color("79dddc"))
-	draw_string(font,Vector2(0,size.y-17),"←  →   Kartki      + / −   Zoom      Kółko   Przewiń      G   Weź kartkę      R   Usuń      Esc   Wróć",HORIZONTAL_ALIGNMENT_CENTER,size.x,17,Color.WHITE)
+	var flip_hint := "F   Odwróć     " if sheet.has("reverse_side") else ""
+	draw_string(font,Vector2(0,size.y-17),"← →   Kartki     "+flip_hint+"+ / −   Zoom     Kółko   Przewiń     G   Weź     R   Usuń     Esc   Wróć",HORIZONTAL_ALIGNMENT_CENTER,size.x,mini(17,int(size.x/53)),Color.WHITE)
 
 func close() -> void:
 	hide()
@@ -142,6 +165,7 @@ func _input(event: InputEvent) -> void:
 					close()
 					return
 			KEY_LEFT,KEY_PAGEUP,KEY_RIGHT,KEY_PAGEDOWN:
+				flipped = false
 				selected = posmod(selected+(-1 if event.keycode in [KEY_LEFT,KEY_PAGEUP] else 1),tray.output.size())
 				scroll = 0
 			KEY_UP,KEY_DOWN:
@@ -150,6 +174,10 @@ func _input(event: InputEvent) -> void:
 				zoom = minf(zoom+0.25,minf(2.5,size.x*1.40/(size.y-104)))
 			KEY_MINUS,KEY_KP_SUBTRACT:
 				zoom = maxf(zoom-0.25,1.0)
+			KEY_F:
+				if not event.echo and tray.output[selected].has("reverse_side"):
+					flipped = not flipped
+					scroll = 0
 			KEY_G:
 				if not event.echo and tray.take_sheet(selected,player.field.game):
 					close()
@@ -160,6 +188,7 @@ func _input(event: InputEvent) -> void:
 					if not tray.output:
 						close()
 						return
+					flipped = false
 					selected = mini(selected,tray.output.size()-1)
 					scroll = 0
 	queue_redraw()
