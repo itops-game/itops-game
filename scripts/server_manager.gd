@@ -89,7 +89,7 @@ func _draw() -> void:
 		label(x+15,381,value+("▏" if editing else ""),19,ink,width-35)
 	else:
 		chip(field_rect(),"Zarządzaj udziałami")
-	var detail := Roles.MSC.SERVICES[role][1]+"   •   "+("Reguła zapory zezwala na ruch" if ready else ("Sprawdź profil zapory" if running() else "Usługa nieaktywna"))
+	var detail: String = Roles.MSC.SERVICES[role][1]+"   •   "+("Reguła zapory zezwala na ruch" if ready else ("Sprawdź profil zapory" if running() else "Usługa nieaktywna"))
 	if running():
 		match role:
 			"dhcp_service": detail += "   •   Dzierżawy: "+str(disk.get("leases",{}).size())
