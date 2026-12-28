@@ -143,7 +143,7 @@ func _apply(operation: String) -> void:
 				login = fields[0]
 			_report(result,"Utworzono konto • "+login)
 		"password":
-			Accounts.set_password(user,fields[1])
+			Accounts.set_password(user,fields[1],disk.config.get("password_history",0))
 			_report("","Zmieniono hasło • "+login)
 		"delete":
 			var old := login

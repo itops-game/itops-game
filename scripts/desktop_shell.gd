@@ -294,9 +294,15 @@ func open_msc(file: String) -> void:
 	launch(apps.find("MMC"))
 	windows[current].open_page(file)
 
+func remote_query(term: String) -> bool:
+	return not unix and (term in ["rdp","ms-settings:remotedesktop"] or "zdaln" in term)
+
 func open_result(id: int) -> void:
 	var term := query.strip_edges().to_lower()
-	if id==4 and term.begins_with("druk"):
+	if id==4 and remote_query(term):
+		launch(4)
+		windows[4].select_tab(7)
+	elif id==4 and term.begins_with("druk"):
 		launch(4)
 		windows[4].open_printers()
 	elif unix and apps[id]=="Urządzenia":
@@ -315,7 +321,7 @@ func results() -> Array:
 	var snap := "" if unix else Session.MSC.search(term)
 	if snap!="" and (run_box or Session.MSC.command(term)!=""):
 		return [apps.find("MMC")]
-	if term.begins_with("druk"):
+	if term.begins_with("druk") or remote_query(term):
 		return [4]
 	if "partyc" in term or term in ["dyski","dysk"]:
 		return [apps.find("Urządzenia" if unix else "MMC")]
@@ -335,7 +341,7 @@ func menu_rect() -> Rect2:
 func menu_item(i: int) -> Rect2:
 	var p := menu_rect().position
 	var compact := app_count()>10
-	var step := 90 if compact else 126
+	var step := 68 if app_count()>15 else (90 if compact else 126)
 	return Rect2(p+Vector2(17+i%5*131,78+floori(i/5.0)*step),Vector2(127,step-7))
 
 func account_button(logout: bool) -> Rect2:
@@ -443,12 +449,14 @@ func _draw() -> void:
 			box(r,paper,10,rule)
 		var term := query.strip_edges().to_lower()
 		var snap := Session.MSC.search(term) if apps[id]=="MMC" else ""
-		if id==4 and term.begins_with("druk"):
+		if id==4 and remote_query(term):
+			snap = "Pulpit zdalny"
+		elif id==4 and term.begins_with("druk"):
 			snap = "Drukarki"
 		elif term in ["dysk","dyski"] or "partyc" in term:
 			snap = "Dyski" if unix else "diskmgmt.msc"
-		icon("Drukarki" if snap=="Drukarki" else apps[id],r.get_center()-Vector2(0,11),38 if app_count()>10 else 46)
-		label(r.position.x,r.end.y-16,snap if snap else title(id),17,ink,r.size.x,true,HORIZONTAL_ALIGNMENT_CENTER)
+		icon("Drukarki" if snap=="Drukarki" else apps[id],r.get_center()-Vector2(0,11),30 if app_count()>15 else (38 if app_count()>10 else 46))
+		label(r.position.x,r.end.y-(7 if app_count()>15 else 16),snap if snap else title(id),17,ink,r.size.x,true,HORIZONTAL_ALIGNMENT_CENTER)
 	line(p+Vector2(20,355),p+Vector2(670,355),rule,1)
 	draw_circle(p+Vector2(48,397),21,accent,true,-1,true)
 	label(p.x+28,p.y+404,home.config.admin.left(1).to_upper(),21,Color.WHITE,40,true,HORIZONTAL_ALIGNMENT_CENTER)
@@ -587,6 +595,8 @@ func open_office(file: Dictionary) -> void:
 		permissions.alert("Brak uprawnień do odczytu.")
 		return
 	var code := Software.for_document(unix,file.kind)
+	if code not in Software.installed(home.config) and "onlyoffice" in Software.installed(home.config):
+		code = "onlyoffice"
 	var product: String = Software.PRODUCTS[code].name
 	if code not in Software.installed(home.config):
 		pending_office = {"app":product,"file":file}
@@ -995,6 +1005,9 @@ func key(event: InputEventKey) -> void:
 	elif current==0 and not menu and event.ctrl_pressed and code==KEY_P and not event.echo:
 		print_document()
 	elif not unix and code==KEY_R and (event.ctrl_pressed or event.meta_pressed) and not event.echo:
+		if home.config.get("no_run",false):
+			permissions.alert("Zasady grupy blokują okno Uruchom.")
+			return
 		if not menu:
 			toggle_menu()
 		query = ""

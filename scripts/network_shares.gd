@@ -126,7 +126,7 @@ func authenticate(machine: Node,account: String,password: String) -> String:
 				name = key
 				break
 	var user: Dictionary = disk.users.get(name,{})
-	if not user or not Accounts.verify(user,password):
+	if not user or Accounts.login_error(disk,user,password)!="":
 		Media.log_event(disk,"SMB • Nieudane logowanie z "+client.startup.disk.config.host)
 		return "Nieprawidłowy użytkownik lub hasło."
 	start(machine,user)

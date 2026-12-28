@@ -258,7 +258,7 @@ static func download(disk: Dictionary, id: String,format := "") -> Dictionary:
 	if id in Software.PRODUCTS:
 		var product: Dictionary = Software.PRODUCTS[id]
 		if format=="":
-			format = "deb" if id=="puls" and disk.edition.begins_with("luna") else product.formats[0]
+			format = Software.default_format(id,disk.edition.begins_with("luna"))
 		if format not in product.formats:
 			return {}
 		file = {"name":unique(dest,product.file+"."+format),"kind":"installer","package":id,"format":format}

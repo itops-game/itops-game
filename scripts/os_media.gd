@@ -67,6 +67,8 @@ static func boot(unit: Node) -> Dictionary:
 		var config: Dictionary = disk.config
 		for key in config.get("service_modes",{}):
 			config[key] = config.service_modes[key]==0 and (key!="dhcp_service" or not config.dhcp)
+		if config.get("deny_remote",false):
+			config.remote = false
 		return {"mode":"system","slot":slot,"disk":disk}
 	return {"mode":"error","message":"Nie znaleziono systemu operacyjnego"}
 

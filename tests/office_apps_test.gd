@@ -43,8 +43,8 @@ func install_app(pc,key,pin := true):
 	sh.tick(4)
 	check(sh.apps[sh.current]==title and (sh.current in sh.shortcuts)==pin,"Launch with optional shortcut")
 	var w = sh.windows[sh.current]
-	if d.unix:
-		check(w.prompt=="","ONLYOFFICE needs no key")
+	if key=="onlyoffice":
+		check(w.prompt=="" and not w.kind,"ONLYOFFICE needs no key")
 		return
 	check(w.prompt=="activation" and not w.kind,"Require product key before editor")
 	type_into(d,"ABCDE")
@@ -275,7 +275,32 @@ func licenses():
 	pc.queue_free()
 	await process_frame
 
+func fenora_suite():
+	var pc = machine("fen","pakiet")
+	var d = pc.desktop
+	var sh = d.shell
+	install_app(pc,"onlyoffice")
+	var w = sh.windows[sh.current]
+	for i in 2:
+		button(d,w,w.pick(i))
+		type_into(d,"42")
+		control(d,KEY_S)
+		type_into(d,"Pakiet")
+		d.send(key_event(KEY_ENTER),true,true,false)
+		var doc = w.file
+		check(doc.kind==("docx" if i==0 else "xlsx"),"Save in Fenora ONLYOFFICE")
+		sh.hide_app(w.id,true)
+		sh.open_office(doc)
+		w = sh.windows[sh.current]
+		check(w.app=="ONLYOFFICE" and is_same(w.file,doc),"File association with installed suite")
+		control(d,KEY_N)
+	install_app(pc,"word")
+	check(sh.apps.has("ONLYOFFICE") and sh.apps.has("Word"),"Side by side installation")
+	pc.queue_free()
+	await process_frame
+
 func run():
+	await fenora_suite()
 	await licenses()
 	await packages()
 	var calc = Grid.new()

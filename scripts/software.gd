@@ -4,7 +4,7 @@ const PRODUCTS := {
 	"puls":{"name":"Puls USB","file":"Puls-USB-2.0","bytes":9400000,"formats":["exe","deb","run"]},
 	"word":{"name":"Word","file":"Word-Setup-x64","bytes":124000000,"formats":["exe"]},
 	"excel":{"name":"Excel","file":"Excel-Setup-x64","bytes":108000000,"formats":["exe"]},
-	"onlyoffice":{"name":"ONLYOFFICE","file":"onlyoffice-desktopeditors-amd64","bytes":232000000,"formats":["deb","run"]}
+	"onlyoffice":{"name":"ONLYOFFICE","file":"onlyoffice-desktopeditors-amd64","bytes":232000000,"formats":["exe","deb","run"]}
 }
 const OFFICE := ["word","excel","onlyoffice"]
 const SITE := "office.itops.com"
@@ -16,7 +16,10 @@ static func size_text(id: String) -> String:
 	return String.num(PRODUCTS[id].bytes/1000000.0,1).trim_suffix(".0").replace(".",",")+" MB"
 
 static func native(linux: bool) -> Array:
-	return ["puls","onlyoffice"] if linux else ["puls","word","excel"]
+	return ["puls","onlyoffice"] if linux else ["puls","word","excel","onlyoffice"]
+
+static func default_format(id: String,linux: bool) -> String:
+	return "deb" if linux and "deb" in PRODUCTS[id].formats else "exe"
 
 static func installed(config: Dictionary) -> Array:
 	if not config.has("packages"):

@@ -53,7 +53,7 @@ func setup(manager: Control,index: int,client: Session) -> void:
 	if not Software.activated(session.config,app.to_lower()):
 		prompt = "activation"
 	else:
-		start("" if unix else (DOC if app=="Word" else BOOK))
+		start("" if app=="ONLYOFFICE" else (DOC if app=="Word" else BOOK))
 
 func block(text := "") -> Dictionary:
 	return {"text":text,"bold":false,"italic":false,"underline":false,"pt":12,"bullet":false,"align":0,"color":0}
@@ -141,7 +141,7 @@ func proceed() -> void:
 		"close":
 			dirty = false
 			shell.hide_app(id,true)
-		"new": start("" if unix else kind)
+		"new": start("" if app=="ONLYOFFICE" else kind)
 
 func save_as() -> void:
 	commit_cell()
@@ -470,7 +470,7 @@ func _draw() -> void:
 		chip(Rect2(size.x/2+128,166,190,46),"Otwórz   Ctrl+O")
 		_footer("← →   Wybierz rodzaj pliku     •     Enter   Utwórz     •     Ctrl+O   Dokumenty")
 		return
-	var theme_color := ORANGE if unix else (BLUE if kind==DOC else GREEN)
+	var theme_color := ORANGE if app=="ONLYOFFICE" else (BLUE if kind==DOC else GREEN)
 	accent = theme_color
 	box(Rect2(1,47,size.x-2,55),theme_color)
 	for i in 6:

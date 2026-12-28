@@ -99,10 +99,14 @@ func _submit() -> void:
 			error = "Hasła różnią się. Ustaw hasło ponownie."
 			return
 		Accounts.set_password(user,password)
-	if needs_password() and not Accounts.verify(user,password):
-		password = ""
-		error = "Nieprawidłowe hasło."
-		return
+	if needs_password():
+		error = Accounts.login_error(disk,user,password)
+		if disk.config.get("audit_login",false):
+			var result := "Sukces" if not error else "Odmowa"
+			preload("res://scripts/os_media.gd").log_event(disk,"Ochrona • "+result+" • "+mode+" • "+user.login)
+		if error:
+			password = ""
+			return
 	var previous := mode
 	var run := callback
 	_close()

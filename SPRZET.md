@@ -330,6 +330,9 @@ Na świeżej instalacji systemu najpierw pobierz i zainstaluj wybrany program. D
 2. Wybierz program i kliknij **Pobierz**. W Fenorze pobierz osobno instalatory **Word** i **Excel** w formacie EXE. W Lunaris wybierz **ONLYOFFICE** w formacie DEB, aby zainstalować oba edytory. Alternatywny instalator RUN wymaga prawa wykonania. Pobrany pakiet można też przenieść na inną maszynę na pendrivie.
 3. Naciśnij **Ctrl+J**, otwórz pobrany instalator i wybierz, czy utworzyć skrót na pulpicie. Kliknij **Zainstaluj**, zatwierdź uprawnienia administratora i poczekaj na zakończenie. Do tego czasu pozostaw plik instalatora na miejscu.
 4. W Fenorze uruchom **Word** lub **Excel** z menu **Start**. W Lunaris uruchom **ONLYOFFICE** z menu **Aplikacje** i wybierz dokument albo arkusz. Programy są dostępne dla wszystkich kont na tej maszynie.
+5. Przy pierwszym uruchomieniu Worda lub Excela kliknij **Znajdź klucz**. W przeglądarce wybierz **Kopiuj klucz produktu**, a potem **Uruchom**. W oknie programu kliknij **Wklej klucz** i **Aktywuj**. Możesz też wpisać klucz ręcznie lub użyć **Ctrl+V** i **Enter**.
+
+Każdy z tych dwóch programów ma osobny, 25-znakowy klucz dla danej instalacji Fenory. Klucze są fikcyjne i działają wyłącznie w grze. Do pobrania klucza ze strony potrzebujesz połączenia z Internetem w grze. Zapisany klucz możesz wpisać offline. Aktywacja pozostaje ważna po ponownym uruchomieniu komputera, zmianie użytkownika i ponownej instalacji aplikacji w tym samym systemie. Po sformatowaniu dysku pobierz nowy klucz. ONLYOFFICE nie wymaga aktywacji.
 
 | Pobieranie w Fenorze | Pobieranie w Lunaris |
 | --- | --- |
@@ -337,7 +340,9 @@ Na świeżej instalacji systemu najpierw pobierz i zainstaluj wybrany program. D
 
 ![Kreator instalacji programu Word](docs/pc/office-installer.jpg)
 
-Jeżeli otworzysz plik DOCX lub XLSX bez odpowiedniej aplikacji, gra pokaże jej stronę pobierania. Po zakończeniu instalacji z otwartym kreatorem program otworzy wskazany plik, o ile nadal masz do niego dostęp.
+![Aktywacja Worda w Fenorze](docs/pc/office-activate-word.jpg)
+
+Jeżeli otworzysz plik DOCX lub XLSX bez odpowiedniej aplikacji, gra pokaże jej stronę pobierania. Jeśli pozostawisz kreator otwarty, program otworzy wskazany plik po instalacji i wymaganej aktywacji, o ile nadal masz do niego dostęp.
 
 W **Ustawienia → Aplikacje** wybierz ikonę programu w dolnym panelu. Możesz przejść na jego stronę pobierania lub odinstalować go po potwierdzeniu uprawnień. Odinstalowanie zachowuje dokumenty i pobrane instalatory. Usunięcie samego instalatora po instalacji pozostawia działający program.
 

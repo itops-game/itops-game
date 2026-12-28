@@ -93,6 +93,16 @@ func run():
 				desk.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 				var sh = desk.shell
 				pc.set_meta("internet",true)
+				sh.launch(4)
+				sh.windows[4].select_tab(7)
+				await desktop_shot(desk,"remote")
+				sh.open_msc("secpol.msc")
+				await desktop_shot(desk,"security")
+				sh.open_msc("gpedit.msc")
+				await desktop_shot(desk,"group")
+				sh.launch(2)
+				sh.windows[2].show_office("onlyoffice")
+				await desktop_shot(desk,"suite-exe")
 				for tag in ["word","excel"]:
 					await installed_view(pc,tag)
 					var w = sh.windows[sh.current]

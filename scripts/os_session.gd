@@ -382,7 +382,10 @@ func refresh() -> void:
 				if not image.unix and host.startup.get("mode")=="system":
 					config.firewall = Firewall.enabled(host)
 				_toggle("Zapora sieciowa","firewall")
-				_toggle("Zdalny dostęp   /   "+("SSH" if image.unix else "RDP"),"remote")
+				if image.unix:
+					_toggle("Zdalny dostęp   /   SSH","remote")
+				else:
+					_add("Ustawienia pulpitu zdalnego","Włączony" if config.remote else "Wyłączony","open_remote")
 				_toggle("Automatyczne aktualizacje","updates")
 				_add("Zasilanie","Uruchom ponownie","reboot")
 				if not image.unix:
@@ -420,6 +423,9 @@ func download(id: String,format := "") -> void:
 
 func install_package(file: Dictionary,pin: bool,approved := false) -> void:
 	if mode!="system" or heading!="Instalator" or job:
+		return
+	if config.get("no_install",false):
+		message = "Zasady grupy blokują instalację aplikacji."
 		return
 	message = Files.Rights.package_error(Files.locate(host,file))
 	if message!="":
@@ -595,6 +601,10 @@ func activate(index: int,approved := false) -> void:
 			var reason: String = "Zapisywanie obrazu na USB" if writing else rows[row][0]
 			host.desktop.authorize(reason,activate.bind(index,true))
 			return
+	if action=="open_remote":
+		host.desktop.shell.launch(4)
+		host.desktop.shell.windows[4].select_tab(7)
+		return
 	if action=="open_firewall":
 		host.desktop.shell.open_msc("wf.msc")
 		return
@@ -679,6 +689,8 @@ func tick(delta: float) -> bool:
 		message = "Utracono połączenie. Pobierz plik ponownie."
 	elif job.kind in ["download","fetch"] and not Firewall.web(host):
 		message = "Zapora zablokowała pobieranie."
+	elif job.kind=="package" and config.get("no_install",false):
+		message = "Zasady grupy blokują instalację aplikacji."
 	elif job.kind=="package" and Files.Rights.package_error(Files.locate(host,job.source))!="":
 		message = "Plik instalatora jest niedostępny. Instalacja przerwana."
 	elif job.kind=="package" and not Files.fits(disk,job.source):
