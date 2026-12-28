@@ -54,6 +54,9 @@ func run():
 			var desk = pc.desktop
 			var file = Print.Media.Files.named(Print.Media.Files.named(disk.root,"Dokumenty"),"Skan.pdf")
 			if file:
+				var output := FileAccess.open(OS.get_environment("RUNNER_TEMP")+"/Vela.pdf",FileAccess.WRITE)
+				output.store_buffer(file.data)
+				output.close()
 				desk.shell.open_pdf(file)
 				desk.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 				await process_frame

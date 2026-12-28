@@ -57,3 +57,18 @@ jobs:
           grep -v '^RENDER_' "$RUNNER_TEMP/render.log" | tail -65
           if ! grep -q 'Printer previews failures = 0' "$RUNNER_TEMP/render.log" || grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/render.log"; then exit 1; fi
           exit "$rc"
+      - name: Validate the generated document with Poppler
+        run: |
+          if ! command -v pdfinfo > /dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y poppler-utils
+          fi
+          cd "$RUNNER_TEMP"
+          pdfinfo Vela.pdf
+          pdfinfo Vela.pdf | grep -q 'A4'
+          pdftotext -layout Vela.pdf Vela.txt
+          cat Vela.txt
+          grep -q "Łódź" Vela.txt
+          grep -q "Protokół odbioru sprzętu" Vela.txt
+          pdftoppm -scale-to 860 -singlefile -jpeg Vela.pdf external
+          base64 -w 5000 external.jpg | sed 's/^/RENDER_external /'
