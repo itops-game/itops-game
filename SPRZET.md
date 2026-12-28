@@ -570,7 +570,7 @@ Na wirtualnym komputerze lub serwerze wybierz **Start → Narzędzia MMC**. Moż
 | `diskmgmt.msc` | Sprawdź woluminy, partycje, pojemność i wolne miejsce. Otwórz dostępny wolumin w Eksploratorze. Utwórz partycję NTFS lub exFAT z nieprzydzielonego miejsca albo zmniejsz istniejący wolumin. |
 | `lusrmgr.msc` | Wybierz konto, otwórz właściwości, załóż konto lub zmień członkostwo w grupach. |
 | `fsmgmt.msc` | Zarządzaj udziałami, sprawdź sesje przychodzące i rozłącz wybranego użytkownika SMB. |
-| `wf.msc` | Włącz lub wyłącz zaporę i ustaw wyjątek dla przychodzącego ruchu SMB w sieci lokalnej. |
+| `wf.msc` | Zarządzaj profilami zapory, ruchem przychodzącym i wychodzącym, wyjątkami aplikacji i rejestrowaniem połączeń. |
 | `secpol.msc` | Określ minimalną długość i wymaganą złożoność nowych haseł. Istniejące hasła pozostają ważne. |
 | `gpedit.msc` | Ogranicz dostęp do wiersza poleceń lub zablokuj zapis na USB, w tym nagrywanie przez Puls USB. |
 | `taskschd.msc` | Uruchom kontrolę wolnego miejsca, sieci lub udziałów SMB od razu, przy logowaniu albo co 5 lub 15 minut podczas sesji. Wyniki trafiają do dziennika. |
@@ -578,6 +578,38 @@ Na wirtualnym komputerze lub serwerze wybierz **Start → Narzędzia MMC**. Moż
 Wybierz pozycję myszą albo strzałkami. **Enter** wykonuje pierwszą akcję, **F5** odświeża widok. Zmiany administracyjne wymagają zatwierdzenia przez UAC.
 
 **Przykład diagnostyki SMB**. Jeśli klient nie może otworzyć udziału, na serwerze sprawdź w `services.msc`, czy działa usługa **Serwer**. Następnie w `wf.msc` zweryfikuj regułę TCP 445, a w `fsmgmt.msc` sprawdź prawa do udziału. Po ponownej próbie logowania w zakładce **Sesje** zobaczysz nazwę klienta i konto.
+
+### Zapora systemu Fenora
+
+W Fenorze i Fenorze Server otwórz **Ustawienia → Administracja → Zapora i ochrona sieci → Reguły zaawansowane**. Przełącznik **Zapora sieciowa** w tym samym oknie dotyczy aktywnego profilu. Możesz też wyszukać **Zapora** w menu Start lub wpisać `wf.msc` albo `firewall.cpl` w oknie **Uruchom** (Ctrl+R). Zmiany wymagają zgody administratora i dotyczą wszystkich użytkowników tej instalacji.
+
+![Stan zapory i profile](docs/pc/firewall-overview.jpg)
+
+**Stan zapory** pokazuje aktywny profil. Ethernet i biurowa sieć Wi-Fi Office są początkowo prywatne. Nowe nazwy sieci Wi-Fi otrzymują profil publiczny. Wybierz właściwości profilu i **Użyj dla tej sieci**, aby zmienić przypisanie. Gra umożliwia też ręczne wybranie profilu domenowego do ćwiczeń. Nie sprawdza członkostwa komputera w domenie.
+
+Każdy profil ma oddzielny stan zapory, domyślne akcje dla obu kierunków oraz rejestrowanie odrzuconych i przyjętych połączeń. Domyślnie zapora blokuje ruch przychodzący poza wyjątkami i zezwala na wychodzący. Odpowiedź na dozwolone połączenie nie wymaga dodatkowej reguły. **Blokuj wszystkie przychodzące** wyłącza działanie wyjątków przychodzących w tym profilu.
+
+![Reguły przychodzące](docs/pc/firewall-rules.jpg)
+
+- **Dozwolone aplikacje** pozwalają włączać wyjątki przychodzące oddzielnie dla poszczególnych profili. Wyjątek nie uruchamia usługi. Uruchom ją w `services.msc` lub odpowiednich ustawieniach.
+- W **Regułach przychodzących** albo **Regułach wychodzących** wybierz **Nowa reguła**. Wskaż program lub usługę, protokół, porty oraz lokalne i zdalne adresy IPv4. Na drugim ekranie podaj nazwę, akcję i profile. Reguła blokująca ma pierwszeństwo przed zezwalającą.
+- Puste pole lub `*` oznacza dowolną wartość. Można łączyć porty i zakresy, np. `80,443,8000-8080`. Adresy wpisuj jako IPv4, podsieć w formacie CIDR, np. `192.168.10.0/24`, lub `LocalSubnet`. Dla ICMPv4 nie ustawia się portów.
+- Kliknij dwukrotnie regułę, żeby zmienić właściwości. Wbudowane reguły można wyłączyć, a własne również usunąć. Przywrócenie ustawień domyślnych usuwa własne reguły i wpisy dziennika, zachowując przypisanie profili do sieci.
+- **Monitorowanie** pokazuje do 100 ostatnich zarejestrowanych decyzji. Zaznacz wpis, żeby sprawdzić aplikację, profil i przyczynę decyzji. Zmiany ustawień znajdziesz też w **Podglądzie zdarzeń → Ochrona**.
+
+![Właściwości reguły](docs/pc/firewall-wizard.jpg)
+
+**Ćwiczenie z ruchem wychodzącym.** Na komputerze biurowym utwórz regułę dla Przeglądarki, wybierz TCP, wpisz `443` jako **port zdalny** i zablokuj połączenia w aktywnym profilu. Otwórz portal pobierania w grze, sprawdź wpis w Monitorowaniu, a następnie wyłącz regułę i ponów próbę.
+
+| Funkcja w grze | Protokół i port usługi |
+| --- | --- |
+| Udostępnianie plików i mapowanie dysków | TCP 445 |
+| Odnajdowanie urządzeń | UDP 3702 |
+| Drukowanie sieciowe | TCP 631 |
+| Przeglądarka i pobieranie plików | UDP 53 (DNS) i TCP 443 (HTTPS) |
+| Polecenie `ping nazwa-komputera` lub `ping adres-IPv4` w Konsoli | ICMPv4 |
+
+Symulacja działa wyłącznie w sieci gry. Dla pozostałych ról, w tym pulpitu zdalnego, zapora wpływa na informację o dostępności usługi. Nie otwiera rzeczywistych portów.
 
 ### Praca na monitorze i KVM
 

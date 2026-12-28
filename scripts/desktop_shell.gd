@@ -518,6 +518,8 @@ func _focus(id: int) -> void:
 		w.session.refresh()
 		if w.app=="Zadania":
 			w.sample()
+		elif w.app=="Przeglądarka" and w.session.net!="":
+			Session.Firewall.web(ui.host)
 		w.queue_redraw()
 	else:
 		ui.system = home

@@ -81,6 +81,8 @@ func good(ok: bool) -> Color:
 	return Color("ff9c89") if dark else Color("b73727")
 
 func _draw() -> void:
+	if ui.host.startup.get("mode")!="system":
+		return
 	var data := FW.policy(disk)
 	var index := FW.active(ui.host)
 	var active: Dictionary = data.profiles[index]
@@ -317,6 +319,7 @@ func commit(op: String,payload: Dictionary,reason: String) -> void:
 		"delete": data.rules.erase(payload)
 		"clear": data.log.clear()
 	FW.Media.log_event(disk,"Ochrona • "+disk.config.admin+" • "+reason)
+	disk.config.firewall = FW.enabled(ui.host)
 	message = "Zapisano zmiany."
 	ui.shell.files_changed()
 	refresh()

@@ -376,16 +376,16 @@ func refresh() -> void:
 			"Administracja":
 				_field("host",config)
 				_add("Konto   /   "+config.admin,Media.Accounts.role(disk,Media.Accounts.current(disk)),"accounts")
-				if image.unix:
-					_toggle("Zapora sieciowa","firewall")
-				else:
-					_add("Zapora i ochrona sieci",("Włączona" if Firewall.enabled(host) else "Wyłączona")+"   ›","open_firewall")
+				if not image.unix and host.startup.get("mode")=="system":
+					config.firewall = Firewall.enabled(host)
+				_toggle("Zapora sieciowa","firewall")
 				_toggle("Zdalny dostęp   /   "+("SSH" if image.unix else "RDP"),"remote")
 				_toggle("Automatyczne aktualizacje","updates")
 				_add("Zasilanie","Uruchom ponownie","reboot")
 				if not image.unix:
 					_toggle("Udostępnianie plików (SMB)","files")
 					_toggle("Zapora   /   Zezwalaj na SMB w sieci lokalnej","smb_rule")
+					_add("Zapora i ochrona sieci","Reguły zaawansowane","open_firewall")
 			"Role serwera":
 				for key in ROLES:
 					if image.unix and key=="files":
@@ -635,7 +635,12 @@ func activate(index: int,approved := false) -> void:
 			message = "Usługa wyłączona. Zmień typ uruchomienia w services.msc."
 			refresh()
 			return
-		config[action] = not config[action]
+		if action=="firewall" and not image.unix:
+			var profile: Dictionary = Firewall.policy(disk).profiles[Firewall.active(host)]
+			profile.enabled = not profile.enabled
+			config.firewall = profile.enabled
+		else:
+			config[action] = not config[action]
 		Media.log_event(disk,rows[row][0]+"   /   "+("Wł." if config[action] else "Wył."))
 	refresh()
 

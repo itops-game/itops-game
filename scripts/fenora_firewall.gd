@@ -196,5 +196,7 @@ static func service(host: Node,key: String,peer: String) -> bool:
 	return permits(host,false,spec[0],"UDP" if key in ["dns_service","dhcp_service"] else "TCP",spec[1],peer,false)
 
 static func web(host: Node,record := true) -> bool:
+	if host.startup.get("mode")!="system":
+		return false
 	var cfg: Dictionary = host.startup.disk.config
 	return permits(host,true,6,"UDP",53,"192.168.10.1" if cfg.dhcp else cfg.dns,record) and permits(host,true,3,"TCP",443,WEB_IP,record)

@@ -1,4 +1,5 @@
 extends "res://tests/shares_test.gd"
+const Print := preload("res://scripts/printers.gd")
 const FW := preload("res://scripts/fenora_firewall.gd")
 const Discovery := preload("res://scripts/network_discovery.gd")
 
@@ -20,7 +21,8 @@ func run():
 	target.rules[3].enabled = true
 	check(Discovery.ping(pc,"serwer").contains("Odpowiedź"),"ICMP echo")
 	sh.launch(4)
-	d.system.activate(2)
+	var settings_view = sh.windows[4]
+	button(d,settings_view,settings_view.row_rect(d.system.rows.find_custom(func(row): return row[2]=="open_firewall")))
 	check(sh.current==sh.apps.find("MMC"),"Open firewall through Settings")
 	sh.open_msc("wf.msc")
 	var w = sh.windows[sh.current]
@@ -51,6 +53,8 @@ func run():
 	button(d,w,f.action(10))
 	approve(d)
 	check(FW.active(pc)==2 and FW.web(pc),"Private block inactive in public")
+	check(not Discovery.scan(host_pc).any(func(item):return item.name=="recepcja"),"Discovery restricted in public")
+	check(Discovery.ping(host_pc,"recepcja").contains("limit"),"No public ICMP exception")
 	button(d,w,f.action(9))
 	button(d,w,f.action(7))
 	button(d,w,f.action(10))
@@ -65,6 +69,7 @@ func run():
 	f.press(f.action(4).get_center())
 	approve(d)
 	check(FW.web(pc),"Disable custom block")
+	check(Discovery.scan(host_pc).any(func(item):return item.name=="recepcja"),"Discovery restored in private")
 	f.press(f.action(5).get_center())
 	f.press(f.action(18).get_center())
 	approve(d)
@@ -92,6 +97,20 @@ func run():
 	state.profiles[1].outbound = false
 	state.rules[8].enabled = false
 	check(not FW.web(pc),"Default outbound deny with no matching exception")
+	FW.reset(client)
+	var printer = preload("res://scripts/office_printer.gd").place(pc,Vector3.ZERO,false)
+	printer.set_meta("powered",true)
+	printer.set_meta("links",{"lan":true})
+	pc.set_meta("links",{"lan":true})
+	pc.set_meta("lan_neighbors",[printer.get_instance_id()])
+	check(Print.discover(pc)==[printer.ip],"Network printer discovery")
+	var deny_print = FW.new_rule(true)
+	deny_print.name = "IPP"
+	deny_print.allow = false
+	deny_print.remote_port = "631"
+	FW.save(client,deny_print)
+	check(not Print.endpoint(pc,printer.ip),"IPP rule filters connected printer")
+	check(FW.policy(client).log.front().item.port==631,"Log dropped IPP")
 	pc.queue_free()
 	host_pc.queue_free()
 	await process_frame

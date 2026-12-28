@@ -64,7 +64,7 @@ func run():
 				desk.shell.open_msc("wf.msc")
 				var w = desk.shell.windows[desk.shell.current]
 				var console = w.firewall
-				for tag in ["overview","rules","wizard","apps","properties"]:
+				for tag in ["overview","rules","wizard","apps","properties","settings"]:
 					if tag=="rules":
 						console.open(1)
 					if tag=="wizard":
@@ -74,6 +74,8 @@ func run():
 					if tag=="properties":
 						console.open()
 						console.profile = 1
+					if tag=="settings":
+						desk.shell.launch(4)
 					await process_frame
 					await RenderingServer.frame_post_draw
 					var img = desk.get_texture().get_image()
