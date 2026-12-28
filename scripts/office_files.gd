@@ -63,7 +63,7 @@ static func _worksheet(cells: Dictionary) -> String:
 	for r in Grid.ROWS:
 		var row := ""
 		for c in Grid.COLS.length():
-			var ref := Grid.reference(c,r)
+			var ref := Grid.cell_id(c,r)
 			if not cells.has(ref):
 				continue
 			var item: Dictionary = cells[ref]
