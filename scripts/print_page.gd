@@ -97,7 +97,7 @@ func _draw() -> void:
 	var title := "%s    /    %s    •    strona %d z %d" % [tray.device_type,page.title,page.number,page.pages]
 	draw_string(font,Vector2(24,30),title,HORIZONTAL_ALIGNMENT_LEFT,size.x-220,18,Color.WHITE)
 	draw_string(font,Vector2(size.x-188,30),"Taca    %d / %d" % [selected+1,tray.output.size()],HORIZONTAL_ALIGNMENT_RIGHT,160,17,Color("79dddc"))
-	draw_string(font,Vector2(0,size.y-17),"←  →   Kartki      + / −   Zoom      Kółko   Przewiń      R   Zdejmij kartkę      Esc   Wróć",HORIZONTAL_ALIGNMENT_CENTER,size.x,17,Color.WHITE)
+	draw_string(font,Vector2(0,size.y-17),"←  →   Kartki      + / −   Zoom      Kółko   Przewiń      G   Weź kartkę      R   Usuń      Esc   Wróć",HORIZONTAL_ALIGNMENT_CENTER,size.x,17,Color.WHITE)
 
 func close() -> void:
 	hide()
@@ -129,6 +129,10 @@ func _input(event: InputEvent) -> void:
 				zoom = minf(zoom+0.25,minf(2.5,size.x*1.40/(size.y-104)))
 			KEY_MINUS,KEY_KP_SUBTRACT:
 				zoom = maxf(zoom-0.25,1.0)
+			KEY_G:
+				if not event.echo and tray.take_sheet(selected,player.field.game):
+					close()
+					return
 			KEY_R:
 				if not event.echo:
 					tray.remove_sheet(selected)

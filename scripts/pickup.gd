@@ -18,6 +18,9 @@ func _ready() -> void:
 	if bench_area != Vector2.ZERO:
 		bs.size = Vector3(bench_area.x, 0.045, bench_area.y)
 		col.position.y = 0.0225
+	elif device_type=="printed_a4":
+		bs.size = Vector3(0.21,0.02,0.297)
+		col.position.y = 0.01
 	elif device_type in DeviceFactory.Hardware.ACCESS_POINTS:
 		var width: float = DeviceFactory.Hardware.ACCESS_POINTS[device_type].diameter
 		bs.size = Vector3(width, 0.046, width)
@@ -39,7 +42,11 @@ func _ready() -> void:
 	add_child(col)
 
 func _build() -> void:
-	if device_type == "rails":
+	if device_type=="printed_a4":
+		var sheet: Dictionary = get_meta("medium")
+		add_child(preload("res://scripts/print_page.gd").paper(sheet))
+		_label = "Wydruk • "+sheet.title
+	elif device_type == "rails":
 		var r: Node3D = RailsFactory.make()
 		r.position.y = 0.055
 		r.scale = Vector3(0.85, 0.85, 0.85)

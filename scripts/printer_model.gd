@@ -142,7 +142,11 @@ static func _copier(p) -> void:
 	_box(p,-166,1182,-20,212,94,473,PEARL)
 	_box(p,-58,1178,-20,15,50,387,INK)
 	_box(p,112,1151,-20,317,21,411,SLATE)
-	_box(p,98,1166,-20,296,10,210,WHITE)
+	_box(p,98,1163,-20,296,3,210,INK)
+	var bar := _box(p,98,1169,-20,3,2,210,Color("46ffe3"))
+	bar.name = "ScanBar"
+	bar.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bar.hide()
 	for side in [-1,1]:
 		_box(p,60,1176,-20+side*115,189,28,12,BLUE)
 		_disc(p,-47,1183,-20+side*75,12,37,SLATE).rotation.x = PI/2

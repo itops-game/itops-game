@@ -8,7 +8,12 @@ const DUCTS := {
 	"duct": Vector3(60,40,1000), "duct60l": Vector3(60,40,2000),
 	"duct90": Vector3(90,60,1500), "duct90l": Vector3(90,60,2000),
 }
+const PAPER_PACK := 50
+const YIELD_PAGES := {"toner410":100,"toner820":200}
 const ITEMS := {
+	"paper_a4": "Papier A4 · 50 arkuszy",
+	"toner410": "Toner Vela 410 · K",
+	"toner820": "Tonery Vela 820 · CMYK",
 	"receiver": "Odbiornik myszy · USB 2,4 GHz",
 	"monitor": "Monitor Nuvio M27 · 27″",
 	"keyboard": "Klawiatura kompaktowa",
@@ -60,7 +65,9 @@ const T568B := [WHITE, ORANGE, WHITE, BLUE, WHITE, Color("25883f"), WHITE, Color
 static func model(id: String, folded := false) -> Node3D:
 	var root := Node3D.new()
 	root.name = id
-	if id in Office.TYPES:
+	if id=="paper_a4" or id in YIELD_PAGES:
+		_print_supply(root,id)
+	elif id in Office.TYPES:
 		Office.build(root, id)
 		if id == "keyboard" and folded:
 			for i in 4:
@@ -402,3 +409,26 @@ static func _duct(p: Node3D, size: Vector3) -> void:
 		_round(p,length_mm*(-0.45+i*0.06),0,-d/2+2,minf(5,w/5),1,SLATE)
 	_box(p,length_mm*0.135,0,d/2,length_mm*0.73,w,2,WHITE)
 	_box(p,length_mm*0.135,-w*0.4,d/2+1,length_mm*0.73,1,1,METAL)
+
+static func _print_supply(p: Node3D,id: String) -> void:
+	if id=="paper_a4":
+		_box(p,0,0,0,297,18,210,WHITE)
+		_box(p,0,0,0,114,19,211,BLUE)
+		_box(p,-66,0,0,6,19,211,MINT)
+		_tag(p,"A4",0,10,0,47,WHITE)
+		_tag(p,"50   /   80 g",0,10,52,14,WHITE)
+		_tag(p,"A4    50",0,0,106,12,WHITE,true)
+		return
+	var colors := [INK,Color("11b5d4"),Color("e23482"),Color("efbb22")] if id=="toner820" else [INK]
+	for i in colors.size():
+		var z := (i-(colors.size()-1)*0.5)*63
+		_box(p,0,0,z,258,58,56,SLATE)
+		_disc(p,0,-13,z+16,16,243,BLACK).rotation.z = PI/2
+		_box(p,0,31,z,130,6,40,colors[i])
+		_box(p,0,0,z+29,156,22,3,colors[i])
+		_tag(p,("820   /   " if id=="toner820" else "410   /   ")+["K","C","M","Y"][i],0,35,z,17,BLACK if i==3 else WHITE)
+		for edge in [-1,1]:
+			_disc(p,edge*132,0,z,21,9,INK).rotation.z = PI/2
+			_box(p,edge*100,30,z,28,3,33,INK)
+			for j in 4:
+				_box(p,edge*100,32,z-11+j*7,19,2,4,GOLD)

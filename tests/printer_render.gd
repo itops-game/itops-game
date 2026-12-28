@@ -23,13 +23,26 @@ func run():
 		var pos = p.global_position
 		pair("patch7",jack(pc,"RJ45"),jack(p,"RJ45"))
 		pair("cord_pc",outlet,jack(p,"C14"))
+		p.load_item("paper_a4")
+		p.load_item(p.cartridge())
 		Print.install(disk,p.ip)
 		var printer = Print.find(disk,p.ip)
 		Print.enqueue(disk,printer,"odbior.txt","BIURO   /   DZIAŁ IT\n\nProtokół odbioru sprzętu\n\nStanowisko 04   •   Łódź\n\nMonitor 27 cali                 2 szt.\nMysz bezprzewodowa      1 szt.\nKlawiatura USB                  1 szt.\nDrukarka   /   "+p.device_type+"\n\nUżytkownik sprawdził działanie urządzeń.\n\n\nPodpis   _______________________")
 		Print.tick(pc,5)
 		p._process(2)
 		if p.large:
-			await shot(suffix,pos+Vector3(0.74,1.47,1.05),pos+Vector3(0,0.66,0))
+			p.from_tray()
+			p.start_scan()
+			p._scan_step(0.65)
+			await shot(suffix,pos+Vector3(0.45,1.68,0.59),pos+Vector3(0,1.09,0))
+			p._scan_step(2.0)
+			p._process(2.0)
+			player.input_locked = false
+			p.secondary_action()
+			await shot("panel",pos+Vector3(0.74,1.47,1.05),pos+Vector3(0,0.66,0))
+			p.panel.close()
+			player.input_locked = true
+			hud.hide()
 		else:
 			await shot(suffix,pos+Vector3(-0.31,0.48,0.64),pos+Vector3(0,0.108,0.077))
 			await shot("paper",pos+Vector3(0,0.376,0.388),pos+Vector3(0,0.135,0.326))

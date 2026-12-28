@@ -482,9 +482,29 @@ Systemy, Internet, obrazy ISO i usługi działają jako symulacja w grze. Polece
 
 W **Ustawieniach → Urządzenia** znajdziesz trzy narzędzia dostępne po zalogowaniu w Fenorze i Lunaris.
 
-- **Drukarki**. Połącz komputer z siecią Wi-Fi **Office** lub z działającą siecią przewodową biura. Wybierz **Dodaj drukarkę**, wskaż **Vela Mono 410** (`192.168.10.15`) albo **Vela Color 820** (`192.168.10.16`) i kliknij **Zainstaluj**. Możesz też wpisać adres IPv4 ręcznie. Nieznany adres pozostanie offline. Zatwierdź instalację jako administrator.
+- **Drukarki** pozwalają zainstalować urządzenie z sieci, ustawić drukarkę domyślną i zarządzać kolejką. Poniżej znajdziesz instrukcję podłączenia.
 - **Menedżer urządzeń** pokazuje podzespoły komputera, blokady BIOS-u, usterki oraz zainstalowane drukarki. Możesz włączać i wyłączać LAN oraz Wi-Fi, otworzyć kolejkę drukarki i przejść do dysków.
 - **Zarządzanie dyskami**. Zaznacz wolumin do zmniejszenia lub nieprzydzielone miejsce na dysku. Kliknij **Nowa partycja**, podaj rozmiar w pełnych GB i etykietę. Kliknij nazwę systemu plików, by wybrać NTFS w Fenorze, ext4 w Lunaris albo exFAT w obu systemach. Sprawdź podsumowanie i wybierz **Utwórz**. **F2** anuluje operację. Na jednym dysku mieszczą się maksymalnie cztery partycje. System zachowuje dane i rezerwuje co najmniej 32 GB na partycji systemowej. Nowy wolumin znajdziesz w **Ten komputer** lub **Komputer**.
+
+#### Podłączanie i drukowanie
+
+| Vela Mono 410 | Vela Color 820 |
+| --- | --- |
+| ![Drukarka na biurku](docs/pc/printer-mono.jpg) | ![Drukarka wolnostojąca](docs/pc/printer-color.jpg) |
+
+Na biurku gracza po prawej stoi **Vela Mono 410** (`192.168.10.15`). Po lewej, na podłodze obok biurka, znajdziesz większą **Vela Color 820** (`192.168.10.16`). Obie drukarki początkowo są odłączone.
+
+1. Z magazynu weź **przewód zasilający PC**. Wyceluj w drukarkę i naciśnij **T**, aby obejrzeć tylne złącza. Połącz **C14** z wolnym gniazdem **230 V**. Jedno wolne gniazdo znajdziesz pod biurkiem gracza. Po podaniu zasilania włącza się wyświetlacz.
+2. Weź pomarańczowy **patchcord kat. 7** o długości 3 m. Połącz **RJ45** drukarki bezpośrednio z portem LAN komputera. Żeby korzystać z obu drukarek jednocześnie, połącz je i komputer przez zasilany switch. Komputer może też korzystać z Wi-Fi routera lub punktu dostępowego połączonego z drukarką. Sama sieć **Office** nie zapewnia połączenia z drukarką.
+3. Na komputerze wybierz **Ustawienia → Urządzenia → Drukarki → Dodaj drukarkę**. Kliknij wykryty model i **Zainstaluj**. Zatwierdź instalację jako administrator. Możesz też kliknąć drukarkę w zakładce **Sieć** w Eksploratorze lub wpisać jej adres IPv4 ręcznie. Bez połączenia urządzenie pozostanie offline.
+4. W Notatniku wpisz tekst i naciśnij **Ctrl+P**. Kolejka zapamięta treść z chwili wysłania dokumentu. Długie wiersze zostaną zawinięte, a dłuższy dokument podzielony na kartki A4.
+5. Podejdź do drukarki i naciśnij **E**, aby przeczytać wydruk. Użyj **← / →** do zmiany kartek, **+ / −** do zmiany powiększenia i kółka myszy do przewijania. **R** usuwa oglądaną kartkę z tacy, a **Esc** zamyka podgląd. Taca mieści 100 kartek. Po jej zapełnieniu zdejmij kartki, aby wznowić druk.
+
+| Tylne złącza | Podgląd kartki |
+| --- | --- |
+| ![Zasilanie i LAN](docs/pc/printer-ports.jpg) | ![Odczyt wydruku](docs/pc/printer-reader.jpg) |
+
+Odłączenie zasilania zatrzymuje papier w trakcie wysuwania. Jeśli odłączysz tylko sieć, drukarka dokończy już odebraną stronę, a kolejne poczekają na ponowne połączenie.
 
 Po instalacji drukarki wybierz **Ustaw domyślną** dla bieżącego konta. Wydrukuj stronę testową lub naciśnij **Ctrl+P** w Notatniku. Kolejka zachowuje dokumenty po utracie łączności i wznawia pracę po jej odzyskaniu. Możesz anulować własne zadania. Wstrzymanie całej kolejki, anulowanie cudzych zadań i usunięcie drukarki wymagają autoryzacji. Przed usunięciem drukarki opróżnij kolejkę. Gra symuluje drukowanie bez wysyłania dokumentów poza grę.
 
