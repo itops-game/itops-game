@@ -23,6 +23,7 @@ var hover := ""
 const Printers := preload("res://scripts/printers.gd")
 const Shares := preload("res://scripts/smb_connections.gd")
 var shares: Shares
+var office_clipboard := ""
 var printing := preload("res://scripts/print_dialog.gd").new()
 var sharing := preload("res://scripts/share_dialog.gd").new()
 var check_time := 0.0
@@ -51,7 +52,7 @@ class Backdrop extends "res://scripts/desktop_art.gd":
 		var files: Control = shell.items
 		for cell in files.grid:
 			var file: Dictionary = files.grid[cell]
-			var symbol: String = {"folder":"Pliki","pdf":"Czytnik PDF","iso":"ISO","installer":"Instalator"}.get(file.kind,"Notatnik")
+			var symbol: String = {"folder":"Pliki","docx":"Word","xlsx":"Excel","pdf":"Czytnik PDF","iso":"ISO","installer":"Instalator"}.get(file.kind,"Notatnik")
 			_draw_item(files.tile(cell),symbol,file.name,shell.hover=="file"+str(cell) or is_same(files.selected,file))
 		if files.directory.items.size()>files.grid.size() and shell.home.config.show_files:
 			label(28,shell.work.end.y-7,"Pozostałe pliki znajdziesz w folderze Pulpit.",14,Color.WHITE,600)
@@ -276,7 +277,7 @@ func results() -> Array:
 		return [4]
 	if "partyc" in term or term in ["dyski","dysk"]:
 		return [apps.find("Urządzenia" if unix else "MMC")]
-	var aliases := {"Zadania":"monitor systemu" if unix else "taskmgr.exe menedzer zadan", "Urządzenia":"menedżer urządzeń zarządzanie dyskami", "Pliki":"eksplorator plików explorer foldery", "Konsola":"cmd terminal", "Terminal":"konsola bash", "Sprzęt":"ten komputer sprzęt", "Sieć":"wifi wi-fi lan ethernet", "Przeglądarka":"internet www", "Notatnik":"edytor tekstu"}
+	var aliases := {"Zadania":"monitor systemu" if unix else "taskmgr.exe menedzer zadan", "Urządzenia":"menedżer urządzeń zarządzanie dyskami", "Pliki":"eksplorator plików explorer foldery", "Konsola":"cmd terminal", "Terminal":"konsola bash", "Sprzęt":"ten komputer sprzęt", "Sieć":"wifi wi-fi lan ethernet", "Przeglądarka":"internet www", "Notatnik":"edytor tekstu","Word":"winword.exe dokument docx edytor tekstu","Excel":"excel.exe exel arkusz kalkulacyjny xlsx","ONLYOFFICE":"word excel dokument docx arkusz kalkulacyjny xlsx"}
 	for id in app_count():
 		var keywords: String = title(id)+" "+apps[id]+" "+aliases.get(apps[id],"")
 		if term=="" or term in keywords.to_lower() or (apps[id]=="MMC" and snap!=""):
@@ -528,6 +529,19 @@ func _focus(id: int) -> void:
 	ui.update_focus()
 	redraw()
 
+func open_office(file: Dictionary) -> void:
+	if not Session.Files.readable(Session.Files.locate(ui.host,file)):
+		permissions.alert("Brak uprawnień do odczytu.")
+		return
+	launch(apps.find("ONLYOFFICE" if unix else ("Word" if file.kind=="docx" else "Excel")))
+	windows[current].request("open",file)
+
+func office_active() -> bool:
+	return current!=-1 and not menu and apps[current] in ["Word","Excel","ONLYOFFICE"]
+
+func office_modal() -> bool:
+	return office_active() and (windows[current].prompt!="" or windows[current].edit or windows[current].select_all)
+
 func open_pdf(file: Dictionary) -> void:
 	if not Session.Files.readable(Session.Files.locate(ui.host,file)):
 		permissions.alert("Brak uprawnień do odczytu.")
@@ -554,6 +568,9 @@ func open_iso(file: Dictionary) -> void:
 	windows[current].choose_source(file)
 
 func refresh_access() -> void:
+	for index in order:
+		if apps[index] in ["Word","Excel","ONLYOFFICE"]:
+			windows[index].check_access()
 	var pdf := apps.find("Czytnik PDF")
 	if pdf in order:
 		windows[pdf].check_access()
@@ -581,6 +598,7 @@ func launch(id: int,installer := false) -> void:
 	if not windows.has(id):
 		var w: Control
 		match apps[id]:
+			"Word","Excel","ONLYOFFICE": w = preload("res://scripts/office_window.gd").new()
 			"Czytnik PDF": w = preload("res://scripts/pdf_window.gd").new()
 			"Zadania": w = preload("res://scripts/task_window.gd").new()
 			"MMC","Urządzenia": w = preload("res://scripts/msc_window.gd").new()
@@ -602,6 +620,9 @@ func launch(id: int,installer := false) -> void:
 
 func hide_app(id: int,close := false) -> void:
 	var w: Control = windows[id]
+	if close and w.has_method("can_close") and not w.can_close():
+		_focus(id)
+		return
 	var discard: bool = close and not w.session.job
 	if discard:
 		order.erase(id)
@@ -936,6 +957,8 @@ func key(event: InputEventKey) -> void:
 		redraw()
 	elif event.ctrl_pressed and code==KEY_D:
 		show_desktop()
+	elif office_active() and (code==KEY_TAB or windows[current].prompt!=""):
+		windows[current].key(event)
 	elif firewall_modal():
 		windows[current].key(event)
 	elif code==KEY_TAB and current>=0 and windows[current].get("wizard") and windows[current].wizard.visible:

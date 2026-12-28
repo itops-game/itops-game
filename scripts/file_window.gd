@@ -271,8 +271,8 @@ func _browser() -> void:
 			box(r,panel,6,tint if focus else rule)
 		var kind: String = item.kind
 		var text: String = item.name
-		var symbol: String = {"folder":"Pliki","pdf":"Czytnik PDF","iso":"ISO","installer":"Instalator"}.get(kind,"Notatnik")
-		var description: String = {"installer":"Instalator","folder":"Folder","iso":"Obraz ISO","text":"Dokument tekstowy","pdf":"Dokument PDF","loader":"EFI","payload":"Obraz instalacji"}.get(kind,"Plik")
+		var symbol: String = {"folder":"Pliki","docx":"Word","xlsx":"Excel","pdf":"Czytnik PDF","iso":"ISO","installer":"Instalator"}.get(kind,"Notatnik")
+		var description: String = {"installer":"Instalator","folder":"Folder","iso":"Obraz ISO","text":"Dokument tekstowy","docx":"Dokument DOCX","xlsx":"Arkusz XLSX","pdf":"Dokument PDF","loader":"EFI","payload":"Obraz instalacji"}.get(kind,"Plik")
 		var length := ""
 		if kind=="network":
 			text = item.name+"   "+item.host+" / "+item.share
@@ -298,7 +298,7 @@ func _browser() -> void:
 			length = "9,4 MB"
 		elif kind in ["iso","payload"]:
 			length = Session.Media.IMAGES[item.image].size
-		elif kind=="pdf":
+		elif kind in ["pdf","docx","xlsx"]:
 			length = "%d B" % Files.byte_size(item)
 		elif kind=="text":
 			length = "%d B" % item.text.to_utf8_buffer().size()
@@ -491,6 +491,7 @@ func open_item() -> void:
 		"installer": shell.open_package(selected)
 		"text": shell.open_note(selected)
 		"pdf": shell.open_pdf(selected)
+		"docx","xlsx": shell.open_office(selected)
 		_: notice = "Plik instalatora systemu."
 
 func scroll(amount: int) -> void:

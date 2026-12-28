@@ -96,7 +96,7 @@ static func byte_size(item: Dictionary,skip := {}) -> int:
 			return roundi(size.replace(",",".").to_float()*1000000000)
 		"installer": return 9400000
 		"text": return item.text.to_utf8_buffer().size()
-		"pdf": return item.data.size()
+		"pdf","docx","xlsx": return item.data.size()
 	var total := 0
 	for child in item.get("items",[]):
 		total += byte_size(child,skip)
