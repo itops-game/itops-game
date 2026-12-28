@@ -27,7 +27,8 @@ func run():
 		pair("patch7",jack(pc,"RJ45"),jack(p,"RJ45"))
 		pair("cord_pc",outlet,jack(p,"C14"))
 		p.load_item("paper_a4")
-		p.load_item(p.cartridge())
+		for code in p.levels:
+			p.load_item(p.cartridge(code))
 		Print.install(disk,p.ip)
 		var printer = Print.find(disk,p.ip)
 		Print.enqueue(disk,printer,"odbior.txt","BIURO   /   DZIAŁ IT\n\nProtokół odbioru sprzętu\n\nStanowisko 04   •   Łódź\n\nMonitor 27 cali                 2 szt.\nMysz bezprzewodowa      1 szt.\nKlawiatura USB                  1 szt.\nDrukarka   /   "+p.device_type+"\n\nUżytkownik sprawdził działanie urządzeń.\n\n\nPodpis   _______________________")
@@ -35,6 +36,12 @@ func run():
 		p._process(2)
 		if p.large:
 			p.from_tray()
+			p.levels.C = 157
+			p.levels.M = 64
+			p.levels.Y = 10
+			p.levels.K = 106
+			p.start_scan(pc)
+			p._scan_step(2.1)
 			p.start_scan()
 			p._scan_step(0.65)
 			await shot(suffix,pos+Vector3(0.45,1.68,0.59),pos+Vector3(0,1.09,0))
@@ -44,6 +51,17 @@ func run():
 			p.secondary_action()
 			await shot("panel",pos+Vector3(0.74,1.47,1.05),pos+Vector3(0,0.66,0))
 			p.panel.close()
+			var desk = pc.desktop
+			var file = Print.Media.Files.named(Print.Media.Files.named(disk.root,"Dokumenty"),"Skan.pdf")
+			if file:
+				desk.shell.open_pdf(file)
+				desk.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+				await process_frame
+				await RenderingServer.frame_post_draw
+				var img = desk.get_texture().get_image()
+				var data := Marshalls.raw_to_base64(img.save_jpg_to_buffer(0.9))
+				for off in range(0,data.length(),5000):
+					print("RENDER_pdf "+data.substr(off,5000))
 			player.input_locked = true
 			hud.hide()
 		else:

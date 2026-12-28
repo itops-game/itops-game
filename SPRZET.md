@@ -88,7 +88,7 @@ Na **regale A** nad serwerami znajdziesz sześć półek z osprzętem.
 | 4 | Szpule skrętki po 100 m i patchcordy. Niebieskie to kat. 5e U/UTP, zielone 6A F/UTP, pomarańczowe 7 S/FTP, fioletowe 8 S/FTP |
 | 5 | Kołki rozporowe 6×30 mm, wtyki RJ45, pendrive, adapter Wi-Fi USB, monitor, klawiaturę i mysz |
 | 6 | Punkty dostępowe Wi-Fi, przewody VGA, HDMI i USB-A–USB-B oraz półkę rack Keystone S300 |
-| 7 | Zasilacze DC do małych urządzeń, przewody E/F–C19 do UPS-ów i konsole Straton KVM17 na 8, 16 i 32 kanały |
+| 7 | Papier A4, przewody E/F–C19 do UPS-ów, zasilacze DC, konsole Straton KVM17 na 8, 16 i 32 kanały, toner Vela 410 i komplet tonerów Vela 820 |
 | 8 | Maskownice 20×12 mm (0,5 i 1 m), 40×25 i 60×40 mm (1 i 2 m) oraz 90×60 mm (1,5 i 2 m) |
 
 **Gniazda ścienne.** Weź podwójne gniazdo 230 V lub LAN. Wyceluj w wolne miejsce na pełnej ścianie i naciśnij **E**. Możesz też wybrać istniejącą maskownicę, która mieści do czterech modułów. Po odłączeniu przewodów klawisz **E** zdejmuje lub zakłada osłonę, a **R** zabiera całe gniazdo.
@@ -492,13 +492,22 @@ W **Ustawieniach → Urządzenia** znajdziesz trzy narzędzia dostępne po zalog
 | --- | --- |
 | ![Drukarka na biurku](docs/pc/printer-mono.jpg) | ![Drukarka wolnostojąca](docs/pc/printer-color.jpg) |
 
-Na biurku gracza po prawej stoi **Vela Mono 410** (`192.168.10.15`). Po lewej, na podłodze obok biurka, znajdziesz większą **Vela Color 820** (`192.168.10.16`). Obie drukarki początkowo są odłączone.
+Na biurku gracza po prawej stoi **Vela Mono 410** (`192.168.10.15`). Po lewej, na podłodze obok biurka, znajdziesz większą **Vela Color 820** (`192.168.10.16`). Obie drukarki początkowo są odłączone i puste.
+
+**Materiały znajdziesz na regale A w magazynie, na siódmej półce od dołu.** Papier jest na pierwszym miejscu, a tonery na siódmym i ósmym. Weź paczkę papieru, podejdź do drukarki i naciśnij **E**. Następnie tak samo włóż pasujący toner. Zasilanie nie jest potrzebne do wymiany.
+
+| Drukarka | Zapas papieru | Toner i wydajność w grze |
+| --- | --- | --- |
+| Vela Mono 410 | Do 100 arkuszy | Czarny 410 K na 100 stron |
+| Vela Color 820 | Do 250 arkuszy | Komplet 820 CMYK na 200 stron, wymieniany w całości |
+
+Paczka zawiera 50 arkuszy. Każda strona i każda kserokopia zużywa jeden arkusz oraz jedną stronę z zapasu toneru. Pozostały zapas sprawdzisz po wycelowaniu w drukarkę i w kolejce wydruku na komputerze. Gdy zabraknie materiałów, dołóż papier lub wymień pusty toner. Kolejka wznowi pracę od pierwszej niewydrukowanej strony. Niepasujący wkład zostanie w ręce.
 
 1. Z magazynu weź **przewód zasilający PC**. Wyceluj w drukarkę i naciśnij **T**, aby obejrzeć tylne złącza. Połącz **C14** z wolnym gniazdem **230 V**. Jedno wolne gniazdo znajdziesz pod biurkiem gracza. Po podaniu zasilania włącza się wyświetlacz.
 2. Weź pomarańczowy **patchcord kat. 7** o długości 3 m. Połącz **RJ45** drukarki bezpośrednio z portem LAN komputera. Żeby korzystać z obu drukarek jednocześnie, połącz je i komputer przez zasilany switch. Komputer może też korzystać z Wi-Fi routera lub punktu dostępowego połączonego z drukarką. Sama sieć **Office** nie zapewnia połączenia z drukarką.
 3. Na komputerze wybierz **Ustawienia → Urządzenia → Drukarki → Dodaj drukarkę**. Kliknij wykryty model i **Zainstaluj**. Zatwierdź instalację jako administrator. Możesz też kliknąć drukarkę w zakładce **Sieć** w Eksploratorze lub wpisać jej adres IPv4 ręcznie. Bez połączenia urządzenie pozostanie offline.
 4. W Notatniku wpisz tekst i naciśnij **Ctrl+P**. Kolejka zapamięta treść z chwili wysłania dokumentu. Długie wiersze zostaną zawinięte, a dłuższy dokument podzielony na kartki A4.
-5. Podejdź do drukarki i naciśnij **E**, aby przeczytać wydruk. Użyj **← / →** do zmiany kartek, **+ / −** do zmiany powiększenia i kółka myszy do przewijania. **R** usuwa oglądaną kartkę z tacy, a **Esc** zamyka podgląd. Taca mieści 100 kartek. Po jej zapełnieniu zdejmij kartki, aby wznowić druk.
+5. Podejdź do drukarki i naciśnij **E**, aby przeczytać wydruk. Użyj **← / →** do zmiany kartek, **+ / −** do zmiany powiększenia i kółka myszy do przewijania. **G** pozwala wziąć oglądaną kartkę do ręki, **R** usuwa ją z tacy, a **Esc** zamyka podgląd. Taca mieści 100 kartek. Po jej zapełnieniu zdejmij kartki, aby wznowić druk.
 
 | Tylne złącza | Podgląd kartki |
 | --- | --- |
@@ -508,7 +517,17 @@ Odłączenie zasilania zatrzymuje papier w trakcie wysuwania. Jeśli odłączysz
 
 Po instalacji drukarki wybierz **Ustaw domyślną** dla bieżącego konta. Wydrukuj stronę testową lub naciśnij **Ctrl+P** w Notatniku. Kolejka zachowuje dokumenty po utracie łączności i wznawia pracę po jej odzyskaniu. Możesz anulować własne zadania. Wstrzymanie całej kolejki, anulowanie cudzych zadań i usunięcie drukarki wymagają autoryzacji. Przed usunięciem drukarki opróżnij kolejkę. Gra symuluje drukowanie bez wysyłania dokumentów poza grę.
 
-![Kolejka z wydrukiem strony testowej](docs/pc/system-printers.jpg)
+#### Skanowanie i kserowanie na Vela Color 820
+
+| Oryginał na podajniku | Panel sterowania |
+| --- | --- |
+| ![Skanowanie kartki A4](docs/pc/copier-color.jpg) | ![Podgląd i wybór komputera](docs/pc/copier-panel.jpg) |
+
+1. Weź kartkę z podglądu wydruku klawiszem **G**. Podejdź do dużej drukarki i naciśnij **E**, żeby umieścić ją na górnym podajniku. Kartkę możesz przenieść z dowolnej drukarki. Jeśli wydruk leży już na tacy Vela Color 820, możesz zamiast tego wybrać **Włóż z tacy** na panelu.
+2. Wyceluj w urządzenie i naciśnij **F**. Na panelu zobaczysz podgląd oryginału.
+3. **K** wykonuje jedną kopię na papierze. Wystarczą zasilanie, papier i toner. Kopia wysunie się na tacę, a oryginał pozostanie w podajniku.
+4. **S** skanuje stronę i zapisuje rozpoznany tekst w pliku **Dokumenty / Skan.txt**. Kolejne skany otrzymują numery. Skanowanie nie zużywa papieru ani toneru. Wybierz komputer strzałkami **← / →**. Musi mieć połączenie z drukarką, zainstalowaną Vela Color 820 i zalogowanego użytkownika z prawem zapisu do folderu. Skan obejmuje jedną stronę tekstu. Układ graficzny dokumentu nie jest zapisywany.
+5. Odbierz oryginał klawiszem **G** na panelu. Możesz go odłożyć klawiszem **Q**, a następnie podnieść przez **E**. Klawisz **Esc** zamyka panel.
 
 ![Wydzielenie 64 GB z dysku systemowego bez reinstalacji](docs/pc/system-wizard.jpg)
 

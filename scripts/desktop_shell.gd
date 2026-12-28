@@ -50,7 +50,7 @@ class Backdrop extends "res://scripts/desktop_art.gd":
 		var files: Control = shell.items
 		for cell in files.grid:
 			var file: Dictionary = files.grid[cell]
-			var symbol: String = {"folder":"Pliki","iso":"ISO","installer":"Instalator"}.get(file.kind,"Notatnik")
+			var symbol: String = {"folder":"Pliki","pdf":"Czytnik PDF","iso":"ISO","installer":"Instalator"}.get(file.kind,"Notatnik")
 			_draw_item(files.tile(cell),symbol,file.name,shell.hover=="file"+str(cell) or is_same(files.selected,file))
 		if files.directory.items.size()>files.grid.size() and shell.home.config.show_files:
 			label(28,shell.work.end.y-7,"Pozostałe pliki znajdziesz w folderze Pulpit.",14,Color.WHITE,600)
@@ -222,11 +222,15 @@ func open_devices(page: String) -> void:
 		launch(apps.find("Urządzenia" if unix else "MMC"))
 		windows[current].open_page(page)
 
-func print_document() -> void:
+func print_document(file := {},page := {}) -> void:
 	var printer := Printers.preferred(home.disk)
 	var message := ""
 	if not printer:
-		message = "Dodaj drukarkę i ponownie użyj Ctrl+P w Notatniku."
+		message = "Dodaj drukarkę i ponownie użyj Ctrl+P."
+	elif file and page:
+		message = Printers.enqueue(home.disk,printer,file.name,page.text,page.channels)
+		if message=="":
+			message = "Wysłano PDF do kolejki   •   "+printer.name
 	elif ui.editor.text.is_empty():
 		message = "Dokument jest pusty."
 	else:
@@ -518,6 +522,13 @@ func _focus(id: int) -> void:
 	ui.update_focus()
 	redraw()
 
+func open_pdf(file: Dictionary) -> void:
+	if not Session.Files.readable(Session.Files.locate(ui.host,file)):
+		permissions.alert("Brak uprawnień do odczytu.")
+		return
+	launch(apps.find("Czytnik PDF"))
+	windows[current].open_file(file)
+
 func open_note(file: Dictionary) -> void:
 	if not Session.Files.readable(Session.Files.locate(ui.host,file)):
 		permissions.alert("Brak uprawnień do odczytu.")
@@ -537,6 +548,9 @@ func open_iso(file: Dictionary) -> void:
 	windows[current].choose_source(file)
 
 func refresh_access() -> void:
+	var pdf := apps.find("Czytnik PDF")
+	if pdf in order:
+		windows[pdf].check_access()
 	items.rebuild()
 	desktop.queue_redraw()
 	if ui.note and not Session.Files.readable(Session.Files.locate(ui.host,ui.note)):
@@ -561,6 +575,7 @@ func launch(id: int,installer := false) -> void:
 	if not windows.has(id):
 		var w: Control
 		match apps[id]:
+			"Czytnik PDF": w = preload("res://scripts/pdf_window.gd").new()
 			"Zadania": w = preload("res://scripts/task_window.gd").new()
 			"MMC","Urządzenia": w = preload("res://scripts/msc_window.gd").new()
 			"Administracja": w = preload("res://scripts/settings_window.gd").new()

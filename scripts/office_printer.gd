@@ -19,24 +19,31 @@ var progress := 0.0
 const Kit := preload("res://scripts/installation_kit.gd")
 const Files := Printers.Media.Files
 var paper := 0
-var toner := 0
+var levels := {"K":0}
 var original := {}
 var input_sheet: Node3D
 var panel: Control
 var scan := {}
 var result := ""
 
-func cartridge() -> String:
-	return "toner820" if large else "toner410"
+func cartridge(channel := "K") -> String:
+	return "toner820_"+channel.to_lower() if large else "toner410"
 
-func toner_percent() -> int:
-	return ceili(100.0*toner/Kit.YIELD_PAGES[cartridge()])
+func toner_percent(channel := "K") -> int:
+	return ceili(100.0*levels[channel]/Kit.YIELD_PAGES[cartridge(channel)])
 
-func supply_error() -> String:
+func stocks() -> String:
+	var info := PackedStringArray()
+	for channel in levels:
+		info.append("%s %d%%" % [channel,toner_percent(channel)])
+	return "   ".join(info)
+
+func supply_error(channels := "K") -> String:
 	if not paper:
 		return "Brak papieru"
-	if not toner:
-		return "Brak toneru"
+	for code in (channels if large else "K"):
+		if levels.get(code,0)<=0:
+			return "Brak toneru "+code if large else "Brak toneru"
 	if output.size()>=100:
 		return "Pełna taca"
 	return ""
@@ -46,12 +53,13 @@ func load_item(item: String) -> String:
 		if paper+Kit.PAPER_PACK>(250 if large else 100):
 			return "Za mało miejsca na paczkę A4"
 		paper += Kit.PAPER_PACK
-	elif item==cartridge():
-		if toner>0:
-			return "Najpierw zużyj obecny toner"
-		toner = Kit.YIELD_PAGES[item]
 	else:
-		return "Wymagany wkład: "+Kit.ITEMS[cartridge()]
+		var code := item.right(1).to_upper() if large else "K"
+		if not levels.has(code) or item!=cartridge(code):
+			return "Wymagany wkład Vela 820 (C, M, Y lub K)" if large else "Wymagany toner Vela 410"
+		if levels[code]>0:
+			return "Najpierw zużyj obecny toner "+code
+		levels[code] = Kit.YIELD_PAGES[item]
 	refresh_display()
 	return ""
 
@@ -63,6 +71,8 @@ static func place(parent: Node3D, at: Vector3, copier: bool) -> Node3D:
 	return unit
 
 func _ready() -> void:
+	if large:
+		levels = {"C":0,"M":0,"Y":0,"K":0}
 	ip = "192.168.10.16" if large else "192.168.10.15"
 	device_type = Printers.OFFICE[ip]
 	name = device_type
@@ -100,7 +110,7 @@ func get_prompt() -> String:
 		return "[E] Włóż oryginał do skanera" if large else "[E] Odłóż wydruk na tacę"
 	var action := "[E] Czytaj (%d)" % output.size() if output else "[E] Złącza"
 	var extra := "   [F] Skan / ksero" if large else ""
-	return "%s   •   %s   •   A4 %d   •   Toner %d%%   %s%s   [T] Porty" % [device_type,status(),paper,toner_percent(),action,extra]
+	return "%s   •   %s   •   A4 %d   •   %s   %s%s   [T] Porty" % [device_type,status(),paper,stocks(),action,extra]
 
 func interact(user: Node) -> void:
 	var game: Node = user.field.game
@@ -112,7 +122,7 @@ func interact(user: Node) -> void:
 			return
 		game.held_device = ""
 		game._update_held()
-		game._message("Oryginał w podajniku   •   [F] Skan / ksero" if held=="printed_a4" and large else "%s   •   A4 %d   •   Toner %d%%" % [device_type,paper,toner_percent()])
+		game._message("Oryginał w podajniku   •   [F] Skan / ksero" if held=="printed_a4" and large else "%s   •   A4 %d   •   %s" % [device_type,paper,stocks()])
 		return
 	if held:
 		game._message("Odłóż trzymany przedmiot [Q]")
@@ -140,16 +150,19 @@ func secondary_action() -> void:
 	overlay.add_child(panel)
 	panel.begin(self,game)
 
-func available() -> bool:
-	return not scan and not feeding and connected() and supply_error()==""
+func available(channels := "K") -> bool:
+	return not scan and not feeding and connected() and supply_error(channels)==""
 
 func feed(page: Dictionary) -> void:
-	if available():
+	if available(page.get("channels","K")):
 		_print(page)
 
 func _print(page: Dictionary) -> void:
 	paper -= 1
-	toner -= 1
+	if not large:
+		page.channels = "K"
+	for code in page.get("channels","K"):
+		levels[code] -= 1
 	feeding = page
 	progress = 0.0
 	moving = Page.paper(page)
@@ -278,7 +291,7 @@ func start_scan(pc: Node = null) -> String:
 	if not original:
 		return "Włóż oryginał do podajnika"
 	if pc==null:
-		var reason := supply_error()
+		var reason := supply_error(original.get("channels","K"))
 		if reason:
 			return reason
 	elif not can_scan_to(pc):
@@ -316,11 +329,26 @@ func _save_scan(job: Dictionary) -> String:
 	var folder := Files.named(pc.startup.disk.root,"Dokumenty")
 	if not folder or folder.kind!="folder":
 		return "Brak folderu Dokumenty"
-	var file := Files.text_file(Files.unique(folder,"Skan.txt"))
-	file.text = original.text
+	var file := preload("res://scripts/scan_pdf.gd").create(Files.unique(folder,"Skan.pdf"),original)
 	var error := Files.put(pc,folder,file)
 	if error:
 		return error
 	pc.desktop.shell.files_changed()
 	Printers.Media.log_event(pc.startup.disk,"Skaner • "+device_type+" • "+file.name)
 	return "Zapisano w Dokumenty / "+file.name
+
+func test_color(code: String) -> String:
+	if not large or code not in levels:
+		return "Nieobsługiwany kolor"
+	if not Power.live(self):
+		return "Brak zasilania"
+	if scan or feeding:
+		return "Urządzenie zajęte"
+	var error := supply_error(code)
+	if error:
+		return error
+	var caption := "Próbka toneru "+code
+	result = ""
+	_print({"title":caption,"number":1,"pages":1,"channels":code,
+		"text":device_type+"    /    "+caption+"\n\n"+(code+"   1234567890   ABCDEFGHIJKLMNOPQRSTUVWXYZ\n").repeat(12)})
+	return ""

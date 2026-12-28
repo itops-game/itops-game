@@ -69,7 +69,7 @@ func navigation() -> Array:
 	tabs.append("Terminal" if image.unix else "Konsola")
 	tabs.append_array(["Dziennik","Pliki"])
 	tabs.append("Urządzenia" if image.unix else "MMC")
-	tabs.append("Zadania")
+	tabs.append_array(["Zadania","Czytnik PDF"])
 	tabs.append("Puls USB" if config.get("puls",false) else "Instalator")
 	return tabs
 

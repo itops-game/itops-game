@@ -76,14 +76,16 @@ static func remove(disk: Dictionary,ip: String) -> String:
 	Media.log_event(disk,"Drukarki • Usunięto "+ip)
 	return ""
 
-static func enqueue(disk: Dictionary,printer: Dictionary,title: String,content: String) -> String:
+static func enqueue(disk: Dictionary,printer: Dictionary,title: String,content: String,channels := "K") -> String:
 	if not printer or not is_same(find(disk,printer.ip),printer):
 		return "Najpierw dodaj drukarkę."
 	if printer.queue.size()>=32:
 		return "Kolejka jest pełna."
+	if channels not in ["C","M","Y","K","CMYK"]:
+		return "Nieobsługiwane kolory wydruku."
 	var sheets := Page.paginate(content)
 	var user := Media.Accounts.current(disk)
-	printer.queue.append({"title":title,"pages":sheets.size(),"login":user.login,"identity":user.identity,"left":3.0,"sheets":sheets,"next":0})
+	printer.queue.append({"title":title,"pages":sheets.size(),"login":user.login,"identity":user.identity,"left":3.0,"sheets":sheets,"channels":channels,"next":0})
 	return ""
 
 static func tick(host: Node,delta: float) -> void:
@@ -96,9 +98,9 @@ static func tick(host: Node,delta: float) -> void:
 			continue
 		var job: Dictionary = printer.queue[0]
 		job.left = maxf(0,job.left-delta)
-		if job.left>0 or not device.available():
+		if job.left>0 or not device.available(job.get("channels","K")):
 			continue
-		var page := {"title":job.title,"number":job.next+1,"pages":job.pages,"text":job.sheets[job.next]}
+		var page := {"title":job.title,"number":job.next+1,"pages":job.pages,"text":job.sheets[job.next],"channels":job.get("channels","K")}
 		device.feed(page)
 		printer.pages += 1
 		job.next += 1
