@@ -12,6 +12,8 @@ func exercise_tools(os):
 	var ids := []
 	for copier in [false,true]:
 		var unit = preload("res://scripts/office_printer.gd").place(pc,Vector3.ZERO,copier)
+		unit.load_item("paper_a4")
+		unit.load_item(unit.cartridge())
 		unit.set_meta("powered",true)
 		unit.set_meta("links",{"lan":true})
 		ids.append(unit.get_instance_id())

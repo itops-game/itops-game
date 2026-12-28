@@ -16,6 +16,44 @@ var moving: Node3D
 var top: Node3D
 var reader: Control
 var progress := 0.0
+const Kit := preload("res://scripts/installation_kit.gd")
+const Files := Printers.Media.Files
+var paper := 0
+var toner := 0
+var original := {}
+var input_sheet: Node3D
+var panel: Control
+var scan := {}
+var result := ""
+
+func cartridge() -> String:
+	return "toner820" if large else "toner410"
+
+func toner_percent() -> int:
+	return ceili(100.0*toner/Kit.YIELD_PAGES[cartridge()])
+
+func supply_error() -> String:
+	if not paper:
+		return "Brak papieru"
+	if not toner:
+		return "Brak toneru"
+	if output.size()>=100:
+		return "Pełna taca"
+	return ""
+
+func load_item(item: String) -> String:
+	if item=="paper_a4":
+		if paper+Kit.PAPER_PACK>(250 if large else 100):
+			return "Za mało miejsca na paczkę A4"
+		paper += Kit.PAPER_PACK
+	elif item==cartridge():
+		if toner>0:
+			return "Najpierw zużyj obecny toner"
+		toner = Kit.YIELD_PAGES[item]
+	else:
+		return "Wymagany wkład: "+Kit.ITEMS[cartridge()]
+	refresh_display()
+	return ""
 
 static func place(parent: Node3D, at: Vector3, copier: bool) -> Node3D:
 	var unit := new()
@@ -40,24 +78,45 @@ func connected() -> bool:
 func status() -> String:
 	if not Power.live(self):
 		return "Brak zasilania"
+	if scan:
+		return "Ksero" if scan.copying else "Skanowanie"
 	if feeding:
 		return "Drukowanie"
 	if not connected():
 		return "Brak LAN"
-	if output.size()>=100:
-		return "Pełna taca"
-	return "Gotowa"
+	var error := supply_error()
+	return error if error else "Gotowa"
 
 func refresh_display() -> void:
 	display.text = status()+"\n"+ip if Power.live(self) else ""
 	link.material_override.albedo_color = Power.GREEN if connected() else Power.OFF
 
 func get_prompt() -> String:
-	var action := "[E] Czytaj wydruk (%d)   [T] Złącza" % output.size() if output else "[E] Złącza"
-	return device_type+"   •   "+status()+"   •   "+action
+	var g := get_tree().get_first_node_in_group("game")
+	var held: String = g.held_device if g else ""
+	if held=="paper_a4" or held in Kit.YIELD_PAGES:
+		return "[E] Włóż   •   "+Kit.ITEMS[held]+"   /   "+device_type
+	if held=="printed_a4":
+		return "[E] Włóż oryginał do skanera" if large else "[E] Odłóż wydruk na tacę"
+	var action := "[E] Czytaj (%d)" % output.size() if output else "[E] Złącza"
+	var extra := "   [F] Skan / ksero" if large else ""
+	return "%s   •   %s   •   A4 %d   •   Toner %d%%   %s%s   [T] Porty" % [device_type,status(),paper,toner_percent(),action,extra]
 
 func interact(user: Node) -> void:
-	if not output:
+	var game: Node = user.field.game
+	var held: String = game.held_device
+	if held=="paper_a4" or held in Kit.YIELD_PAGES or held=="printed_a4":
+		var error := insert_original(game.held_media) if held=="printed_a4" else load_item(held)
+		if error:
+			game._message(error)
+			return
+		game.held_device = ""
+		game._update_held()
+		game._message("Oryginał w podajniku   •   [F] Skan / ksero" if held=="printed_a4" and large else "%s   •   A4 %d   •   Toner %d%%" % [device_type,paper,toner_percent()])
+		return
+	if held:
+		game._message("Odłóż trzymany przedmiot [Q]")
+	elif not output:
 		user.field.open(self)
 	elif not reader:
 		var overlay := CanvasLayer.new()
@@ -67,12 +126,30 @@ func interact(user: Node) -> void:
 		overlay.add_child(reader)
 		reader.begin(self,user)
 
+func secondary_action() -> void:
+	var game := get_tree().get_first_node_in_group("game")
+	if not large or not game or reader or panel or game.player.input_locked:
+		return
+	if game.held_device:
+		game._message("Najpierw włóż oryginał [E] lub odłóż przedmiot [Q]")
+		return
+	var overlay := CanvasLayer.new()
+	overlay.layer = 18
+	add_child(overlay)
+	panel = preload("res://scripts/copier_panel.gd").new()
+	overlay.add_child(panel)
+	panel.begin(self,game)
+
 func available() -> bool:
-	return not feeding and connected() and output.size()<100
+	return not scan and not feeding and connected() and supply_error()==""
 
 func feed(page: Dictionary) -> void:
-	if not available():
-		return
+	if available():
+		_print(page)
+
+func _print(page: Dictionary) -> void:
+	paper -= 1
+	toner -= 1
 	feeding = page
 	progress = 0.0
 	moving = Page.paper(page)
@@ -82,7 +159,12 @@ func feed(page: Dictionary) -> void:
 	set_process(true)
 
 func _process(delta: float) -> void:
-	if not feeding or not Power.live(self):
+	if not Power.live(self):
+		return
+	if scan:
+		_scan_step(delta)
+		return
+	if not feeding:
 		return
 	# Once the printer has buffered a sheet, only a power loss stops its rollers.
 	progress = minf(1.0,progress+delta/(1.05 if large else 1.45))
@@ -90,6 +172,8 @@ func _process(delta: float) -> void:
 	if progress<1:
 		return
 	output.append(feeding)
+	if result=="Kopiowanie na papier A4":
+		result = "Kopia na tacy"
 	feeding = {}
 	if top:
 		top.queue_free()
@@ -120,3 +204,123 @@ func remove_sheet(index: int) -> void:
 			add_child(top)
 	_settle()
 	refresh_display()
+
+func take_sheet(index: int,game: Node) -> bool:
+	if game.held_device or index<0 or index>=output.size():
+		return false
+	game.held_device = "printed_a4"
+	game.held_media = output[index]
+	remove_sheet(index)
+	game._update_held()
+	return true
+
+func insert_original(page: Dictionary) -> String:
+	if not page.has("text"):
+		return "Brak dokumentu"
+	if not large:
+		if feeding or output.size()>=100:
+			return "Taca zajęta"
+		if top:
+			top.queue_free()
+		output.append(page)
+		top = Page.paper(page)
+		add_child(top)
+		_settle()
+		refresh_display()
+		return ""
+	if original:
+		return "Najpierw odbierz poprzedni oryginał"
+	original = page
+	input_sheet = Page.paper(original)
+	add_child(input_sheet)
+	input_sheet.rotation.y = PI/2
+	input_sheet.position = Vector3(0.098,1.166,-0.020)
+	result = ""
+	return ""
+
+func collect_original(game: Node) -> bool:
+	if scan or not original or game.held_device:
+		return false
+	game.held_device = "printed_a4"
+	game.held_media = original
+	original = {}
+	input_sheet.queue_free()
+	input_sheet = null
+	game._update_held()
+	return true
+
+func from_tray() -> String:
+	if not output:
+		return "Taca jest pusta"
+	var error := insert_original(output.back())
+	if not error:
+		remove_sheet(output.size()-1)
+	return error
+
+func can_scan_to(pc: Node) -> bool:
+	return is_instance_valid(pc) and pc.startup.get("mode")=="system" and pc.desktop and pc.desktop.shell and Printers.find(pc.startup.disk,ip) and Printers.endpoint(pc,ip)==self
+
+func destinations() -> Array:
+	var hosts := []
+	if large and connected():
+		for pc in get_tree().get_nodes_in_group("system_hosts"):
+			if can_scan_to(pc):
+				hosts.append(pc)
+	return hosts
+
+func start_scan(pc: Node = null) -> String:
+	if not large:
+		return "Brak skanera"
+	if not Power.live(self):
+		return "Brak zasilania"
+	if scan or feeding:
+		return "Urządzenie zajęte"
+	if not original:
+		return "Włóż oryginał do podajnika"
+	if pc==null:
+		var reason := supply_error()
+		if reason:
+			return reason
+	elif not can_scan_to(pc):
+		return "Sprawdź połączenie, instalację i logowanie na komputerze"
+	scan = {"copying":pc==null,"pc":pc,"session":pc.desktop.shell.get_instance_id() if pc else 0,"elapsed":0.0}
+	result = ""
+	$ScanBar.show()
+	$ScanBar.position.x = -0.048
+	refresh_display()
+	set_process(true)
+	return ""
+
+func _scan_step(delta: float) -> void:
+	scan.elapsed += delta
+	$ScanBar.position.x = lerpf(-0.048,0.245,minf(1,scan.elapsed/2.0))
+	if scan.elapsed<2.0:
+		return
+	$ScanBar.hide()
+	var job := scan
+	scan = {}
+	set_process(false)
+	if job.copying:
+		var copy := original.duplicate(true)
+		copy.title = "Kopia • "+original.title
+		_print(copy)
+		result = "Kopiowanie na papier A4"
+	else:
+		result = _save_scan(job)
+	refresh_display()
+
+func _save_scan(job: Dictionary) -> String:
+	if not is_instance_valid(job.pc) or not can_scan_to(job.pc) or job.pc.desktop.shell.get_instance_id()!=job.session:
+		return "Przerwano skan. Sprawdź połączenie i sesję."
+	var pc: Node = job.pc
+	var folder := Files.named(pc.startup.disk.root,"Dokumenty")
+	if not folder or folder.kind!="folder":
+		return "Brak folderu Dokumenty"
+	var file := Files.text_file(Files.unique(folder,"Skan.txt"))
+	file.text = original.text
+	var error := Files.put(pc,folder,file)
+	if error:
+		return error
+	pc.desktop.shell.files_changed()
+	Printers.Media.log_event(pc.startup.disk,"Skaner • "+device_type+" • "+file.name)
+	return "Zapisano w Dokumenty / "+file.name

@@ -2133,6 +2133,8 @@ func _spawn_player() -> void:
 
 # ---------------------------------------------------------------- gameplay
 func device_label(t: String) -> String:
+	if t=="printed_a4":
+		return "Wydruk A4 · "+str(held_media.get("title",""))
 	match t:
 		"rails":
 			return "Szyny montażowe"
@@ -3048,6 +3050,16 @@ func _spawn_held_visual(type: String) -> void:
 		grip = Node3D.new()
 		grip.position = Vector3(0,-0.106,0.036)
 		edge = 0.069
+		root.add_child(grip)
+	elif type=="printed_a4":
+		var paper := OfficePrinter.Page.paper(held_media)
+		paper.rotation.x = 0.62
+		paper.position.y = 0.073
+		root.add_child(paper)
+		grip = Node3D.new()
+		grip.position = paper.position
+		grip.rotation.x = paper.rotation.x
+		edge = 0.105
 		root.add_child(grip)
 	elif type in Hardware.Kit.ITEMS:
 		var item := Hardware.Kit.display(type, 0.245 if type not in ["rj45", "flash", "wifi_usb", "receiver"] else 0.115)

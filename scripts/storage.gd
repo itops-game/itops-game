@@ -10,7 +10,7 @@ const OFFICE_SHELF := [
 	"reel5e", "reel6a", "reel7", "reel8", "patch5e", "patch6a", "patch7", "patch8",
 	"anchors", "rj45", "flash", "", "wifi_usb", "monitor", "keyboard", "mouse",
 	"ap_nuvio", "ap_klynt", "ap_lunera", "ap_straton", "vga", "hdmi", "rack_shelf", "usb_ab",
-	"", "cord_heavy", "cord_dc", "kvm", "kvm16", "kvm32", "", "",
+	"paper_a4", "cord_heavy", "cord_dc", "kvm", "kvm16", "kvm32", "toner410", "toner820",
 	"duct20s", "duct20", "duct40", "duct40l", "duct", "duct60l", "duct90", "duct90l",
 ]
 const SERVER_SHELF := [
@@ -32,6 +32,7 @@ const Hardware := DeviceFactory.Hardware
 var shelf_id := "A"
 var items: Array[String] = []
 const STOCK := {
+	"paper_a4": 48, "toner410": 12, "toner820": 12,
 	"cord_pc": 16, "cord_rack": 16, "cord_ups": 4, "cord_heavy": 4, "cord_dc": 8,
 	"usb_ab": 8, "kvm": 2, "kvm16": 2, "kvm32": 2, "rack_shelf": 4, "vga": 4, "hdmi": 4, "monitor": 2, "keyboard": 2, "mouse": 2, "anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
 	"sata": 3, "hdd_sled": 12, "ssd_adapter": 12, "hdd": 4, "ssd": 4, "gpu": 6, "psu": 4, "cooler": 2, "paste": 12, "lan_socket": 2}
@@ -394,6 +395,8 @@ func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
 	if g == null:
 		return ""
+	if g.held_device=="printed_a4":
+		return "Włóż wydruk do podajnika Vela Color 820 lub odłóż [Q]"
 	if g.held_device == "crimper" and shelf_id == "A":
 		return _crimp_prompt(g)
 	if g.held_device in Hardware.Kit.TOOLS:
@@ -436,6 +439,9 @@ func get_prompt() -> String:
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")
 	if g == null:
+		return
+	if g.held_device=="printed_a4":
+		g._message("Wydruk odłóż [Q] lub włóż do skanera")
 		return
 	if g.held_device == "crimper" and shelf_id == "A":
 		_crimp(g)

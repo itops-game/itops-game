@@ -65,6 +65,17 @@ func run():
 		var printer = Print.find(disk,p.ip)
 		var message = "Raport IT   /   Łódź\nZażółć gęślą jaźń\n" + "Wiersz raportu\n".repeat(Page.ROWS-2) + "Druga strona"
 		check(Print.enqueue(disk,printer,"raport.txt",message)=="" and printer.queue[0].pages==2,"A4 pagination")
+		Print.tick(pc,10)
+		check(printer.queue.size()==1 and not p.feeding and p.status()=="Brak papieru","Empty printer blocks queue")
+		game.held_device = "paper_a4"
+		p.interact(player)
+		check(p.paper==50 and not game.held_device and p.status()=="Brak toneru","Load A4 by hand")
+		game.held_device = "toner410" if p.large else "toner820"
+		p.interact(player)
+		check(game.held_device!="" and p.toner==0,"Reject wrong cartridge")
+		game.held_device = p.cartridge()
+		p.interact(player)
+		check(not game.held_device and p.toner>0,"Load correct cartridge")
 		unplug(lan)
 		Print.tick(pc,10)
 		check(not Print.reachable(pc,p.ip) and not p.feeding and printer.queue.size()==1,"No output without LAN")
@@ -84,6 +95,7 @@ func run():
 		check(p.output.size()==1 and p.top.get_node("Text").text.contains("Zażółć gęślą jaźń"),"Actual document on paper")
 		Print.tick(pc,4)
 		p._process(2)
+		check(p.paper==48 and p.toner==p.Kit.YIELD_PAGES[p.cartridge()]-2,"Exactly one sheet and one toner unit per page")
 		check(printer.queue.is_empty() and p.output.size()==2 and p.top.get_node("Text").text=="Druga strona","Finish in order")
 		p.interact(player)
 		check(p.reader and p.reader.selected==1,"Inspect newest page")
