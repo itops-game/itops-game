@@ -19,6 +19,7 @@ const ServiceBenchScript := preload("res://scripts/service_bench.gd")
 
 const MODEL_LAMP := preload("res://assets/models/desk_lamp.glb")
 const DeskDetails := preload("res://scripts/desk_details.gd")
+const OfficePrinter := preload("res://scripts/office_printer.gd")
 const DeskSlot := preload("res://scripts/desk_slot.gd")
 const MODEL_PLANT := preload("res://assets/models/plant_monstera.glb")
 const MODEL_BOOK_ROW := preload("res://assets/models/book_row.glb")
@@ -987,6 +988,8 @@ func _add_boss_desk(pos: Vector3, rot_y: float, dual := false) -> void:
 	var tower := _add_input_devices(root,hole,true,"pc_dt5" if dual else "pc_hv5")
 	if dual:
 		player_pc = tower
+		OfficePrinter.place(root,Vector3(0.94,0.816,-0.27),false)
+		OfficePrinter.place(self,Vector3(-1.60,0,-7.22),true)
 	# lamp and nameplate
 	_add_lamp(root, Vector3(-1.02, 0.818, -0.27))
 	_add_nameplate(root,Vector3(0.90,0.8435,0.43),"TY" if dual else "DYREKTOR")

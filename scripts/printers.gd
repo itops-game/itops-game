@@ -1,6 +1,8 @@
 extends RefCounted
 ## IPP endpoints in the simulated office, never on the player's network.
 const Media := preload("res://scripts/os_media.gd")
+const Discovery := preload("res://scripts/network_discovery.gd")
+const Page := preload("res://scripts/print_page.gd")
 const OFFICE := {"192.168.10.15":"Vela Mono 410","192.168.10.16":"Vela Color 820"}
 
 static func installed(disk: Dictionary) -> Array:
@@ -18,18 +20,22 @@ static func preferred(disk: Dictionary) -> Dictionary:
 	var printer := find(disk,Media.Accounts.current(disk).get("printer",""))
 	return printer if printer or not installed(disk) else disk.printers[0]
 
-static func reachable(host: Node,ip: String) -> bool:
+static func endpoint(host: Node,ip: String) -> Node:
 	if not OFFICE.has(ip) or host.startup.get("mode")!="system":
-		return false
+		return null
 	var cfg: Dictionary = host.startup.disk.config
-	var wifi: bool = cfg.wifi and cfg.ssid=="Office" and Media.has_radio(host)
-	var lan: bool = Media.lan_up(host) and host.get_meta("internet",false)
-	if not (wifi or lan):
-		return false
-	if cfg.dhcp:
-		return true
-	var shift := 32-int(cfg.prefix)
-	return cfg.ip!=ip and cfg.ip.begins_with("192.168.10.") and (Media.ipv4(cfg.ip)>>shift)==(Media.ipv4(ip)>>shift)
+	if not cfg.dhcp:
+		var shift := 32-int(cfg.prefix)
+		if cfg.ip==ip or (Media.ipv4(cfg.ip)>>shift)!=(Media.ipv4(ip)>>shift):
+			return null
+	# Walk the powered LAN and associated access points, never a global Wi-Fi flag.
+	for entry in Discovery.scan(host):
+		if entry.type=="Drukarka" and entry.info==ip:
+			return instance_from_id(entry.printer_id)
+	return null
+
+static func reachable(host: Node,ip: String) -> bool:
+	return endpoint(host,ip)!=null
 
 static func discover(host: Node) -> Array:
 	var result := []
@@ -75,20 +81,28 @@ static func enqueue(disk: Dictionary,printer: Dictionary,title: String,content: 
 		return "Najpierw dodaj drukarkę."
 	if printer.queue.size()>=32:
 		return "Kolejka jest pełna."
-	var pages := maxi(1,ceili(content.length()/2500.0))
-	pages = maxi(pages,ceili(content.split("\n").size()/56.0))
+	var sheets := Page.paginate(content)
 	var user := Media.Accounts.current(disk)
-	printer.queue.append({"title":title,"pages":pages,"login":user.login,"identity":user.identity,"left":3.0+2.0*pages})
+	printer.queue.append({"title":title,"pages":sheets.size(),"login":user.login,"identity":user.identity,"left":3.0,"sheets":sheets,"next":0})
 	return ""
 
 static func tick(host: Node,delta: float) -> void:
 	var disk: Dictionary = host.startup.get("disk",{})
 	for printer in disk.get("printers",[]):
-		if not printer.queue or printer.paused or not reachable(host,printer.ip):
+		if not printer.queue or printer.paused:
+			continue
+		var device := endpoint(host,printer.ip)
+		if not device:
 			continue
 		var job: Dictionary = printer.queue[0]
-		job.left -= delta
-		if job.left<=0:
-			printer.pages += job.pages
+		job.left = maxf(0,job.left-delta)
+		if job.left>0 or not device.available():
+			continue
+		var page := {"title":job.title,"number":job.next+1,"pages":job.pages,"text":job.sheets[job.next]}
+		device.feed(page)
+		printer.pages += 1
+		job.next += 1
+		job.left = 1.5
+		if job.next==job.pages:
 			printer.queue.pop_front()
 			Media.log_event(disk,"Drukarki • "+printer.name+" • "+job.login+" • Liczba stron: "+str(job.pages))

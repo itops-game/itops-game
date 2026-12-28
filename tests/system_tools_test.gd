@@ -8,6 +8,15 @@ func exercise_tools(os):
 	var d = pc.desktop
 	var sh = d.shell
 	var disk = pc.startup.disk
+	# This fixture supplies two live neighbours. printer_test exercises actual leads.
+	var ids := []
+	for copier in [false,true]:
+		var unit = preload("res://scripts/office_printer.gd").place(pc,Vector3.ZERO,copier)
+		unit.set_meta("powered",true)
+		unit.set_meta("links",{"lan":true})
+		ids.append(unit.get_instance_id())
+	pc.set_meta("links",{"lan":true})
+	pc.set_meta("lan_neighbors",ids)
 	var w = settings(d)
 	button(d,w,w.settings_tab(5))
 	button(d,w,w.device_button(0))
@@ -22,6 +31,14 @@ func exercise_tools(os):
 		pc.queue_free()
 		return
 	var printer = disk.printers[0]
+	var browser = explorer(pc)
+	browser.show_network()
+	for entry in browser.nearby:
+		if entry.has("printer_id") and entry.info==printer.ip:
+			browser.selected = entry
+			browser.open_item()
+			break
+	check(sh.current==4 and not p.adding and p.current_ip==printer.ip and not sh.sharing.visible,"Network opens printer instead of SMB")
 	check(Printers.problem(disk,printer.ip)!="" and Printers.problem(disk,"300.0.0.1")!="","Reject duplicate or invalid addresses")
 	button(d,w,p.add_rect())
 	send_password(d,"192.168.10.99")
@@ -44,10 +61,10 @@ func exercise_tools(os):
 	var print_key = key_event(KEY_P)
 	print_key.ctrl_pressed = true
 	d.send(print_key,true,true,false)
-	pc.bios_settings.radio = false
+	pc.bios_settings.lan = false
 	sh.tick(7)
 	check(sh.current==4 and printer.queue.size()==1 and not printer.pages,"Offline printing waits for connection")
-	pc.bios_settings.radio = true
+	pc.bios_settings.lan = true
 	sh.tick(7)
 	check(printer.pages==1 and not printer.queue,"Spooler completes pending job after reconnection")
 	button(d,w,p.back_rect())
