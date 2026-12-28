@@ -151,7 +151,7 @@ func _input(event: InputEvent) -> void:
 			KEY_S: activate(3)
 			KEY_ESCAPE,KEY_F: close()
 	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-		var point := (event.position-origin)/scale_ui
+		var point: Vector2 = (event.position-origin)/scale_ui
 		for i in 5:
 			if rect(i).has_point(point):
 				activate(i,-1 if point.x<rect(i).get_center().x else 1)

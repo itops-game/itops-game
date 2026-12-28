@@ -17,6 +17,9 @@ func run():
 	var hud = game.hud_hint.get_parent().get_parent()
 	hud.hide()
 	var disk = pc.startup.disk
+	if not pc.desktop.shell:
+		pc.desktop.auth.hide()
+		pc.desktop.start_session(disk.config.admin)
 	await shot("office",Vector3(0,1.58,-4.75),Vector3(0.12,0.87,-7.2))
 	for p in [mono,color_unit]:
 		var suffix = "color" if p.large else "mono"
