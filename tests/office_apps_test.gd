@@ -17,6 +17,7 @@ func install_app(pc,key,pin := true):
 	var d = pc.desktop
 	var sh = d.shell
 	var title = sh.Software.PRODUCTS[key].name
+	var pending = sh.pending_office.get("file",{})
 	sh.launch(2)
 	var web = sh.windows[2]
 	button(d,web,web.nav_rect(3))
@@ -44,7 +45,11 @@ func install_app(pc,key,pin := true):
 	check(sh.apps[sh.current]==title and (sh.current in sh.shortcuts)==pin,"Launch with optional shortcut")
 	var w = sh.windows[sh.current]
 	if key=="onlyoffice":
-		check(w.prompt=="" and not w.kind,"ONLYOFFICE needs no key")
+		check(w.prompt=="","ONLYOFFICE needs no key")
+		if pending:
+			check(is_same(w.file,pending),"Resume pending file in ONLYOFFICE")
+		else:
+			check(not w.kind,"Show ONLYOFFICE picker on clean launch")
 		return
 	check(w.prompt=="activation" and not w.kind,"Require product key before editor")
 	type_into(d,"ABCDE")

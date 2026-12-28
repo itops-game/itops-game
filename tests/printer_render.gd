@@ -93,6 +93,10 @@ func run():
 				desk.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 				var sh = desk.shell
 				pc.set_meta("internet",true)
+				Print.Media.Accounts.add(disk,"ola","Test-Office7",false)
+				Print.Media.Accounts.add(disk,"jan","Test-Office8",false)
+				Print.Media.Accounts.membership(disk,disk.users.ola,Print.Media.Accounts.REMOTE_GROUP,true)
+				sh.Session.MSC.remote_setting(pc,true)
 				sh.launch(4)
 				sh.windows[4].select_tab(7)
 				await desktop_shot(desk,"remote")

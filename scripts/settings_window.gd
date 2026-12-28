@@ -382,9 +382,11 @@ func draw_remote() -> void:
 		var r := remote_button(j+6)
 		var member: bool = Accounts.REMOTE_GROUP in user.groups
 		var reason := Accounts.remote_denial(session.disk,user)
+		if not reason and cfg.remote:
+			reason = Session.MSC.remote_error(ui.host,user,Session.Discovery.address(ui.host),true)
 		box(r,panel,7,tint if choice==j+6 else rule)
 		label(r.position.x+12,r.position.y+21,user.login,16,ink,r.size.x-123,true)
-		label(r.position.x+12,r.position.y+41,reason if reason else Accounts.role(session.disk,user)+" • dostęp",14,muted,r.size.x-120)
+		label(r.position.x+12,r.position.y+41,reason if reason else Accounts.role(session.disk,user)+" • uprawniony",14,muted,r.size.x-120)
 		var action := "Usuń" if member else "Dodaj"
 		label(r.end.x-105,r.position.y+31,"Admin" if user.admin and not member else action,16,muted if user.admin and not member else tint,90,true,HORIZONTAL_ALIGNMENT_RIGHT)
 	chip(remote_button(3),"‹",choice==3,remote_page>0)
