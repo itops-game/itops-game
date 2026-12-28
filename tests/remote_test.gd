@@ -33,6 +33,7 @@ func run():
 		button(remote,manager,manager.action(0))
 		approve(remote)
 		check(cfg.get(k,false) and k in disk.installed_roles,"Install "+k)
+	check(Roles.Net.address(pc)=="192.168.10.100","Automatic DHCP lease")
 	check(Roles.renew(pc)=="192.168.10.100","DHCP address from server scope")
 	check(Roles.resolve(pc,"srv-01.biuro.example")==srv,"Directory and DNS")
 	check(Roles.site(pc,"intranet.example").get("name")=="srv-01","Published HTTP page")
@@ -67,8 +68,23 @@ func run():
 			check(Files.put(pc,root_dir,Files.text_file("file.txt"))=="","Write through "+kind)
 			check(Files.named(root_dir,"file.txt") and Files.readable(Files.locate(pc,root_dir)),"Read through "+kind)
 		w.drop(kind)
+	w = launch(d,4,"srv-01","technik","test-34")
+	approve(d)
+	var station = machine("fen","remote-pc")
+	check(Roles.resolve(station,"biuro.biuro.example")==pc,"Domain computer registered with DNS")
+	var other = station.startup.disk.config
+	other.dhcp = false
+	other.ip = "192.168.20.50"
+	other.gateway = "192.168.20.13"
+	var local = pc.startup.disk.config
+	local.dhcp = false
+	local.ip = "192.168.10.51"
+	local.gateway = cfg.ip
+	check(Roles.MSC.remote_setting(pc,true)=="","Enable remote access on workstation")
+	check(Roles.available(station,pc,"remote"),"Route between connected /24 networks")
+	check(Roles.configure(srv,"routing","","stop")=="" and not Roles.available(station,pc,"remote"),"No route when stopped")
 	check(Roles.configure(srv,"web","","stop")=="" and not Roles.site(pc,"intranet.example"),"HTTP stopped")
-	Accounts.switch_profile(disk,"technik")
+	station.queue_free()
 	pc.queue_free()
 	srv.queue_free()
 	await process_frame

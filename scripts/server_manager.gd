@@ -93,7 +93,9 @@ func _draw() -> void:
 	if running():
 		match role:
 			"dhcp_service": detail += "   •   Dzierżawy: "+str(disk.get("leases",{}).size())
-			"directory": detail += "   •   Konta: "+str(disk.users.size())
+			"directory":
+				var members := Roles.peers(ui.host).filter(func(n): return n.startup.disk.config.get("domain_id")==disk.realm)
+				detail += "   •   Konta: %d    Komputery online: %d" % [disk.users.size(),members.size()]
 			"rds": detail += "   •   "+("Sesja: "+cfg.admin if ui.controller_id else "Brak sesji")
 			"iscsi": detail += "   •   "+("Podłączony" if disk.has("lun") and is_instance_id_valid(disk.lun.get("initiator",0)) else "Wolny")
 	label(x,431,detail,16,muted,width)

@@ -249,7 +249,9 @@ func _execute(line: String) -> void:
 			history = history.slice(-10)
 			return
 		if line.strip_edges().to_lower().begins_with("ping "):
-			history.append(Discovery.ping(host,line.strip_edges().substr(5).strip_edges().to_lower()))
+			var target_name := line.strip_edges().substr(5).strip_edges().to_lower()
+			var resolved := Server.resolve(host,target_name)
+			history.append(Discovery.ping(host,Discovery.address(resolved) if resolved else target_name))
 			history = history.slice(-10)
 			return
 		var msc := MSC.command(line)
@@ -692,6 +694,7 @@ func activate(index: int,approved := false) -> void:
 			if config.dhcp:
 				config.dhcp_service = false
 				draft.dhcp_service = false
+			Server.renew(host)
 			Media.log_event(disk,"Zastosowano konfigurację IPv4")
 			message = "Zapisano ustawienia sieci."
 	elif action=="dhcp_service" and config.dhcp:

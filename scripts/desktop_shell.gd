@@ -83,6 +83,8 @@ func setup(view: SubViewport) -> void:
 	configure(view)
 	home = ui.system
 	shares = Shares.new(ui.host)
+	if home.config.dhcp:
+		Session.Server.renew(ui.host)
 	if not unix:
 		Session.MSC.on_login(ui.host)
 	apps = home.navigation()

@@ -13,7 +13,7 @@ const CATALOG := {
 	"web":["Serwer WWW • IIS","www","Nagłówek strony","Witamy w intranecie","Strona HTTP jest dostępna po adresie lub nazwie hosta."],
 	"ftp":["Serwer FTP","ftp","Nazwa witryny","Wymiana","Uwierzytelnieni użytkownicy otwierają folder FTP."],
 	"vpn":["Dostęp zdalny • VPN","vpn","Nazwa tunelu","Biuro","Tunel SSTP do usług serwera dla uprawnionych kont."],
-	"routing":["Routing i dostęp zdalny","routing","Druga podsieć /24","192.168.20.0","Ustaw ten serwer jako bramę obu podsieci w jednym LAN."],
+	"routing":["Routing i dostęp zdalny","routing","Druga podsieć /24","192.168.20.0","Druga brama ma ten sam ostatni oktet co adres serwera."],
 	"rds":["Pulpit zdalny • RDS","rdp","Nazwa kolekcji","Pulpity","Jedna aktywna sesja na hosta. Dostęp według grupy."],
 	"iscsi":["Serwer docelowy iSCSI","iscsi","Rozmiar LUN w GB","16","Dysk dla jednego inicjatora. Dane pozostają po odłączeniu."]
 }
@@ -84,6 +84,10 @@ static func configure(host: Node,key: String,value: String,operation: String) ->
 			disk.ftp_site = {"root":Files.folder("FTP")}
 		if key=="dhcp_service":
 			disk.leases = {}
+	if key=="dhcp_service" and cfg.dhcp_service:
+		for client in peers(host):
+			if client.startup.disk.config.dhcp:
+				renew(client)
 	Media.log_event(disk,"Menedżer serwera • "+CATALOG[key][0]+" • "+{"install":"Zainstalowano","remove":"Usunięto rolę","save":"Zapisano","start":"Uruchomiono","stop":"Zatrzymano"}[operation])
 	return ""
 
@@ -130,10 +134,18 @@ static func resolve(host: Node,target: String) -> Node:
 	if not name:
 		return null
 	var found: Node
-	for peer in peers(host):
+	var nearby := peers(host)
+	var domains := []
+	for controller in nearby:
+		var directory: Dictionary = controller.startup.disk
+		if directory.config.directory and directory.config.dns_service and FW.service(controller,"dns_service",Net.address(host)) and FW.permits(host,true,6,"UDP",53,Net.address(controller),false):
+			domains.append(directory.realm+"@"+option(directory,"directory").to_lower())
+	for peer in nearby:
 		var disk: Dictionary = peer.startup.disk
 		var cfg: Dictionary = disk.config
 		var match_name: bool = name==cfg.host.to_lower() or name==Net.address(peer)
+		if not match_name and (cfg.get("domain_id","")+"@"+cfg.get("domain","")) in domains:
+			match_name = name==cfg.host.to_lower()+"."+cfg.domain
 		if not match_name and cfg.dns_service and FW.service(peer,"dns_service",Net.address(host)) and FW.permits(host,true,6,"UDP",53,Net.address(peer),false):
 			match_name = name==option(disk,"dns_service").to_lower() or (cfg.directory and name==cfg.host.to_lower()+"."+option(disk,"directory").to_lower())
 		if match_name:
@@ -160,10 +172,11 @@ static func routed(host: Node,peer: Node,nearby: Array) -> bool:
 		return true
 	for router in nearby:
 		var ip := Net.address(router)
-		if not ip or not router.startup.disk.config.get("routing",false) or from_cfg.gateway!=ip or to_cfg.gateway!=ip:
+		if not ip or not router.startup.disk.config.get("routing",false):
 			continue
-		var nets := [Media.ipv4(ip)>>8,Media.ipv4(option(router.startup.disk,"routing"))>>8]
-		if (Media.ipv4(a)>>8) in nets and (Media.ipv4(b)>>8) in nets:
+		var other := option(router.startup.disk,"routing").trim_suffix(".0")+"."+ip.get_slice(".",3)
+		var gateways := {Media.ipv4(ip)>>8:ip,Media.ipv4(other)>>8:other}
+		if gateways.get(Media.ipv4(a)>>8)==from_cfg.gateway and gateways.get(Media.ipv4(b)>>8)==to_cfg.gateway:
 			return true
 	return false
 
@@ -180,7 +193,11 @@ static func available(host: Node,peer: Node,key: String) -> bool:
 	return FW.permits(host,true,spec[0],"TCP",spec[1],Net.address(peer),false) and FW.service(peer,key,Net.address(host))
 
 static func site(host: Node,url: String) -> Dictionary:
-	var peer := resolve(host,url.trim_prefix("http://").trim_suffix("/"))
+	var target := url.trim_prefix("http://").trim_suffix("/")
+	var disk: Dictionary = host.startup.disk
+	if target.to_lower() in ["localhost","127.0.0.1",disk.config.host.to_lower(),Net.address(host)] and disk.config.web:
+		return {"title":option(disk,"web"),"name":disk.config.host,"ip":"127.0.0.1"}
+	var peer := resolve(host,target)
 	if not available(host,peer,"web"):
 		return {}
 	return {"title":option(peer.startup.disk,"web"),"name":peer.startup.disk.config.host,"ip":Net.address(peer)}

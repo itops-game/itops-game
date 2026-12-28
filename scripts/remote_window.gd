@@ -2,8 +2,8 @@ extends "res://scripts/desktop_window.gd"
 ## One in-game remote console. Input is forwarded only through a live, authorised session.
 const Roles := preload("res://scripts/server_roles.gd")
 const Accounts := Session.Media.Accounts
-const TYPES := ["remote","vpn","ftp","iscsi"]
-const LABELS := ["Pulpit zdalny","VPN","FTP","iSCSI"]
+const TYPES := ["remote","vpn","ftp","iscsi","directory"]
+const LABELS := ["Pulpit zdalny","VPN","FTP","iSCSI","Domena"]
 var fields := ["","",""]
 var field := 0
 var mode := 0
@@ -59,8 +59,13 @@ func _draw() -> void:
 		var value: String = fields[i] if i!=2 else "•".repeat(fields[i].length())
 		var hint: String = ["np. srv-01 lub 192.168.10.20","login lub DOMENA\\login","Hasło konta na serwerze"][i]
 		label(r.position.x+13,r.position.y+28,(value.right(39)+("▏" if field==i else "")) if value else hint,18,ink if value else muted,r.size.x-28)
-	chip(submit_rect(),"Rozłącz" if connected else "Połącz",true)
-	var status: String = ["Uwierzytelnianie na poziomie sieci (NLA)","Tunel SSTP do serwera","Folder otworzy się w Eksploratorze","Podłącz dysk LUN 0 jako administrator"][mode]
+	var action := "Rozłącz" if connected else "Połącz"
+	if mode==4:
+		action = "Opuść domenę" if session.config.has("domain") else "Dołącz do domeny"
+	chip(submit_rect(),action,true)
+	var status: String = ["Uwierzytelnianie na poziomie sieci (NLA)","Tunel SSTP do serwera","Folder otworzy się w Eksploratorze","Podłącz dysk LUN 0 jako administrator","Podaj adres kontrolera i konto administratora"][mode]
+	if mode==4 and session.config.has("domain"):
+		status = "Domena • "+session.config.domain
 	if connected:
 		status = "Połączono • "+links[TYPES[mode]].name
 	label(265,size.y-76,status,15,muted,size.x-498)
@@ -105,6 +110,10 @@ func key(event: InputEventKey) -> void:
 
 func submit() -> void:
 	var kind: String = TYPES[mode]
+	if kind=="directory" and session.config.has("domain"):
+		fields[2] = ""
+		ui.authorize("Opuść domenę "+session.config.domain,leave_domain)
+		return
 	if kind in links:
 		drop(kind)
 		return
@@ -143,6 +152,13 @@ func enter(kind: String,secret: String) -> String:
 	if not user or Accounts.login_error(disk,user,secret):
 		Session.Media.log_event(disk,"Ochrona • Odmowa logowania • "+kind)
 		return "Konto zablokowane." if user and Accounts.locked(disk,user) else "Nieprawidłowa nazwa użytkownika lub hasło."
+	if kind=="directory":
+		if not user.admin:
+			return "Wymagany administrator domeny."
+		if not disk.config.dns_service or not Roles.FW.service(peer,"dns_service",Roles.Net.address(ui.host)):
+			return "Włącz DNS na kontrolerze domeny."
+		ui.authorize("Dołącz komputer do domeny "+Roles.option(disk,"directory"),join_domain.bind(peer,disk.realm,user.identity))
+		return ""
 	if kind=="remote":
 		var issue := Session.MSC.remote_error(peer,user,Roles.Net.address(ui.host),true)
 		if issue:
@@ -188,6 +204,28 @@ func enter(kind: String,secret: String) -> String:
 	if kind in ["iscsi","ftp"]:
 		shell.browse_folder(volume(kind).root)
 	return ""
+
+func join_domain(peer: Node,realm: String,identity: String) -> void:
+	if not Roles.available(ui.host,peer,"directory") or peer.startup.disk.realm!=realm:
+		notice = "Utracono połączenie z kontrolerem."
+		return
+	var dc: Dictionary = peer.startup.disk
+	if not dc.users.values().any(func(account):return account.identity==identity and account.admin):
+		notice = "Administrator utracił uprawnienia."
+		return
+	session.config.domain = Roles.option(dc,"directory").to_lower()
+	session.config.domain_id = realm
+	notice = "Dołączono do domeny • "+session.config.domain
+	Session.Media.log_event(dc,"Ochrona • Dołączenie komputera • "+session.config.host)
+	Session.Media.log_event(session.disk,notice)
+	queue_redraw()
+
+func leave_domain() -> void:
+	session.config.erase("domain")
+	session.config.erase("domain_id")
+	notice = "Komputer wrócił do grupy roboczej."
+	Session.Media.log_event(session.disk,notice)
+	queue_redraw()
 
 func volume(kind: String) -> Dictionary:
 	return links[kind].boot.disk["lun" if kind=="iscsi" else "ftp_site"]
