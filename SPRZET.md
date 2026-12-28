@@ -333,7 +333,9 @@ Na świeżej instalacji systemu najpierw pobierz i zainstaluj wybrany program. D
 
 | Pobieranie w Fenorze | Pobieranie w Lunaris |
 | --- | --- |
-| ![Instalator Word](docs/pc/office-download-word.jpg) | ![Instalator ONLYOFFICE](docs/pc/office-download-onlyoffice.jpg) |
+| ![Pobieranie Worda](docs/pc/office-download-word.jpg) | ![Pobieranie ONLYOFFICE](docs/pc/office-download-onlyoffice.jpg) |
+
+![Kreator instalacji programu Word](docs/pc/office-installer.jpg)
 
 Jeżeli otworzysz plik DOCX lub XLSX bez odpowiedniej aplikacji, gra pokaże jej stronę pobierania. Po zakończeniu instalacji z otwartym kreatorem program otworzy wskazany plik, o ile nadal masz do niego dostęp.
 

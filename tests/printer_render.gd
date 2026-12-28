@@ -35,6 +35,12 @@ func installed_view(machine,key):
 	desk.system.install_package(pkg,false,true)
 	sh.tick(4)
 	check(sh.apps[sh.current]==sh.Software.PRODUCTS[key].name,"Installed "+key)
+	if key!="onlyoffice":
+		var w = sh.windows[sh.current]
+		await desktop_shot(desk,"activate-"+key)
+		sh.office_clipboard = sh.Software.product_key(w.session.config,key)
+		w.license_action(1)
+		w.license_action(2)
 
 func run():
 	await start_office()

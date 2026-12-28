@@ -25,3 +25,34 @@ static func installed(config: Dictionary) -> Array:
 
 static func for_document(linux: bool,kind: String) -> String:
 	return "onlyoffice" if linux else ("word" if kind=="docx" else "excel")
+
+# Simulated volume licenses belong to the OS, independently of the signed-in user.
+const LICENSED := ["word","excel"]
+const ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+static func product_key(config: Dictionary,id: String) -> String:
+	if id not in LICENSED:
+		return ""
+	if not config.has("licenses"):
+		config.licenses = {}
+	if not config.licenses.has(id):
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		var value := "WORD5" if id=="word" else "EXCEL"
+		for group in 4:
+			value += "-"
+			for digit in 5:
+				value += ALPHABET[rng.randi_range(0,ALPHABET.length()-1)]
+		config.licenses[id] = {"key":value,"active":false}
+	return config.licenses[id].key
+
+static func activated(config: Dictionary,id: String) -> bool:
+	return id not in LICENSED or config.get("licenses",{}).get(id,{}).get("active",false)
+
+static func activate_product(config: Dictionary,id: String,value: String) -> bool:
+	if id not in LICENSED or id not in installed(config):
+		return false
+	if value.to_upper().replace("-","").replace(" ","")!=product_key(config,id).replace("-",""):
+		return false
+	config.licenses[id].active = true
+	return true

@@ -29,6 +29,12 @@ func office_type(i: int) -> Rect2:
 func office_button(i: int) -> Rect2:
 	return Rect2(298+i*215,size.y-114,203,46)
 
+func license_rect() -> Rect2:
+	return Rect2(440,311,200,39)
+
+func offers_key() -> bool:
+	return not unix and product in Software.LICENSED
+
 func select_product(key: String) -> void:
 	product = key
 	office_format = Software.PRODUCTS[key].formats[0]
@@ -68,8 +74,12 @@ func _office_page() -> void:
 	label(x,295,system+"    /    x64    /    "+Software.size_text(product),16,muted,size.x-370)
 	for i in info.formats.size():
 		chip(office_type(i),"."+info.formats[i],office_format==info.formats[i])
+	if offers_key():
+		chip(license_rect(),"Kopiuj klucz produktu",choice==2)
 	var hint: String = "Zapis do folderu "+session.config.download_folder
-	if not compatible:
+	if installed and offers_key():
+		hint = "Produkt aktywowany" if Software.activated(session.config,product) else "Wymagana aktywacja kluczem produktu"
+	elif not compatible:
 		hint = "Pakiet do przeniesienia na komputer z systemem "+system+"."
 	elif installed:
 		hint = "Program jest zainstalowany na tym komputerze."
@@ -241,7 +251,10 @@ func _follow(i: int) -> void:
 	elif url==HOME:
 		_visit(["fenora.com","lunaris.com","fenora.com/server","lunaris.com/server",PULS,OFFICE][i])
 	elif url==OFFICE:
-		if i==0:
+		if i==2 and offers_key():
+			shell.office_clipboard = Software.product_key(session.config,product)
+			session.message = "Skopiowano klucz • "+shell.office_clipboard+"    /    Ctrl+V w programie "+Software.label(product)
+		elif i==0:
 			session.download(product,office_format)
 		elif product in Software.installed(session.config):
 			shell.launch(shell.apps.find(Software.PRODUCTS[product].name))
@@ -294,6 +307,8 @@ func activate(p: Vector2) -> void:
 		for i in Software.OFFICE.size():
 			if product_rect(i).has_point(p):
 				select_product(Software.OFFICE[i])
+		if offers_key() and license_rect().has_point(p):
+			_follow(2)
 		for i in Software.PRODUCTS[product].formats.size():
 			if office_type(i).has_point(p):
 				office_format = Software.PRODUCTS[product].formats[i]
@@ -333,6 +348,8 @@ func key(event: InputEventKey) -> void:
 		elif event.unicode>32 and event.unicode<127:
 			address = (("" if replace_url else address)+String.chr(event.unicode)).left(72)
 			replace_url = false
+	elif history[cursor]==OFFICE and offers_key() and event.ctrl_pressed and code==KEY_C:
+		_follow(2)
 	elif history[cursor]==OFFICE and code in [KEY_UP,KEY_DOWN]:
 		select_product(Software.OFFICE[posmod(Software.OFFICE.find(product)+(1 if code==KEY_DOWN else -1),Software.OFFICE.size())])
 	elif history[cursor]==PULS and code in [KEY_LEFT,KEY_RIGHT]:
@@ -340,7 +357,8 @@ func key(event: InputEventKey) -> void:
 	elif code in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT]:
 		var front: bool = history[cursor]==HOME
 		var step := 2 if front and code in [KEY_UP,KEY_DOWN] else 1
-		choice = posmod(choice+(-step if code in [KEY_UP,KEY_LEFT] else step),6 if front else 2)
+		var count := 6 if front else (3 if history[cursor]==OFFICE and offers_key() else 2)
+		choice = posmod(choice+(-step if code in [KEY_UP,KEY_LEFT] else step),count)
 	elif code in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 		_follow(choice)
 	changed()

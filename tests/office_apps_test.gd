@@ -42,6 +42,31 @@ func install_app(pc,key,pin := true):
 	check(wizard.session.job and not sh.apps.has(title),"Wait for installation")
 	sh.tick(4)
 	check(sh.apps[sh.current]==title and (sh.current in sh.shortcuts)==pin,"Launch with optional shortcut")
+	var w = sh.windows[sh.current]
+	if d.unix:
+		check(w.prompt=="","ONLYOFFICE needs no key")
+		return
+	check(w.prompt=="activation" and not w.kind,"Require product key before editor")
+	type_into(d,"ABCDE")
+	control(d,KEY_S)
+	d.send(key_event(KEY_ENTER),true,true,false)
+	check(w.key_error and w.prompt=="activation" and not w.dirty,"Reject invalid key and block editor shortcuts")
+	button(d,w,w.license_button(0))
+	check(sh.current==2 and web.product==key,"Find license in simulated browser")
+	button(d,web,web.license_rect())
+	var value = sh.office_clipboard
+	check(value.length()==29 and value==sh.Software.product_key(w.session.config,key),"Copy product key")
+	button(d,web,web.office_button(1))
+	check(sh.current==w.id,"Return to activation")
+	if key=="word":
+		control(d,KEY_V)
+		d.send(key_event(KEY_ENTER),true,true,false)
+	else:
+		d.send(key_event(KEY_DELETE),true,true,false)
+		type_into(d,value.to_lower())
+		button(d,w,w.license_button(2))
+	check(w.prompt=="" and w.kind==("docx" if key=="word" else "xlsx"),"Activate correct editor")
+
 
 func exercise_office(os):
 	var pc = machine(os,"office")
@@ -207,7 +232,51 @@ func packages():
 	pc.queue_free()
 	await process_frame
 
+func licenses():
+	var pc = machine("fen","licencje")
+	var d = pc.desktop
+	var sh = d.shell
+	var disk = pc.startup.disk
+	var config = disk.config
+	install_app(pc,"word")
+	var w = sh.windows[sh.current]
+	w.insert_text("Poufne")
+	w.save_as()
+	w.filename = "Protokół"
+	w.save(true)
+	var doc = w.file
+	var key = sh.Software.product_key(config,"word")
+	check(not sh.Software.activated(config,"excel"),"Word activation independent of Excel")
+	logout(d)
+	pc.startup = Media.boot(pc)
+	sign_in(d)
+	sh = d.shell
+	sh.open_office(doc)
+	w = sh.windows[sh.current]
+	check(w.prompt=="" and is_same(w.file,doc),"Activation survives a new session")
+	# Simulate a previous install without activation metadata.
+	sh.hide_app(w.id,true)
+	config.erase("licenses")
+	sh.open_office(doc)
+	w = sh.windows[sh.current]
+	check(w.prompt=="activation" and not w.file,"Do not open an existing file without activation")
+	sh.office_clipboard = key
+	button(d,w,w.license_button(1))
+	button(d,w,w.license_button(2))
+	check(w.prompt=="activation" and w.key_error,"Reject key from another installation")
+	sh.office_clipboard = sh.Software.product_key(config,"excel")
+	control(d,KEY_V)
+	button(d,w,w.license_button(2))
+	check(w.prompt=="activation" and w.key_error,"Reject Excel key in Word")
+	sh.office_clipboard = sh.Software.product_key(config,"word")
+	button(d,w,w.license_button(1))
+	button(d,w,w.license_button(2))
+	check(is_same(w.file,doc) and w.blocks[0].text=="Poufne","Resume pending document after activation")
+	pc.queue_free()
+	await process_frame
+
 func run():
+	await licenses()
 	await packages()
 	var calc = Grid.new()
 	calc.cells = {"A1":{"text":"=2+3*4"},"A2":{"text":"=(3-1)*2"},"A3":{"text":"=ŚREDNIA(A1:A2)"},"A4":{"text":"=A4"},"B1":{"text":"=A2/0"},"B2":{"text":"=MAX(A1:A2)+MIN(A1:A2)"}}
