@@ -37,7 +37,7 @@ func offers_key() -> bool:
 
 func select_product(key: String) -> void:
 	product = key
-	office_format = Software.PRODUCTS[key].formats[0]
+	office_format = Software.default_format(key,unix)
 	session.message = ""
 	choice = 0
 	queue_redraw()
@@ -49,7 +49,7 @@ func show_office(key: String) -> void:
 func _office_page() -> void:
 	var info: Dictionary = Software.PRODUCTS[product]
 	var installed: bool = product in Software.installed(session.config)
-	var compatible := product in Software.native(unix)
+	var compatible := (office_format=="exe")!=unix
 	var colors := [Color("2056a4"),Color("126846"),Color("bd4927")]
 	box(Rect2(1,107,size.x-2,70),Color("11284b"))
 	label(30,151,"ITops",27,Color.WHITE,100,true)
@@ -62,7 +62,7 @@ func _office_page() -> void:
 		box(r,panel if selected else paper,8,tint if selected else rule)
 		icon(Software.PRODUCTS[key].name,r.position+Vector2(30,31),35)
 		label(r.position.x+59,r.position.y+26,Software.PRODUCTS[key].name,17,ink,154,true)
-		label(r.position.x+59,r.position.y+47,"Lunaris" if i==2 else "Fenora",14,muted,154)
+		label(r.position.x+59,r.position.y+47,"Fenora i Lunaris" if i==2 else "Fenora",14,muted,154)
 	var x := 298
 	var index := Software.OFFICE.find(product)
 	box(Rect2(270,193,size.x-295,size.y-247),panel,10,rule)
@@ -70,7 +70,7 @@ func _office_page() -> void:
 	label(x,237,info.name,29,ink,size.x-408,true)
 	icon(info.name,Vector2(size.x-83,242),62)
 	label(x,266,["Dokumenty tekstowe DOCX","Arkusze kalkulacyjne XLSX","Dokumenty DOCX i arkusze XLSX"][index],18,ink,size.x-434)
-	var system := "Lunaris" if product=="onlyoffice" else "Fenora"
+	var system := "Fenora" if office_format=="exe" else "Lunaris"
 	label(x,295,system+"    /    x64    /    "+Software.size_text(product),16,muted,size.x-370)
 	for i in info.formats.size():
 		chip(office_type(i),"."+info.formats[i],office_format==info.formats[i])

@@ -327,9 +327,9 @@ Otwórz **Eksplorator** w Fenorze albo **Pliki** w Lunaris. Możesz też klikną
 Na świeżej instalacji systemu najpierw pobierz i zainstaluj wybrany program. Dotyczy to także komputera w biurze oraz obu wydań serwerowych.
 
 1. W przeglądarce gry otwórz **Centrum pobierania → Biuro** albo wpisz `office.itops.com`. Komputer musi mieć dostęp do Internetu w grze.
-2. Wybierz program i kliknij **Pobierz**. W Fenorze pobierz osobno instalatory **Word** i **Excel** w formacie EXE. W Lunaris wybierz **ONLYOFFICE** w formacie DEB, aby zainstalować oba edytory. Alternatywny instalator RUN wymaga prawa wykonania. Pobrany pakiet można też przenieść na inną maszynę na pendrivie.
+2. Wybierz program i kliknij **Pobierz**. W Fenorze możesz pobrać **ONLYOFFICE** w formacie EXE albo osobne instalatory **Word** i **Excel**. W Lunaris wybierz **ONLYOFFICE** w formacie DEB, aby zainstalować oba edytory. Alternatywny instalator RUN wymaga prawa wykonania. Pobrany pakiet można też przenieść na inną maszynę na pendrivie.
 3. Naciśnij **Ctrl+J**, otwórz pobrany instalator i wybierz, czy utworzyć skrót na pulpicie. Kliknij **Zainstaluj**, zatwierdź uprawnienia administratora i poczekaj na zakończenie. Do tego czasu pozostaw plik instalatora na miejscu.
-4. W Fenorze uruchom **Word** lub **Excel** z menu **Start**. W Lunaris uruchom **ONLYOFFICE** z menu **Aplikacje** i wybierz dokument albo arkusz. Programy są dostępne dla wszystkich kont na tej maszynie.
+4. W Fenorze uruchom **Word**, **Excel** lub **ONLYOFFICE** z menu **Start**. W Lunaris uruchom **ONLYOFFICE** z menu **Aplikacje** i wybierz dokument albo arkusz. Programy są dostępne dla wszystkich kont na tej maszynie.
 5. Przy pierwszym uruchomieniu Worda lub Excela kliknij **Znajdź klucz**. W przeglądarce wybierz **Kopiuj klucz produktu**, a potem **Uruchom**. W oknie programu kliknij **Wklej klucz** i **Aktywuj**. Możesz też wpisać klucz ręcznie lub użyć **Ctrl+V** i **Enter**.
 
 Każdy z tych dwóch programów ma osobny, 25-znakowy klucz dla danej instalacji Fenory. Klucze są fikcyjne i działają wyłącznie w grze. Do pobrania klucza ze strony potrzebujesz połączenia z Internetem w grze. Zapisany klucz możesz wpisać offline. Aktywacja pozostaje ważna po ponownym uruchomieniu komputera, zmianie użytkownika i ponownej instalacji aplikacji w tym samym systemie. Po sformatowaniu dysku pobierz nowy klucz. ONLYOFFICE nie wymaga aktywacji.
@@ -346,7 +346,11 @@ Jeżeli otworzysz plik DOCX lub XLSX bez odpowiedniej aplikacji, gra pokaże jej
 
 W **Ustawienia → Aplikacje** wybierz ikonę programu w dolnym panelu. Możesz przejść na jego stronę pobierania lub odinstalować go po potwierdzeniu uprawnień. Odinstalowanie zachowuje dokumenty i pobrane instalatory. Usunięcie samego instalatora po instalacji pozostawia działający program.
 
-![Okno wyboru pliku w ONLYOFFICE](docs/pc/office-onlyoffice.jpg)
+W Fenorze Eksplorator otwiera pliki DOCX w Wordzie, a XLSX w Excelu. Gdy brakuje danego edytora, a ONLYOFFICE jest zainstalowany, otworzy plik w tym pakiecie.
+
+| ONLYOFFICE w Fenorze | Nowy dokument lub arkusz |
+| --- | --- |
+| ![Instalator EXE](docs/pc/office-suite-exe.jpg) | ![Okno wyboru pliku w ONLYOFFICE](docs/pc/office-onlyoffice.jpg) |
 
 **Dokumenty tekstowe (DOCX)**
 
@@ -627,13 +631,33 @@ Na wirtualnym komputerze lub serwerze wybierz **Start → Narzędzia MMC**. Moż
 | `lusrmgr.msc` | Wybierz konto, otwórz właściwości, załóż konto lub zmień członkostwo w grupach. |
 | `fsmgmt.msc` | Zarządzaj udziałami, sprawdź sesje przychodzące i rozłącz wybranego użytkownika SMB. |
 | `wf.msc` | Zarządzaj profilami zapory, ruchem przychodzącym i wychodzącym, wyjątkami aplikacji i rejestrowaniem połączeń. |
-| `secpol.msc` | Określ minimalną długość i wymaganą złożoność nowych haseł. Istniejące hasła pozostają ważne. |
-| `gpedit.msc` | Ogranicz dostęp do wiersza poleceń lub zablokuj zapis na USB, w tym nagrywanie przez Puls USB. |
+| `secpol.msc` | Ustaw długość, złożoność i historię haseł, próg i czas blokady konta, inspekcję logowania oraz prawa do pulpitu zdalnego. |
+| `gpedit.msc` | Zarządzaj dostępem do Konsoli, okna Uruchom, instalatora, personalizacji, nośników USB i pulpitu zdalnego. |
 | `taskschd.msc` | Uruchom kontrolę wolnego miejsca, sieci lub udziałów SMB od razu, przy logowaniu albo co 5 lub 15 minut podczas sesji. Wyniki trafiają do dziennika. |
 
 Wybierz pozycję myszą albo strzałkami. **Enter** wykonuje pierwszą akcję, **F5** odświeża widok. Zmiany administracyjne wymagają zatwierdzenia przez UAC.
 
 **Przykład diagnostyki SMB**. Jeśli klient nie może otworzyć udziału, na serwerze sprawdź w `services.msc`, czy działa usługa **Serwer**. Następnie w `wf.msc` zweryfikuj regułę TCP 445, a w `fsmgmt.msc` sprawdź prawa do udziału. Po ponownej próbie logowania w zakładce **Sesje** zobaczysz nazwę klienta i konto.
+
+### Ustawienia pulpitu zdalnego
+
+W Fenorze wybierz **Ustawienia → Administracja → Ustawienia pulpitu zdalnego** lub wyszukaj „pulpit zdalny” w menu Start. Włączenie pulpitu zdalnego uruchamia usługę, ustawia automatyczny start i włącza wbudowaną regułę TCP 3389. Aktywny profil zapory może nadal blokować połączenia. W Lunaris pozostaje osobne ustawienie SSH. Panel konfiguruje dostęp do komputera w symulacji. Gra nie zawiera jeszcze klienta do wyświetlania pulpitu drugiej maszyny przez RDP.
+
+1. Przy koncie standardowym kliknij **Dodaj** i zatwierdź zmianę jako administrator. **Usuń** odbiera członkostwo w grupie „Użytkownicy pulpitu zdalnego”. Konto pozostaje w systemie. Administratorzy mają domyślnie dostęp.
+2. Opcja **Wymagaj NLA** wymaga uwierzytelnienia na poziomie sieci. W `gpedit.msc` na karcie **Sieć** można wymusić NLA lub zabronić połączeń zdalnych. Po zdjęciu blokady ponownie włącz usługę.
+3. W `secpol.msc` na karcie **Logowanie** możesz ograniczyć logowanie zdalne do administratorów lub odmówić go grupie Goście. Odmowa ma pierwszeństwo przed członkostwem w grupie.
+
+![Ustawienia pulpitu zdalnego](docs/pc/office-remote.jpg)
+
+### Zasady lokalne
+
+W **secpol.msc → Konta** ustaw próg blokady, czas jej trwania i czas zerowania licznika. Próby logowania do systemu i SMB dotyczą tego samego konta. Próg równy zero wyłącza blokady. Na karcie **Logowanie** można odblokować konto przed upływem czasu i włączyć inspekcję logowań. Zdarzenia znajdziesz w **eventvwr.msc → Ochrona**.
+
+W **gpedit.msc → USB** ustaw niezależnie ograniczenia odczytu, zapisu i uruchamiania programów. Zakaz zapisu obejmuje również nagrywanie obrazów w Puls USB.
+
+| Zasady zabezpieczeń lokalnych | Zasady grupy |
+| --- | --- |
+| ![Zasady kont](docs/pc/office-security.jpg) | ![Zasady systemu](docs/pc/office-group.jpg) |
 
 ### Zapora systemu Fenora
 

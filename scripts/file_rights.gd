@@ -71,8 +71,14 @@ static func account(info: Dictionary) -> Dictionary:
 static func permits(info: Dictionary,bits: int) -> bool:
 	if not info or not info.get("disk",{}).has("users"):
 		return false
-	if (bits & (WRITE|DELETE)) and str(info.get("slot","")).begins_with("usb") and info.disk.get("config",{}).get("no_usb_write",false):
-		return false
+	if str(info.get("slot","")).begins_with("usb"):
+		var policy: Dictionary = info.disk.get("config",{})
+		if (bits & (WRITE|DELETE)) and policy.get("no_usb_write",false):
+			return false
+		if (bits & READ) and policy.get("no_usb_read",false):
+			return false
+		if (bits & EXECUTE) and policy.get("no_usb_exec",false) and info.chain.back().kind!="folder":
+			return false
 	var user := account(info)
 	if info.has("account") and in_share(info):
 		if info.disk.edition.begins_with("luna"):

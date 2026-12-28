@@ -60,10 +60,52 @@ func add_row(key: String,title: String,state: String,extra: String,detail: Strin
 
 func tabs() -> Array:
 	match section:
+		"secpol.msc": return ["Konta","Logowanie"]
+		"gpedit.msc": return ["System","USB","Sieć"]
 		"fsmgmt.msc": return ["Udziały","Sesje"]
 		"lusrmgr.msc": return ["Użytkownicy","Grupy"]
 		"eventvwr.msc": return ["Wszystkie","System","Ochrona","Zadania"]
 	return []
+
+func flag(key: String,title: String,category: String,detail: String) -> void:
+	var state: bool = cfg.get(key,false)
+	add_row(key,title,_on(state),category,detail,[_switch_label(state)])
+
+func number_policy(key: String,title: String,category: String,detail: String,initial: int,low: int,high: int,unit: String) -> void:
+	add_row(key,title,str(cfg.get(key,initial))+unit,category,detail,["Zwiększ","Zmniejsz"],{"initial":initial,"low":low,"high":high,"unit":unit})
+
+func security_policies() -> void:
+	headers = ["Zasada lokalna","Ustawienie","Kategoria"]
+	if filter_index==0:
+		number_policy("password_min","Minimalna długość hasła","Hasła","Od 4 do 32 znaków. Dotyczy nowych haseł.",4,4,32," znaków")
+		flag("complex","Wymagaj złożoności hasła","Hasła","Bez loginu. Trzy grupy spośród małych i wielkich liter, cyfr i symboli.")
+		number_policy("password_history","Pamiętaj ostatnie hasła","Hasła","Liczba haseł, których nie można ponownie użyć. Zero wyłącza historię.",0,0,12,"")
+		number_policy("lock_limit","Próg blokady konta","Blokada konta","Po tylu nieudanych logowaniach konto zostanie zablokowane. Zero wyłącza blokady.",0,0,20,"")
+		number_policy("lock_minutes","Czas trwania blokady","Blokada konta","Okres blokady po przekroczeniu progu. Administrator może odblokować konto wcześniej.",5,1,60," min")
+		number_policy("lock_reset","Resetuj licznik błędów po","Blokada konta","Po tym czasie od ostatniego błędu licznik kolejnych nieudanych logowań wraca do zera.",5,1,60," min")
+	else:
+		flag("audit_login","Inspekcja logowania","Inspekcja","Zapisuj próby logowania, odblokowania i uwierzytelnienia w dzienniku Ochrona.")
+		flag("admins_only","Zdalnie tylko administratorzy","Prawa logowania","Odmów logowania przez pulpit zdalny kontom standardowym, nawet jeśli należą do grupy.")
+		flag("deny_guests","Odmów gościom dostępu zdalnego","Prawa logowania","Odmowa dla grupy Goście ma pierwszeństwo przed pozostałymi uprawnieniami.")
+		for user in disk.users.values():
+			if Accounts.locked(disk,user):
+				add_row("unlock:"+user.login,user.login,"Zablokowane","Konto lokalne","Usuń blokadę konta i wyzeruj licznik błędów.",["Odblokuj"],user)
+
+func group_policies() -> void:
+	headers = ["Konfiguracja komputera","Stan zasady","Kategoria"]
+	match filter_index:
+		0:
+			flag("no_cmd","Zablokuj wiersz poleceń","System","Blokuje polecenia z Konsoli. Narzędzia MMC pozostają dostępne z menu Start.")
+			flag("no_run","Usuń polecenie Uruchom","Menu Start","Blokuje otwieranie okna Uruchom skrótem Ctrl+R lub Win+R.")
+			flag("no_install","Zablokuj instalację aplikacji","Instalator","Blokuje instalowanie nowych programów i przerywa trwające instalacje.")
+			flag("no_theme","Zablokuj personalizację","Pulpit","Zabrania zmiany tła pulpitu i trybu ciemnego w ustawieniach.")
+		1:
+			flag("no_usb_write","Odmów zapisu na USB","Nośniki wymienne","Blokuje zapis plików i tworzenie nośników rozruchowych.")
+			flag("no_usb_read","Odmów odczytu z USB","Nośniki wymienne","Blokuje odczyt plików z pendrive’a w tym systemie.")
+			flag("no_usb_exec","Odmów uruchamiania z USB","Nośniki wymienne","Blokuje uruchamianie programów bezpośrednio z pendrive’a.")
+		2:
+			flag("deny_remote","Zabroń połączeń zdalnych","Pulpit zdalny","Zatrzymuje usługę i blokuje jej włączenie. Po zdjęciu blokady włącz usługę ręcznie.")
+			flag("force_nla","Wymuś uwierzytelnianie NLA","Pulpit zdalny","Wymaga uwierzytelniania na poziomie sieci przed zestawieniem sesji.")
 
 func refresh_list() -> void:
 	entries = []
@@ -90,14 +132,8 @@ func refresh_list() -> void:
 		"eventvwr.msc": _events()
 		"wf.msc":
 			firewall.refresh()
-		"secpol.msc":
-			headers = ["Zasady haseł","Ustawienie","Zastosowanie"]
-			add_row("password_min","Minimalna długość hasła","%d znaków" % cfg.get("password_min",4),"Nowe hasła","Zmiana dotyczy nowych kont i zmiany haseł lokalnych.",["Zwiększ","Zmniejsz"])
-			add_row("complex","Wymagaj złożoności hasła",_on(cfg.get("complex",false)),"Nowe hasła","Bez loginu. Trzy z czterech grup znaków: a–z, A–Z, cyfry i symbole.",[_switch_label(cfg.get("complex",false))])
-		"gpedit.msc":
-			headers = ["Konfiguracja komputera","Stan zasady","Kategoria"]
-			add_row("no_cmd","Zablokuj wiersz poleceń",_on(cfg.get("no_cmd",false)),"System","Blokuje polecenia z Konsoli. Narzędzia MMC pozostają dostępne z menu Start.",[_switch_label(cfg.get("no_cmd",false))])
-			add_row("no_usb_write","Odmów zapisu na USB",_on(cfg.get("no_usb_write",false)),"Nośniki wymienne","Blokuje zapis plików i tworzenie nośników rozruchowych. Odczyt pozostaje dostępny.",[_switch_label(cfg.get("no_usb_write",false))])
+		"secpol.msc": security_policies()
+		"gpedit.msc": group_policies()
 		"taskschd.msc":
 			headers = ["Biblioteka zadań","Wyzwalacz","Ostatni wynik"]
 			for key in Tools.JOBS:
@@ -479,13 +515,24 @@ func _apply(entry: Dictionary,action: String) -> void:
 			var device := "lan_disabled" if key=="lan_disabled" else "radio_disabled"
 			cfg[device] = action=="Wyłącz"
 		"secpol.msc":
-			if key=="password_min":
-				cfg[key] = clampi(cfg.get(key,4)+(1 if action=="Zwiększ" else -1),4,32)
-				value = "%d znaków" % cfg[key]
+			if action=="Odblokuj":
+				Accounts.clear_lock(entry.data)
+			elif entry.data.has("initial"):
+				var bounds: Dictionary = entry.data
+				cfg[key] = clampi(cfg.get(key,bounds.initial)+(1 if action=="Zwiększ" else -1),bounds.low,bounds.high)
+				value = str(cfg[key])+bounds.unit
+				if key=="lock_limit" and not cfg[key]:
+					for user in disk.users.values():
+						Accounts.clear_lock(user)
+				if key=="password_history":
+					for user in disk.users.values():
+						user.previous = user.get("previous",[]).slice(0,maxi(0,cfg[key]-1))
 			else:
 				cfg[key] = not cfg.get(key,false)
 		"gpedit.msc":
 			cfg[key] = not cfg.get(key,false)
+			if key=="deny_remote" and cfg[key]:
+				Tools.remote_setting(ui.host,false)
 		"fsmgmt.msc":
 			if action=="Zakończ sesję":
 				Tools.disconnect_session(ui.host,entry.data)

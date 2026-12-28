@@ -49,6 +49,14 @@ static func password_problem(disk: Dictionary,login: String,password: String) ->
 	var minimum: int = disk.config.get("password_min",4)
 	if password.length()<minimum:
 		return "Minimalna długość hasła to %d znaków." % minimum
+	var user: Dictionary = disk.users.get(login,{})
+	var history: int = disk.config.get("password_history",0)
+	if history>0 and user.has("digest"):
+		if verify(user,password):
+			return "Wybierz hasło inne niż dotychczasowe."
+		for old in user.get("previous",[]).slice(0,history-1):
+			if verify(old,password):
+				return "To hasło jest w historii haseł."
 	if disk.config.get("complex",false):
 		if login.length()>=3 and password.to_lower().contains(login.to_lower()):
 			return "Hasło nie może zawierać nazwy konta."
@@ -62,13 +70,59 @@ static func password_problem(disk: Dictionary,login: String,password: String) ->
 			return "Użyj trzech grup: małe i wielkie litery, cyfry, symbole."
 	return ""
 
-static func set_password(user: Dictionary,password: String) -> void:
+static func set_password(user: Dictionary,password: String,history := 0) -> void:
+	if user.has("digest") and history>1:
+		user.previous = [{"salt":user.salt,"digest":user.digest}]+user.get("previous",[]).slice(0,history-2)
+	else:
+		user.erase("previous")
+	clear_lock(user)
 	user.tickets = {}
 	user.salt = Crypto.new().generate_random_bytes(16).hex_encode()
 	user.digest = (user.salt+password).sha256_text()
 
 static func verify(user: Dictionary,password: String) -> bool:
 	return user.has("digest") and (user.salt+password).sha256_text()==user.digest
+
+static func clear_lock(user: Dictionary) -> void:
+	user.erase("failed_logins")
+	user.erase("last_failure")
+	user.erase("locked_until")
+
+static func locked(disk: Dictionary,user: Dictionary) -> bool:
+	return disk.config.get("lock_limit",0)>0 and user.get("locked_until",0)>Time.get_ticks_msec()
+
+static func login_error(disk: Dictionary,user: Dictionary,password: String) -> String:
+	var limit: int = disk.config.get("lock_limit",0)
+	var now := Time.get_ticks_msec()
+	if locked(disk,user):
+		return "Konto zablokowane. Pozostało %d s." % ceili((user.locked_until-now)/1000.0)
+	if verify(user,password):
+		clear_lock(user)
+		return ""
+	if limit>0:
+		if user.has("locked_until") or now-user.get("last_failure",0)>=disk.config.get("lock_reset",5)*60000:
+			clear_lock(user)
+		user.failed_logins = user.get("failed_logins",0)+1
+		user.last_failure = now
+		if user.failed_logins>=limit:
+			user.locked_until = now+disk.config.get("lock_minutes",5)*60000
+			return "Konto tymczasowo zablokowane."
+	return "Nieprawidłowe hasło."
+
+const REMOTE_GROUP := "Użytkownicy pulpitu zdalnego"
+
+static func remote_denial(disk: Dictionary,user: Dictionary) -> String:
+	if not user or not is_same(disk.users.get(user.login),user):
+		return "Nieznane konto"
+	if locked(disk,user):
+		return "Konto zablokowane"
+	if disk.config.get("deny_guests",false) and "Goście" in user.groups:
+		return "Odmowa dla gości"
+	if user.admin:
+		return ""
+	if disk.config.get("admins_only",false):
+		return "Tylko administratorzy"
+	return "" if REMOTE_GROUP in user.groups else "Brak uprawnień"
 
 static func add(disk: Dictionary,login: String,password: String,admin: bool) -> String:
 	if not valid_login(login,is_unix(disk)):

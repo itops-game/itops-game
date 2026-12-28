@@ -179,6 +179,8 @@ static func change_service(host: Node,key: String,action: String) -> String:
 		config.service_modes[key] = (mode+1)%3
 		return ""
 	if action!="stop":
+		if key=="remote" and config.get("deny_remote",false):
+			return "Zasady grupy blokują pulpit zdalny."
 		if mode==2:
 			return "Zmień typ uruchomienia. Usługa jest wyłączona."
 		if key=="dhcp_service" and config.dhcp:
@@ -192,3 +194,26 @@ static func change_service(host: Node,key: String,action: String) -> String:
 			entry.manager.paused.erase(host.startup.disk.realm)
 	config[key] = action!="stop"
 	return ""
+
+static func remote_setting(host: Node,enabled: bool) -> String:
+	var disk: Dictionary = host.startup.disk
+	var error := change_service(host,"remote","start" if enabled else "stop")
+	if error:
+		return error
+	disk.config.service_modes.remote = 0 if enabled else 1
+	for rule in preload("res://scripts/fenora_firewall.gd").policy(disk).rules:
+		if rule.id=="rdp":
+			rule.enabled = enabled
+	return ""
+
+# Check a simulated connection against the host, without opening real sockets.
+static func remote_error(host: Node,user: Dictionary,peer: String,nla: bool) -> String:
+	var disk: Dictionary = host.startup.disk
+	var cfg: Dictionary = disk.config
+	if Media.Accounts.is_unix(disk) or not cfg.remote or cfg.get("deny_remote",false):
+		return "Pulpit zdalny wyłączony"
+	if (cfg.get("force_nla",false) or cfg.get("nla",true)) and not nla:
+		return "Wymagane NLA"
+	if not preload("res://scripts/fenora_firewall.gd").service(host,"remote",peer):
+		return "Blokada zapory"
+	return Media.Accounts.remote_denial(disk,user)
