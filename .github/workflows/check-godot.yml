@@ -57,6 +57,24 @@ jobs:
           grep -v '^RENDER_' "$RUNNER_TEMP/render.log" | tail -65
           if ! grep -q 'Printer previews failures = 0' "$RUNNER_TEMP/render.log" || grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/render.log"; then exit 1; fi
           exit "$rc"
+      - name: Inspect OOXML documents produced by Godot
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from xml.etree import ElementTree as ET
+          for ext in ['docx','xlsx']:
+              with ZipFile('Office.'+ext) as f:
+                  assert f.testzip() is None
+                  for p in f.namelist():
+                      ET.fromstring(f.read(p))
+                  if ext == 'docx':
+                      assert 'Łodzi' in f.read('word/document.xml').decode()
+                  else:
+                      page = ET.fromstring(f.read('xl/worksheets/sheet1.xml'))
+                      assert page.find(".//{*}c[@r='E6']/{*}f").text == 'SUM(E2:E5)'
+                      assert float(page.find(".//{*}c[@r='E6']/{*}v").text) == 5710
+          PY
       - name: Validate the generated document with Poppler
         run: |
           if ! command -v pdfinfo > /dev/null; then

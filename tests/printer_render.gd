@@ -61,21 +61,30 @@ func run():
 				output.close()
 				desk.shell.open_pdf(file)
 				desk.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-				desk.shell.open_msc("wf.msc")
-				var w = desk.shell.windows[desk.shell.current]
-				var console = w.firewall
-				for tag in ["overview","rules","wizard","apps","properties","settings"]:
-					if tag=="rules":
-						console.open(1)
-					if tag=="wizard":
-						console.editor.open(console.entries[0])
-					if tag=="apps":
-						console.open(3)
-					if tag=="properties":
-						console.open()
-						console.profile = 1
-					if tag=="settings":
-						desk.shell.launch(4)
+				var sh = desk.shell
+				for tag in ["word","excel"]:
+					sh.launch(sh.apps.find("Word" if tag=="word" else "Excel"))
+					var w = sh.windows[sh.current]
+					if tag=="word":
+						w.insert_text("Raport z przeglądu stanowisk\nBiuro w Łodzi    /    Zespół IT\n\nPodsumowanie\nSprawdzono cztery stanowiska i wymieniono dwa monitory. Wszystkie komputery mają dostęp do drukarki oraz udziału sieciowego.\n\nNastępny przegląd zaplanowano na maj.")
+						w.blocks[0].merge({"pt":21,"bold":true,"color":1},true)
+						w.blocks[1].italic = true
+						w.blocks[3].merge({"pt":15,"bold":true,"color":1},true)
+						w.cursor = Vector2i.ZERO
+						w.save_as()
+						w.filename = "Przegląd"
+					else:
+						var entries = [["Stanowisko","Dział","Monitory","Cena","Wartość"],["PC-01","Finanse","2","850","=C2*D2"],["PC-02","Obsługa","1","920","=C3*D3"],["PC-03","Zarząd","2","1120","=C4*D4"],["PC-04","Logistyka","1","850","=C5*D5"],["Razem","","=SUMA(C2:C5)","","=SUMA(E2:E5)"]]
+						for y in entries.size():
+							for x in entries[y].size():
+								w.grid.cells[w.Grid.reference(x,y)] = {"text":entries[y][x],"bold":y in [0,5],"format":1 if x>2 else 0,"fill":2 if y in [0,5] else 0}
+						w.cursor = Vector2i(4,5)
+						w.save_as()
+						w.filename = "Sprzęt"
+					w.save(true)
+					var saved := FileAccess.open(OS.get_environment("RUNNER_TEMP")+"/Office."+w.kind,FileAccess.WRITE)
+					saved.store_buffer(w.file.data)
+					saved.close()
 					await process_frame
 					await RenderingServer.frame_post_draw
 					var img = desk.get_texture().get_image()

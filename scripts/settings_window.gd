@@ -165,7 +165,8 @@ func _preference(i: int) -> void:
 func app_rect(i: int) -> Rect2:
 	var cols := 6 if shell.app_count()>10 else 5
 	var span := (size.x-48)/cols
-	return Rect2(24+i%cols*span,154+floori(float(i)/cols)*94,span-7,86)
+	var height := minf(94,(size.y-317)/ceilf(float(shell.app_count())/cols))
+	return Rect2(24+i%cols*span,154+floori(float(i)/cols)*height,span-7,height-6)
 
 func package_rect() -> Rect2:
 	return Rect2(size.x-218,size.y-131,175,44)
@@ -181,7 +182,7 @@ func _programs() -> void:
 		var pinned: bool = i in shell.shortcuts
 		var hot: bool = r.has_point(ui.pointer.position-position) or choice==i
 		box(r,panel if pinned else paper,8,tint if hot else rule)
-		icon(shell.apps[i],r.get_center()-Vector2(0,12),34)
+		icon(shell.apps[i],r.get_center()-Vector2(0,11),minf(34,r.size.y-32))
 		if pinned:
 			draw_circle(r.position+Vector2(r.size.x-16,15),6,tint,true,-1,true)
 		label(r.position.x+4,r.end.y-14,shell.title(i),16,ink,r.size.x-8,pinned,HORIZONTAL_ALIGNMENT_CENTER)

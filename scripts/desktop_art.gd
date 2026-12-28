@@ -69,6 +69,19 @@ func icon(id: String,pos: Vector2,s: float) -> void:
 			box(Rect2(-23,-19,46,32),Color("e8f3ff"),4)
 			box(Rect2(-20,-16,40,25),Color("1765da"),2)
 			draw_colored_polygon(PackedVector2Array([Vector2(-20,9),Vector2(-20,-16),Vector2(20,-16)]),Color("4fc8ff"))
+		"Word","Excel","ONLYOFFICE":
+			var shade: Color = {"Word":Color("1854b6"),"Excel":Color("11724f"),"ONLYOFFICE":Color("d55428")}[id]
+			box(Rect2(-19,-22,38,44),shade,6)
+			box(Rect2(-13,-16,26,32),white,3)
+			if id=="Excel":
+				for i in 3:
+					line(Vector2(-11,-9+i*8),Vector2(11,-9+i*8),shade,2)
+				line(Vector2(2,-14),Vector2(2,14),shade,2)
+			else:
+				for i in 4:
+					line(Vector2(-9,-10+i*6),Vector2(5 if i==3 else 9,-10+i*6),shade,2)
+			box(Rect2(-24,-4,26,23),shade.darkened(0.13),4)
+			draw_string(ThemeDB.fallback_font,Vector2(-24,14),"X" if id=="Excel" else ("O" if id=="ONLYOFFICE" else "W"),HORIZONTAL_ALIGNMENT_CENTER,26,17,white)
 		"Czytnik PDF":
 			box(Rect2(-18,-22,36,44),Color("cc3347"),5)
 			box(Rect2(-13,-17,26,16),white,2)
