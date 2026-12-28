@@ -1,5 +1,6 @@
 extends RefCounted
 ## Simulated access checks. Each mounted volume uses the current host identity.
+const Software := preload("res://scripts/software.gd")
 const Groups := preload("res://scripts/local_groups.gd")
 const READ := 4
 const WRITE := 2
@@ -118,7 +119,7 @@ static func package_error(info: Dictionary) -> String:
 		return "Brak dostępu do pliku instalatora."
 	var file: Dictionary = info.chain.back()
 	var format: String = file.get("format","")
-	if file.get("package")!="puls" or format not in ["exe","deb","run"] or file.name.get_extension().to_lower()!=format:
+	if file.get("kind")!="installer" or file.get("package") not in Software.PRODUCTS or format not in Software.PRODUCTS[file.package].formats or file.name.get_extension().to_lower()!=format:
 		return "Nieprawidłowy format lub rozszerzenie pliku."
 	var linux: bool = info.disk.edition.begins_with("luna")
 	if linux and format=="exe":

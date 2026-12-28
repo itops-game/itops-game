@@ -251,7 +251,7 @@ Nowy system wymaga osobnej instalacji Puls USB. Wystarczy zainstalować go na ko
 3. Zdecyduj, czy chcesz skrót na pulpicie. Kliknij **Zainstaluj**, zatwierdź uprawnienia i poczekaj na zakończenie instalacji. Program znajdziesz w menu **Start** lub **Aplikacje**. Możesz teraz usunąć pobrany pakiet.
 4. W **Ustawienia → Aplikacje** możesz odinstalować Puls USB. Obrazy ISO pozostaną na dysku. Dopóki program zapisuje pendrive, trzeba najpierw zakończyć lub anulować zapis.
 
-W Lunaris plikowi `.run` trzeba najpierw nadać [prawo wykonania](#uprawnienia-plików-i-folderów). W domyślnym folderze pobierania możesz użyć polecenia `chmod u+x Pobrane/Puls-USB-2.0.run`. Pakiet `.deb` nie wymaga tego kroku. Gra obsługuje symulowane instalatory Puls USB. Nie uruchamia programów z komputera gracza.
+W Lunaris plikowi `.run` trzeba najpierw nadać [prawo wykonania](#uprawnienia-plików-i-folderów). W domyślnym folderze pobierania możesz użyć polecenia `chmod u+x Pobrane/Puls-USB-2.0.run`. Pakiet `.deb` nie wymaga tego kroku. Gra obsługuje symulowane instalatory Puls USB i programów biurowych. Nie uruchamia programów z komputera gracza.
 
 ![Pobieranie instalatora ze strony Puls](docs/pc/puls-download.jpg)
 
@@ -324,7 +324,22 @@ Otwórz **Eksplorator** w Fenorze albo **Pliki** w Lunaris. Możesz też klikną
 
 ### Programy biurowe
 
-W Fenorze otwórz menu **Start** i wpisz **Word** albo **Excel**. W Lunaris uruchom **ONLYOFFICE** w menu **Aplikacje** i wybierz dokument tekstowy albo arkusz kalkulacyjny. Programy są dostępne także w wydaniach serwerowych.
+Na świeżej instalacji systemu najpierw pobierz i zainstaluj wybrany program. Dotyczy to także komputera w biurze oraz obu wydań serwerowych.
+
+1. W przeglądarce gry otwórz **Centrum pobierania → Biuro** albo wpisz `office.itops.com`. Komputer musi mieć dostęp do Internetu w grze.
+2. Wybierz program i kliknij **Pobierz**. W Fenorze pobierz osobno instalatory **Word** i **Excel** w formacie EXE. W Lunaris wybierz **ONLYOFFICE** w formacie DEB, aby zainstalować oba edytory. Alternatywny instalator RUN wymaga prawa wykonania. Pobrany pakiet można też przenieść na inną maszynę na pendrivie.
+3. Naciśnij **Ctrl+J**, otwórz pobrany instalator i wybierz, czy utworzyć skrót na pulpicie. Kliknij **Zainstaluj**, zatwierdź uprawnienia administratora i poczekaj na zakończenie. Do tego czasu pozostaw plik instalatora na miejscu.
+4. W Fenorze uruchom **Word** lub **Excel** z menu **Start**. W Lunaris uruchom **ONLYOFFICE** z menu **Aplikacje** i wybierz dokument albo arkusz. Programy są dostępne dla wszystkich kont na tej maszynie.
+
+| Pobieranie w Fenorze | Pobieranie w Lunaris |
+| --- | --- |
+| ![Pobieranie Worda](docs/pc/office-download-word.jpg) | ![Pobieranie ONLYOFFICE](docs/pc/office-download-onlyoffice.jpg) |
+
+![Kreator instalacji programu Word](docs/pc/office-installer.jpg)
+
+Jeżeli otworzysz plik DOCX lub XLSX bez odpowiedniej aplikacji, gra pokaże jej stronę pobierania. Po zakończeniu instalacji z otwartym kreatorem program otworzy wskazany plik, o ile nadal masz do niego dostęp.
+
+W **Ustawienia → Aplikacje** wybierz ikonę programu w dolnym panelu. Możesz przejść na jego stronę pobierania lub odinstalować go po potwierdzeniu uprawnień. Odinstalowanie zachowuje dokumenty i pobrane instalatory. Usunięcie samego instalatora po instalacji pozostawia działający program.
 
 ![Okno wyboru pliku w ONLYOFFICE](docs/pc/office-onlyoffice.jpg)
 

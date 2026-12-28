@@ -13,6 +13,36 @@ func control(d,code):
 	e.ctrl_pressed = true
 	d.send(e,true,true,false)
 
+func install_app(pc,key,pin := true):
+	var d = pc.desktop
+	var sh = d.shell
+	var title = sh.Software.PRODUCTS[key].name
+	sh.launch(2)
+	var web = sh.windows[2]
+	button(d,web,web.nav_rect(3))
+	button(d,web,web.office_rect())
+	check(web.history[web.cursor]==web.OFFICE,"Office link from download center")
+	button(d,web,web.product_rect(web.Software.OFFICE.find(key)))
+	button(d,web,web.office_button(0))
+	check(web.session.job and not sh.apps.has(title),"Download required before launch")
+	sh.tick(3)
+	var package = web.session.recent_download
+	check(package and package.package==key and package.format==("deb" if d.unix else "exe"),"Compatible installer in Downloads")
+	control(d,KEY_J)
+	var files = sh.windows[sh.current]
+	check(is_same(files.selected,package),"Download selected")
+	files.open_item()
+	var wizard = sh.windows[sh.current]
+	check(wizard.app=="Instalator","Open native installer")
+	if not pin:
+		button(d,wizard,wizard.pin_rect())
+	button(d,wizard,wizard.install_rect())
+	check(d.auth.visible and not sh.apps.has(title),"Require elevation")
+	approve(d)
+	check(wizard.session.job and not sh.apps.has(title),"Wait for installation")
+	sh.tick(4)
+	check(sh.apps[sh.current]==title and (sh.current in sh.shortcuts)==pin,"Launch with optional shortcut")
+
 func exercise_office(os):
 	var pc = machine(os,"office")
 	var disk = pc.startup.disk
@@ -20,6 +50,11 @@ func exercise_office(os):
 	var sh = d.shell
 	var unix = os.begins_with("luna")
 	var docs = Files.named(disk.root,"Dokumenty")
+	check(not sh.apps.has("Word") and not sh.apps.has("Excel") and not sh.apps.has("ONLYOFFICE"),"No preinstalled office tools")
+	install_app(pc,"onlyoffice" if unix else "word")
+	check(not sh.apps.has("Excel"),"Independent office packages")
+	if not unix:
+		install_app(pc,"excel",false)
 	var index = sh.apps.find("ONLYOFFICE" if unix else "Word")
 	check(index>=0 and sh.apps.has("Excel")!=unix,"Office programs per edition")
 	sh.launch(index)
@@ -92,6 +127,7 @@ func cross_system():
 	var docs = Files.named(disk.root,"Dokumenty")
 	var owner = server.desktop.shell
 	var sh = client.desktop.shell
+	install_app(server,"word")
 	owner.launch(owner.apps.find("Word"))
 	var w = owner.windows[owner.current]
 	w.insert_text("Wspólny raport")
@@ -103,6 +139,8 @@ func cross_system():
 	var link = sh.shares
 	check(link.authenticate(server,"technik","test-34")=="" and link.enter(disk.shares[0]),"Connect from Lunaris")
 	sh.open_office(doc)
+	check(sh.current==2 and sh.windows[2].product=="onlyoffice","Missing handler offers correct package")
+	install_app(client,"onlyoffice")
 	var suite = sh.windows[sh.current]
 	check(suite.app=="ONLYOFFICE" and suite.blocks[0].text=="Wspólny raport","Read Fenora document on Lunaris")
 	suite.insert_text("Nowy ")
@@ -115,7 +153,62 @@ func cross_system():
 	server.queue_free()
 	await process_frame
 
+func packages():
+	var pc = machine("fen","pakiety")
+	var d = pc.desktop
+	var sh = d.shell
+	var disk = pc.startup.disk
+	sh.launch(2)
+	var web = sh.windows[2]
+	web.show_office("excel")
+	disk.config.wifi = false
+	web.session.download("excel")
+	check(not web.session.job and web.session.message.contains("Internet"),"No offline downloads")
+	disk.config.wifi = true
+	var foreign_file = Files.download(disk,"onlyoffice","deb")
+	sh.open_package(foreign_file)
+	check(sh.permissions.error!="" and sh.current==2,"Reject foreign suite")
+	sh.permissions.close()
+	var source = Files.download(disk,"word")
+	sh.open_package(source)
+	var wizard = sh.windows[sh.current]
+	button(d,wizard,wizard.install_rect())
+	approve(d)
+	button(d,wizard,wizard.row_rect(0))
+	check(not wizard.session.job and not sh.apps.has("Word"),"Abort installation")
+	button(d,wizard,wizard.install_rect())
+	approve(d)
+	Files.remove(pc,source)
+	sh.tick(4)
+	check(not sh.apps.has("Word") and not wizard.session.job,"Source lost during install")
+	sh.hide_app(sh.current,true)
+	install_app(pc,"excel")
+	install_app(pc,"word")
+	var w = sh.windows[sh.current]
+	w.insert_text("Ważny dokument")
+	w.save_as()
+	w.filename = "Ważne"
+	w.save(true)
+	var doc = w.file
+	var view = settings(d)
+	button(d,view,view.settings_tab(4))
+	button(d,view,view.product_rect(2))
+	button(d,view,view.package_rect())
+	button(d,view,view.package_rect())
+	approve(d)
+	check(not sh.apps.has("Excel") and sh.apps[w.id]=="Word" and w.id in sh.shortcuts,"Remove earlier app and preserve other window and shortcut")
+	button(d,view,view.product_rect(1))
+	button(d,view,view.package_rect())
+	button(d,view,view.package_rect())
+	approve(d)
+	check(not sh.apps.has("Word") and Files.locate(pc,doc),"Uninstall leaves documents")
+	sh.open_office(doc)
+	check(sh.current==2 and web.product=="word","Reinstall prompt for existing document")
+	pc.queue_free()
+	await process_frame
+
 func run():
+	await packages()
 	var calc = Grid.new()
 	calc.cells = {"A1":{"text":"=2+3*4"},"A2":{"text":"=(3-1)*2"},"A3":{"text":"=ŚREDNIA(A1:A2)"},"A4":{"text":"=A4"},"B1":{"text":"=A2/0"},"B2":{"text":"=MAX(A1:A2)+MIN(A1:A2)"}}
 	check(calc.value("A3")=="9" and calc.value("B2")=="18","Ranges and precedence")

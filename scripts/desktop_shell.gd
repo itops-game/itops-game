@@ -33,7 +33,9 @@ var items := preload("res://scripts/desktop_items.gd").new()
 var shortcuts := []
 var context_entries := []
 var context_app := -1
+const Software := Session.Software
 var pending_iso := {}
+var pending_office := {}
 var clipboard := {}
 var cutting := false
 var last_title := -1
@@ -154,41 +156,80 @@ func browse_folder(folder: Dictionary) -> void:
 	launch(apps.find("Pliki"))
 	windows[current].browse(folder)
 
-func visit_tools() -> void:
+func visit_tools(package_id := "puls") -> void:
 	launch(2)
 	var browser: Control = windows[2]
 	if not browser.session.job:
-		browser._visit(browser.PULS)
+		if package_id=="puls":
+			browser._visit(browser.PULS)
+		else:
+			browser.show_office(package_id)
+	else:
+		permissions.alert("Poczekaj na zakończenie pobierania.")
 
 func open_package(file: Dictionary) -> void:
 	var error := Session.Files.Rights.package_error(Session.Files.locate(ui.host,file))
 	if error!="":
 		permissions.alert(error)
 		return
-	if home.config.puls:
-		launch(apps.find("Puls USB"))
+	if file.package in Software.installed(home.config):
+		launch(apps.find(Software.PRODUCTS[file.package].name))
 		return
 	launch(apps.find("Instalator"),true)
-	if not windows[current].session.job:
-		windows[current].source = file
-		windows[current].session.message = ""
+	var wizard: Control = windows[current]
+	if wizard.session.job:
+		permissions.alert("Trwa instalacja innego programu.")
+		return
+	wizard.source = file
+	wizard.pin = true
+	wizard.session.message = ""
+	wizard.queue_redraw()
 
-func remove_package() -> bool:
-	var id := apps.find("Puls USB")
-	if id<0 or (id in windows and windows[id].session.job):
+func remove_package(package_id := "puls") -> bool:
+	var id := apps.find(Software.PRODUCTS[package_id].name)
+	if id<0:
 		return false
 	if id in windows:
+		var w: Control = windows[id]
+		if w.session.job or (w.has_method("can_close") and (w.dirty or w.edit)):
+			return false
 		hide_app(id,true)
-	shortcuts.erase(id)
-	home.config.pins.erase(id)
+	# Installed programs occupy the last menu slots. Shift remaining window
+	# IDs and each account's saved shortcuts together, including the wizard.
+	var preferences := [home.config,home.disk.defaults]
 	for user in home.disk.users.values():
-		if user.prefs.has("pins"):
-			user.prefs.pins.erase(id)
-		if user.prefs.has("shortcuts"):
-			user.prefs.shortcuts.erase(id)
-	home.config.puls = false
+		preferences.append(user.prefs)
+	var adjusted := []
+	for prefs in preferences:
+		for key in ["pins","shortcuts"]:
+			if not prefs.has(key):
+				continue
+			var ids: Array = prefs[key]
+			if adjusted.any(func(other): return is_same(ids,other)):
+				continue
+			adjusted.append(ids)
+			ids.erase(id)
+			for i in ids.size():
+				if ids[i]>id:
+					ids[i] -= 1
+	for previous in range(id+1,apps.size()):
+		if not windows.has(previous):
+			continue
+		var view: Control = windows[previous]
+		windows.erase(previous)
+		view.id = previous-1
+		view.session.page = view.id
+		windows[view.id] = view
+	for i in order.size():
+		if order[i]>id:
+			order[i] -= 1
+	if current>id:
+		current -= 1
+	Software.installed(home.config).erase(package_id)
+	if package_id=="puls":
+		home.config.puls = false
 	apps = home.navigation()
-	Session.Media.log_event(home.disk,"Odinstalowano Puls USB")
+	Session.Media.log_event(home.disk,"Odinstalowano "+Software.label(package_id))
 	apply_devices()
 	return true
 
@@ -213,7 +254,8 @@ func task(id: int) -> Rect2:
 	if unix:
 		var step := minf(64,656.0/maxi(1,ids.size()))
 		return Rect2(8,56+index*step,56,minf(56,step-2))
-	return Rect2(640-(ids.size()+1)*29+(index+1)*58,665,52,50)
+	var span := minf(58.0,880.0/(ids.size()+1))
+	return Rect2(640-(ids.size()+1)*span*0.5+(index+1)*span,665,52,50)
 
 func start_button() -> Rect2:
 	return Rect2(0,0,190,44) if unix else task(-1)
@@ -483,19 +525,30 @@ func tick(delta: float) -> void:
 				refresh_files = true
 			w.queue_redraw()
 			redraw()
-	if home.config.puls and apps.back()=="Instalator":
-		var id := apps.size()-1
+	# Appending a package moves the hidden installer one slot to the right.
+	if windows.has(app_count()) and not windows[app_count()].session.job and apps.size()<home.navigation().size():
+		var id := app_count()
 		var active := current==id
-		home.config.pins.append(id)
 		if windows.has(id):
 			hide_app(id,true)
 		apps = home.navigation()
+		if id not in home.config.pins:
+			home.config.pins.append(id)
+		var is_puls: bool = apps[id]=="Puls USB"
 		if active:
 			launch(id)
-			if Session.Files.readable(Session.Files.locate(ui.host,pending_iso)):
-				windows[id].choose_source(pending_iso)
-			windows[id].session.message = "Zainstalowano Puls USB. Wybierz obraz i pendrive."
-		pending_iso = {}
+			if is_puls:
+				if Session.Files.readable(Session.Files.locate(ui.host,pending_iso)):
+					windows[id].choose_source(pending_iso)
+				windows[id].session.message = "Zainstalowano Puls USB. Wybierz obraz i pendrive."
+			elif pending_office.get("app")==apps[id]:
+				var doc: Dictionary = pending_office.file
+				if Session.Files.readable(Session.Files.locate(ui.host,doc)):
+					windows[id].request("open",doc)
+		if is_puls:
+			pending_iso = {}
+		elif pending_office.get("app")==apps[id]:
+			pending_office = {}
 		apply_devices()
 	if refresh_files:
 		files_changed()
@@ -533,7 +586,15 @@ func open_office(file: Dictionary) -> void:
 	if not Session.Files.readable(Session.Files.locate(ui.host,file)):
 		permissions.alert("Brak uprawnień do odczytu.")
 		return
-	launch(apps.find("ONLYOFFICE" if unix else ("Word" if file.kind=="docx" else "Excel")))
+	var code := Software.for_document(unix,file.kind)
+	var product: String = Software.PRODUCTS[code].name
+	if code not in Software.installed(home.config):
+		pending_office = {"app":product,"file":file}
+		visit_tools(code)
+		if current==2 and not windows[2].session.job:
+			windows[2].session.message = "Aby otworzyć "+file.name+", zainstaluj "+product+"."
+		return
+	launch(apps.find(product))
 	windows[current].request("open",file)
 
 func office_active() -> bool:

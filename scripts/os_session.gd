@@ -6,6 +6,7 @@ const MSC := preload("res://scripts/msc.gd")
 const Media := preload("res://scripts/os_media.gd")
 const Hardware := Media.Hardware
 const Files := Media.Files
+const Software := Files.Software
 const BIOS := preload("res://scripts/bios.gd")
 const JOBS := {"package":"Instalowanie programu","fetch":"Pobieranie instalatora","download":"Pobieranie obrazu ISO","burn":"Zapisywanie obrazu na USB","install":"Instalowanie systemu"}
 const ROLES := {"files":"Udostępnianie plików","web":"Serwer WWW","directory":"Usługi katalogowe","dns_service":"Serwer DNS","dhcp_service":"Serwer DHCP"}
@@ -72,8 +73,9 @@ func navigation() -> Array:
 	tabs.append_array(["Dziennik","Pliki"])
 	tabs.append("Urządzenia" if image.unix else "MMC")
 	tabs.append_array(["Zadania","Czytnik PDF"])
-	tabs.append_array(["ONLYOFFICE"] if image.unix else ["Word","Excel"])
-	tabs.append("Puls USB" if config.get("puls",false) else "Instalator")
+	for package_id in Software.installed(config):
+		tabs.append(Software.PRODUCTS[package_id].name)
+	tabs.append("Instalator")
 	return tabs
 
 func terminal() -> bool:
@@ -340,7 +342,7 @@ func refresh() -> void:
 		net = Media.uplink(host,config)
 	if job:
 		heading = JOBS[job.kind]
-		status = "Puls USB 2.0" if job.kind in ["fetch","package"] else Media.IMAGES[job.iso].name
+		status = Software.label(job.iso) if job.kind in ["fetch","package"] else Media.IMAGES[job.iso].name
 		_add("Przerwij operację","Anuluj","cancel")
 	elif confirm:
 		heading = "Potwierdź usunięcie danych"
@@ -400,7 +402,7 @@ func refresh() -> void:
 	row = clampi(row,0,maxi(0,rows.size()-1))
 
 func download(id: String,format := "") -> void:
-	if mode!="system" or heading!="Przeglądarka" or (id not in Media.IMAGES and id!="puls") or job:
+	if mode!="system" or heading!="Przeglądarka" or (id not in Media.IMAGES and id not in Software.PRODUCTS) or job:
 		return
 	message = ""
 	if Media.uplink(host,config)=="":
@@ -409,20 +411,30 @@ func download(id: String,format := "") -> void:
 	if not Firewall.web(host):
 		message = "Zapora blokuje dostęp do witryny."
 		return
-	_start({"kind":"fetch" if id=="puls" else "download","iso":id,"format":format,"duration":2.0 if id=="puls" else 4.0})
+	var package := id in Software.PRODUCTS
+	if package and format!="" and format not in Software.PRODUCTS[id].formats:
+		message = "Niewłaściwy format instalatora."
+		return
+	_start({"kind":"fetch" if package else "download","iso":id,"format":format,"duration":2.0 if package else 4.0})
 	refresh()
 
 func install_package(file: Dictionary,pin: bool,approved := false) -> void:
-	if mode!="system" or heading!="Instalator" or config.puls or job:
+	if mode!="system" or heading!="Instalator" or job:
 		return
 	message = Files.Rights.package_error(Files.locate(host,file))
 	if message!="":
 		return
+	if file.package in Software.installed(config):
+		message = "Program jest już zainstalowany."
+		return
+	if not Files.fits(disk,file):
+		message = "Brak miejsca na partycji systemowej."
+		return
 	if not approved:
-		host.desktop.authorize("Instalacja Puls USB",install_package.bind(file,pin,true))
+		host.desktop.authorize("Instalacja "+Software.label(file.package),install_package.bind(file,pin,true))
 		return
 	message = ""
-	_start({"kind":"package","source":file,"pin":pin,"duration":2.5})
+	_start({"kind":"package","iso":file.package,"source":file,"pin":pin,"duration":2.5})
 	refresh()
 
 func burn_error(file: Dictionary, slot: String) -> String:
@@ -669,6 +681,8 @@ func tick(delta: float) -> bool:
 		message = "Zapora zablokowała pobieranie."
 	elif job.kind=="package" and Files.Rights.package_error(Files.locate(host,job.source))!="":
 		message = "Plik instalatora jest niedostępny. Instalacja przerwana."
+	elif job.kind=="package" and not Files.fits(disk,job.source):
+		message = "Brak miejsca na partycji systemowej."
 	elif job.kind=="burn" and not _stick_present(job.slot,job.media):
 		message = "Odłączono pendrive. Zapis przerwany."
 	elif job.kind=="burn" and burn_error(job.source,job.slot)!="":
@@ -680,10 +694,12 @@ func tick(delta: float) -> bool:
 		if job.elapsed<job.duration:
 			return true
 		if job.kind=="package":
-			config.puls = true
+			Software.installed(config).append(job.iso)
+			if job.iso=="puls":
+				config.puls = true
 			if job.pin and page not in config.shortcuts:
 				config.shortcuts.append(page)
-			message = "Zainstalowano Puls USB 2.0"
+			message = "Zainstalowano "+Software.label(job.iso)
 		elif job.kind in ["download","fetch"]:
 			recent_download = Files.download(disk,job.iso,job.format)
 			message = "Zapisano   •   "+config.download_folder+" / "+recent_download.name if recent_download else "Nie można zapisać pliku w folderze "+config.download_folder+"."
