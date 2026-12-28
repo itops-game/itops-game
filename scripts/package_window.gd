@@ -17,12 +17,15 @@ func _draw() -> void:
 	if session.job:
 		_transfer()
 		return
-	icon("Puls USB",Vector2(85,123),75)
-	label(152,121,"Puls USB 2.0",31,ink,size.x-212,true)
-	label(153,154,"Kreator instalacji   /   "+session.image.name,18,muted,size.x-212)
+	if not source:
+		return
+	var product: String = Session.Software.PRODUCTS[source.package].name
+	icon(product,Vector2(85,123),75)
+	label(152,121,Session.Software.label(source.package),31,ink,size.x-212,true)
+	label(153,154,"Kreator instalacji   /   "+session.image.name+"   /   "+Session.Software.size_text(source.package),18,muted,size.x-212)
 	line(Vector2(40,187),Vector2(size.x-40,187),rule,1)
 	label(42,231,"Lokalizacja programu",18,muted,242)
-	label(290,231,"/opt/puls-usb" if unix else "C:\\Program Files\\Puls USB",19,ink,size.x-335,true)
+	label(290,231,"/opt/"+product.to_lower().replace(" ","-") if unix else "C:\\Program Files\\"+product,19,ink,size.x-335,true)
 	label(42,274,"Pakiet instalacyjny",18,muted,242)
 	label(290,274,Session.Files.path(ui.host,source).right(58),17,ink,size.x-335)
 	box(pin_rect(),panel,8,rule)

@@ -12,6 +12,30 @@ func shot(label: String, eye: Vector3, target: Vector3):
 	for off in range(0,data.length(),5000):
 		print("RENDER_"+label+" "+data.substr(off,5000))
 
+func desktop_shot(desk,tag):
+	desk.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var data := Marshalls.raw_to_base64(desk.get_texture().get_image().save_jpg_to_buffer(0.9))
+	for off in range(0,data.length(),5000):
+		print("RENDER_"+tag+" "+data.substr(off,5000))
+
+func installed_view(machine,key):
+	var desk = machine.desktop
+	var sh = desk.shell
+	sh.launch(2)
+	var web = sh.windows[2]
+	web.show_office(key)
+	if key!="excel":
+		await desktop_shot(desk,"download-"+key)
+	var pkg = Print.Media.Files.download(machine.startup.disk,key)
+	sh.open_package(pkg)
+	if key=="word":
+		await desktop_shot(desk,"installer")
+	desk.system.install_package(pkg,false,true)
+	sh.tick(4)
+	check(sh.apps[sh.current]==sh.Software.PRODUCTS[key].name,"Installed "+key)
+
 func run():
 	await start_office()
 	var hud = game.hud_hint.get_parent().get_parent()
@@ -62,8 +86,9 @@ func run():
 				desk.shell.open_pdf(file)
 				desk.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 				var sh = desk.shell
+				pc.set_meta("internet",true)
 				for tag in ["word","excel"]:
-					sh.launch(sh.apps.find("Word" if tag=="word" else "Excel"))
+					await installed_view(pc,tag)
 					var w = sh.windows[sh.current]
 					if tag=="word":
 						w.insert_text("Raport z przeglądu stanowisk\nBiuro w Łodzi    /    Zespół IT\n\nPodsumowanie\nSprawdzono cztery stanowiska i wymieniono dwa monitory. Wszystkie komputery mają dostęp do drukarki oraz udziału sieciowego.\n\nNastępny przegląd zaplanowano na maj.")
@@ -118,7 +143,8 @@ func run():
 	var linux_desk = linux_pc.desktop
 	linux_desk.auth.hide()
 	linux_desk.start_session("technik")
-	linux_desk.shell.launch(linux_desk.shell.apps.find("ONLYOFFICE"))
+	linux_pc.set_meta("internet",true)
+	await installed_view(linux_pc,"onlyoffice")
 	linux_desk.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	await process_frame
 	await RenderingServer.frame_post_draw

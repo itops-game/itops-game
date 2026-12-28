@@ -12,6 +12,73 @@ func selected_format() -> String:
 	return package_type if package_type!="" else ("deb" if unix else "exe")
 
 const PULS := "puls.com"
+const Software := Session.Software
+const OFFICE := Software.SITE
+var product := ""
+var office_format := ""
+
+func office_rect() -> Rect2:
+	return Rect2(size.x-401,126,156,46)
+
+func product_rect(i: int) -> Rect2:
+	return Rect2(26,202+i*73,222,63)
+
+func office_type(i: int) -> Rect2:
+	return Rect2(298+i*141,311,132,39)
+
+func office_button(i: int) -> Rect2:
+	return Rect2(298+i*215,size.y-114,203,46)
+
+func select_product(key: String) -> void:
+	product = key
+	office_format = Software.PRODUCTS[key].formats[0]
+	session.message = ""
+	choice = 0
+	queue_redraw()
+
+func show_office(key: String) -> void:
+	_visit(OFFICE)
+	select_product(key)
+
+func _office_page() -> void:
+	var info: Dictionary = Software.PRODUCTS[product]
+	var installed: bool = product in Software.installed(session.config)
+	var compatible := product in Software.native(unix)
+	var colors := [Color("2056a4"),Color("126846"),Color("bd4927")]
+	box(Rect2(1,107,size.x-2,70),Color("11284b"))
+	label(30,151,"ITops",27,Color.WHITE,100,true)
+	label(130,150,"/   Programy biurowe",23,Color("a2d7ff"),316)
+	label(size.x-291,148,"Centrum pobierania",17,Color.WHITE,252,false,HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in Software.OFFICE.size():
+		var key: String = Software.OFFICE[i]
+		var r := product_rect(i)
+		var selected := key==product
+		box(r,panel if selected else paper,8,tint if selected else rule)
+		icon(Software.PRODUCTS[key].name,r.position+Vector2(30,31),35)
+		label(r.position.x+59,r.position.y+26,Software.PRODUCTS[key].name,17,ink,154,true)
+		label(r.position.x+59,r.position.y+47,"Lunaris" if i==2 else "Fenora",14,muted,154)
+	var x := 298
+	var index := Software.OFFICE.find(product)
+	box(Rect2(270,193,size.x-295,size.y-247),panel,10,rule)
+	box(Rect2(270,193,6,size.y-247),colors[index],3)
+	label(x,237,info.name,29,ink,size.x-408,true)
+	icon(info.name,Vector2(size.x-83,242),62)
+	label(x,266,["Dokumenty tekstowe DOCX","Arkusze kalkulacyjne XLSX","Dokumenty DOCX i arkusze XLSX"][index],18,ink,size.x-434)
+	var system := "Lunaris" if product=="onlyoffice" else "Fenora"
+	label(x,295,system+"    /    x64    /    "+Software.size_text(product),16,muted,size.x-370)
+	for i in info.formats.size():
+		chip(office_type(i),"."+info.formats[i],office_format==info.formats[i])
+	var hint := "Zapis do folderu "+session.config.download_folder
+	if not compatible:
+		hint = "Pakiet do przeniesienia na komputer z systemem "+system+"."
+	elif installed:
+		hint = "Program jest zainstalowany na tym komputerze."
+	elif office_format=="run":
+		hint = "Nadaj pobranemu plikowi prawo wykonania."
+	label(x,378,hint,16,tint,size.x-353)
+	chip(office_button(0),"↓   Pobierz ."+office_format,choice==0)
+	chip(office_button(1),"Uruchom" if installed else "Otwórz "+session.config.download_folder,choice==1)
+
 const SITES := {"fenora.com":"fen","fenora.com/server":"fen_srv","lunaris.com":"luna","lunaris.com/server":"luna_srv"}
 var history := [HOME]
 var cursor := 0
@@ -47,6 +114,11 @@ func alternate_rect() -> Rect2:
 
 func _visit(url: String,remember := true) -> void:
 	var normalized := url.strip_edges().to_lower().trim_prefix("https://").trim_prefix("http://").trim_prefix("www.").trim_suffix("/")
+	if normalized in ["office.com","onlyoffice.com"]:
+		select_product("onlyoffice" if normalized=="onlyoffice.com" else "word")
+		normalized = OFFICE
+	if normalized==OFFICE and product=="":
+		select_product("onlyoffice" if unix else "word")
 	if normalized.is_empty():
 		normalized = HOME
 	if remember and normalized!=history[cursor]:
@@ -98,7 +170,7 @@ func _draw() -> void:
 		label(49,288,"Zapora blokuje połączenie",30,ink,size.x-100,true)
 		label(50,337,"Sprawdź reguły wychodzące dla DNS i HTTPS.",20,muted,size.x-100)
 		chip(download_rect(),"Otwórz zaporę",true)
-	elif session.net=="" or (url not in [HOME,PULS] and url not in SITES):
+	elif session.net=="" or (url not in [HOME,PULS,OFFICE] and url not in SITES):
 		icon("Przeglądarka",Vector2(86,198),70)
 		label(49,288,"Brak połączenia z Internetem" if session.net=="" else "Nie znaleziono strony",30,ink,size.x-100,true)
 		label(50,337,"Sprawdź połączenie w ustawieniach sieci." if session.net=="" else "Wróć do portalu, aby znaleźć witryny producentów.",20,muted,size.x-100)
@@ -107,6 +179,7 @@ func _draw() -> void:
 		box(Rect2(1,107,size.x-2,85),Color("11284b"))
 		label(31,157,"ITops",29,Color.WHITE,112,true)
 		label(139,156,"/   Centrum pobierania",23,Color("a2d7ff"),400)
+		chip(office_rect(),"Biuro   ›",choice==5)
 		chip(tools_rect(),"Narzędzia   /   Puls USB   ›",choice==4)
 		label(29,231,"Wybierz system operacyjny",24,ink,size.x-58,true)
 		var width := (size.x-76)/2
@@ -116,6 +189,8 @@ func _draw() -> void:
 			_banner(Rect2(r.position+Vector2.ONE*9,Vector2(width-18,r.size.y-90)),"fen" if i==0 else "luna")
 		for i in 4:
 			chip(site_rect(i),"Komputery   ›" if i<2 else "Serwery   ›",i==choice)
+	elif url==OFFICE:
+		_office_page()
 	elif url==PULS:
 		box(Rect2(1,107,size.x-2,80),Color("0a473e"))
 		label(38,157,"Puls",28,Color.WHITE,190,true)
@@ -164,7 +239,14 @@ func _follow(i: int) -> void:
 	elif not Session.Firewall.web(ui.host):
 		shell.open_msc("wf.msc")
 	elif url==HOME:
-		_visit(["fenora.com","lunaris.com","fenora.com/server","lunaris.com/server",PULS][i])
+		_visit(["fenora.com","lunaris.com","fenora.com/server","lunaris.com/server",PULS,OFFICE][i])
+	elif url==OFFICE:
+		if i==0:
+			session.download(product,office_format)
+		elif product in Software.installed(session.config):
+			shell.launch(shell.apps.find(Software.PRODUCTS[product].name))
+		else:
+			_open_downloads()
 	elif url==PULS:
 		if i==0:
 			session.download("puls",selected_format())
@@ -200,12 +282,24 @@ func activate(p: Vector2) -> void:
 		if download_rect().has_point(p):
 			shell.open_msc("wf.msc")
 	elif session.net!="" and history[cursor]==HOME:
+		if office_rect().has_point(p):
+			_follow(5)
 		if tools_rect().has_point(p):
 			_follow(4)
 		for i in 4:
 			if site_rect(i).has_point(p):
 				_follow(i)
 				break
+	elif session.net!="" and history[cursor]==OFFICE:
+		for i in Software.OFFICE.size():
+			if product_rect(i).has_point(p):
+				select_product(Software.OFFICE[i])
+		for i in Software.PRODUCTS[product].formats.size():
+			if office_type(i).has_point(p):
+				office_format = Software.PRODUCTS[product].formats[i]
+		for i in 2:
+			if office_button(i).has_point(p):
+				_follow(i)
 	elif not session.config.puls and history[cursor] in SITES and session.net!="" and puls_link().has_point(p):
 		_visit(PULS)
 	elif history[cursor]==PULS and session.net!="" and p.y>=292 and p.y<335:
@@ -239,12 +333,14 @@ func key(event: InputEventKey) -> void:
 		elif event.unicode>32 and event.unicode<127:
 			address = (("" if replace_url else address)+String.chr(event.unicode)).left(72)
 			replace_url = false
+	elif history[cursor]==OFFICE and code in [KEY_UP,KEY_DOWN]:
+		select_product(Software.OFFICE[posmod(Software.OFFICE.find(product)+(1 if code==KEY_DOWN else -1),Software.OFFICE.size())])
 	elif history[cursor]==PULS and code in [KEY_LEFT,KEY_RIGHT]:
 		package_type = FORMATS[posmod(FORMATS.find(selected_format())+(1 if code==KEY_RIGHT else -1),FORMATS.size())]
 	elif code in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT]:
 		var front: bool = history[cursor]==HOME
 		var step := 2 if front and code in [KEY_UP,KEY_DOWN] else 1
-		choice = posmod(choice+(-step if code in [KEY_UP,KEY_LEFT] else step),5 if front else 2)
+		choice = posmod(choice+(-step if code in [KEY_UP,KEY_LEFT] else step),6 if front else 2)
 	elif code in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 		_follow(choice)
 	changed()

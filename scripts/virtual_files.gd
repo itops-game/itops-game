@@ -1,6 +1,7 @@
 extends RefCounted
 ## Only dictionaries on simulated media. No host paths or OS clipboard.
 const Rights := preload("res://scripts/file_rights.gd")
+const Software := Rights.Software
 const Post := preload("res://scripts/post_codes.gd")
 const ISO_NAMES := {"fen":"Fenora-11-Pro","luna":"Lunaris-24-LTS","fen_srv":"Fenora-Server-25","luna_srv":"Lunaris-Server-LTS"}
 const IMAGES := {
@@ -94,7 +95,7 @@ static func byte_size(item: Dictionary,skip := {}) -> int:
 		"iso","payload":
 			var size: String = IMAGES[item.image].size
 			return roundi(size.replace(",",".").to_float()*1000000000)
-		"installer": return 9400000
+		"installer": return Software.PRODUCTS[item.package].bytes
 		"text": return item.text.to_utf8_buffer().size()
 		"pdf","docx","xlsx": return item.data.size()
 	var total := 0
@@ -106,6 +107,8 @@ static func available_bytes(volume: Dictionary) -> int:
 	var available: int = volume.gb*1000000000
 	if volume.has("edition"):
 		# The shared folder can be mounted in several profiles at once.
+		for package_id in volume.get("config",{}).get("packages",[]):
+			available -= Software.PRODUCTS[package_id].bytes
 		for user in volume.users.values():
 			available -= byte_size(user.home,volume.shared)
 		return available-byte_size(volume.shared)
@@ -252,12 +255,13 @@ static func download(disk: Dictionary, id: String,format := "") -> Dictionary:
 	if dest.get("kind")!="folder" or not writable(Rights.child(base,dest)) or _count(disk.root)>=MAX_ENTRIES:
 		return {}
 	var file: Dictionary
-	if id=="puls":
+	if id in Software.PRODUCTS:
+		var product: Dictionary = Software.PRODUCTS[id]
 		if format=="":
-			format = "deb" if disk.edition.begins_with("luna") else "exe"
-		if format not in ["exe","deb","run"]:
+			format = "deb" if id=="puls" and disk.edition.begins_with("luna") else product.formats[0]
+		if format not in product.formats:
 			return {}
-		file = {"name":unique(dest,"Puls-USB-2.0."+format),"kind":"installer","package":"puls","format":format}
+		file = {"name":unique(dest,product.file+"."+format),"kind":"installer","package":id,"format":format}
 	else:
 		file = {"name":unique(dest,ISO_NAMES[id]+"-x64.iso"),"kind":"iso","image":id}
 	if not fits(disk,file):

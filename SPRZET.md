@@ -326,6 +326,8 @@ Otwórz **Eksplorator** w Fenorze albo **Pliki** w Lunaris. Możesz też klikną
 
 W Fenorze otwórz menu **Start** i wpisz **Word** albo **Excel**. W Lunaris uruchom **ONLYOFFICE** w menu **Aplikacje** i wybierz dokument tekstowy albo arkusz kalkulacyjny. Programy są dostępne także w wydaniach serwerowych.
 
+![Okno wyboru pliku w ONLYOFFICE](docs/pc/office-onlyoffice.jpg)
+
 **Dokumenty tekstowe (DOCX)**
 
 ![Edytor dokumentów w Fenorze](docs/pc/office-word.jpg)

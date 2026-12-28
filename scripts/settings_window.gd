@@ -18,6 +18,8 @@ var tab := 0
 var personal: bool:
 	get: return tab==1
 var removing := false
+var package_id := "puls"
+const Software := Session.Software
 var notice := ""
 
 var printers := preload("res://scripts/printer_panel.gd").new()
@@ -168,6 +170,16 @@ func app_rect(i: int) -> Rect2:
 	var height := minf(94,(size.y-317)/ceilf(float(shell.app_count())/cols))
 	return Rect2(24+i%cols*span,154+floori(float(i)/cols)*height,span-7,height-6)
 
+func product_rect(i: int) -> Rect2:
+	return Rect2(33+i*49,size.y-135,45,52)
+
+func choose_package(i: int) -> void:
+	package_id = Software.native(unix)[i]
+	choice = shell.app_count()
+	removing = false
+	notice = ""
+	queue_redraw()
+
 func package_rect() -> Rect2:
 	return Rect2(size.x-218,size.y-131,175,44)
 
@@ -188,13 +200,20 @@ func _programs() -> void:
 		label(r.position.x+4,r.end.y-14,shell.title(i),16,ink,r.size.x-8,pinned,HORIZONTAL_ALIGNMENT_CENTER)
 	var y := size.y-109
 	box(Rect2(23,y-45,size.x-46,90),panel,8,rule)
-	icon("Puls USB",Vector2(63,y),45)
-	label(105,y-3,"Odinstalować Puls USB?" if removing else "Puls USB 2.0",20,ink,size.x-470,true)
-	var desc := "Zainstalowano   •   9,4 MB" if session.config.puls else "Dostępny na puls.com"
-	label(105,y+24,"Pliki ISO pozostaną na dysku." if removing else desc,16,muted,size.x-470)
+	var products := Software.native(unix)
+	var installed := package_id in Software.installed(session.config)
+	for i in products.size():
+		var r := product_rect(i)
+		box(r,paper,6,tint if products[i]==package_id else rule)
+		icon(Software.PRODUCTS[products[i]].name,r.get_center(),30)
+	var name_text := Software.label(package_id)
+	var width := size.x-(565 if removing else 432)
+	label(198,y-3,"Odinstalować "+name_text+"?" if removing else name_text,20,ink,width,true)
+	var desc := "Zainstalowano   •   "+Software.size_text(package_id) if installed else "Dostępny na "+("puls.com" if package_id=="puls" else Software.SITE)
+	label(198,y+24,"Pliki pozostaną na dysku." if removing else desc,16,muted,width)
 	if removing:
 		chip(abort_rect(),"Anuluj",choice>shell.app_count())
-	chip(package_rect(),("Potwierdź" if removing else "Odinstaluj") if session.config.puls else "Otwórz stronę",choice==shell.app_count())
+	chip(package_rect(),("Potwierdź" if removing else "Odinstaluj") if installed else "Otwórz stronę",choice==shell.app_count())
 	_footer(notice if notice!="" else "Kropka oznacza skrót na pulpicie. Usunięcie skrótu zachowuje program.")
 
 func _application(i: int) -> void:
@@ -206,18 +225,18 @@ func _application(i: int) -> void:
 	elif i>shell.app_count():
 		removing = false
 		choice = shell.app_count()
-	elif not session.config.puls:
-		shell.visit_tools()
+	elif package_id not in Software.installed(session.config):
+		shell.visit_tools(package_id)
 	elif not removing:
 		removing = true
 		choice += 1
 	else:
 		removing = false
-		ui.authorize("Odinstalowanie Puls USB",_uninstall)
+		ui.authorize("Odinstalowanie "+Software.label(package_id),_uninstall.bind(package_id))
 	changed()
 
-func _uninstall() -> void:
-	notice = "Odinstalowano Puls USB." if shell.remove_package() else "Najpierw zakończ zapis na USB."
+func _uninstall(key: String) -> void:
+	notice = "Odinstalowano "+Software.label(key)+"." if shell.remove_package(key) else "Najpierw zakończ operację lub zapisz otwarty dokument."
 	choice = shell.app_count()
 	changed()
 
@@ -243,6 +262,10 @@ func activate(p: Vector2) -> void:
 			for i in shell.app_count():
 				if app_rect(i).has_point(p):
 					_application(i)
+					return
+			for i in Software.native(unix).size():
+				if product_rect(i).has_point(p):
+					choose_package(i)
 					return
 			if package_rect().has_point(p):
 				_application(shell.app_count())
@@ -275,7 +298,10 @@ func key(event: InputEventKey) -> void:
 	if tab==6 and not (event.ctrl_pressed and code in [KEY_LEFT,KEY_RIGHT]):
 		accounts.key(event)
 		return
-	if code in [KEY_LEFT,KEY_RIGHT] and session.editing=="":
+	if tab==4 and choice>=shell.app_count() and code in [KEY_LEFT,KEY_RIGHT] and not event.ctrl_pressed:
+		var products := Software.native(unix)
+		choose_package(posmod(products.find(package_id)+(1 if code==KEY_RIGHT else -1),products.size()))
+	elif code in [KEY_LEFT,KEY_RIGHT] and session.editing=="":
 		var tabs := [0,1,3,4,5,6]
 		select_tab(tabs[posmod(tabs.find(tab)+(1 if code==KEY_RIGHT else -1),tabs.size())])
 	elif tab==0:

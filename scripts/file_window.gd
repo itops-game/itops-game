@@ -295,7 +295,7 @@ func _browser() -> void:
 			description = "Udostępniony"
 		elif kind=="installer":
 			description = "Program "+item.format.to_upper() if item.format!="deb" else "Pakiet DEB"
-			length = "9,4 MB"
+			length = Files.Software.size_text(item.package)
 		elif kind in ["iso","payload"]:
 			length = Session.Media.IMAGES[item.image].size
 		elif kind in ["pdf","docx","xlsx"]:
