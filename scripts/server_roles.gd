@@ -1,0 +1,186 @@
+extends RefCounted
+## Simulated Fenora services. No host networking or physical disks.
+const Net := preload("res://scripts/network_discovery.gd")
+const FW := Net.Firewall
+const Media := Net.Media
+const MSC := preload("res://scripts/msc.gd")
+const Files := Media.Files
+const CATALOG := {
+	"directory":["Active Directory DS","ldap","Domena","biuro.example","Konta i grupy serwera tworzą katalog domenowy."],
+	"dns_service":["Serwer DNS","dns","Rekord A","intranet.example","Nazwa kierująca na adres IPv4 tego serwera."],
+	"dhcp_service":["Serwer DHCP","dhcp","Zakres /24","100-199","Zakres ostatniego oktetu. Wymagany stały adres IPv4."],
+	"files":["Usługi plików • SMB","smb_rule","","","Publikuj foldery w Eksploratorze lub fsmgmt.msc."],
+	"web":["Serwer WWW • IIS","www","Nagłówek strony","Witamy w intranecie","Strona HTTP jest dostępna po adresie lub nazwie hosta."],
+	"ftp":["Serwer FTP","ftp","Nazwa witryny","Wymiana","Uwierzytelnieni użytkownicy otwierają folder FTP."],
+	"vpn":["Dostęp zdalny • VPN","vpn","Nazwa tunelu","Biuro","Tunel SSTP do usług serwera dla uprawnionych kont."],
+	"routing":["Routing i dostęp zdalny","routing","Druga podsieć /24","192.168.20.0","Ustaw ten serwer jako bramę obu podsieci w jednym LAN."],
+	"rds":["Pulpit zdalny • RDS","rdp","Nazwa kolekcji","Pulpity","Jedna aktywna sesja na hosta. Dostęp według grupy."],
+	"iscsi":["Serwer docelowy iSCSI","iscsi","Rozmiar LUN w GB","16","Dysk dla jednego inicjatora. Dane pozostają po odłączeniu."]
+}
+
+static func roles(disk: Dictionary) -> Array:
+	if not disk.has("installed_roles"):
+		disk.installed_roles = CATALOG.keys().filter(func(k): return disk.config.get(k,false))
+	return disk.installed_roles
+
+static func option(disk: Dictionary,key: String) -> String:
+	return disk.get("role_options",{}).get(key,CATALOG[key][3])
+
+static func validate(key: String,value: String) -> String:
+	if CATALOG[key][2] and not value.strip_edges():
+		return "Wypełnij pole konfiguracji."
+	if key in ["directory","dns_service"]:
+		if "." not in value:
+			return "Podaj pełną nazwę DNS."
+		for part in value.split("."):
+			if not Media.valid_name(part) or part.ends_with("-"):
+				return "Niepoprawna nazwa DNS."
+	if key=="dhcp_service":
+		var parts := value.split("-")
+		if parts.size()!=2 or not parts[0].is_valid_int() or not parts[1].is_valid_int() or int(parts[0])<2 or int(parts[1])>254 or int(parts[0])>int(parts[1]):
+			return "Wpisz zakres od 2 do 254, np. 100-199."
+	if key=="routing" and (Media.ipv4(value)<0 or not value.ends_with(".0")):
+		return "Podaj adres sieci /24, np. 192.168.20.0."
+	if key=="iscsi" and (not value.is_valid_int() or int(value)<1 or int(value)>1024):
+		return "Rozmiar dysku od 1 do 1024 GB."
+	return ""
+
+static func configure(host: Node,key: String,value: String,operation: String) -> String:
+	var disk: Dictionary = host.startup.disk
+	var cfg: Dictionary = disk.config
+	var installed := roles(disk)
+	if not Media.IMAGES[disk.edition].server or Media.Accounts.is_unix(disk):
+		return "Wymagany system Fenora Server."
+	if operation in ["install","save"]:
+		var issue := validate(key,value)
+		if issue:
+			return issue
+		if key=="iscsi" and disk.has("lun") and int(value)<disk.lun.gb:
+			return "Nie można zmniejszyć istniejącego dysku."
+	if operation!="save":
+		var enable := operation in ["install","start"]
+		var error := MSC.change_service(host,key,"start" if enable else "stop")
+		if error:
+			return error
+		cfg.service_modes[key] = 0 if enable else 1
+		if operation=="remove":
+			installed.erase(key)
+		elif key not in installed:
+			installed.append(key)
+		if key=="files":
+			cfg.smb_rule = enable
+		for rule in FW.policy(disk).rules:
+			if rule.id==CATALOG[key][1]:
+				rule.enabled = enable
+	if operation in ["install","save"]:
+		if not disk.has("role_options"):
+			disk.role_options = {}
+		disk.role_options[key] = value.strip_edges()
+		if key=="iscsi":
+			if not disk.has("lun"):
+				disk.lun = {"root":Files.folder("LUN 0"),"fs":"NTFS"}
+			disk.lun.gb = int(value)
+		if key=="ftp" and not disk.has("ftp_site"):
+			disk.ftp_site = {"root":Files.folder("FTP")}
+		if key=="dhcp_service":
+			disk.leases = {}
+	Media.log_event(disk,"Menedżer serwera • "+CATALOG[key][0]+" • "+{"install":"Zainstalowano","remove":"Usunięto rolę","save":"Zapisano","start":"Uruchomiono","stop":"Zatrzymano"}[operation])
+	return ""
+
+static func peers(host: Node) -> Array:
+	var result := []
+	for info in Net.scan(host,false):
+		if info.has("id") and is_instance_id_valid(info.id):
+			result.append(instance_from_id(info.id))
+	return result
+
+static func renew(host: Node) -> String:
+	var cfg: Dictionary = host.startup.disk.config
+	cfg.erase("lease")
+	cfg.erase("lease_server")
+	if not cfg.dhcp:
+		return Net.address(host)
+	var nearby := peers(host)
+	for peer in nearby:
+		var disk: Dictionary = peer.startup.disk
+		if not disk.config.dhcp_service or disk.config.dhcp or not FW.service(peer,"dhcp_service","") or not FW.permits(host,true,9,"UDP",67,Net.address(peer),false):
+			continue
+		var scope := option(disk,"dhcp_service").split("-")
+		var base: String = disk.config.ip.rsplit(".",true,1)[0]+"."
+		if not disk.has("leases"):
+			disk.leases = {}
+		var id: String = host.startup.disk.realm
+		var busy := nearby.map(func(n): return Net.address(n))
+		var old: String = disk.leases.get(id,"")
+		disk.leases.erase(id)
+		for i in range(int(scope[0]),int(scope[1])+1):
+			var ip := base+str(i)
+			if ip in busy or ip in disk.leases.values():
+				continue
+			if not cfg.has("lease") or ip==old:
+				cfg.lease = ip
+		if cfg.has("lease"):
+			cfg.lease_server = disk.config.ip
+			disk.leases[id] = cfg.lease
+			return cfg.lease
+	return Net.address(host)
+
+static func resolve(host: Node,target: String) -> Node:
+	var name := target.strip_edges().to_lower()
+	if not name:
+		return null
+	var found: Node
+	for peer in peers(host):
+		var disk: Dictionary = peer.startup.disk
+		var cfg: Dictionary = disk.config
+		var match_name: bool = name==cfg.host.to_lower() or name==Net.address(peer)
+		if not match_name and cfg.dns_service and FW.service(peer,"dns_service",Net.address(host)) and FW.permits(host,true,6,"UDP",53,Net.address(peer),false):
+			match_name = name==option(disk,"dns_service").to_lower() or (cfg.directory and name==cfg.host.to_lower()+"."+option(disk,"directory").to_lower())
+		if match_name:
+			if found:
+				return null
+			found = peer
+	return found
+
+static func routed(host: Node,peer: Node,nearby: Array) -> bool:
+	var a := Net.address(host)
+	var b := Net.address(peer)
+	if not a or not b:
+		return a==b
+	var from_cfg: Dictionary = host.startup.disk.config
+	var to_cfg: Dictionary = peer.startup.disk.config
+	if a==b:
+		return false
+	var same := true
+	for cfg in [from_cfg,to_cfg]:
+		var shift := 32-(24 if cfg.dhcp else int(cfg.prefix))
+		if Media.ipv4(a)>>shift!=Media.ipv4(b)>>shift:
+			same = false
+	if same:
+		return true
+	for router in nearby:
+		var ip := Net.address(router)
+		if not ip or not router.startup.disk.config.get("routing",false) or from_cfg.gateway!=ip or to_cfg.gateway!=ip:
+			continue
+		var nets := [Media.ipv4(ip)>>8,Media.ipv4(option(router.startup.disk,"routing"))>>8]
+		if (Media.ipv4(a)>>8) in nets and (Media.ipv4(b)>>8) in nets:
+			return true
+	return false
+
+static func available(host: Node,peer: Node,key: String) -> bool:
+	if not is_instance_valid(peer) or peer.startup.get("mode")!="system" or not peer.startup.disk.config.get(key,false):
+		return false
+	var nearby := peers(host)
+	if peer not in nearby:
+		return false
+	var spec: Array = FW.SERVICES[key]
+	var vpn := key!="vpn" and host.get_meta("vpn_peer",0)==peer.get_instance_id() and peer.startup.disk.config.get("vpn",false) and FW.service(peer,"vpn",Net.address(host))
+	if key!="vpn" and not vpn and not routed(host,peer,nearby):
+		return false
+	return FW.permits(host,true,spec[0],"TCP",spec[1],Net.address(peer),false) and FW.service(peer,key,Net.address(host))
+
+static func site(host: Node,url: String) -> Dictionary:
+	var peer := resolve(host,url.trim_prefix("http://").trim_suffix("/"))
+	if not available(host,peer,"web"):
+		return {}
+	return {"title":option(peer.startup.disk,"web"),"name":peer.startup.disk.config.host,"ip":Net.address(peer)}

@@ -26,6 +26,8 @@ jobs:
       - name: Import project in a clean workspace
         id: import
         run: |
+          godot --headless --path . --check-only --script res://scripts/server_manager.gd > "$RUNNER_TEMP/parse.log" 2>&1 || { head -100 "$RUNNER_TEMP/parse.log"; exit 1; }
+          cat "$RUNNER_TEMP/parse.log"
           rm -rf .godot
           godot --headless --editor --import > "$RUNNER_TEMP/import.log" 2>&1 || { tail -100 "$RUNNER_TEMP/import.log"; exit 1; }
           grep -E 'ERROR|WARNING| at: ' "$RUNNER_TEMP/import.log" | sort -u | head -80 || true

@@ -91,6 +91,11 @@ func entries() -> Array:
 				result.append(volume.root)
 		if not picking:
 			result.append_array(shell.shares.maps)
+			var client: Control = shell.client()
+			if client:
+				for kind in ["ftp","iscsi"]:
+					if kind in client.links and client.alive(kind):
+						result.append(client.volume(kind).root)
 	return result
 
 func browse(folder: Dictionary, highlight := {}) -> void:
@@ -121,7 +126,9 @@ func up() -> void:
 		browse({})
 	elif directory:
 		var info := Files.locate(ui.host,directory)
-		if mounted and (not info or not info.parent):
+		if info.has("protocol") and not info.parent:
+			browse({})
+		elif mounted and (not info or not info.parent):
 			show_exports()
 		else:
 			browse(info.get("parent",{}),directory if info else {})
@@ -179,6 +186,8 @@ var pending_path := []
 var editing_path := false
 
 func _path() -> String:
+	if directory and Files.locate(ui.host,directory).has("protocol"):
+		return Files.path(ui.host,directory)
 	return Paths.address(self)
 
 func after_login() -> void:
@@ -231,7 +240,7 @@ func _browser() -> void:
 	var width: float = size.x-(480 if mounted or drive else (320 if connected else 120))
 	var address := buffer+"▏" if editing_path else _path()
 	label(90,81,address.right(maxi(8,int(width/10))),17,tint if editing_path else ink,width)
-	if mounted or drive:
+	if (mounted or drive) and not Files.locate(ui.host,directory).has("protocol"):
 		chip(map_rect(),"Odłącz dysk" if drive else ("Zamontuj" if unix else "Mapuj dysk"),not drive)
 	if connected:
 		chip(disconnect_rect(),"Rozłącz SMB")
@@ -279,6 +288,12 @@ func _browser() -> void:
 			description = "Dysk sieciowy"
 			length = "Online" if item.online else "Offline"
 			symbol = "Sieć"
+		elif not directory and Files.locate(ui.host,item).has("protocol"):
+			var source := Files.locate(ui.host,item)
+			text = source.remote
+			symbol = "Sieć"
+			description = "Witryna FTP" if source.protocol=="ftp" else "Dysk iSCSI"
+			length = "%d GB" % source.media.gb if source.media.has("gb") else "Online"
 		elif not directory:
 			var mount := Files.locate(ui.host,item)
 			var slot: String = mount.slot
@@ -534,7 +549,7 @@ func _click(p: Vector2) -> void:
 	notice = ""
 	editing_path = false
 	var drive := drive_target()
-	if (mounted or drive) and map_rect().has_point(p):
+	if (mounted or drive) and not Files.locate(ui.host,directory).has("protocol") and map_rect().has_point(p):
 		if drive:
 			shell.shares.unmount(drive)
 			if not mounted:

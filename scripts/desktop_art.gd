@@ -179,7 +179,7 @@ func icon(id: String,pos: Vector2,s: float) -> void:
 			line(Vector2(-14,-7),Vector2(-6,0),Color("68f1ce"),3.6)
 			line(Vector2(-6,0),Vector2(-14,7),Color("68f1ce"),3.6)
 			line(Vector2(0,8),Vector2(13,8),white,3)
-		"Role serwera":
+		"Role serwera","Pulpit zdalny":
 			for i in 3:
 				box(Rect2(-22,-21+i*15,44,12),Color("73a0ca"),3)
 				box(Rect2(-18,-17+i*15,18,3),Color("16345a"),1)

@@ -20,6 +20,35 @@ var clock := 0.0
 var bold := FontVariation.new()
 var host: Node
 var pressed := false
+var controller_id := 0
+var privacy: SubViewport
+
+func local_texture() -> Texture2D:
+	if not controller_id:
+		return get_texture()
+	if not privacy:
+		privacy = SubViewport.new()
+		privacy.size = Vector2i(1280,720)
+		privacy.disable_3d = true
+		add_child(privacy)
+		var cover := ColorRect.new()
+		cover.size = Vector2(1280,720)
+		cover.color = Color("102b51")
+		privacy.add_child(cover)
+		var caption := Label.new()
+		caption.text = "Trwa sesja pulpitu zdalnego"
+		caption.add_theme_font_size_override("font_size",32)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		caption.size = cover.size
+		privacy.add_child(caption)
+	return privacy.get_texture()
+
+func outgoing() -> bool:
+	return shell and shell.client() and shell.client().links.has("remote")
+
+func client_active() -> bool:
+	return outgoing() and not auth.visible and not shell.menu and shell.current==shell.client().id and not shell.network.visible and not shell.printing.visible and not shell.permissions.visible and not shell.sharing.visible and not shell.context.has_area()
 
 func _ready() -> void:
 	host = get_parent()
@@ -190,6 +219,8 @@ func update_focus() -> void:
 		editor.release_focus()
 
 func focus(active: bool) -> void:
+	if controller_id and not active:
+		return
 	if not active:
 		set_devices(false,false)
 		if shell:
@@ -273,10 +304,16 @@ func _mouse(event: InputEventMouseButton) -> void:
 	click.global_position = pointer.position
 	push_input(click,true)
 
-func send(event: InputEvent, mouse: bool, keyboard: bool, _kvm: bool) -> void:
+func send(event: InputEvent, mouse: bool, keyboard: bool, _kvm: bool,source_id := 0) -> void:
+	if controller_id!=source_id:
+		return
 	set_devices(mouse,keyboard)
+	if not (event is InputEventMouseMotion) and client_active() and shell.client().forward(event,mouse,keyboard):
+		return
 	if mouse and event is InputEventMouseMotion:
 		pointer.position = (pointer.position+event.relative*(float(shell.home.config.mouse_speed) if shell else 1.0)).clamp(Vector2.ZERO,Vector2(size)-Vector2.ONE)
+		if client_active() and shell.drag=="" and shell.client().forward(event,mouse,keyboard):
+			return
 		if auth and auth.visible:
 			auth.queue_redraw()
 		elif shell:

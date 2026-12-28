@@ -1,0 +1,280 @@
+extends "res://scripts/desktop_window.gd"
+## One in-game remote console. Input is forwarded only through a live, authorised session.
+const Roles := preload("res://scripts/server_roles.gd")
+const Accounts := Session.Media.Accounts
+const TYPES := ["remote","vpn","ftp","iscsi"]
+const LABELS := ["Pulpit zdalny","VPN","FTP","iSCSI"]
+var fields := ["","",""]
+var field := 0
+var mode := 0
+var notice := ""
+var links := {}
+var elapsed := 0.0
+var dragging := false
+var replace := true
+
+func setup(manager: Control,index: int,client: Session) -> void:
+	super.setup(manager,index,client)
+	fields[0] = session.disk.users[session.config.admin].get("last_host","")
+	minimum = Vector2(796,514)
+
+func tab_rect(i: int) -> Rect2:
+	return Rect2(24,153+i*53,203,45)
+
+func input_rect(i: int) -> Rect2:
+	return Rect2(265,174+i*78,size.x-306,43)
+
+func submit_rect() -> Rect2:
+	return Rect2(size.x-225,size.y-105,184,46)
+
+func screen() -> Rect2:
+	var scale_factor := minf((size.x-4)/1280,(size.y-92)/720)
+	var area := Vector2(1280,720)*scale_factor
+	return Rect2(Vector2((size.x-area.x)/2,88),area)
+
+func leave_rect() -> Rect2:
+	return Rect2(size.x-145,49,133,33)
+
+func _draw() -> void:
+	_chrome()
+	if links.has("remote"):
+		var link: Dictionary = links.remote
+		if not alive("remote"):
+			return
+		box(Rect2(1,47,size.x-2,size.y-48),Color("0d2038"))
+		label(21,72,link.host.startup.disk.config.host+"     /     "+link.user.login+"      •      Ctrl+Alt+End   Rozłącz",16,Color.WHITE,size.x-178,true)
+		chip(leave_rect(),"Rozłącz",true)
+		draw_texture_rect(link.host.desktop.get_texture(),screen(),false)
+		return
+	box(Rect2(1,47,size.x-2,76),Color("124a87"))
+	icon("Pulpit zdalny",Vector2(50,85),43)
+	label(89,94,"Podłączanie pulpitu zdalnego" if mode==0 else "Połączenia sieciowe   /   "+LABELS[mode],25,Color.WHITE,size.x-115,true)
+	for i in TYPES.size():
+		chip(tab_rect(i),LABELS[i]+("  •" if links.has(TYPES[i]) else ""),i==mode)
+	var connected := links.has(TYPES[mode])
+	for i in 3:
+		var r := input_rect(i)
+		label(r.position.x,r.position.y-10,["Komputer lub adres IP","Użytkownik","Hasło"][i],16,muted,392,true)
+		box(r,panel,6,tint if field==i else rule)
+		var value: String = fields[i] if i!=2 else "•".repeat(fields[i].length())
+		var hint: String = ["np. srv-01 lub 192.168.10.20","login lub DOMENA\\login","Hasło konta na serwerze"][i]
+		label(r.position.x+13,r.position.y+28,(value.right(39)+("▏" if field==i else "")) if value else hint,18,ink if value else muted,r.size.x-28)
+	chip(submit_rect(),"Rozłącz" if connected else "Połącz",true)
+	var status := ["Uwierzytelnianie na poziomie sieci (NLA)","Tunel SSTP do serwera","Folder otworzy się w Eksploratorze","Podłącz dysk LUN 0 jako administrator"][mode]
+	if connected:
+		status = "Połączono • "+links[TYPES[mode]].name
+	label(265,size.y-76,status,15,muted,size.x-498)
+	_footer(notice if notice else "Tab   Następne pole     •     Enter   Dalej lub połącz     •     F11   Maksymalizuj")
+
+func activate(p: Vector2) -> void:
+	if links.has("remote"):
+		if leave_rect().has_point(p):
+			drop("remote")
+		return
+	for i in TYPES.size():
+		if tab_rect(i).has_point(p):
+			mode = i
+			field = 0
+			replace = true
+			fields[2] = ""
+			notice = ""
+	for i in 3:
+		if input_rect(i).has_point(p):
+			field = i
+			replace = true
+	if submit_rect().has_point(p):
+		submit()
+	queue_redraw()
+
+func key(event: InputEventKey) -> void:
+	if links.has("remote"):
+		return
+	var code := event.keycode
+	if code in [KEY_ENTER,KEY_KP_ENTER] and not event.echo and (field==2 or links.has(TYPES[mode])):
+		submit()
+	elif code in [KEY_TAB,KEY_ENTER,KEY_KP_ENTER]:
+		field = posmod(field+(-1 if event.shift_pressed else 1),3)
+		replace = true
+	elif code==KEY_BACKSPACE:
+		fields[field] = "" if replace else fields[field].left(-1)
+		replace = false
+	elif not event.ctrl_pressed and event.unicode>=32 and event.unicode!=127:
+		fields[field] = (("" if replace else fields[field])+String.chr(event.unicode)).left(48 if field==2 else 64)
+		replace = false
+	queue_redraw()
+
+func submit() -> void:
+	var kind: String = TYPES[mode]
+	if kind in links:
+		drop(kind)
+		return
+	var secret: String = fields[2]
+	fields[2] = ""
+	field = 2
+	notice = enter(kind,secret)
+	queue_redraw()
+
+func enter(kind: String,secret: String) -> String:
+	if kind=="remote" and ui.controller_id:
+		return "Zagnieżdżona sesja pulpitu jest niedostępna."
+	var peer := Roles.resolve(ui.host,fields[0])
+	if not peer:
+		return "Nie znaleziono jednoznacznego hosta. Sprawdź adres, nazwę i sieć."
+	if not Roles.available(ui.host,peer,kind):
+		return "Usługa niedostępna. Sprawdź adresację, usługę i zaporę."
+	var disk: Dictionary = peer.startup.disk
+	var login: String = fields[1].strip_edges().to_lower()
+	var realm := ""
+	if "\\" in login:
+		realm = login.get_slice("\\",0)
+		login = login.get_slice("\\",1)
+	elif "@" in login:
+		realm = login.get_slice("@",1)
+		login = login.get_slice("@",0)
+	if realm not in ["",".",disk.config.host.to_lower()]:
+		var domain := Roles.option(disk,"directory").to_lower()
+		if not disk.config.directory or realm not in [domain,domain.get_slice(".",0)]:
+			return "Nieznana domena lub nazwa komputera."
+	var user := {}
+	for candidate in disk.users.values():
+		if candidate.login.to_lower()==login:
+			user = candidate
+			break
+	if not user or Accounts.login_error(disk,user,secret):
+		Session.Media.log_event(disk,"Ochrona • Odmowa logowania • "+kind)
+		return "Konto zablokowane." if user and Accounts.locked(disk,user) else "Nieprawidłowa nazwa użytkownika lub hasło."
+	if kind=="remote":
+		var issue := Session.MSC.remote_error(peer,user,Roles.Net.address(ui.host),true)
+		if issue:
+			return issue
+		if peer.get("bios") or peer.is_queued_for_deletion():
+			return "System jest niedostępny."
+		if not peer.desktop:
+			peer.video_texture()
+		var view: SubViewport = peer.desktop
+		if view.controller_id or view.outgoing():
+			return "Komputer uczestniczy już w sesji zdalnej."
+		if view.shell and disk.config.admin!=user.login:
+			for window in view.shell.windows.values():
+				if window.session.job or window.get("dirty") or window.get("edit"):
+					return "Inny użytkownik ma niezapisane zmiany lub aktywną operację."
+			view.sign_out()
+		if view.auth.visible and view.auth.mode not in ["login","lock"]:
+			return "Zakończ lokalne potwierdzenie administratora."
+		view.auth._close()
+		if not view.shell:
+			view.start_session(user.login)
+		view.controller_id = get_instance_id()
+		view.focus(true)
+		view.set_devices(true,true)
+		view.pointer.hide()
+		if not maximized:
+			toggle_max()
+	elif kind=="vpn":
+		if Accounts.remote_denial(disk,user):
+			return "Wymagany administrator lub członkostwo w grupie pulpitu zdalnego."
+		ui.host.set_meta("vpn_peer",peer.get_instance_id())
+	elif kind=="iscsi":
+		if not user.admin or not Accounts.current(session.disk).admin or not disk.has("lun"):
+			return "Wymagane konto administratora i skonfigurowany dysk."
+		if is_instance_id_valid(disk.lun.get("initiator",0)):
+			return "Dysk jest już podłączony."
+		disk.lun.initiator = get_instance_id()
+	elif not disk.has("ftp_site"):
+		return "Najpierw skonfiguruj witrynę FTP."
+	links[kind] = {"host":peer,"boot":peer.startup,"name":disk.config.host,"user":user,"digest":user.digest}
+	Accounts.current(session.disk).last_host = fields[0]
+	Session.Media.log_event(disk,"Ochrona • Połączono • "+kind+" • "+user.login)
+	if kind in ["iscsi","ftp"]:
+		shell.browse_folder(volume(kind).root)
+	return ""
+
+func volume(kind: String) -> Dictionary:
+	return links[kind].boot.disk["lun" if kind=="iscsi" else "ftp_site"]
+
+func alive(kind: String) -> bool:
+	var link: Dictionary = links[kind]
+	var peer: Node = link.host
+	if not is_instance_valid(peer) or not is_same(link.boot,peer.startup) or not Roles.available(ui.host,peer,kind):
+		return false
+	var disk: Dictionary = link.boot.disk
+	var user: Dictionary = link.user
+	if not is_same(disk.users.get(user.login),user) or user.digest!=link.digest or Accounts.locked(disk,user):
+		return false
+	if kind=="remote":
+		return peer.desktop and peer.desktop.controller_id==get_instance_id() and peer.desktop.shell and disk.config.admin==user.login and not Session.MSC.remote_error(peer,user,Roles.Net.address(ui.host),true)
+	if kind=="vpn":
+		return not Accounts.remote_denial(disk,user)
+	return kind!="iscsi" or user.admin
+
+func drop(kind: String,reason := "Rozłączono sesję.") -> void:
+	if kind not in links:
+		return
+	var link: Dictionary = links[kind]
+	links.erase(kind)
+	if kind=="vpn" and is_instance_valid(ui) and is_instance_valid(ui.host):
+		ui.host.remove_meta("vpn_peer")
+	if kind=="iscsi" and link.boot.has("disk") and link.boot.disk.has("lun"):
+		link.boot.disk.lun.erase("initiator")
+	if kind=="remote":
+		dragging = false
+		if is_instance_valid(link.host) and is_instance_valid(link.host.desktop):
+			var view: SubViewport = link.host.desktop
+			if view.controller_id==get_instance_id():
+				view.controller_id = 0
+				if view.is_inside_tree() and not view.is_queued_for_deletion():
+					view.focus(false)
+					view.lock_screen()
+		if maximized:
+			toggle_max()
+	if link.boot.has("disk") and link.boot.disk.has("journal"):
+		Session.Media.log_event(link.boot.disk,"Ochrona • Rozłączono • "+kind+" • "+link.user.login)
+	notice = reason
+	queue_redraw()
+
+func _exit_tree() -> void:
+	for kind in links.keys():
+		drop(kind)
+
+func _process(delta: float) -> void:
+	if not links:
+		return
+	elapsed += delta
+	if elapsed<0.4:
+		return
+	elapsed = 0
+	for kind in links.keys():
+		if not alive(kind):
+			drop(kind,"Utracono połączenie lub uprawnienia.")
+			shell.files_changed()
+	if links.has("remote"):
+		queue_redraw()
+
+func forward(event: InputEvent,mouse: bool,keyboard: bool) -> bool:
+	if not links.has("remote"):
+		return false
+	if not alive("remote"):
+		drop("remote","Utracono dostęp do pulpitu.")
+		return true
+	var view: SubViewport = links.remote.host.desktop
+	if event is InputEventKey:
+		if event.ctrl_pressed and event.alt_pressed and event.keycode==KEY_END:
+			drop("remote")
+			return true
+	elif event is InputEventMouse:
+		var p: Vector2 = ui.pointer.position-position
+		if not mouse or (not dragging and not screen().has_point(p)):
+			return false
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+			dragging = event.pressed
+		var point := ((p-screen().position)/screen().size*Vector2(1280,720)).clamp(Vector2.ZERO,Vector2(1279,719))
+		view.pointer.position = point
+		if event is InputEventMouseMotion:
+			var move := event.duplicate() as InputEventMouseMotion
+			move.relative = Vector2.ZERO
+			event = move
+	else:
+		return false
+	view.send(event,mouse,keyboard,false,get_instance_id())
+	view.pointer.hide()
+	return true
