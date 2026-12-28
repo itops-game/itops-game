@@ -2,6 +2,9 @@ extends "res://scripts/desktop_window.gd"
 ## Virtual office workspace. All keyboard, pointer, clipboard and file operations
 ## are routed through the current host desktop, including KVM sessions.
 const Files := Session.Files
+const Software := Session.Software
+var entered_key := ""
+var key_error := ""
 const Grid := preload("res://scripts/office_grid.gd")
 const Writer := preload("res://scripts/office_files.gd")
 const DOC := "docx"
@@ -47,7 +50,10 @@ func setup(manager: Control,index: int,client: Session) -> void:
 	bold_italic.base_font = ThemeDB.fallback_font
 	bold_italic.variation_transform = italic_font.variation_transform
 	bold_italic.variation_embolden = 0.8
-	start("" if unix else (DOC if app=="Word" else BOOK))
+	if not Software.activated(session.config,app.to_lower()):
+		prompt = "activation"
+	else:
+		start("" if unix else (DOC if app=="Word" else BOOK))
 
 func block(text := "") -> Dictionary:
 	return {"text":text,"bold":false,"italic":false,"underline":false,"pt":12,"bullet":false,"align":0,"color":0}
@@ -104,6 +110,11 @@ func can_close() -> bool:
 	return false
 
 func request(operation: String,item := {}) -> void:
+	if prompt=="activation":
+		if operation=="open":
+			pending = {"op":operation,"item":item}
+			queue_redraw()
+		return
 	if file and item and is_same(file,item) and revision==file.get("revision",0):
 		return
 	commit_cell()
@@ -368,8 +379,84 @@ func dialog() -> Rect2:
 func command(i: int) -> Rect2:
 	return Rect2(dialog().position+Vector2(27+i*174,203),Vector2(165,43))
 
+func license_button(i: int) -> Rect2:
+	return Rect2(size.x/2-288+i*196,size.y/2+113,184,46)
+
+func draw_activation() -> void:
+	accent = BLUE if app=="Word" else GREEN
+	var x := size.x/2-288
+	var y := size.y/2
+	box(Rect2(x-36,y-175,648,370),panel,12,rule,10)
+	box(Rect2(x-36,y-175,648,8),accent,4)
+	icon(app,Vector2(x+30,y-105),59)
+	label(x+81,y-112,"Aktywacja programu "+app,26,ink,490,true)
+	label(x+82,y-82,"Licencja na ten komputer   /   "+session.config.host,16,muted,487)
+	label(x,y-31,"Wprowadź klucz produktu",18,ink,565,true)
+	box(Rect2(x,y-14,576,54),paper,6,tint)
+	label(x+16,y+21,entered_key+"▏" if entered_key else "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX",21,ink if entered_key else muted,544,true)
+	if key_error:
+		label(x,y+78,key_error,16,Color("ff988a" if dark else "b02e24"),576)
+	else:
+		label(x,y+78,"Na stronie "+Software.SITE+" wybierz „Kopiuj klucz produktu”.",16,muted,576)
+	for i in 3:
+		chip(license_button(i),["Znajdź klucz","Wklej klucz","Aktywuj"][i],i==2)
+	_footer("Ctrl+V   Wklej klucz     •     Enter   Aktywuj     •     Delete   Wyczyść     •     Esc   Zamknij")
+
+func license_action(i: int) -> void:
+	key_error = ""
+	match i:
+		0: shell.visit_tools(app.to_lower())
+		1:
+			var value: String = shell.office_clipboard.strip_edges().to_upper()
+			if value.replace("-","").replace(" ","").length()!=25:
+				key_error = "W schowku tego komputera nie ma klucza produktu."
+			else:
+				entered_key = value.replace(" ","").replace("-","")
+		2:
+			if not Software.activate_product(session.config,app.to_lower(),entered_key):
+				key_error = "Nieprawidłowy klucz. Sprawdź program i komputer."
+			else:
+				entered_key = ""
+				Session.Media.log_event(session.disk,"Aktywowano "+app)
+				start(DOC if app=="Word" else BOOK)
+				proceed()
+				if not notice:
+					notice = "Produkt aktywowany   •   "+app
+				changed()
+	format_key()
+	queue_redraw()
+
+func format_key() -> void:
+	var raw := entered_key.replace("-","")
+	entered_key = ""
+	for i in raw.length():
+		if i>0 and i%5==0:
+			entered_key += "-"
+		entered_key += raw[i]
+
+func activation_input(event: InputEventKey) -> void:
+	var code := event.keycode
+	if code in [KEY_ESCAPE,KEY_F4]:
+		shell.hide_app(id,true)
+	elif code in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
+		license_action(2)
+	elif event.ctrl_pressed and code==KEY_V:
+		license_action(1)
+	elif code==KEY_BACKSPACE or code==KEY_DELETE:
+		key_error = ""
+		entered_key = entered_key.left(-1) if code==KEY_BACKSPACE else ""
+	elif not event.ctrl_pressed and event.unicode>0:
+		var ch := String.chr(event.unicode).to_upper()
+		if ch.length()==1 and ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" and entered_key.length()<29:
+			key_error = ""
+			entered_key += ch
+			format_key()
+
 func _draw() -> void:
 	_chrome()
+	if prompt=="activation":
+		draw_activation()
+		return
 	if not kind:
 		box(Rect2(1,47,size.x-2,70),ORANGE)
 		label(35,91,"ONLYOFFICE",26,Color.WHITE,400,true)
@@ -587,6 +674,12 @@ func decide(i: int) -> void:
 	queue_redraw()
 
 func activate(p: Vector2) -> void:
+	if prompt=="activation":
+		for i in 3:
+			if license_button(i).has_point(p):
+				license_action(i)
+				return
+		return
 	check_access()
 	if prompt:
 		for i in 3:
@@ -653,6 +746,9 @@ func key(event: InputEventKey) -> void:
 	check_access()
 	queue_redraw()
 	var code := event.keycode
+	if prompt=="activation":
+		activation_input(event)
+		return
 	if prompt:
 		if code==KEY_ESCAPE:
 			decide(0)
