@@ -174,7 +174,7 @@ static func available(host: Node,peer: Node,key: String) -> bool:
 	if peer not in nearby:
 		return false
 	var spec: Array = FW.SERVICES[key]
-	var vpn := key!="vpn" and host.get_meta("vpn_peer",0)==peer.get_instance_id() and peer.startup.disk.config.get("vpn",false) and FW.service(peer,"vpn",Net.address(host))
+	var vpn: bool = key!="vpn" and host.get_meta("vpn_peer",0)==peer.get_instance_id() and peer.startup.disk.config.get("vpn",false) and FW.service(peer,"vpn",Net.address(host))
 	if key!="vpn" and not vpn and not routed(host,peer,nearby):
 		return false
 	return FW.permits(host,true,spec[0],"TCP",spec[1],Net.address(peer),false) and FW.service(peer,key,Net.address(host))

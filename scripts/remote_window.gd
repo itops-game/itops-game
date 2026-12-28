@@ -60,7 +60,7 @@ func _draw() -> void:
 		var hint: String = ["np. srv-01 lub 192.168.10.20","login lub DOMENA\\login","Hasło konta na serwerze"][i]
 		label(r.position.x+13,r.position.y+28,(value.right(39)+("▏" if field==i else "")) if value else hint,18,ink if value else muted,r.size.x-28)
 	chip(submit_rect(),"Rozłącz" if connected else "Połącz",true)
-	var status := ["Uwierzytelnianie na poziomie sieci (NLA)","Tunel SSTP do serwera","Folder otworzy się w Eksploratorze","Podłącz dysk LUN 0 jako administrator"][mode]
+	var status: String = ["Uwierzytelnianie na poziomie sieci (NLA)","Tunel SSTP do serwera","Folder otworzy się w Eksploratorze","Podłącz dysk LUN 0 jako administrator"][mode]
 	if connected:
 		status = "Połączono • "+links[TYPES[mode]].name
 	label(265,size.y-76,status,15,muted,size.x-498)
@@ -194,6 +194,8 @@ func volume(kind: String) -> Dictionary:
 
 func alive(kind: String) -> bool:
 	var link: Dictionary = links[kind]
+	if not is_instance_valid(link.host):
+		return false
 	var peer: Node = link.host
 	if not is_instance_valid(peer) or not is_same(link.boot,peer.startup) or not Roles.available(ui.host,peer,kind):
 		return false

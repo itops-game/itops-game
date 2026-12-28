@@ -173,5 +173,41 @@ func run():
 		print("RENDER_onlyoffice "+linux_data.substr(off,5000))
 	linux_pc.queue_free()
 	await process_frame
+	var roles = preload("res://scripts/server_roles.gd")
+	var peers = []
+	for n in ["srv-01","biuro"]:
+		var unit = preload("res://scripts/device_factory.gd").make("pc_dt4")
+		root.add_child(unit)
+		peers.append(unit)
+		var media = unit.medium("nvme")
+		Print.Media.format_disk(media,"fen_srv" if n=="srv-01" else "fen",n,"technik")
+		Print.Media.Accounts.set_password(media.users.technik,"test-34")
+		unit.install_into("nic","wifi_pcie")
+		unit.startup = Print.Media.boot(unit)
+		unit.video_texture()
+		unit.desktop.auth._close()
+		unit.desktop.start_session("technik")
+	var target = peers[0]
+	var view = peers[1].desktop
+	target.startup.disk.config.dhcp = false
+	target.startup.disk.config.ip = "192.168.10.13"
+	for name in ["rds","dns_service","dhcp_service","directory","web","files"]:
+		roles.configure(target,name,roles.option(target.startup.disk,name),"install")
+	var remote_shell = target.desktop.shell
+	remote_shell.launch(remote_shell.apps.find("Role serwera"))
+	remote_shell.windows[remote_shell.current].select_role(2)
+	await desktop_shot(target.desktop,"roles")
+	view.shell.open_connection("srv-01")
+	var rdp = view.shell.client()
+	rdp.fields[1] = "technik"
+	await desktop_shot(view,"mstsc")
+	rdp.fields[2] = "test-34"
+	rdp.submit()
+	check(rdp.links.has("remote"),"Remote monitor connected")
+	await desktop_shot(view,"remote-view")
+	rdp.drop("remote")
+	for node in peers:
+		node.queue_free()
+	await process_frame
 	print("Printer previews failures = ",failures)
 	await game.shutdown(1 if failures else 0)
