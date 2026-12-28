@@ -63,7 +63,7 @@ func run():
 		check(p.connected() and Print.discover(pc)==[p.ip],"Only wired & powered printer discovered")
 		check(Print.install(disk,p.ip)=="","Install endpoint")
 		var printer = Print.find(disk,p.ip)
-		var message = "Raport IT   /   Łódź\nZażółć gęślą jaźń\n" + "Wiersz raportu\n".repeat(44) + "Druga strona"
+		var message = "Raport IT   /   Łódź\nZażółć gęślą jaźń\n" + "Wiersz raportu\n".repeat(Page.ROWS-2) + "Druga strona"
 		check(Print.enqueue(disk,printer,"raport.txt",message)=="" and printer.queue[0].pages==2,"A4 pagination")
 		unplug(lan)
 		Print.tick(pc,10)

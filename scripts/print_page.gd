@@ -1,14 +1,14 @@
 extends Control
 ## One layout for the physical A4 sheet and the magnified reading view.
-const FONT_SIZE := 32
+const FONT_SIZE := 38
 const MAX_WIDTH := 1450
-const ROWS := 46
+const ROWS := 40
 const INK := Color("172232")
 var tray: Node
 var player: Node
 var hud: CanvasLayer
 var selected := 0
-var zoom := 1.0
+var zoom := 2.0
 var scroll := 0.0
 
 static func paginate(content: String) -> Array:
@@ -72,6 +72,9 @@ func begin(printer: Node, user: Node) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func _draw() -> void:
+	if not is_instance_valid(tray) or selected>=tray.output.size():
+		return
+	zoom = minf(zoom,maxf(1.0,size.x*1.40/maxf(1.0,size.y-104)))
 	var page: Dictionary = tray.output[selected]
 	var font := ThemeDB.fallback_font
 	draw_rect(Rect2(Vector2.ZERO,size),Color("0a1422e8"))
@@ -86,7 +89,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2(x+125*k,y+128*k),0,Vector2(k,k))
 	var row := 0
 	for line in page.text.split("\n"):
-		draw_string(font,Vector2(0,32+row*47),line,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE,INK)
+		draw_string(font,Vector2(0,38+row*54),line,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE,INK)
 		row += 1
 	draw_set_transform(Vector2.ZERO)
 	for pos in [0,size.y-45]:
@@ -97,6 +100,8 @@ func _draw() -> void:
 	draw_string(font,Vector2(0,size.y-17),"←  →   Kartki      + / −   Zoom      Kółko   Przewiń      R   Zdejmij kartkę      Esc   Wróć",HORIZONTAL_ALIGNMENT_CENTER,size.x,17,Color.WHITE)
 
 func close() -> void:
+	hide()
+	set_process_input(false)
 	hud.show()
 	player.input_locked = false
 	player._interact_held = true

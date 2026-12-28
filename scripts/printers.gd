@@ -31,7 +31,7 @@ static func endpoint(host: Node,ip: String) -> Node:
 	# Walk the powered LAN and associated access points, never a global Wi-Fi flag.
 	for entry in Discovery.scan(host):
 		if entry.type=="Drukarka" and entry.info==ip:
-			return instance_from_id(entry.id)
+			return instance_from_id(entry.printer_id)
 	return null
 
 static func reachable(host: Node,ip: String) -> bool:

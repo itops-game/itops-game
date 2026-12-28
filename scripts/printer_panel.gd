@@ -114,8 +114,10 @@ func _queue_size() -> int:
 	return maxi(1,int((size.y-393)/37))
 
 func _queue_view(pr: Dictionary,default_device: bool) -> void:
-	var online := Printers.reachable(ui.host,pr.ip)
-	var status := "Wstrzymano" if pr.paused else ("Offline" if not online else ("Drukowanie" if pr.queue else "Gotowa"))
+	var device := Printers.endpoint(ui.host,pr.ip)
+	var status: String = "Wstrzymano" if pr.paused else (device.status() if device else "Offline")
+	if status=="Gotowa" and pr.queue:
+		status = "Drukowanie"
 	label(307,196,pr.name,21,ink,size.x-522,true)
 	label(size.x-194,196,status,17,tint,147,true,HORIZONTAL_ALIGNMENT_RIGHT)
 	label(307,223,pr.ip+"   •   IPP   •   Wydrukowano stron: "+str(pr.pages),16,muted,size.x-352)

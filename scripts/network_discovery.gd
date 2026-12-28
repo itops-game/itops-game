@@ -23,7 +23,7 @@ static func describe(unit: Node) -> Dictionary:
 	if unit.is_in_group("office_printers"):
 		if not unit.connected():
 			return {}
-		return {"id":unit.get_instance_id(),"name":unit.device_type,"type":"Drukarka","info":unit.ip,"detail":"IPP   •   "+unit.status()}
+		return {"printer_id":unit.get_instance_id(),"name":unit.device_type,"type":"Drukarka","info":unit.ip,"detail":"IPP   •   "+unit.status()}
 	if unit.is_in_group("system_hosts"):
 		if unit.startup.get("mode")!="system":
 			return {}

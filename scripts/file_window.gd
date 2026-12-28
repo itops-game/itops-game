@@ -359,7 +359,7 @@ func _draw_network() -> void:
 		var focus := is_same(item,selected)
 		if focus or r.has_point(ui.pointer.position-position):
 			box(r,panel,6,tint if focus else rule)
-		icon("Sprzęt" if item.type in ["Serwer","Komputer"] else "Sieć",Vector2(236,y),25)
+		icon("Drukarki" if item.has("printer_id") else ("Sprzęt" if item.type in ["Serwer","Komputer"] else "Sieć"),Vector2(236,y),25)
 		label(260,y+6,item.name,17,ink,size.x-655,focus)
 		var linked: bool = item.has("id") and shell.shares.sessions.values().any(func(link): return is_instance_valid(link.peer) and link.peer.get_instance_id()==item.id)
 		label(size.x-380,y+6,item.type+(" • SMB" if linked else ""),16,tint if linked else muted,172)
@@ -462,6 +462,14 @@ func open_item() -> void:
 			else:
 				refresh_network(1.0)
 				notice = "Udział jest niedostępny."
+		elif not exports_view and selected.has("printer_id"):
+			shell.launch(4)
+			var settings: Control = shell.windows[4]
+			settings.open_printers()
+			var panel_view = settings.printers
+			panel_view.adding = not panel_view.Printers.find(session.disk,selected.info)
+			panel_view.address = selected.info
+			panel_view.select(selected.info)
 		elif not exports_view and selected.has("id"):
 			pending_path = []
 			shell.sharing.connect_to(self,selected)

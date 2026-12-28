@@ -39,6 +39,8 @@ func run():
 			player.input_locked = true
 			hud.hide()
 			field.open(p)
+			for i in 5:
+				await process_frame
 			await shot("ports",pos+Vector3(0,0.49,0.64),pos)
 			field.view.close()
 			player.input_locked = true

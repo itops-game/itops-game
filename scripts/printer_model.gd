@@ -72,7 +72,8 @@ static func _mechanism(p,x: float,y: float,z: float) -> void:
 	for side in [-1,1]:
 		_box(p,x+side*119,y-12,z+90,5,12,190,SLATE)
 		_box(p,x+side*96,y-15,z+230,4,6,103,METAL)
-	_box(p,x,y-12,z+286,99,6,5,INK)
+	_box(p,x,y-19,z+293,99,6,20,SLATE)
+	_box(p,x,y-12,z+304,99,11,5,INK)
 	_hit(p,Vector3(x,y-8,z+134),Vector3(245,42,283))
 	var stack := _box(p,0,0,0,210,1,297,WHITE)
 	stack.name = "Stack"
