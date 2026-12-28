@@ -172,10 +172,17 @@ func _draw() -> void:
 	var bar := url_rect()
 	box(bar,panel,17,tint if editing_url else rule)
 	icon("Przeglądarka",bar.position+Vector2(22,18),22)
-	label(230,83,(address+"▏") if editing_url else "https://"+history[cursor],17,ink,bar.size.x-58)
+	var prefix := "https://" if history[cursor] in [HOME,PULS,OFFICE] or history[cursor] in SITES else "http://"
+	label(230,83,(address+"▏") if editing_url else prefix+history[cursor],17,ink,bar.size.x-58)
 	chip(downloads_rect(),"↓   "+session.config.download_folder)
 	var url: String = history[cursor]
-	if session.net!="" and not Session.Firewall.web(ui.host,false):
+	var site := {} if url in [HOME,PULS,OFFICE] or url in SITES else Session.Server.site(ui.host,url)
+	if site:
+		box(Rect2(1,107,size.x-2,82),Color("16375f"))
+		label(42,158,site.name+"    /    Intranet",24,Color.WHITE,size.x-80,true)
+		label(43,271,site.title,31,ink,size.x-86,true)
+		label(45,319,"Fenora Server    •    IIS    •    "+site.ip+"    /    HTTP",17,muted,size.x-90)
+	elif session.net!="" and not Session.Firewall.web(ui.host,false):
 		icon("Ochrona",Vector2(86,198),70)
 		label(49,288,"Zapora blokuje połączenie",30,ink,size.x-100,true)
 		label(50,337,"Sprawdź reguły wychodzące dla DNS i HTTPS.",20,muted,size.x-100)

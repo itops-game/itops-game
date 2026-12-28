@@ -179,6 +179,15 @@ func icon(id: String,pos: Vector2,s: float) -> void:
 			line(Vector2(-14,-7),Vector2(-6,0),Color("68f1ce"),3.6)
 			line(Vector2(-6,0),Vector2(-14,7),Color("68f1ce"),3.6)
 			line(Vector2(0,8),Vector2(13,8),white,3)
+		"Pulpit zdalny":
+			box(Rect2(-23,-20,42,30),white,4)
+			box(Rect2(-20,-17,36,24),Color("1274c9"),2)
+			box(Rect2(-9,-5,32,25),Color("123459"),4)
+			box(Rect2(-6,-2,26,19),Color("27b8b2"),2)
+			for i in [-1,1]:
+				var p := Vector2(6+i*7,8)
+				line(p,p+Vector2(-i*5,4),white,2)
+				line(p,p+Vector2(-i*5,-4),white,2)
 		"Role serwera":
 			for i in 3:
 				box(Rect2(-22,-21+i*15,44,12),Color("73a0ca"),3)

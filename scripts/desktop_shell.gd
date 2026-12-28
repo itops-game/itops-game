@@ -83,6 +83,8 @@ func setup(view: SubViewport) -> void:
 	configure(view)
 	home = ui.system
 	shares = Shares.new(ui.host)
+	if home.config.dhcp:
+		Session.Server.renew(ui.host)
 	if not unix:
 		Session.MSC.on_login(ui.host)
 	apps = home.navigation()
@@ -240,6 +242,7 @@ func title(id: int) -> String:
 		"Pliki": return "Pliki" if unix else "Eksplorator"
 		"Sprzęt": return "Komputer" if unix else "Ten komputer"
 		"Administracja": return "Ustawienia"
+		"Role serwera": return "Role serwera" if unix else "Menedżer serwera"
 		"Sieć": return "Sieć i Internet"
 	return apps[id]
 
@@ -294,12 +297,27 @@ func open_msc(file: String) -> void:
 	launch(apps.find("MMC"))
 	windows[current].open_page(file)
 
+func client() -> Control:
+	return windows.get(apps.find("Pulpit zdalny"))
+
 func remote_query(term: String) -> bool:
-	return not unix and (term in ["rdp","ms-settings:remotedesktop"] or "zdaln" in term)
+	return not unix and (term=="ms-settings:remotedesktop" or ("ustaw" in term and "zdaln" in term))
+
+func open_connection(address := "") -> void:
+	if unix:
+		return
+	launch(apps.find("Pulpit zdalny"))
+	if address and not client().links.has("remote"):
+		client().fields[0] = address
+		client().field = 1
 
 func open_result(id: int) -> void:
 	var term := query.strip_edges().to_lower()
-	if id==4 and remote_query(term):
+	if apps[id]=="Pulpit zdalny":
+		open_connection()
+		if term in ["ftp","vpn","iscsi"]:
+			client().mode = client().TYPES.find(term)
+	elif id==4 and remote_query(term):
 		launch(4)
 		windows[4].select_tab(7)
 	elif id==4 and term.begins_with("druk"):
@@ -318,6 +336,10 @@ func open_result(id: int) -> void:
 func results() -> Array:
 	var hits := []
 	var term := query.strip_edges().to_lower()
+	if not unix and (term in ["rdp","mstsc","mstsc.exe","ftp","vpn","iscsi"] or "zdaln" in term) and not remote_query(term):
+		return [apps.find("Pulpit zdalny")]
+	if ui.server and not unix and ("serwer" in term or term=="servermanager"):
+		return [apps.find("Role serwera")]
 	var snap := "" if unix else Session.MSC.search(term)
 	if snap!="" and (run_box or Session.MSC.command(term)!=""):
 		return [apps.find("MMC")]
@@ -669,6 +691,8 @@ func launch(id: int,installer := false) -> void:
 	if not windows.has(id):
 		var w: Control
 		match apps[id]:
+			"Pulpit zdalny": w = preload("res://scripts/remote_window.gd").new()
+			"Role serwera": w = WindowView.new() if unix else preload("res://scripts/server_manager.gd").new()
 			"Word","Excel","ONLYOFFICE": w = preload("res://scripts/office_window.gd").new()
 			"Czytnik PDF": w = preload("res://scripts/pdf_window.gd").new()
 			"Zadania": w = preload("res://scripts/task_window.gd").new()
@@ -997,7 +1021,9 @@ func key(event: InputEventKey) -> void:
 		context = Rect2()
 		redraw()
 	var code := event.keycode
-	if items.prompt:
+	if current>=0 and not menu and apps[current]=="Pulpit zdalny" and code==KEY_TAB:
+		windows[current].key(event)
+	elif items.prompt:
 		items.key(event)
 		items.queue_redraw()
 	elif event.ctrl_pressed and event.shift_pressed and code in [KEY_ESCAPE,KEY_M] and not event.echo:

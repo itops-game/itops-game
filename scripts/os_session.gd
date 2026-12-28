@@ -3,6 +3,7 @@ extends RefCounted
 const Discovery := preload("res://scripts/network_discovery.gd")
 const Firewall := Discovery.Firewall
 const MSC := preload("res://scripts/msc.gd")
+const Server := preload("res://scripts/server_roles.gd")
 const Media := preload("res://scripts/os_media.gd")
 const Hardware := Media.Hardware
 const Files := Media.Files
@@ -48,6 +49,23 @@ func _init(machine: Node, view := -1) -> void:
 		disk = boot.disk
 		config = disk.config
 		image = Media.IMAGES[disk.edition]
+		if not image.unix and not config.has("desktop_client"):
+			# Keep saved package shortcuts when adding the built-in RDP client.
+			var first := 12 if image.server else 11
+			var shifted := []
+			var profiles := [config,disk.defaults]
+			for user in disk.users.values():
+				profiles.append(user.prefs)
+			for profile in profiles:
+				for key in ["pins","shortcuts"]:
+					var ids: Array = profile.get(key,[])
+					if shifted.any(func(other): return is_same(other,ids)):
+						continue
+					shifted.append(ids)
+					for i in ids.size():
+						if ids[i]>=first:
+							ids[i] += 1
+			config.desktop_client = true
 		if not config.has("shortcuts"):
 			config.shortcuts = [1,navigation().find("Pliki"),2,0,5 if image.server else 4]
 		page = maxi(view,0)
@@ -73,6 +91,8 @@ func navigation() -> Array:
 	tabs.append_array(["Dziennik","Pliki"])
 	tabs.append("Urządzenia" if image.unix else "MMC")
 	tabs.append_array(["Zadania","Czytnik PDF"])
+	if not image.unix:
+		tabs.append("Pulpit zdalny")
 	for package_id in Software.installed(config):
 		tabs.append(Software.PRODUCTS[package_id].name)
 	tabs.append("Instalator")
@@ -87,9 +107,8 @@ func prompt() -> String:
 func address() -> String:
 	if not config.dhcp:
 		return config.ip+"/"+config.prefix
-	if net=="":
-		return "Brak dzierżawy DHCP"
-	return "192.168.10.%d/24" % (30+host.get_instance_id()%210)
+	var ip := Discovery.address(host)
+	return ip+"/24" if ip else "Brak dzierżawy DHCP"
 
 # Parse only these in-game commands. Never execute a shell or accept passwords
 # on the command line. Creation and removal use the same forms as Settings.
@@ -213,8 +232,26 @@ func _execute(line: String) -> void:
 			history.append("Wiersz poleceń został wyłączony przez administratora.")
 			history = history.slice(-10)
 			return
+		var verb := line.strip_edges().to_lower()
+		if verb in ["mstsc","mstsc.exe"] or verb.begins_with("mstsc /v:"):
+			host.desktop.shell.open_connection(verb.trim_prefix("mstsc /v:") if "/v:" in verb else "")
+			return
+		if verb=="servermanager" and image.server:
+			host.desktop.shell.launch(navigation().find("Role serwera"))
+			return
+		if verb=="ipconfig /renew" or verb.begins_with("nslookup "):
+			if verb=="ipconfig /renew":
+				var ip := Server.renew(host)
+				history.append("IPv4   "+(ip if ip else "Brak dzierżawy"))
+			else:
+				var peer := Server.resolve(host,verb.trim_prefix("nslookup "))
+				history.append(Discovery.address(peer) if peer else "Nie znaleziono hosta.")
+			history = history.slice(-10)
+			return
 		if line.strip_edges().to_lower().begins_with("ping "):
-			history.append(Discovery.ping(host,line.strip_edges().substr(5).strip_edges().to_lower()))
+			var target_name := line.strip_edges().substr(5).strip_edges().to_lower()
+			var resolved := Server.resolve(host,target_name)
+			history.append(Discovery.ping(host,Discovery.address(resolved) if resolved else target_name))
 			history = history.slice(-10)
 			return
 		var msc := MSC.command(line)
@@ -231,7 +268,7 @@ func _execute(line: String) -> void:
 	var groups: String = " ".join(Media.Accounts.Groups.memberships(disk,user))
 	match line.strip_edges().to_lower():
 		"help","?":
-			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig   ping   disklist   systeminfo   services   mmc   cls")
+			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig /renew   nslookup   mstsc   ping   disklist   systeminfo   services   mmc   cls")
 			result += "\n"+("id   groups   getent group   chmod   sudo -l   net usershare help" if unix else "whoami /groups   net user   net localgroup Administratorzy")
 			result += "\n"+("passwd   sudo adduser LOGIN   sudo deluser LOGIN" if unix else "net user LOGIN /add   net user LOGIN /delete")
 		"hostname": result = config.host
@@ -274,6 +311,10 @@ func _execute(line: String) -> void:
 			for key in ROLES:
 				if config[key]:
 					enabled.append(ROLES[key])
+			if image.server and not unix:
+				for key in ["vpn","routing","rds","iscsi","ftp"]:
+					if config.get(key,false):
+						enabled.append(Server.CATALOG[key][0])
 			if config.remote:
 				enabled.append("SSH" if unix else "RDP")
 			if config.updates:
@@ -568,6 +609,10 @@ func _save_field(approved := false) -> void:
 	if editing=="host" and not Media.valid_name(buffer):
 		message = "Użyj od 1 do 20 liter A–Z, cyfr lub łączników."
 		return
+	if mode=="system" and editing=="host":
+		if Discovery.scan(host,false).any(func(device):return device.has("id") and device.name.to_lower()==buffer.to_lower()):
+			message = "Ta nazwa jest już używana w sieci."
+			return
 	if mode=="system" and editing=="host" and not approved:
 		host.desktop.authorize("Zmiana nazwy komputera",_save_field.bind(true))
 		return
@@ -577,7 +622,7 @@ func _save_field(approved := false) -> void:
 		draft[editing] = buffer
 	else:
 		config[editing] = buffer
-		Media.log_event(disk,"Zmieniono • "+NAMES[editing])
+		Media.log_event(disk,"Zmieniono • "+NAMES[editing]+" • "+buffer)
 	editing = ""
 	message = ""
 
@@ -649,6 +694,7 @@ func activate(index: int,approved := false) -> void:
 			if config.dhcp:
 				config.dhcp_service = false
 				draft.dhcp_service = false
+			Server.renew(host)
 			Media.log_event(disk,"Zastosowano konfigurację IPv4")
 			message = "Zapisano ustawienia sieci."
 	elif action=="dhcp_service" and config.dhcp:

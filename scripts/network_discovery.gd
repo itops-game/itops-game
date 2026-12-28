@@ -44,11 +44,11 @@ static func describe(unit: Node,peer := "") -> Dictionary:
 		if ip=="":
 			ip = "Brak DHCP"
 		var services := []
-		for role in ["files","web","directory","dns_service","dhcp_service","remote"]:
-			if config[role] and Firewall.service(unit,role,peer):
-				services.append({"files":"Pliki","web":"WWW","directory":"Katalog","dns_service":"DNS","dhcp_service":"DHCP","remote":"Pulpit zdalny"}[role])
+		for role in ["files","web","directory","dns_service","dhcp_service","remote","ftp","vpn","routing","iscsi","rds"]:
+			if config.get(role,false) and Firewall.service(unit,role,peer):
+				services.append({"files":"Pliki","web":"WWW","directory":"Katalog","dns_service":"DNS","dhcp_service":"DHCP","remote":"Pulpit zdalny","ftp":"FTP","vpn":"VPN","routing":"Routing","iscsi":"iSCSI","rds":"RDS"}[role])
 		var status := ", ".join(services) if services else "Brak aktywnych usług"
-		if not services and Firewall.SERVICES.keys().any(func(k): return config[k]):
+		if not services and Firewall.SERVICES.keys().any(func(k): return config.get(k,false)):
 			status = "Blokada zapory"
 		return {"id":unit.get_instance_id(),"name":config.host,"type":"Serwer" if Media.IMAGES[disk.edition].server else "Komputer","info":ip,"detail":Media.IMAGES[disk.edition].name+"   •   "+status}
 	if unit.is_in_group("ap_mounts") and unit.device_type in Hardware.ACCESS_POINTS:

@@ -59,6 +59,16 @@ static func _trace(node: Dictionary, item: Dictionary, chain: Array) -> bool:
 static func locate(host: Node, item: Dictionary) -> Dictionary:
 	var info := local_info(host,item)
 	if not info and item and host.get("desktop") and host.desktop.shell:
+		var client: Control = host.desktop.shell.client()
+		if client:
+			for kind in ["ftp","iscsi"]:
+				if kind not in client.links:
+					continue
+				var media: Dictionary = client.volume(kind)
+				var chain := []
+				if _trace(media.root,item,chain) and client.alive(kind):
+					var link: Dictionary = client.links[kind]
+					return {"disk":link.boot.disk,"account":link.user,"protocol":kind,"slot":kind,"media":media,"chain":chain,"parent":chain[-2] if chain.size()>1 else {},"remote":kind.to_upper()+" / "+link.name,"boundary":1}
 		return host.desktop.shell.shares.locate(item)
 	return info
 

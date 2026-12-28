@@ -16,6 +16,7 @@ static func format_disk(disk: Dictionary, edition: String, hostname: String, adm
 		"host":hostname,"admin":admin,"dhcp":true,"ip":"192.168.10.20","prefix":"24",
 		"gateway":"192.168.10.1","dns":"192.168.10.1","wifi":true,"ssid":"Office",
 		"firewall":true,"smb_rule":false,"remote":false,"updates":true,"files":false,
+		"ftp":false,"vpn":false,"routing":false,"iscsi":false,"rds":false,
 		"web":false,"directory":false,"dns_service":false,"dhcp_service":false
 	}
 	Accounts.initialize(disk)
@@ -65,6 +66,7 @@ static func boot(unit: Node) -> Dictionary:
 		# Servers may start without a monitor or an active desktop.
 		var disk: Dictionary = unit.medium(slot)
 		var config: Dictionary = disk.config
+		config.merge({"ftp":false,"vpn":false,"routing":false,"iscsi":false,"rds":false})
 		for key in config.get("service_modes",{}):
 			config[key] = config.service_modes[key]==0 and (key!="dhcp_service" or not config.dhcp)
 		if config.get("deny_remote",false):

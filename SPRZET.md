@@ -641,13 +641,47 @@ Wybierz pozycję myszą albo strzałkami. **Enter** wykonuje pierwszą akcję, *
 
 ### Ustawienia pulpitu zdalnego
 
-W Fenorze wybierz **Ustawienia → Administracja → Ustawienia pulpitu zdalnego** lub wyszukaj „pulpit zdalny” w menu Start. Włączenie pulpitu zdalnego uruchamia usługę, ustawia automatyczny start i włącza wbudowaną regułę TCP 3389. Aktywny profil zapory może nadal blokować połączenia. W Lunaris pozostaje osobne ustawienie SSH. Panel konfiguruje dostęp do komputera w symulacji. Gra nie zawiera jeszcze klienta do wyświetlania pulpitu drugiej maszyny przez RDP.
+W Fenorze wybierz **Ustawienia → Administracja → Ustawienia pulpitu zdalnego** lub wyszukaj „ustawienia pulpitu zdalnego” w menu Start. Włączenie pulpitu zdalnego uruchamia usługę, ustawia automatyczny start i włącza wbudowaną regułę TCP 3389. Aktywny profil zapory może nadal blokować połączenia. W Lunaris pozostaje osobne ustawienie SSH.
 
 1. Przy koncie standardowym kliknij **Dodaj** i zatwierdź zmianę jako administrator. **Usuń** odbiera członkostwo w grupie „Użytkownicy pulpitu zdalnego”. Konto pozostaje w systemie. Administratorzy mają domyślnie dostęp.
 2. Opcja **Wymagaj NLA** wymaga uwierzytelnienia na poziomie sieci. W `gpedit.msc` na karcie **Sieć** można wymusić NLA lub zabronić połączeń zdalnych. Po zdjęciu blokady ponownie włącz usługę.
 3. W `secpol.msc` na karcie **Logowanie** możesz ograniczyć logowanie zdalne do administratorów lub odmówić go grupie Goście. Odmowa ma pierwszeństwo przed członkostwem w grupie.
 
 ![Ustawienia pulpitu zdalnego](docs/pc/office-remote.jpg)
+
+### Połączenie z innym komputerem
+
+1. Na docelowej maszynie włącz pulpit zdalny i przyznaj dostęp kontu z hasłem. Aby zmienić nazwę komputera, kliknij **Ustawienia → Administracja → Nazwa komputera**, wpisz nazwę i zatwierdź Enterem. Widoczne w sieci komputery muszą mieć różne nazwy. Polecenia `hostname` i `ipconfig` pokazują nazwę i adres.
+2. Na komputerze klienckim z Fenorą wyszukaj **Pulpit zdalny** lub wpisz `mstsc` w konsoli. Możesz też podać cel poleceniem `mstsc /v:srv-01`.
+3. Wpisz nazwę lub IPv4, konto na komputerze docelowym i jego hasło. Między polami przechodzisz klawiszem **Tab**. Wybierz **Połącz**.
+4. Klikaj i pisz w obszarze zdalnego pulpitu. Pasek na samym dole należy do komputera klienckiego. **Rozłącz** lub **Ctrl+Alt+End** kończy połączenie i blokuje zdalny ekran. Ten sam użytkownik może wrócić do otwartych aplikacji.
+
+| Logowanie na kliencie | Zdalne zarządzanie serwerem |
+| --- | --- |
+| ![Okno połączenia](docs/pc/office-mstsc.jpg) | ![Zdalny pulpit serwera](docs/pc/office-remote-view.jpg) |
+
+Na jednej maszynie działa jedna sesja interaktywna. Połączenie na inne konto wylogowuje poprzedniego użytkownika. Jeśli trwa instalacja, pobieranie lub edycja niezapisanego dokumentu, najpierw zakończ tę pracę. Nie można zagnieżdżać połączeń. Brak łączności, zamknięcie usługi, blokada zapory lub cofnięcie uprawnień przerywają sesję.
+
+### Menedżer serwera Fenora
+
+Otwórz **Menedżer serwera** z menu Start albo wpisz `servermanager` w konsoli Fenory Server. Po lewej wybierz rolę, ustaw jej parametry i kliknij **Dodaj rolę → Potwierdź**. Zatwierdź zmianę jako administrator. Instalacja uruchamia usługę i włącza jej regułę zapory na przewidzianych profilach. **Zapisz** zmienia konfigurację zainstalowanej roli. **Usuń rolę** zatrzymuje usługę i zachowuje dane.
+
+![Menedżer serwera z konfiguracją zakresu DHCP](docs/pc/office-roles.jpg)
+
+| Rola | Co można zrobić w grze |
+| --- | --- |
+| Active Directory DS | Podaj domenę, np. `biuro.example`. Konta i grupy kontrolera tworzą katalog. Przy logowaniu do jego usług użyj `BIURO\technik` lub `technik@biuro.example`. Włącz DNS. Na stacji w aplikacji **Pulpit zdalny → Domena** podaj kontroler i jego administratora. Zatwierdź dołączenie lokalnie. Członkostwo rejestruje nazwę stacji w domenie. Logowanie lokalne nadal używa kont tej stacji. |
+| DNS | Ustaw alias wskazujący adres serwera i sprawdź go na kliencie przez `nslookup intranet.example`. Kontroler z DNS rozpoznaje też nazwy komputerów w domenie. |
+| DHCP | Ustaw na serwerze stały IPv4. Przykładowy zakres `100-199` dla `192.168.10.13` przydziela adresy od `192.168.10.100` do `192.168.10.199`. Na stacji wybierz DHCP albo wykonaj `ipconfig /renew`. |
+| SMB | Zarządzaj udziałami i sesjami w `fsmgmt.msc`. |
+| WWW / IIS | Zmień nagłówek strony intranetu. W przeglądarce wpisz adres, nazwę serwera lub skonfigurowany alias DNS. |
+| FTP | Otwórz **Pulpit zdalny → FTP** i zaloguj się kontem serwera. Folder wymiany pojawi się w Eksploratorze. |
+| VPN | Wybierz **Pulpit zdalny → VPN**. Administratorzy i użytkownicy pulpitu zdalnego mogą zestawić symulowany tunel SSTP do usług tego serwera w sieci gry. |
+| Routing | Ustaw drugi zakres /24 w tej samej sieci fizycznej. Dla serwera `192.168.10.13` i sieci `192.168.20.0` ustaw odpowiednio bramy `192.168.10.13` i `192.168.20.13` na dwóch klientach. |
+| RDS | Host udostępnia jeden pulpit. Członkostwo i zasady logowania ustaw w **Ustawieniach pulpitu zdalnego**. |
+| iSCSI | Utwórz dysk o pojemności 1–1024 GB. Wybierz **Pulpit zdalny → iSCSI** przy użyciu kont administratorów. Jeden inicjator może korzystać z dysku w danej chwili. |
+
+FTP, VPN i iSCSI pozostają aktywne do rozłączenia lub zamknięcia klienta. Minimalizuj okno, jeśli chcesz pracować w Eksploratorze. To uproszczone modele usług działające wyłącznie w grze.
 
 ### Zasady lokalne
 
@@ -689,7 +723,7 @@ Każdy profil ma oddzielny stan zapory, domyślne akcje dla obu kierunków oraz 
 | Przeglądarka i pobieranie plików | UDP 53 (DNS) i TCP 443 (HTTPS) |
 | Polecenie `ping nazwa-komputera` lub `ping adres-IPv4` w Konsoli | ICMPv4 |
 
-Symulacja działa wyłącznie w sieci gry. Dla pozostałych ról, w tym pulpitu zdalnego, zapora wpływa na informację o dostępności usługi. Nie otwiera rzeczywistych portów.
+Reguły zapory dotyczą połączeń w symulowanej sieci gry. Gra nie otwiera rzeczywistych portów.
 
 ### Praca na monitorze i KVM
 

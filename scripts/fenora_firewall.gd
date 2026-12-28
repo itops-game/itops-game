@@ -3,9 +3,9 @@ extends RefCounted
 ## belong to their initiating flow, so no reverse allow rule is required.
 const Media := preload("res://scripts/os_media.gd")
 const NAMES := ["Domenowy","Prywatny","Publiczny"]
-const PROGRAMS := ["Wszystkie programy","Udostępnianie plików","Pulpit zdalny","Przeglądarka","Bufor wydruku","Odnajdowanie sieci","Klient DNS","Serwer WWW","Serwer DNS","Serwer DHCP","Usługi katalogowe","Diagnostyka ICMP"]
+const PROGRAMS := ["Wszystkie programy","Udostępnianie plików","Pulpit zdalny","Przeglądarka","Bufor wydruku","Odnajdowanie sieci","Klient DNS","Serwer WWW","Serwer DNS","Serwer DHCP","Usługi katalogowe","Diagnostyka ICMP","FTP","Serwer VPN","iSCSI","Routing"]
 const PROTOCOLS := ["Dowolny","TCP","UDP","ICMPv4"]
-const SERVICES := {"files":[1,445],"remote":[2,3389],"web":[7,80],"dns_service":[8,53],"dhcp_service":[9,67],"directory":[10,389]}
+const SERVICES := {"files":[1,445],"remote":[2,3389],"web":[7,80],"dns_service":[8,53],"dhcp_service":[9,67],"directory":[10,389],"ftp":[12,21],"vpn":[13,443],"iscsi":[14,3260],"routing":[15,520],"rds":[2,3389]}
 const WEB_IP := "203.0.113.10"
 const BUILTINS := [
 	["smb_rule","Udostępnianie plików (SMB)",1,"TCP","445",false],
@@ -20,7 +20,11 @@ const BUILTINS := [
 	["ipp","Drukowanie sieciowe (IPP)",4,"TCP","631",true],
 	["resolver","Klient DNS",6,"UDP","53",true],
 	["wsd_out","Odnajdowanie sieci (WSD)",5,"UDP","3702",true],
-	["smb_out","Klient SMB",1,"TCP","445",true]
+	["smb_out","Klient SMB",1,"TCP","445",true],
+	["ftp","Serwer FTP",12,"TCP","21",false],
+	["vpn","VPN (SSTP)",13,"TCP","443",false],
+	["iscsi","Obiekt docelowy iSCSI",14,"TCP","3260",false],
+	["routing","Routing (RIP)",15,"UDP","520",false]
 ]
 
 static func new_rule(outbound: bool) -> Dictionary:
@@ -143,6 +147,8 @@ static func local_address(host: Node) -> String:
 	var cfg: Dictionary = host.startup.disk.config
 	if not cfg.dhcp:
 		return cfg.ip
+	if cfg.get("lease","")!="":
+		return cfg.lease
 	if Media.uplink(host,cfg)=="":
 		return ""
 	return "192.168.10.%d" % (30+host.get_instance_id()%210)
@@ -193,7 +199,7 @@ static func permits(host: Node,outbound: bool,app: int,protocol: String,port: in
 
 static func service(host: Node,key: String,peer: String) -> bool:
 	var spec: Array = SERVICES[key]
-	return permits(host,false,spec[0],"UDP" if key in ["dns_service","dhcp_service"] else "TCP",spec[1],peer,false)
+	return permits(host,false,spec[0],"UDP" if key in ["dns_service","dhcp_service","routing"] else "TCP",spec[1],peer,false)
 
 static func web(host: Node,record := true) -> bool:
 	if host.startup.get("mode")!="system":

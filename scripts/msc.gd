@@ -22,6 +22,11 @@ const SERVICES := {
 	"web":["Publikowanie w sieci WWW","W3SVC","Rola serwera WWW."],
 	"dns_service":["Serwer DNS","DNS","Usługa nazw na tym serwerze."],
 	"dhcp_service":["Serwer DHCP","DHCPServer","Wymaga ręcznie ustawionego adresu IPv4."],
+	"ftp":["Serwer FTP","FTPSVC","Publikowanie katalogu FTP na porcie 21."],
+	"vpn":["Dostęp VPN","SstpSvc","Tunel SSTP na porcie 443."],
+	"routing":["Routing i dostęp zdalny","RemoteAccess","Przekazywanie ruchu między podsieciami."],
+	"iscsi":["Serwer iSCSI","WinTarget","Wirtualny dysk sieciowy na porcie 3260."],
+	"rds":["Host sesji zdalnych","SessionHost","Sesje użytkowników przez pulpit zdalny."],
 	"directory":["Usługi katalogowe","NTDS","Rola usług katalogowych na tym serwerze."]
 }
 const START := ["Automatyczny","Ręczny","Wyłączony"]
@@ -172,6 +177,12 @@ static func disconnect_session(host: Node,entry: Dictionary) -> void:
 
 static func change_service(host: Node,key: String,action: String) -> String:
 	var config: Dictionary = host.startup.disk.config
+	if key=="rds" and action!="mode":
+		if action!="stop" and service_mode(config,key)==2:
+			return "Zmień typ uruchomienia usługi."
+		var failure := remote_setting(host,action!="stop")
+		if failure:
+			return failure
 	if not config.has("service_modes"):
 		config.service_modes = {}
 	var mode := service_mode(config,key)
@@ -210,6 +221,8 @@ static func remote_setting(host: Node,enabled: bool) -> String:
 static func remote_error(host: Node,user: Dictionary,peer: String,nla: bool) -> String:
 	var disk: Dictionary = host.startup.disk
 	var cfg: Dictionary = disk.config
+	if disk.get("installed_roles",[]).has("rds") and not cfg.get("rds",false):
+		return "Host sesji RDS jest zatrzymany."
 	if Media.Accounts.is_unix(disk) or not cfg.remote or cfg.get("deny_remote",false):
 		return "Pulpit zdalny wyłączony"
 	if (cfg.get("force_nla",false) or cfg.get("nla",true)) and not nla:

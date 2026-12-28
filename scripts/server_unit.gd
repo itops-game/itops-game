@@ -462,7 +462,7 @@ func video_texture() -> Texture2D:
 	if not desktop:
 		desktop = preload("res://scripts/host_desktop.gd").new()
 		add_child(desktop)
-	return desktop.get_texture()
+	return desktop.local_texture()
 
 func _clear_bios() -> void:
 	if bios:
