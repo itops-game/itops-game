@@ -322,6 +322,40 @@ Otwórz **Eksplorator** w Fenorze albo **Pliki** w Lunaris. Możesz też klikną
 
 ![Folder Pobrane i podłączony pendrive](docs/pc/os-files.jpg)
 
+### Programy biurowe
+
+W Fenorze otwórz menu **Start** i wpisz **Word** albo **Excel**. W Lunaris uruchom **ONLYOFFICE** w menu **Aplikacje** i wybierz dokument tekstowy albo arkusz kalkulacyjny. Programy są dostępne także w wydaniach serwerowych.
+
+**Dokumenty tekstowe (DOCX)**
+
+![Edytor dokumentów w Fenorze](docs/pc/office-word.jpg)
+
+Kliknij w tekście, aby ustawić kursor. **Enter** tworzy nowy akapit. Pasek narzędzi pozwala zmieniać rozmiar i kolor tekstu, włączać pogrubienie, kursywę, podkreślenie i wypunktowanie oraz wyrównywać tekst. Formatowanie dotyczy bieżącego akapitu. Naciśnij **Ctrl+A**, aby zastosować je do całego dokumentu. **Ctrl+C** kopiuje bieżący akapit lub cały zaznaczony tekst do schowka pakietu w tej sesji.
+
+**Arkusze kalkulacyjne (XLSX)**
+
+![Arkusz z zestawieniem kosztów](docs/pc/office-excel.jpg)
+
+Kliknij komórkę i wpisz wartość. **Enter** zatwierdza wpis i przenosi kursor w dół, **Tab** przechodzi w prawo. **F2** lub kliknięcie paska formuły pozwala poprawić wpis. **Esc** anuluje edycję. Przyciskami paska ustawisz tło, pogrubienie, walutę i procenty.
+
+| Przykładowy wpis | Wynik |
+| --- | --- |
+| `=C2*D2` | Liczba sztuk pomnożona przez cenę |
+| `=SUMA(E2:E5)` | Suma czterech wartości |
+| `=ŚREDNIA(D2:D5)` | Średnia cena |
+| `=MAX(D2:D5)-MIN(D2:D5)` | Różnica między najwyższą i najniższą ceną |
+
+Arkusz zawiera 26 kolumn i 200 wierszy. Formuły przeliczają się po zatwierdzeniu zmian. Obsługiwane są też angielskie nazwy funkcji. Przy wpisywaniu ułamków użyj przecinka lub kropki, a do rozdzielania argumentów funkcji średnika.
+
+**Praca z plikami**
+
+- **Ctrl+S** zapisuje plik. Przy pierwszym zapisie wpisz nazwę i wybierz **Dokumenty** lub **Pulpit**. **Ctrl+Shift+S** tworzy kopię.
+- **Ctrl+O** otwiera folder Dokumenty. Z Eksploratora lub Plików można otwierać dokumenty również na pendrivie i w udziale SMB. Uprawnienia i wolne miejsce są sprawdzane przy zapisie. Gdy ktoś inny zapisze zmiany w międzyczasie, program zaproponuje zapis kopii.
+- **Ctrl+Z** cofa zmianę, **Ctrl+Y** ją ponawia. **Ctrl+N** rozpoczyna nowy plik. Przy zamykaniu programu z niezapisanymi zmianami możesz je zapisać albo odrzucić.
+- **Ctrl+P** otwiera systemowe okno drukowania. Drukarka otrzymuje tekst dokumentu lub wartości z arkusza bez stylów i kolorów komórek.
+
+Programy symulują podstawowe funkcje pakietu biurowego. Otwierają dokumenty utworzone w grze i przechowują je na wirtualnych nośnikach. Nie wczytują zewnętrznych plików z komputera gracza.
+
 ### Udostępnianie folderów w sieci
 
 Fenora i Lunaris obsługują symulowane udziały SMB, również w edycjach serwerowych. Możesz udostępnić folder z Fenory i otworzyć go w Lunaris albo odwrotnie. Do pracy w tej samej sieci lokalnej wystarczą połączenie LAN lub Wi-Fi i zgodne ustawienia IPv4. Dostęp do Internetu nie jest wymagany.

@@ -110,5 +110,22 @@ func run():
 			hud.hide()
 		unplug(jack(p,"RJ45"))
 		unplug(jack(p,"C14"))
+	var linux_pc = preload("res://scripts/device_factory.gd").make("pc_dt4")
+	root.add_child(linux_pc)
+	Print.Media.format_disk(linux_pc.medium("nvme"),"luna","linux-01","technik")
+	linux_pc.startup = Print.Media.boot(linux_pc)
+	linux_pc.video_texture()
+	var linux_desk = linux_pc.desktop
+	linux_desk.auth.hide()
+	linux_desk.start_session("technik")
+	linux_desk.shell.launch(linux_desk.shell.apps.find("ONLYOFFICE"))
+	linux_desk.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var linux_data := Marshalls.raw_to_base64(linux_desk.get_texture().get_image().save_jpg_to_buffer(0.9))
+	for off in range(0,linux_data.length(),5000):
+		print("RENDER_onlyoffice "+linux_data.substr(off,5000))
+	linux_pc.queue_free()
+	await process_frame
 	print("Printer previews failures = ",failures)
 	await game.shutdown(1 if failures else 0)

@@ -58,6 +58,7 @@ jobs:
           if ! grep -q 'Printer previews failures = 0' "$RUNNER_TEMP/render.log" || grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/render.log"; then exit 1; fi
           exit "$rc"
       - name: Inspect OOXML documents produced by Godot
+        if: ${{ !cancelled() && steps.import.outcome == 'success' }}
         run: |
           cd "$RUNNER_TEMP"
           python3 - <<'PY'

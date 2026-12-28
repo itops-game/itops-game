@@ -384,6 +384,7 @@ func _draw() -> void:
 		_footer("← →   Wybierz rodzaj pliku     •     Enter   Utwórz     •     Ctrl+O   Dokumenty")
 		return
 	var theme_color := ORANGE if unix else (BLUE if kind==DOC else GREEN)
+	accent = theme_color
 	box(Rect2(1,47,size.x-2,55),theme_color)
 	for i in 6:
 		var r := header(i)
@@ -458,7 +459,14 @@ func draw_document() -> void:
 		var widths := [0.0]
 		for k in text.length()+1:
 			var advance := font.get_char_size(text.unicode_at(k),px).x if k<text.length() else 0.0
-			if width+advance>628 or k==text.length():
+			# Wrap at a word boundary unless the word itself exceeds the page.
+			var required := advance
+			if k>start_at and k<text.length() and text[k-1]==" " and text[k]!=" ":
+				var end_word := text.find(" ",k)
+				if end_word<0:
+					end_word = text.length()
+				required = font.get_string_size(text.substr(k,end_word-k),HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+			if width+required>628 or k==text.length():
 				var x: float = left+76+(628-width)*0.5*b.align
 				var caret := cursor.y==i and cursor.x+prefix.length()>=start_at and (cursor.x+prefix.length()<k or k==text.length())
 				if caret:

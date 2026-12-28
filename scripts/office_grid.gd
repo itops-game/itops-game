@@ -51,7 +51,7 @@ func value(ref: String) -> String:
 	var result := expression()
 	if not problem and (at!=tokens.size() or not is_finite(result)):
 		problem = "#ARG!"
-	var output := problem if problem else String.num(result,8)
+	var output := problem if problem else String.num(result,8).trim_suffix(".0")
 	tokens = saved[0]
 	at = saved[1]
 	problem = saved[2]
