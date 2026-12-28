@@ -3,6 +3,8 @@ const Pdf := preload("res://scripts/scan_pdf.gd")
 const Page := preload("res://scripts/print_page.gd")
 const Files := Session.Files
 var document := {}
+var pages := []
+var page_index := 0
 var page := {}
 var zoom := 100
 var offset := 0.0
@@ -19,7 +21,9 @@ func open_file(item: Dictionary) -> void:
 	offset = 0
 	zoom = 100
 	check_access()
-	page = Pdf.read(document)
+	pages = Pdf.read_pages(document)
+	page_index = 0
+	page = pages[0] if pages else {}
 	if document and not page:
 		notice = "Nieobsługiwany lub uszkodzony dokument PDF."
 	queue_redraw()
@@ -27,13 +31,14 @@ func open_file(item: Dictionary) -> void:
 func check_access() -> void:
 	if document and not Files.readable(Files.locate(ui.host,document)):
 		document = {}
+		pages = []
 		page = {}
 		notice = "Utracono dostęp do pliku."
 		queue_redraw()
 
 func tool(i: int) -> Rect2:
 	return [Rect2(18,55,129,38),Rect2(size.x-401,55,43,38),Rect2(size.x-278,55,43,38),
-		Rect2(size.x-224,55,94,38),Rect2(size.x-120,55,103,38)][i]
+		Rect2(size.x-224,55,94,38),Rect2(size.x-120,55,103,38),Rect2(size.x-571,55,36,38),Rect2(size.x-449,55,36,38)][i]
 
 func canvas() -> Rect2:
 	return Rect2(1,102,size.x-2,size.y-145)
@@ -47,7 +52,10 @@ func bottom() -> float:
 func _draw() -> void:
 	_chrome()
 	chip(tool(0),"Dokumenty")
-	label(164,81,document.get("name",""),18,ink,size.x-580,true)
+	label(164,81,document.get("name",""),18,ink,size.x-742,true)
+	chip(tool(5),"‹",false,page_index>0)
+	label(size.x-535,81,"%d / %d" % [page_index+1,pages.size()] if pages else "—",15,ink,86,true,HORIZONTAL_ALIGNMENT_CENTER)
+	chip(tool(6),"›",false,page_index+1<pages.size())
 	chip(tool(1),"−",false,page and zoom>50)
 	label(size.x-355,81,"%d%%" % zoom,17,ink,75,true,HORIZONTAL_ALIGNMENT_CENTER)
 	chip(tool(2),"+",false,page and zoom<150 and width_for_zoom()<size.x-54)
@@ -82,10 +90,10 @@ func _draw() -> void:
 	if bottom()>0:
 		var thumb := view.size.y*view.size.y/(h+32)
 		box(Rect2(size.x-13,view.position.y+offset/bottom()*(view.size.y-thumb),7,thumb),muted,3)
-	_footer("1 / 1     •     A4     •     %d B      |      Kółko   Przewiń      + / −   Powiększenie      Ctrl+P   Drukuj" % Files.byte_size(document))
+	_footer("← →   Strony     •     A4     •     %d B      |      Kółko   Przewiń      + / −   Powiększenie      Ctrl+P   Drukuj" % Files.byte_size(document))
 
 func activate(p: Vector2) -> void:
-	for i in 5:
+	for i in 7:
 		if tool(i).has_point(p):
 			action(i)
 			return
@@ -109,7 +117,11 @@ func action(i: int) -> void:
 		3:
 			zoom = floori((canvas().size.y-32)/8.42)
 			offset = 0
-		4: shell.print_document(document,page)
+		4: shell.print_document(document,pages)
+		5,6:
+			page_index = clampi(page_index+(-1 if i==5 else 1),0,pages.size()-1)
+			page = pages[page_index]
+			offset = 0
 	queue_redraw()
 
 func scroll(amount: int) -> void:
@@ -128,5 +140,5 @@ func key(event: InputEventKey) -> void:
 		KEY_END: scroll(1000)
 		KEY_UP: scroll(-2)
 		KEY_DOWN: scroll(2)
-		KEY_PAGEUP: scroll(-12)
-		KEY_PAGEDOWN: scroll(12)
+		KEY_LEFT,KEY_PAGEUP: action(5)
+		KEY_RIGHT,KEY_PAGEDOWN: action(6)

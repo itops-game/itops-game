@@ -63,6 +63,8 @@ func exercise_tools(os):
 	var print_key = key_event(KEY_P)
 	print_key.ctrl_pressed = true
 	d.send(print_key,true,true,false)
+	check(sh.printing.visible and not printer.queue,"Editor opens print options")
+	d.send(key_event(KEY_ENTER),true,true,false)
 	pc.bios_settings.lan = false
 	sh.tick(7)
 	check(sh.current==4 and printer.queue.size()==1 and not printer.pages,"Offline printing waits for connection")

@@ -52,9 +52,11 @@ func close() -> void:
 	get_parent().queue_free()
 
 func rect(i: int) -> Rect2:
+	if i>=9:
+		return [Rect2(44,91,36,32),Rect2(250,91,36,32),Rect2(44,437,114,39),Rect2(165,437,121,39)][i-9]
 	if i>=5:
 		return Rect2(335+(i-5)*133,122,123,40)
-	return [Rect2(44,427,242,46),Rect2(335,198,522,56),Rect2(335,344,522,45),Rect2(335,400,522,56),Rect2(770,17,100,40)][i]
+	return [Rect2(44,389,242,39),Rect2(335,198,522,56),Rect2(335,344,522,45),Rect2(335,400,522,56),Rect2(770,17,100,40)][i]
 
 func box(r: Rect2,c: Color,radius := 9) -> void:
 	var style := StyleBoxFlat.new()
@@ -82,22 +84,29 @@ func _draw() -> void:
 	label(32,45,"VELA    /    Color 820",23,Color.WHITE,270,true)
 	label(335,44,unit.status(),19,Color("79f6dc"),405,true)
 	button(4,"Esc   Wróć",Color("294359"))
-	label(45,111,"Oryginał   /   A4",19,TEXT,245,true)
-	box(Rect2(61,131,212,282),Color("d4dfe3"))
-	box(Rect2(60,126,210,282),Color.WHITE,4)
+	var count: int = unit.originals.size()
+	button(9,"‹",DARK,count>1 and not unit.scan)
+	button(10,"›",DARK,count>1 and not unit.scan)
+	label(95,113,"Arkusz %d / %d" % [unit.selected+1,count] if count else "Podajnik A4",16,TEXT,150,true)
+	box(Rect2(61,131,212,251),Color("d4dfe3"))
+	box(Rect2(60,126,210,251),Color.WHITE,4)
 	if unit.original:
-		var words: PackedStringArray = unit.original.text.split("\n")
-		for i in mini(16,words.size()):
-			label(73,152+i*14,words[i],11,TEXT,185)
-		label(73,391,unit.original.title,13,MUTED,185)
+		var preview: Dictionary = unit.scan.pages[unit.scan.index] if unit.scan else unit.original
+		var words: PackedStringArray = preview.text.split("\n")
+		for i in mini(14,words.size()):
+			label(73,152+i*14,words[i],11,unit.Page.ink_for(preview),185)
+		label(73,361,preview.title,13,MUTED,185)
 		if unit.scan:
-			draw_rect(Rect2(60,126+unit.scan.elapsed*140,210,3),Color("00b8a7"))
+			draw_rect(Rect2(60,126+unit.scan.elapsed*124,210,3),Color("00b8a7"))
 	else:
 		label(83,230,"Podajnik jest pusty",16,MUTED,180,true)
 		label(83,265,"Weź wydruk [G]",15,MUTED,180)
 		label(83,288,"i włóż go tutaj [E]",15,MUTED,180)
 		label(83,311,"lub użyj tacy poniżej.",15,MUTED,180)
 	button(0,"G   Odbierz oryginał" if unit.original else "G   Włóż z tacy (%d)" % unit.output.size(),DARK,not unit.scan and (not unit.original.is_empty() or not unit.output.is_empty()))
+	var can_add: bool = unit.output and not unit.scan and count<unit.CAPACITY
+	button(11,"+ Z tacy",ACCENT,can_add)
+	button(12,"Cała taca (%d)" % unit.output.size(),ACCENT,can_add)
 	label(335,109,"Kserowanie",22,TEXT,236,true)
 	label(655,108,"Papier A4    %d / 250" % unit.paper,17,MUTED,200)
 	for i in 4:
@@ -111,9 +120,9 @@ func _draw() -> void:
 	var ready: bool = unit.Power.live(unit) and not unit.scan and not unit.feeding and not unit.original.is_empty()
 	var reason: String = unit.supply_error(unit.original.get("channels","K"))
 	label(335,186,reason if reason else "Kliknij kolor, aby wydrukować próbkę na A4.",16,Color("a94422") if reason else MUTED,520)
-	button(1,"K    Kopiuj na papier",ACCENT,ready and reason=="")
+	button(1,"K    Kopiuj przód wybranego arkusza",ACCENT,ready and reason=="")
 	label(335,298,"Skanowanie do komputera",23,TEXT,515,true)
-	label(335,326,"PDF   •   1 strona A4   •   Dokumenty / Skan.pdf",16,MUTED,516)
+	label(335,326,"Jeden PDF   •   Stron: %d   •   Dokumenty / Skan.pdf" % unit.scan_pages().size(),16,MUTED,516)
 	var name_text := "Brak komputera w sieci"
 	if is_instance_valid(destination):
 		var cfg: Dictionary = destination.startup.disk.config
@@ -126,7 +135,7 @@ func _draw() -> void:
 	if unit.result:
 		hint = unit.result
 	if unit.scan:
-		hint = "Odczyt oryginału    %d%%" % int(unit.scan.elapsed*50)
+		hint = "Odczyt strony %d z %d    •    %d%%" % [unit.scan.index+1,unit.scan.pages.size(),int(100*(unit.scan.index+unit.scan.elapsed/2)/unit.scan.pages.size())]
 	label(45,516,warning if warning else hint,17,Color("a94422") if warning else ACCENT,820,true)
 
 func activate(i: int,step := 1) -> void:
@@ -149,6 +158,11 @@ func activate(i: int,step := 1) -> void:
 		4:
 			close()
 			return
+		9,10:
+			if unit.originals and not unit.scan:
+				unit.selected = posmod(unit.selected+(-1 if i==9 else 1),unit.originals.size())
+		11,12:
+			warning = unit.from_tray(i==12)
 		5,6,7,8:
 			warning = unit.test_color("CMYK"[i-5])
 	refresh()
@@ -158,13 +172,17 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_G: activate(0)
+			KEY_UP: activate(9)
+			KEY_DOWN: activate(10)
+			KEY_A: activate(12)
+			KEY_INSERT: activate(11)
 			KEY_K: activate(1)
 			KEY_LEFT,KEY_RIGHT: activate(2,-1 if event.keycode==KEY_LEFT else 1)
 			KEY_S: activate(3)
 			KEY_ESCAPE,KEY_F: close()
 	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 		var point: Vector2 = (event.position-origin)/scale_ui
-		for i in 9:
+		for i in 13:
 			if rect(i).has_point(point):
 				activate(i,-1 if point.x<rect(i).get_center().x else 1)
 				return

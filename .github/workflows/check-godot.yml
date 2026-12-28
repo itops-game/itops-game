@@ -66,8 +66,11 @@ jobs:
           cd "$RUNNER_TEMP"
           pdfinfo Vela.pdf
           pdfinfo Vela.pdf | grep -q 'A4'
+          pdfinfo Vela.pdf | grep -Eq '^Pages: +3'
           pdftotext -layout Vela.pdf Vela.txt
           cat Vela.txt
+          grep -q 'Wykaz urządzeń' Vela.txt
+          grep -q 'Podpis odbiorcy' Vela.txt
           grep -q "Łódź" Vela.txt
           grep -q "Protokół odbioru sprzętu" Vela.txt
           pdftoppm -scale-to 860 -singlefile -jpeg Vela.pdf external

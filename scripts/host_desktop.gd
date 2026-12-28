@@ -180,7 +180,7 @@ func set_devices(mouse: bool, keyboard: bool) -> void:
 	update_focus()
 
 func update_focus() -> void:
-	var keyboard := keyboard_ready and shell!=null and shell.current==0 and not shell.menu and not shell.network.visible and not shell.permissions.visible and not shell.sharing.visible and not read_only and not auth.visible
+	var keyboard := keyboard_ready and shell!=null and shell.current==0 and not shell.menu and not shell.network.visible and not shell.permissions.visible and not shell.sharing.visible and not shell.printing.visible and not read_only and not auth.visible
 	if editor.editable!=keyboard:
 		editor.editable = keyboard
 	if keyboard and editor.is_visible_in_tree():
@@ -227,7 +227,7 @@ func _row_rect(i: int) -> Rect2:
 
 func _mouse(event: InputEventMouseButton) -> void:
 	if shell and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		if shell.permissions.visible or shell.sharing.visible:
+		if shell.permissions.visible or shell.sharing.visible or shell.printing.visible:
 			return
 		if shell.network.visible:
 			shell.network.scroll(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
@@ -283,7 +283,7 @@ func send(event: InputEvent, mouse: bool, keyboard: bool, _kvm: bool) -> void:
 			shell.motion(pointer.position)
 			if shell.current!=-1:
 				shell.windows[shell.current].queue_redraw()
-			if shell.current==0 and not shell.menu and not shell.permissions.visible and not shell.sharing.visible and not shell.network.visible and shell.drag=="":
+			if shell.current==0 and not shell.menu and not shell.permissions.visible and not shell.sharing.visible and not shell.printing.visible and not shell.network.visible and shell.drag=="":
 				var motion := event.duplicate() as InputEventMouseMotion
 				motion.position = pointer.position
 				motion.global_position = pointer.position

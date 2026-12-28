@@ -36,12 +36,14 @@ func run():
 		p._process(2)
 		if p.large:
 			p.from_tray()
+			p.insert_original({"text":"Wykaz urządzeń","title":"Wykaz","channels":"C","number":2,"pages":3})
+			p.insert_original({"text":"Podpis odbiorcy","title":"Podpis","channels":"K","number":3,"pages":3})
 			p.levels.C = 157
 			p.levels.M = 64
 			p.levels.Y = 10
 			p.levels.K = 106
 			p.start_scan(pc)
-			p._scan_step(2.1)
+			p._scan_step(6.1)
 			p.start_scan()
 			p._scan_step(0.65)
 			await shot(suffix,pos+Vector3(0.45,1.68,0.59),pos+Vector3(0,1.09,0))
@@ -59,12 +61,19 @@ func run():
 				output.close()
 				desk.shell.open_pdf(file)
 				desk.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-				await process_frame
-				await RenderingServer.frame_post_draw
-				var img = desk.get_texture().get_image()
-				var data := Marshalls.raw_to_base64(img.save_jpg_to_buffer(0.9))
-				for off in range(0,data.length(),5000):
-					print("RENDER_pdf "+data.substr(off,5000))
+				for tag in ["pdf","dialog"]:
+					if tag=="dialog":
+						desk.shell.windows[desk.shell.current].action(4)
+						if desk.shell.printing.printer.ip!=p.ip:
+							desk.shell.printing.action(1)
+						desk.shell.printing.action(3)
+						desk.shell.printing.action(7)
+					await process_frame
+					await RenderingServer.frame_post_draw
+					var img = desk.get_texture().get_image()
+					var data := Marshalls.raw_to_base64(img.save_jpg_to_buffer(0.9))
+					for off in range(0,data.length(),5000):
+						print("RENDER_"+tag+" "+data.substr(off,5000))
 			player.input_locked = true
 			hud.hide()
 		else:
