@@ -77,7 +77,7 @@ func run():
 						var entries = [["Stanowisko","Dział","Monitory","Cena","Wartość"],["PC-01","Finanse","2","850","=C2*D2"],["PC-02","Obsługa","1","920","=C3*D3"],["PC-03","Zarząd","2","1120","=C4*D4"],["PC-04","Logistyka","1","850","=C5*D5"],["Razem","","=SUMA(C2:C5)","","=SUMA(E2:E5)"]]
 						for y in entries.size():
 							for x in entries[y].size():
-								w.grid.cells[w.Grid.reference(x,y)] = {"text":entries[y][x],"bold":y in [0,5],"format":1 if x>2 else 0,"fill":2 if y in [0,5] else 0}
+								w.grid.cells[w.Grid.cell_id(x,y)] = {"text":entries[y][x],"bold":y in [0,5],"format":1 if x>2 else 0,"fill":2 if y in [0,5] else 0}
 						w.cursor = Vector2i(4,5)
 						w.save_as()
 						w.filename = "Sprzęt"

@@ -85,6 +85,36 @@ func exercise_office(os):
 	pc.queue_free()
 	await process_frame
 
+func cross_system():
+	var server = machine("fen","dzial")
+	var client = machine("luna","biuro")
+	var disk = server.startup.disk
+	var docs = Files.named(disk.root,"Dokumenty")
+	var owner = server.desktop.shell
+	var sh = client.desktop.shell
+	owner.launch(owner.apps.find("Word"))
+	var w = owner.windows[owner.current]
+	w.insert_text("Wspólny raport")
+	w.save_as()
+	w.filename = "Odbiór"
+	w.save(true)
+	var doc = w.file
+	check(Shares.publish(server,docs,"Dzial",{disk.users.technik.identity:2},true)=="","Publish office folder")
+	var link = sh.shares
+	check(link.authenticate(server,"technik","test-34")=="" and link.enter(disk.shares[0]),"Connect from Lunaris")
+	sh.open_office(doc)
+	var suite = sh.windows[sh.current]
+	check(suite.app=="ONLYOFFICE" and suite.blocks[0].text=="Wspólny raport","Read Fenora document on Lunaris")
+	suite.insert_text("Nowy ")
+	suite.save()
+	check(doc.model.blocks[0].text=="Nowy Wspólny raport","Write over SMB")
+	disk.config.smb_rule = false
+	sh.files_changed()
+	check(not suite.file,"Access revoked after SMB disconnect")
+	client.queue_free()
+	server.queue_free()
+	await process_frame
+
 func run():
 	var calc = Grid.new()
 	calc.cells = {"A1":{"text":"=2+3*4"},"A2":{"text":"=(3-1)*2"},"A3":{"text":"=ŚREDNIA(A1:A2)"},"A4":{"text":"=A4"},"B1":{"text":"=A2/0"},"B2":{"text":"=MAX(A1:A2)+MIN(A1:A2)"}}
@@ -92,5 +122,6 @@ func run():
 	check(calc.value("A4")=="#CYKL!" and calc.value("B1")=="#DZIEL/0!","Formula errors")
 	for os in ["fen","luna","fen_srv","luna_srv"]:
 		await exercise_office(os)
+	await cross_system()
 	print("Office applications failures = ",failures)
 	quit(failures)

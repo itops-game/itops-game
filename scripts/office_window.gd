@@ -196,7 +196,7 @@ func print_current() -> void:
 	if not content.strip_edges():
 		notice = "Brak treści do wydrukowania."
 		return
-	var printer := shell.Printers.preferred(session.disk)
+	var printer: Dictionary = shell.Printers.preferred(session.disk)
 	if not printer:
 		shell.show_queue("","Najpierw dodaj drukarkę.")
 		return
@@ -231,7 +231,7 @@ func restore(source: Array,target: Array) -> void:
 	follow = true
 
 func ref() -> String:
-	return Grid.reference(cursor.x,cursor.y)
+	return Grid.cell_id(cursor.x,cursor.y)
 
 func cell() -> Dictionary:
 	return grid.cells.get(ref(),blank_cell())
@@ -256,9 +256,9 @@ func format_item(i: int) -> void:
 			notice = "Umieść kursor pod kolumną liczb."
 			return
 		var top := cursor.y-1
-		while top>0 and grid.value(Grid.reference(cursor.x,top-1)).replace(",",".").is_valid_float():
+		while top>0 and grid.value(Grid.cell_id(cursor.x,top-1)).replace(",",".").is_valid_float():
 			top -= 1
-		buffer = "="+["SUMA","ŚREDNIA","MIN","MAX"][i-5]+"("+Grid.reference(cursor.x,top)+":"+Grid.reference(cursor.x,cursor.y-1)+")"
+		buffer = "="+["SUMA","ŚREDNIA","MIN","MAX"][i-5]+"("+Grid.cell_id(cursor.x,top)+":"+Grid.cell_id(cursor.x,cursor.y-1)+")"
 		edit = true
 		commit_cell()
 		return
@@ -528,7 +528,7 @@ func draw_sheet() -> void:
 			var row := y+first.y
 			var head := x<0 or y<0
 			var marked := (x==-1 and row==cursor.y) or (y==-1 and c==cursor.x)
-			var key_name := Grid.reference(c,row) if not head else ""
+			var key_name := Grid.cell_id(c,row) if not head else ""
 			var item: Dictionary = grid.cells.get(key_name,blank_cell())
 			var content := grid.display(key_name) if not head else (Grid.COLS[c] if x>=0 else (str(row+1) if y>=0 else ""))
 			var bg := Color(Writer.FILLS[item.fill])

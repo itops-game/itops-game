@@ -539,6 +539,9 @@ func open_office(file: Dictionary) -> void:
 func office_active() -> bool:
 	return current!=-1 and not menu and apps[current] in ["Word","Excel","ONLYOFFICE"]
 
+func office_modal() -> bool:
+	return office_active() and (windows[current].prompt!="" or windows[current].edit or windows[current].select_all)
+
 func open_pdf(file: Dictionary) -> void:
 	if not Session.Files.readable(Session.Files.locate(ui.host,file)):
 		permissions.alert("Brak uprawnień do odczytu.")

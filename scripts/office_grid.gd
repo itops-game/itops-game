@@ -15,7 +15,7 @@ var matcher := RegEx.new()
 func _init() -> void:
 	matcher.compile("[A-ZŚ]+[0-9]*|[0-9]+(?:[.][0-9]+)?|[^\\s]")
 
-static func reference(col: int,row: int) -> String:
+static func cell_id(col: int,row: int) -> String:
 	return COLS[col]+str(row+1)
 
 static func position(ref: String) -> Vector2i:
@@ -111,7 +111,7 @@ func aggregate(name: String) -> float:
 				return 0
 			for r in range(mini(first.y,last.y),maxi(first.y,last.y)+1):
 				for c in range(mini(first.x,last.x),maxi(first.x,last.x)+1):
-					var number := numeric(reference(c,r),true)
+					var number := numeric(cell_id(c,r),true)
 					if problem:
 						return 0
 					if not is_nan(number):
@@ -188,6 +188,6 @@ func as_text() -> String:
 	for r in end.y+1:
 		var values := PackedStringArray()
 		for c in end.x+1:
-			values.append(display(reference(c,r)))
+			values.append(display(cell_id(c,r)))
 		lines.append("  |  ".join(values))
 	return "\n".join(lines)
