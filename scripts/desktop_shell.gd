@@ -882,6 +882,9 @@ func press(p: Vector2) -> bool:
 		_focus(-1)
 	return true
 
+func firewall_modal() -> bool:
+	return current!=-1 and not menu and windows[current].has_method("firewall_modal") and windows[current].firewall_modal()
+
 func key(event: InputEventKey) -> void:
 	if printing.visible:
 		printing.key(event)
@@ -931,6 +934,8 @@ func key(event: InputEventKey) -> void:
 		redraw()
 	elif event.ctrl_pressed and code==KEY_D:
 		show_desktop()
+	elif firewall_modal():
+		windows[current].key(event)
 	elif code==KEY_TAB and current>=0 and windows[current].get("wizard") and windows[current].wizard.visible:
 		windows[current].key(event)
 	elif code==KEY_TAB and current==4 and windows[4].tab==6 and windows[4].accounts.form!="":

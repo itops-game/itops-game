@@ -1,5 +1,7 @@
 extends RefCounted
 ## Local operating system, boot loader and installer. No access to host files or network.
+const Discovery := preload("res://scripts/network_discovery.gd")
+const Firewall := Discovery.Firewall
 const MSC := preload("res://scripts/msc.gd")
 const Media := preload("res://scripts/os_media.gd")
 const Hardware := Media.Hardware
@@ -208,6 +210,10 @@ func _execute(line: String) -> void:
 			history.append("Wiersz poleceń został wyłączony przez administratora.")
 			history = history.slice(-10)
 			return
+		if line.strip_edges().to_lower().begins_with("ping "):
+			history.append(Discovery.ping(host,line.strip_edges().substr(5).strip_edges().to_lower()))
+			history = history.slice(-10)
+			return
 		var msc := MSC.command(line)
 		if msc!="" and host.desktop and host.desktop.shell:
 			host.desktop.shell.open_msc(msc)
@@ -222,7 +228,7 @@ func _execute(line: String) -> void:
 	var groups: String = " ".join(Media.Accounts.Groups.memberships(disk,user))
 	match line.strip_edges().to_lower():
 		"help","?":
-			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig   disklist   systeminfo   services   mmc   cls")
+			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig   ping   disklist   systeminfo   services   mmc   cls")
 			result += "\n"+("id   groups   getent group   chmod   sudo -l   net usershare help" if unix else "whoami /groups   net user   net localgroup Administratorzy")
 			result += "\n"+("passwd   sudo adduser LOGIN   sudo deluser LOGIN" if unix else "net user LOGIN /add   net user LOGIN /delete")
 		"hostname": result = config.host
@@ -269,7 +275,7 @@ func _execute(line: String) -> void:
 				enabled.append("SSH" if unix else "RDP")
 			if config.updates:
 				enabled.append("Aktualizacje")
-			if config.firewall:
+			if Firewall.enabled(host):
 				enabled.append("Zapora")
 			result = "Włączone    "+(", ".join(enabled) if enabled else "—")
 		"clear","cls":
@@ -370,7 +376,10 @@ func refresh() -> void:
 			"Administracja":
 				_field("host",config)
 				_add("Konto   /   "+config.admin,Media.Accounts.role(disk,Media.Accounts.current(disk)),"accounts")
-				_toggle("Zapora sieciowa","firewall")
+				if image.unix:
+					_toggle("Zapora sieciowa","firewall")
+				else:
+					_add("Zapora i ochrona sieci",("Włączona" if Firewall.enabled(host) else "Wyłączona")+"   ›","open_firewall")
 				_toggle("Zdalny dostęp   /   "+("SSH" if image.unix else "RDP"),"remote")
 				_toggle("Automatyczne aktualizacje","updates")
 				_add("Zasilanie","Uruchom ponownie","reboot")
@@ -395,6 +404,9 @@ func download(id: String,format := "") -> void:
 	message = ""
 	if Media.uplink(host,config)=="":
 		message = "Brak Internetu. Sprawdź połączenie sieciowe."
+		return
+	if not Firewall.web(host):
+		message = "Zapora blokuje dostęp do witryny."
 		return
 	_start({"kind":"fetch" if id=="puls" else "download","iso":id,"format":format,"duration":2.0 if id=="puls" else 4.0})
 	refresh()
@@ -453,10 +465,16 @@ func service_state(remote := false) -> String:
 		return "Brak aktywnych ról"
 	if net=="" and not Media.lan_up(host) and not (config.wifi and config.ssid in Media.networks(host)):
 		return "Brak połączenia"
-	if config.firewall:
-		if not remote and config.files and config.smb_rule:
-			return "Tylko SMB w sieci lokalnej"
+	var peer := Discovery.address(host)
+	if remote and not Firewall.service(host,"remote",peer):
 		return "Blokada zapory przychodzącej"
+	if not remote:
+		var roles := ROLES.keys().filter(func(k): return config[k])
+		var available := roles.filter(func(k): return Firewall.service(host,k,peer))
+		if not available:
+			return "Blokada zapory przychodzącej"
+		if available.size()!=roles.size():
+			return "Dostępne role: %d / %d" % [available.size(),roles.size()]
 	return "Dostępne w sieci lokalnej"
 
 func hint() -> String:
@@ -564,6 +582,9 @@ func activate(index: int,approved := false) -> void:
 			var reason: String = "Zapisywanie obrazu na USB" if writing else rows[row][0]
 			host.desktop.authorize(reason,activate.bind(index,true))
 			return
+	if action=="open_firewall":
+		host.desktop.shell.open_msc("wf.msc")
+		return
 	if action in NAMES:
 		editing = action
 		buffer = rows[row][1]
@@ -638,6 +659,8 @@ func tick(delta: float) -> bool:
 		return true
 	if job.kind in ["download","fetch"] and Media.uplink(host,config)=="":
 		message = "Utracono połączenie. Pobierz plik ponownie."
+	elif job.kind in ["download","fetch"] and not Firewall.web(host):
+		message = "Zapora zablokowała pobieranie."
 	elif job.kind=="package" and Files.Rights.package_error(Files.locate(host,job.source))!="":
 		message = "Plik instalatora jest niedostępny. Instalacja przerwana."
 	elif job.kind=="burn" and not _stick_present(job.slot,job.media):

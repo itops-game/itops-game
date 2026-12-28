@@ -61,13 +61,19 @@ func run():
 				output.close()
 				desk.shell.open_pdf(file)
 				desk.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-				for tag in ["pdf","dialog"]:
-					if tag=="dialog":
-						desk.shell.windows[desk.shell.current].action(4)
-						if desk.shell.printing.printer.ip!=p.ip:
-							desk.shell.printing.action(1)
-						desk.shell.printing.action(3)
-						desk.shell.printing.action(7)
+				desk.shell.open_msc("wf.msc")
+				var w = desk.shell.windows[desk.shell.current]
+				var console = w.firewall
+				for tag in ["overview","rules","wizard","apps","properties"]:
+					if tag=="rules":
+						console.open(1)
+					if tag=="wizard":
+						console.editor.open(console.entries[0])
+					if tag=="apps":
+						console.open(3)
+					if tag=="properties":
+						console.open()
+						console.profile = 1
 					await process_frame
 					await RenderingServer.frame_post_draw
 					var img = desk.get_texture().get_image()

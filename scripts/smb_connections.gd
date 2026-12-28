@@ -107,7 +107,7 @@ func refresh() -> void:
 	for drive in maps:
 		if not sessions.has(drive.realm) and not paused.has(drive.realm):
 			if not scanned:
-				devices = Link.Discovery.scan(client)
+				devices = Link.Discovery.scan(client,false)
 				scanned = true
 			_restore(drive,devices)
 		drive.online = not export_for(drive).is_empty()

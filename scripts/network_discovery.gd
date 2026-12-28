@@ -1,6 +1,7 @@
 extends RefCounted
 ## Only the simulated cable graph and in-game wireless associations are visible.
 const Media := preload("res://scripts/os_media.gd")
+const Firewall := preload("res://scripts/fenora_firewall.gd")
 const Hardware := Media.Hardware
 
 static func association(host: Node) -> String:
@@ -12,14 +13,24 @@ static func association(host: Node) -> String:
 	return ""
 
 static func address(host: Node) -> String:
-	var config: Dictionary = host.startup.disk.config
-	if not config.dhcp:
-		return config.ip
-	if Media.uplink(host,config)=="":
-		return ""
-	return "192.168.10.%d" % (30+host.get_instance_id()%210)
+	return Firewall.local_address(host)
 
-static func describe(unit: Node) -> Dictionary:
+static func ping(host: Node,target: String) -> String:
+	if target in ["127.0.0.1","localhost"]:
+		return "Odpowiedź z 127.0.0.1    <1 ms"
+	for entry in scan(host,false):
+		if target!=entry.info and target!=entry.name.to_lower():
+			continue
+		var ip: String = entry.info
+		if Media.ipv4(ip)<0 or not Firewall.permits(host,true,11,"ICMPv4",0,ip):
+			break
+		if entry.has("id") and not Firewall.permits(instance_from_id(entry.id),false,11,"ICMPv4",0,address(host)):
+			break
+		if entry.has("id") or entry.has("printer_id"):
+			return "Odpowiedź z "+ip+"    bajtów=32    czas<1 ms"
+	return "Upłynął limit czasu żądania."
+
+static func describe(unit: Node,peer := "") -> Dictionary:
 	if unit.is_in_group("office_printers"):
 		if not unit.connected():
 			return {}
@@ -34,11 +45,11 @@ static func describe(unit: Node) -> Dictionary:
 			ip = "Brak DHCP"
 		var services := []
 		for role in ["files","web","directory","dns_service","dhcp_service","remote"]:
-			if config[role]:
+			if config[role] and Firewall.service(unit,role,peer):
 				services.append({"files":"Pliki","web":"WWW","directory":"Katalog","dns_service":"DNS","dhcp_service":"DHCP","remote":"Pulpit zdalny"}[role])
 		var status := ", ".join(services) if services else "Brak aktywnych usług"
-		if services and config.firewall:
-			status = "SMB w sieci lokalnej" if config.files and config.smb_rule else "Blokada zapory   •   "+status
+		if not services and Firewall.SERVICES.keys().any(func(k): return config[k]):
+			status = "Blokada zapory"
 		return {"id":unit.get_instance_id(),"name":config.host,"type":"Serwer" if Media.IMAGES[disk.edition].server else "Komputer","info":ip,"detail":Media.IMAGES[disk.edition].name+"   •   "+status}
 	if unit.is_in_group("ap_mounts") and unit.device_type in Hardware.ACCESS_POINTS:
 		var ap: Dictionary = Hardware.ACCESS_POINTS[unit.device_type]
@@ -49,13 +60,14 @@ static func describe(unit: Node) -> Dictionary:
 		return {"name":spec.model,"type":Hardware.NET_NAMES[spec.kind],"info":"Ethernet","detail":Hardware.label_of(id)}
 	return {}
 
-static func scan(host: Node) -> Array:
+static func scan(host: Node,discovery := true) -> Array:
 	var result := []
 	if not host.is_inside_tree():
 		return result
 	var ssid := association(host)
 	if ssid=="" and not Media.lan_up(host):
 		return result
+	var source := address(host)
 	var tree := host.get_tree()
 	var wifi := {}
 	for device in tree.get_nodes_in_group("system_hosts"):
@@ -79,10 +91,15 @@ static func scan(host: Node) -> Array:
 		if not is_instance_valid(device) or seen.has(device):
 			continue
 		seen[device] = true
-		var info := describe(device)
+		var info := describe(device,source)
 		if device!=host:
 			if not info:
 				continue
+			if discovery and (info.has("id") or info.has("printer_id")):
+				if not Firewall.permits(host,true,5,"UDP",3702,info.info,false):
+					continue
+				if info.has("id") and not Firewall.permits(device,false,5,"UDP",3702,source,false):
+					continue
 			result.append(info)
 			if device.is_in_group("system_hosts") or device.is_in_group("office_printers"):
 				continue
