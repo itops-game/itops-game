@@ -9,11 +9,14 @@ const DUCTS := {
 	"duct90": Vector3(90,60,1500), "duct90l": Vector3(90,60,2000),
 }
 const PAPER_PACK := 50
-const YIELD_PAGES := {"toner410":100,"toner820":200}
+const YIELD_PAGES := {"toner410":100,"toner820_c":200,"toner820_m":200,"toner820_y":200,"toner820_k":200}
 const ITEMS := {
 	"paper_a4": "Papier A4 · 50 arkuszy",
 	"toner410": "Toner Vela 410 · K",
-	"toner820": "Tonery Vela 820 · CMYK",
+	"toner820_c": "Toner Vela 820 · C · cyjan",
+	"toner820_m": "Toner Vela 820 · M · magenta",
+	"toner820_y": "Toner Vela 820 · Y · żółty",
+	"toner820_k": "Toner Vela 820 · K · czarny",
 	"receiver": "Odbiornik myszy · USB 2,4 GHz",
 	"monitor": "Monitor Nuvio M27 · 27″",
 	"keyboard": "Klawiatura kompaktowa",
@@ -419,16 +422,18 @@ static func _print_supply(p: Node3D,id: String) -> void:
 		_tag(p,"50   /   80 g",0,10,52,14,WHITE)
 		_tag(p,"A4    50",0,0,106,12,WHITE,true)
 		return
-	var colors := [INK,Color("11b5d4"),Color("e23482"),Color("efbb22")] if id=="toner820" else [INK]
-	for i in colors.size():
-		var z := (i-(colors.size()-1)*0.5)*63
-		_box(p,0,0,z,258,58,56,SLATE)
-		_disc(p,0,-13,z+16,16,243,BLACK).rotation.z = PI/2
-		_box(p,0,31,z,130,6,40,colors[i])
-		_box(p,0,0,z+29,156,22,3,colors[i])
-		_tag(p,("820   /   " if id=="toner820" else "410   /   ")+["K","C","M","Y"][i],0,35,z,17,BLACK if i==3 else WHITE)
-		for edge in [-1,1]:
-			_disc(p,edge*132,0,z,21,9,INK).rotation.z = PI/2
-			_box(p,edge*100,30,z,28,3,33,INK)
-			for j in 4:
-				_box(p,edge*100,32,z-11+j*7,19,2,4,GOLD)
+	var channel := "K" if id=="toner410" else id.right(1).to_upper()
+	var label := ("410" if id=="toner410" else "820")+"   /   "+channel
+	var color: Color = {"K":INK,"C":Color("11b5d4"),"M":Color("e23482"),"Y":Color("efbb22")}[channel]
+	var ink_color := BLACK if channel in ["C","Y"] else WHITE
+	_box(p,0,0,0,258,58,56,SLATE)
+	_disc(p,0,-13,16,16,243,BLACK).rotation.z = PI/2
+	_box(p,0,31,0,130,6,40,color)
+	_box(p,0,0,29,156,22,3,color)
+	_tag(p,label,0,35,0,17,ink_color)
+	_tag(p,label,0,1,31,14,ink_color,true)
+	for edge in [-1,1]:
+		_disc(p,edge*132,0,0,21,9,INK).rotation.z = PI/2
+		_box(p,edge*100,30,0,28,3,33,INK)
+		for j in 4:
+			_box(p,edge*100,32,-11+j*7,19,2,4,GOLD)

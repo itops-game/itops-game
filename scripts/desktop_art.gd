@@ -69,6 +69,12 @@ func icon(id: String,pos: Vector2,s: float) -> void:
 			box(Rect2(-23,-19,46,32),Color("e8f3ff"),4)
 			box(Rect2(-20,-16,40,25),Color("1765da"),2)
 			draw_colored_polygon(PackedVector2Array([Vector2(-20,9),Vector2(-20,-16),Vector2(20,-16)]),Color("4fc8ff"))
+		"Czytnik PDF":
+			box(Rect2(-18,-22,36,44),Color("cc3347"),5)
+			box(Rect2(-13,-17,26,16),white,2)
+			line(Vector2(-9,-12),Vector2(9,-12),Color("cc3347"),2)
+			line(Vector2(-9,-7),Vector2(4,-7),Color("cc3347"),2)
+			draw_string(ThemeDB.fallback_font,Vector2(-17,15),"PDF",HORIZONTAL_ALIGNMENT_CENTER,34,15,white)
 		"Notatnik":
 			box(Rect2(-18,-21,34,43),Color("2187e6"),4)
 			box(Rect2(-15,-18,28,36),Color("f7fbff"),3)

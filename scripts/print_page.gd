@@ -4,6 +4,15 @@ const FONT_SIZE := 38
 const MAX_WIDTH := 1450
 const ROWS := 40
 const INK := Color("172232")
+const CHANNELS := {"C":Color("00a2c6"),"M":Color("d61d71"),"Y":Color("f7c918"),"K":INK}
+
+static func ink_for(page: Dictionary) -> Color:
+	return CHANNELS.get(page.get("channels","K"),INK)
+
+static func swatches(view: CanvasItem,page: Dictionary) -> void:
+	if page.get("channels","K")=="CMYK":
+		for i in 4:
+			view.draw_rect(Rect2(i*374,2160,350,48),CHANNELS["CMYK"[i]])
 var tray: Node
 var player: Node
 var hud: CanvasLayer
@@ -53,12 +62,23 @@ static func paper(page: Dictionary) -> Node3D:
 	printout.outline_size = 0
 	printout.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	printout.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	printout.modulate = INK
+	printout.modulate = ink_for(page)
 	printout.text = page.text
 	printout.position = Vector3(-0.09,0.00065,-0.133)
 	printout.rotation.x = -PI/2
 	printout.double_sided = false
 	root.add_child(printout)
+	if page.get("channels","K")=="CMYK":
+		for i in 4:
+			var bar := MeshInstance3D.new()
+			var shape := BoxMesh.new()
+			shape.size = Vector3(0.042,0.0002,0.0058)
+			bar.mesh = shape
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = CHANNELS["CMYK"[i]]
+			bar.material_override = mat
+			bar.position = Vector3(-0.069+i*0.04488,0.00058,0.129)
+			root.add_child(bar)
 	return root
 
 func begin(printer: Node, user: Node) -> void:
@@ -89,8 +109,9 @@ func _draw() -> void:
 	draw_set_transform(Vector2(x+125*k,y+128*k),0,Vector2(k,k))
 	var row := 0
 	for line in page.text.split("\n"):
-		draw_string(font,Vector2(0,38+row*54),line,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE,INK)
+		draw_string(font,Vector2(0,38+row*54),line,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE,ink_for(page))
 		row += 1
+	swatches(self,page)
 	draw_set_transform(Vector2.ZERO)
 	for pos in [0,size.y-45]:
 		draw_rect(Rect2(0,pos,size.x,45),Color("132133"))

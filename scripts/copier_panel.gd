@@ -52,6 +52,8 @@ func close() -> void:
 	get_parent().queue_free()
 
 func rect(i: int) -> Rect2:
+	if i>=5:
+		return Rect2(335+(i-5)*133,122,123,40)
 	return [Rect2(44,427,242,46),Rect2(335,198,522,56),Rect2(335,344,522,45),Rect2(335,400,522,56),Rect2(770,17,100,40)][i]
 
 func box(r: Rect2,c: Color,radius := 9) -> void:
@@ -96,14 +98,22 @@ func _draw() -> void:
 		label(83,288,"i włóż go tutaj [E]",15,MUTED,180)
 		label(83,311,"lub użyj tacy poniżej.",15,MUTED,180)
 	button(0,"G   Odbierz oryginał" if unit.original else "G   Włóż z tacy (%d)" % unit.output.size(),DARK,not unit.scan and (not unit.original.is_empty() or not unit.output.is_empty()))
-	label(335,115,"Kserowanie",23,TEXT,420,true)
-	label(335,148,"Papier A4    %d / 250        Toner CMYK    %d%%" % [unit.paper,unit.toner_percent()],17,MUTED,515)
+	label(335,109,"Kserowanie",22,TEXT,236,true)
+	label(655,108,"Papier A4    %d / 250" % unit.paper,17,MUTED,200)
+	for i in 4:
+		var code := "CMYK"[i]
+		var r := rect(5+i)
+		var percent: int = unit.toner_percent(code)
+		box(r,Color.WHITE,6)
+		label(r.position.x+9,146,"%s   %d%%" % [code,percent],16,TEXT if percent else Color("ad3d25"),108,true)
+		draw_rect(Rect2(r.position.x+8,152,107,5),Color("dfe6ee"))
+		draw_rect(Rect2(r.position.x+8,152,107*percent/100.0,5),unit.Page.CHANNELS[code])
 	var ready: bool = unit.Power.live(unit) and not unit.scan and not unit.feeding and not unit.original.is_empty()
-	var reason: String = unit.supply_error()
-	label(335,177,reason if reason else "Jedna kopia   •   bez połączenia z komputerem",16,Color("a94422") if reason else MUTED,520)
+	var reason: String = unit.supply_error(unit.original.get("channels","K"))
+	label(335,186,reason if reason else "Kliknij kolor, aby wydrukować próbkę na A4.",16,Color("a94422") if reason else MUTED,520)
 	button(1,"K    Kopiuj na papier",ACCENT,ready and reason=="")
 	label(335,298,"Skanowanie do komputera",23,TEXT,515,true)
-	label(335,326,"Rozpoznawanie tekstu (OCR)   •   Dokumenty / Skan.txt",16,MUTED,516)
+	label(335,326,"PDF   •   1 strona A4   •   Dokumenty / Skan.pdf",16,MUTED,516)
 	var name_text := "Brak komputera w sieci"
 	if is_instance_valid(destination):
 		var cfg: Dictionary = destination.startup.disk.config
@@ -139,6 +149,8 @@ func activate(i: int,step := 1) -> void:
 		4:
 			close()
 			return
+		5,6,7,8:
+			warning = unit.test_color("CMYK"[i-5])
 	refresh()
 
 func _input(event: InputEvent) -> void:
@@ -152,7 +164,7 @@ func _input(event: InputEvent) -> void:
 			KEY_ESCAPE,KEY_F: close()
 	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 		var point: Vector2 = (event.position-origin)/scale_ui
-		for i in 5:
+		for i in 9:
 			if rect(i).has_point(point):
 				activate(i,-1 if point.x<rect(i).get_center().x else 1)
 				return

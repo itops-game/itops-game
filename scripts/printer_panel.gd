@@ -116,11 +116,13 @@ func _queue_size() -> int:
 func _queue_view(pr: Dictionary,default_device: bool) -> void:
 	var device := Printers.endpoint(ui.host,pr.ip)
 	var status: String = "Wstrzymano" if pr.paused else (device.status() if device else "Offline")
-	if status=="Gotowa" and pr.queue:
-		status = "Drukowanie"
+	if device and pr.queue and not pr.paused and not device.feeding and not device.scan:
+		status = device.supply_error(pr.queue[0].get("channels","K"))
+		if status=="":
+			status = "Drukowanie"
 	label(307,196,pr.name,21,ink,size.x-522,true)
 	label(size.x-194,196,status,17,tint,147,true,HORIZONTAL_ALIGNMENT_RIGHT)
-	var stock: String = "   •   A4  %d   •   Toner  %d%%" % [device.paper,device.toner_percent()] if device else ""
+	var stock: String = "   •   A4  %d   •   " % device.paper+device.stocks() if device else ""
 	label(307,223,pr.ip+stock+"   •   Wydruki  "+str(pr.pages),16,muted,size.x-352)
 	chip(option(0),"Domyślna" if default_device else "Ustaw domyślną",false,not default_device)
 	chip(option(1),"Strona testowa",true)
@@ -171,7 +173,7 @@ func press(p: Vector2) -> void:
 		if option(0).has_point(p):
 			Printers.Media.Accounts.current(disk).printer = current_ip
 		elif option(1).has_point(p):
-			message = Printers.enqueue(disk,pr,"Strona testowa","VELA    /    Strona testowa\n\n"+pr.name+"\nAdres IP    "+pr.ip+"\nProtokół    IPP\n\nABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz\nĄĆĘŁŃÓŚŹŻ    ąćęłńóśźż    0123456789")
+			message = Printers.enqueue(disk,pr,"Strona testowa","VELA    /    Strona testowa\n\n"+pr.name+"\nAdres IP    "+pr.ip+"\nProtokół    IPP\n\nABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz\nĄĆĘŁŃÓŚŹŻ    ąćęłńóśźż    0123456789","CMYK" if pr.ip=="192.168.10.16" else "K")
 		elif option(2).has_point(p):
 			ui.authorize("Kolejka drukarki   /   "+pr.name,_change.bind(pr,"pause"))
 		elif Rect2(481,296,151,30).has_point(p) and not pr.queue:
