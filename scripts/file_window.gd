@@ -285,6 +285,8 @@ func _browser() -> void:
 		var text: String = item.name
 		var symbol: String = {"folder":"Pliki","docx":"Word","xlsx":"Excel","pdf":"Czytnik PDF","iso":"ISO","installer":"Instalator"}.get(kind,"Notatnik")
 		var description: String = {"installer":"Instalator","folder":"Folder","iso":"Obraz ISO","text":"Dokument tekstowy","docx":"Dokument DOCX","xlsx":"Arkusz XLSX","pdf":"Dokument PDF","loader":"EFI","payload":"Obraz instalacji"}.get(kind,"Plik")
+		if kind=="text" and item.name.get_extension().to_lower() in ["cmd","bat"]:
+			description = "Skrypt "+item.name.get_extension().to_upper()
 		var length := ""
 		if kind=="network":
 			text = item.name+"   "+item.host+" / "+item.share

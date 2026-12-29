@@ -26,6 +26,7 @@ static func background_sync(host: Node) -> void:
 
 static func stop(host: Node) -> void:
 	if host.startup.get("mode")!="system" or host.startup.has("gpo_stopped"): return
+	if not host.startup.disk.config.directory and not host.startup.disk.config.has("domain_id"): return
 	host.startup.gpo_stopped = true
 	if host.desktop and host.desktop.shell:
 		host.desktop.sign_out()

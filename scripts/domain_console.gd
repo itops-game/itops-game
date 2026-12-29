@@ -148,7 +148,7 @@ func fill_policies() -> void:
 			var list: Array = gpo.rules.get(event,[])
 			var detail: String = "GPO • "+gpo.name+"   /   NETLOGON   •   Kolejność od góry"
 			if machine and gpo.filter: detail = "Filtr użytkowników wyklucza komputery. Wybierz Wszyscy."
-			w.add_row(event,Storage.EVENTS[event],"Komputer" if machine else "Użytkownik",str(list.size())+" skryptów",detail,["Dodaj skrypt","Nowy skrypt","NETLOGON"])
+			w.add_row(event,Storage.EVENTS[event],"Komputer" if machine else "Użytkownik","Przypisano • "+str(list.size()),detail,["Dodaj skrypt","Nowy skrypt","NETLOGON"])
 			for i in list.size():
 				var path: String = list[i]
 				var state := "Gotowy" if Storage.script(disk.netlogon,path) else "Brak pliku"

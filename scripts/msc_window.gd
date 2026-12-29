@@ -281,8 +281,11 @@ func _select(index: int) -> void:
 	selected_id = entries[choice].key if entries else ""
 	offset = clampi(offset,maxi(0,choice-capacity()+1),mini(choice,maxi(0,entries.size()-capacity())))
 
+func row_step() -> int:
+	return 33 if section=="gpmc.msc" and filter_index==6 else 35
+
 func capacity() -> int:
-	return maxi(1,int((size.y-344)/35))
+	return maxi(1,int((size.y-344)/row_step()))
 
 func nav_rect(i: int) -> Rect2:
 	var h := minf(38,(size.y-173)/pages().size())
@@ -293,7 +296,7 @@ func tab_rect(i: int) -> Rect2:
 	return Rect2(size.x-18-(tabs().size()-i)*span,103,span-5,32)
 
 func item_rect(i: int) -> Rect2:
-	return Rect2(LEFT+14,179+i*35,size.x-LEFT-32,34)
+	return Rect2(LEFT+14,179+i*row_step(),size.x-LEFT-32,row_step()-1)
 
 func action_rect(i: int) -> Rect2:
 	return Rect2(LEFT+28+i*184,size.y-99,176,39)
@@ -354,7 +357,7 @@ func _draw() -> void:
 			var value: String = [entry.title,entry.state,entry.extra][j]
 			label(cols[j],r.position.y+23,value,16,tint if active and j==0 else ink,widths[j],active and j==0)
 	if entries.size()>capacity():
-		var height := capacity()*35.0
+		var height := float(capacity()*row_step())
 		box(Rect2(size.x-12,179,5,height),panel,2)
 		box(Rect2(size.x-12,179+height*offset/entries.size(),5,height*capacity()/entries.size()),muted,2)
 	if entries:
