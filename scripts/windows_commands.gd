@@ -11,6 +11,8 @@ var variables := {}
 var output: Array[String] = []
 var ps: bool
 var interactive: bool
+var scripting := false
+var pending_ad := {}
 
 func _init(host: Node,controller: Node,system: bool,powershell: bool,session := false) -> void:
 	paths = Paths.new(host,system,controller)
@@ -57,7 +59,8 @@ func tokens(line: String,columns := false) -> Array:
 			var start := i
 			while i<line.length() and line[i] in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:": i += 1
 			var key := line.substr(start,i-start).to_lower()
-			if columns and key=="_": c = "$_"
+			if key.is_empty(): c = "$"
+			elif columns and key=="_": c = "$_"
 			elif key in ["true","false"]: c = key
 			else: c = env.get(key.substr(4),"") if key.begins_with("env:") else variables.get(key,"")
 		elif not ps and c=="%":
@@ -74,6 +77,7 @@ func tokens(line: String,columns := false) -> Array:
 func script(body: String) -> String:
 	var lines := body.replace("\r","").split("\n")
 	if lines.size()>100 or body.length()>16384: return "Przekroczono limit skryptu."
+	scripting = true
 	var first := ""
 	var i := 0
 	while i<lines.size():
@@ -89,6 +93,7 @@ func script(body: String) -> String:
 				if extra and not extra.begins_with("#"): instruction += " "+extra
 		var error := run(instruction)
 		if error and not first: first = "Wiersz %d • %s" % [number,error]
+	scripting = false
 	return first
 
 func run(raw: String) -> String:
@@ -97,6 +102,10 @@ func run(raw: String) -> String:
 	if not line or (ps and line.begins_with("#")) or (not ps and (lower.begins_with("::") or lower.begins_with("rem ") or lower in ["rem","echo off","echo on"])): return ""
 	if ps and lower in ["get-help activedirectory","get-help new-aduser","get-help import-csv"]:
 		output.append_array(Directory.HELP)
+		output.append("Get-Help ADManagement    Hasła, blokady, przenoszenie i usuwanie")
+		return ""
+	if ps and lower.begins_with("get-help ") and lower.substr(9) in Directory.Management.COMMANDS+["admanagement","get-adcomputer"]:
+		output.append_array(Directory.Management.HELP)
 		return ""
 	if ps and lower.get_slice(" ",0) in Directory.COMMANDS:
 		return Directory.new(self).execute(line)
@@ -320,6 +329,7 @@ func dispatch(words: Array) -> String:
 
 func terminal(line: String) -> String:
 	output.clear()
+	if pending_ad: return Directory.Management.new(Directory.new(self)).reply(line)
 	var command := line.strip_edges()
 	var lower := command.to_lower()
 	var powershell := lower.begins_with("powershell -file ") or lower.begins_with("powershell.exe -file ") or lower.begins_with("pwsh -file ")

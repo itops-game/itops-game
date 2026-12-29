@@ -761,6 +761,49 @@ Import-Csv Documents\lista.csv | ForEach-Object {
 }
 ~~~
 
+#### Zarządzanie kontami i OU w PowerShell
+
+Wpisz `Get-Help ADManagement`, aby wyświetlić pomoc w grze. Do zmiany własnego hasła wystarczy konto domenowe. Pozostałe zmiany wymagają uprawnień administratora domeny.
+
+**Hasła i blokady**
+
+| Polecenie | Działanie |
+| --- | --- |
+| `Set-ADAccountPassword -Identity anna` | Zmiana własnego hasła po podaniu bieżącego |
+| `Set-ADAccountPassword anna -Reset` | Administracyjny reset bez znajomości starego hasła |
+| `Lock-ADAccount anna` | Ręczna blokada w grze. To polecenie dodane na potrzeby symulacji. |
+| `Unlock-ADAccount anna` | Zdjęcie blokady ręcznej lub nałożonej po błędnych logowaniach |
+| `Disable-ADAccount anna` | Wyłączenie konta |
+| `Enable-ADAccount anna` | Włączenie konta, które ma już ustawione hasło |
+| `Get-ADUser anna -Properties LockedOut` | Sprawdzenie stanu aktywacji i blokady |
+
+W konsoli wpisuj hasła w ukrytych polach. Nowe hasło podaj dwukrotnie. Obowiązują zasady długości, złożoności i historii haseł. W plikach PS1 możesz użyć parametrów `-OldPassword` i `-NewPassword`. Używaj wyłącznie fikcyjnych haseł do gry. Odblokowanie konta pozostawia jego stan aktywacji bez zmian.
+
+**Przenoszenie użytkowników i komputerów**
+
+Utwórz wcześniej OU Biuro i Stacje. Nazwy komputerów sprawdź przez `Get-ADComputer -Filter *`. Znak `$` na końcu nazwy wskazuje konto komputera. Po przeniesieniu uruchom na stacji `gpupdate /force` i sprawdź zasady przez `gpresult /r`.
+
+~~~powershell
+Move-ADObject -Identity anna -TargetPath Biuro
+Move-ADObject -Identity 'PC01$' -TargetPath Stacje
+Get-ADUser anna
+Get-ADComputer PC01
+~~~
+
+Możesz też podać pełne nazwy DN. Aby przenieść obiekt do katalogu głównego domeny, użyj np. `-TargetPath "DC=biuro,DC=example"`.
+
+![Przenoszenie obiektów i sprawdzanie stanu blokady w PowerShell](docs/pc/office-ad-management.jpg)
+
+**Usuwanie obiektów**
+
+~~~powershell
+Remove-ADUser anna -WhatIf
+Remove-ADGroup Kadry -WhatIf
+Remove-ADOrganizationalUnit Biuro -WhatIf
+~~~
+
+`-WhatIf` pozwala sprawdzić operację bez zapisu. Aby usunąć obiekt, pomiń przełącznik i potwierdź klawiszem **T** oraz Enter. Sam Enter anuluje operację. W skryptach usuwanie wymaga `-Confirm:$false`. Gra chroni bieżące konto, ostatniego aktywnego administratora, grupy wbudowane i niepuste OU. Usunięcie pustej jednostki odłącza jej GPO. Usunięcie grupy usuwa członkostwa, a zasady filtrowane po tej grupie wymagają ponownego wyboru odbiorców.
+
 #### Zasady grupy
 
 W `gpmc.msc` wybierz **Nowy GPO**, nazwij obiekt „Ochrona nośników”, połącz go z jednostką Firma i ustaw filtr na grupę Finanse. Zaznacz obiekt, wybierz **Edytuj**, a następnie **Osoba → Odmów zapisu na USB → Włącz zasadę**. Anna w podrzędnej jednostce Księgowość odziedziczy ograniczenie. Użytkownik spoza grupy zachowa swoje ustawienia. Samo przeniesienie grupy do jednostki nie przenosi jej członków.

@@ -3,7 +3,7 @@ extends RefCounted
 const Roles := preload("res://scripts/server_roles.gd")
 const Storage := Roles.Storage
 const Accounts := Roles.Media.Accounts
-const ATTRS := ["login","display_name","identity","admin","groups","ou","roaming","disabled","digest","salt","previous","failed_logins","last_failure","locked_until"]
+const ATTRS := ["login","display_name","identity","admin","groups","ou","roaming","disabled","manual_lock","digest","salt","previous","failed_logins","last_failure","locked_until"]
 const SECURITY := ["password_min","password_history","complex","lock_limit","lock_minutes","lock_reset"]
 
 static func directory(disk: Dictionary) -> Dictionary:
@@ -89,13 +89,44 @@ static func capture(dc: Dictionary) -> void:
 			dc.versions[key] = maxi(Time.get_ticks_usec(),dc.versions.get(key,0)+1)
 	dc.snapshots = objects.duplicate(true)
 
+static func drop_user(dc: Dictionary,login: String) -> void:
+	var user: Dictionary = dc.users.get(login,{})
+	if not user or user.has("domain_id"): return
+	for share in dc.get("shares",[]): share.grants.erase(user.identity)
+	# A deletion may reach a previously offline primary while it still
+	# has this desktop open. Retain its disabled profile until sign-out.
+	if not dc.has("forest") and dc.config.admin==login:
+		var archived := login+" #"+str(user.uid)
+		user.merge({"login":archived,"disabled":true,"admin":false,"retired":true,"domain_id":"retired"},true)
+		dc.users[archived] = user
+		dc.config.admin = archived
+	dc.users.erase(login)
+
+static func clear_group_acl(item: Dictionary,principal: String) -> void:
+	if item.has("acl"): item.acl.erase(principal)
+	for child in item.get("items",[]): clear_group_acl(child,principal)
+
+static func drop_group(dc: Dictionary,name: String) -> void:
+	dc.custom_groups.erase(name)
+	dc.ad.group_ou.erase(name)
+	var principal := "@"+name
+	for user in dc.users.values():
+		user.groups.erase(name)
+		clear_group_acl(user.home,principal)
+	for share in dc.get("shares",[]): share.grants.erase(principal)
+	if dc.has("shared"): clear_group_acl(dc.shared,principal)
+	# An empty filter would apply the policy to everyone. Leave an
+	# unresolvable target until an administrator selects another one.
+	for policy in dc.ad.policies:
+		if policy.filter==principal: policy.filter = "deleted:"+principal
+
 static func write(dc: Dictionary,key: String,value: Variant) -> void:
 	var id := key.substr(1)
 	match key[0]:
 		"f": Storage.write(dc,id,value)
 		"u":
 			if value==null:
-				dc.users.erase(id)
+				drop_user(dc,id)
 				return
 			var user: Dictionary = dc.users.get(id,{})
 			if user.get("identity")!=value.identity:
@@ -106,7 +137,7 @@ static func write(dc: Dictionary,key: String,value: Variant) -> void:
 				dc.users[id] = user
 				user.login = value.login
 				Roles.Files.Rights.owner(user.home,user)
-			if user.get("salt")!=value.get("salt") or value.get("disabled",false):
+			if user.get("salt")!=value.get("salt") or value.get("disabled",false) or value.get("manual_lock",false):
 				user.tickets = {}
 			for attr in ATTRS:
 				user.erase(attr)
@@ -116,8 +147,7 @@ static func write(dc: Dictionary,key: String,value: Variant) -> void:
 			else: dc.ad.ous[id] = value
 		"g":
 			if value==null:
-				dc.custom_groups.erase(id)
-				dc.ad.group_ou.erase(id)
+				drop_group(dc,id)
 			else:
 				if id not in dc.custom_groups: dc.custom_groups.append(id)
 				dc.ad.group_ou[id] = value

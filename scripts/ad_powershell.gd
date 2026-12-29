@@ -3,9 +3,10 @@ extends RefCounted
 ## the contents of a CSV cell as a PowerShell command or parameter name.
 const AD := preload("res://scripts/domain_directory.gd")
 const Accounts := AD.Accounts
+const Management := preload("res://scripts/ad_management.gd")
 const CSV := preload("res://scripts/ad_csv.gd")
 const USER_PARAMS := ["-name","-displayname","-samaccountname","-givenname","-surname","-userprincipalname","-path","-accountpassword","-enabled","-groups"]
-const COMMANDS := ["new-aduser","new-adgroup","new-adorganizationalunit","add-adgroupmember",
+const COMMANDS := Management.COMMANDS+["get-adcomputer","new-aduser","new-adgroup","new-adorganizationalunit","add-adgroupmember",
 	"get-aduser","get-adgroup","get-adorganizationalunit","get-adgroupmember","import-module","import-csv"]
 const HELP := [
 	"New-ADOrganizationalUnit -Name Biuro",
@@ -57,6 +58,7 @@ func execute(line: String) -> String:
 		return import_csv(line)
 	var args: Array = shell.tokens(line)
 	if not args: return "Sprawdź cudzysłowy i długość polecenia."
+	if verb in Management.COMMANDS: return Management.new(self).execute(verb,args.slice(1))
 	var problem := connect_directory(not verb.begins_with("get-"))
 	if problem: return problem
 	var issue := command(verb,args.slice(1))
@@ -144,16 +146,30 @@ func command(verb: String,args: Array) -> String:
 	return ""
 
 func query(verb: String,args: Array) -> String:
-	var opts: Dictionary = shell.options(args,[],["-identity","-filter"])
+	var opts: Dictionary = shell.options(args,[],["-identity","-filter","-properties"])
 	if not opts or opts.args.size()>1 or opts.get("-filter","*")!="*": return "Podaj -Identity lub -Filter *."
 	var key: String = opts.get("-identity","".join(opts.args)).to_lower()
 	var all := key in ["","*"]
 	var start: int = shell.output.size()
 	match verb:
-		"get-aduser":
-			for user in dc.users.values():
-				if user.has("domain_id") or not (all or key==user.login.to_lower()): continue
-				shell.output.append(user.login+"    "+user.get("display_name",user.login)+"    "+("Disabled" if user.get("disabled",false) else "Enabled")+"    "+dn(user.get("ou","")))
+		"get-aduser","get-adcomputer":
+			var computer := verb=="get-adcomputer"
+			var objects: Array = dc.ad.computers.values() if computer else dc.users.values()
+			if not all:
+				var resolver := Management.new(self)
+				resolver.dc = dc
+				objects = resolver.matches(key,computer)
+			for item in objects:
+				if item.has("domain_id"): continue
+				var path := dn(item.get("ou",""))
+				if computer:
+					shell.output.append(item.name+"$    CN="+item.name+","+path)
+				else:
+					var state := "Disabled" if item.get("disabled",false) else "Enabled"
+					if Accounts.locked(dc,item): state += " • LockedOut"
+					shell.output.append(item.login+"    "+item.get("display_name",item.login)+"    "+state+"    "+path)
+					if opts.has("-properties"):
+						shell.output.append("Enabled = "+str(not item.get("disabled",false))+"    LockedOut = "+str(Accounts.locked(dc,item)))
 		"get-adorganizationalunit":
 			for ou in dc.ad.ous:
 				if ou and (all or key==ou.to_lower() or key==dn(ou).to_lower()): shell.output.append(dn(ou))
@@ -168,14 +184,26 @@ func query(verb: String,args: Array) -> String:
 			if shell.output.size()==start: shell.output.append("Brak członków.")
 	return "Nie znaleziono obiektów." if shell.output.size()==start else ""
 
+func unwrap_passwords(args: Array,params: Array) -> Array:
+	# Only the fixed ConvertTo-SecureString form is supported.
+	var i := 0
+	var result := []
+	while i<args.size():
+		var key: String = args[i].to_lower()
+		result.append(args[i])
+		i += 1
+		if key not in params or i>=args.size(): continue
+		if args[i].to_lower()=="(convertto-securestring":
+			if i+3>=args.size() or args[i+2].to_lower()!="-asplaintext" or args[i+3].to_lower()!="-force)": return []
+			result.append(args[i+1])
+			i += 4
+		else:
+			result.append(args[i])
+			i += 1
+	return result
+
 func user_options(args: Array) -> Dictionary:
-	# Recognize just the password wrapper. No expression evaluation.
-	for i in args.size():
-		if args[i].to_lower()!="-accountpassword" or i+1>=args.size(): continue
-		if args[i+1].to_lower()=="(convertto-securestring":
-			if i+4>=args.size() or args[i+3].to_lower()!="-asplaintext" or args[i+4].to_lower()!="-force)": return {}
-			args = args.slice(0,i+1)+[args[i+2]]+args.slice(i+5)
-		break
+	args = unwrap_passwords(args,["-accountpassword"])
 	var opts: Dictionary = shell.options(args,["-whatif"],USER_PARAMS)
 	if not opts or opts.args: return {}
 	opts.erase("args")

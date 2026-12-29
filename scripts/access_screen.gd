@@ -96,6 +96,14 @@ func _submit() -> void:
 		_close()
 		return
 	var user := selected()
+	if not user and users[index]!=OTHER:
+		if mode=="login": login()
+		error = "Konto jest niedostępne."
+		return
+	if user.get("disabled",false) or user.get("manual_lock",false):
+		error = "Konto jest wyłączone lub zablokowane."
+		password = ""
+		return
 	var online: bool = users[index]==OTHER or user.has("domain_id")
 	# Admin consent has no password field. Check the live domain session instead.
 	if online and mode=="uac" and not needs_password():

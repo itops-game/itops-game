@@ -108,7 +108,15 @@ func navigation() -> Array:
 func terminal() -> bool:
 	return heading in ["Terminal","Konsola","PowerShell"]
 
+func answering() -> bool:
+	return console!=null and not console.pending_ad.is_empty()
+
+func input_text() -> String:
+	if answering() and console.pending_ad.step!="confirm": return "•".repeat(command.length())
+	return command
+
 func prompt() -> String:
+	if answering(): return console.pending_ad.label+"> "
 	if image.unix: return config.admin+"@"+config.host+":~$ "
 	var user := Media.Accounts.current(disk)
 	return ("PS " if heading=="PowerShell" else "")+"C:\\Users\\"+user.get("account",user.login)+"> "
@@ -232,23 +240,24 @@ func _set_mode(item: Dictionary,mode: int) -> void:
 
 func _execute(line: String) -> void:
 	scroll = 0
-	if host.desktop and host.desktop.shell and not config.get("no_cmd",false):
+	if not answering() and host.desktop and host.desktop.shell and not config.get("no_cmd",false):
 		var verb := line.strip_edges().to_lower()
 		if (not image.unix and verb in ["taskmgr","taskmgr.exe"]) or (image.unix and verb=="gnome-system-monitor"):
 			host.desktop.shell.launch(host.desktop.shell.apps.find("Zadania"))
 			return
 	if not image.unix:
 		if config.get("no_cmd",false):
+			if console: console.pending_ad.clear()
 			history.append("Wiersz poleceń został wyłączony przez administratora.")
 			history = history.slice(-200)
 			return
 		var verb := line.strip_edges().to_lower()
-		if verb in ["powershell","powershell.exe","pwsh","cmd","cmd.exe"] and host.desktop and host.desktop.shell:
+		if not answering() and verb in ["powershell","powershell.exe","pwsh","cmd","cmd.exe"] and host.desktop and host.desktop.shell:
 			host.desktop.shell.launch(navigation().find("Konsola" if verb.begins_with("cmd") else "PowerShell"))
 			return
 		var ps := heading=="PowerShell"
 		var name := verb.get_slice(" ",0).trim_suffix(".exe")
-		if name in ["gpupdate","gpresult","rundll32","copy","mkdir","md","type","echo","set","if","cmd","call","powershell","pwsh","&"] or verb.split(" ",false).slice(0,2)==PackedStringArray(["net","use"]) or verb.begins_with(".\\") or verb.begins_with("\\\\") or (ps and (verb.begins_with("if(") or verb.begins_with("$") or "-" in name) and verb!="get-help"):
+		if answering() or name in ["gpupdate","gpresult","rundll32","copy","mkdir","md","type","echo","set","if","cmd","call","powershell","pwsh","&"] or verb.split(" ",false).slice(0,2)==PackedStringArray(["net","use"]) or verb.begins_with(".\\") or verb.begins_with("\\\\") or (ps and (verb.begins_with("if(") or verb.begins_with("$") or "-" in name) and verb!="get-help"):
 			if not console or console.ps!=ps:
 				console = DomainScripts.Commands.new(host,DomainScripts.server(host),false,ps,true)
 			var error := console.terminal(line)
@@ -304,7 +313,7 @@ func _execute(line: String) -> void:
 					result += '\nAdd-Printer -ConnectionName "\\\\DC01\\Vela Mono 410"'
 					result += '\nCopy-Item Z:\\plan.txt "$env:USERPROFILE\\Desktop" -Force'
 					result += "\nGet-PSDrive   Get-Printer   Get-Content   .\\Documents\\start.ps1"
-					result += "\nGet-Help ActiveDirectory    Konta, grupy, OU i import z CSV"
+					result += "\nGet-Help ActiveDirectory    Konta, grupy, OU i import z CSV\nGet-Help ADManagement    Hasła, blokady, przenoszenie i usuwanie"
 				else:
 					result += "\nnet use Z: \\\\DC01\\Dane /persistent:yes    net use Z: /delete"
 					result += '\ncopy /Y Z:\\plan.txt "%USERPROFILE%\\Desktop"'
@@ -603,12 +612,16 @@ func hint() -> String:
 
 func key(event: InputEventKey) -> void:
 	if terminal() and event.keycode!=KEY_TAB:
-		if event.keycode in [KEY_PAGEUP,KEY_PAGEDOWN]:
+		if answering() and event.keycode==KEY_ESCAPE:
+			console.pending_ad.clear()
+			command = ""
+			history.append("Anulowano.")
+		elif event.keycode in [KEY_PAGEUP,KEY_PAGEDOWN]:
 			scroll = clampi(scroll+(9 if event.keycode==KEY_PAGEUP else -9),0,maxi(0,history.size()-10))
 		elif event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 			var sensitive := command.to_lower().begins_with("net user ") and command.split(" ",false).size()>4
 			var private := command.to_lower()
-			var hide := "-accountpassword" in private or "convertto-securestring" in private or ".csv" in private and "content" in private or private.begins_with("$") and "=" in private
+			var hide := answering() or "-oldpassword" in private or "-newpassword" in private or "-accountpassword" in private or "convertto-securestring" in private or ".csv" in private and "content" in private or private.begins_with("$") and "=" in private
 			history.append(prompt()+("net user …" if sensitive else ("[ukryto dane]" if hide else command)))
 			_execute(command)
 			command = ""

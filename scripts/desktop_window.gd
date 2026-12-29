@@ -164,7 +164,7 @@ func _terminal() -> void:
 	var visible_lines := session.history.slice(maxi(0,end-10),end)
 	for i in visible_lines.size():
 		label(21,72+i*step,visible_lines[i],18,Color("dce5f7"),size.x-42)
-	label(21,72+visible_lines.size()*step,(session.prompt()+session.command+"▌").right(maxi(25,int((size.x-52)/11))),19,Color("8cf0bd") if unix else Color("90cdff"),size.x-42,true)
+	label(21,72+visible_lines.size()*step,(session.prompt()+session.input_text()+"▌").right(maxi(25,int((size.x-52)/11))),19,Color("8cf0bd") if unix else Color("90cdff"),size.x-42,true)
 	_footer(session.hint())
 
 func row_rect(i: int) -> Rect2:

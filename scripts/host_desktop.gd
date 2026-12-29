@@ -245,6 +245,9 @@ func focus(active: bool) -> void:
 func _process(delta: float) -> void:
 	clock += delta
 	if shell:
+		if system.disk.config.directory and Session.Media.Accounts.current(system.disk).get("retired",false):
+			sign_out()
+			return
 		if clock>=0.1:
 			shell.tick(clock)
 			clock = 0.0

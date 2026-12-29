@@ -53,7 +53,7 @@ static func password_problem(disk: Dictionary,login: String,password: String) ->
 	var user: Dictionary = disk.users.get(login,{})
 	var history: int = disk.config.get("password_history",0)
 	if history>0 and user.has("digest"):
-		if verify(user,password):
+		if verify({"salt":user.salt,"digest":user.digest},password):
 			return "Wybierz hasło inne niż dotychczasowe."
 		for old in user.get("previous",[]).slice(0,history-1):
 			if verify(old,password):
@@ -76,7 +76,7 @@ static func set_password(user: Dictionary,password: String,history := 0) -> void
 		user.previous = [{"salt":user.salt,"digest":user.digest}]+user.get("previous",[]).slice(0,history-2)
 	else:
 		user.erase("previous")
-	clear_lock(user)
+	clear_lock(user,false)
 	user.tickets = {}
 	user.salt = Crypto.new().generate_random_bytes(16).hex_encode()
 	user.digest = (user.salt+password).sha256_text()
@@ -84,19 +84,21 @@ static func set_password(user: Dictionary,password: String,history := 0) -> void
 static func verify(user: Dictionary,password: String) -> bool:
 	return not user.has("domain_id") and not user.get("disabled",false) and user.has("digest") and (user.salt+password).sha256_text()==user.digest
 
-static func clear_lock(user: Dictionary) -> void:
+static func clear_lock(user: Dictionary,manual := true) -> void:
+	if manual: user.erase("manual_lock")
 	user.erase("failed_logins")
 	user.erase("last_failure")
 	user.erase("locked_until")
 
 static func locked(disk: Dictionary,user: Dictionary) -> bool:
-	return disk.config.get("lock_limit",0)>0 and user.get("locked_until",0)>Time.get_ticks_msec()
+	return user.get("manual_lock",false) or (disk.config.get("lock_limit",0)>0 and user.get("locked_until",0)>Time.get_ticks_msec())
 
 static func login_error(disk: Dictionary,user: Dictionary,password: String) -> String:
 	if user.get("disabled",false):
 		return "Konto jest wyłączone."
 	var limit: int = disk.config.get("lock_limit",0)
 	var now := Time.get_ticks_msec()
+	if user.get("manual_lock",false): return "Konto zablokowane przez administratora."
 	if locked(disk,user):
 		return "Konto zablokowane. Pozostało %d s." % ceili((user.locked_until-now)/1000.0)
 	if verify(user,password):

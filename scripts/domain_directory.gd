@@ -198,7 +198,7 @@ static func apply(host: Node,interactive := true) -> String:
 		disk.domain_group_names = dc.custom_groups.duplicate()
 		if interactive and profile.get("domain_id")==Replica.domain_id(dc):
 			var account: Dictionary = dc.users.get(profile.account,{})
-			if account.get("identity")==profile.identity and not account.get("disabled",false):
+			if account.get("identity")==profile.identity and not account.get("disabled",false) and not Accounts.locked(dc,account):
 				sync_profile(dc,profile,account)
 			else:
 				profile.erase("applied")
@@ -312,6 +312,8 @@ static func authenticate(host: Node,address: String,password: String,offline := 
 		dc = Replica.directory(peer.startup.disk)
 	var user := lookup(dc,login)
 	if not user or user.has("domain_id") or not user.has("digest"):
+		if not is_same(dc,disk):
+			lookup(disk,domain.get_slice(".",0)+"\\"+login).erase("cached_login")
 		return {"error":"Nieprawidłowy użytkownik lub hasło."}
 	var error := Accounts.login_error(dc,user,password)
 	if not local:
@@ -350,7 +352,7 @@ static func share_account(client: Node,server: Node) -> Dictionary:
 	return user if is_same(dc,disk) else local_profile(disk,dc,user)
 
 static func valid_session(host: Node,user: Dictionary) -> bool:
-	if not user or user.get("disabled",false):
+	if not user or user.get("disabled",false) or Accounts.locked(host.startup.disk,user):
 		return false
 	if not user.has("domain_id"):
 		return true
