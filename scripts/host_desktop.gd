@@ -1,5 +1,6 @@
 extends SubViewport
 ## One interactive image per machine, shared by HDMI, VGA and the selected KVM.
+const DomainScripts := preload("res://scripts/domain_scripts.gd")
 const Shell := preload("res://scripts/desktop_shell.gd")
 var shell: Shell
 var enterprise := preload("res://scripts/domain_workspace.gd").new()
@@ -53,6 +54,7 @@ func client_active() -> bool:
 
 func _ready() -> void:
 	host = get_parent()
+	DomainScripts.start(host)
 	system = Session.new(host)
 	server = system.image.get("server",false)
 	unix = system.image.get("unix",false)
@@ -105,6 +107,7 @@ func start_session(login: String) -> void:
 	Session.Media.Accounts.switch_profile(disk,login)
 	Session.Domain.apply(host)
 	enterprise.begin(system)
+	DomainScripts.run(host,"logon")
 	Session.Media.log_event(disk,"Zalogowano • "+login)
 	system = Session.new(host,0)
 	style_editor(system.config.get("dark",server or unix))
@@ -118,6 +121,7 @@ func start_session(login: String) -> void:
 func sign_out() -> void:
 	var disk := system.disk
 	Session.Media.log_event(disk,"Wylogowano • "+disk.config.admin)
+	DomainScripts.run(host,"logoff")
 	enterprise.finish(system)
 	Session.Domain.apply(host,false)
 	pressed = false

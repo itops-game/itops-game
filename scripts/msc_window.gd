@@ -67,7 +67,7 @@ func add_row(key: String,title: String,state: String,extra: String,detail: Strin
 func tabs() -> Array:
 	match section:
 		"dsa.msc": return ["Konta","Grupy","Jednostki","Stacje"]
-		"gpmc.msc": return ["Obiekty","Łącza","Osoba","Komputer","Zasoby","Wdrożenia"]
+		"gpmc.msc": return ["Obiekty","Łącza","Osoba","Komputer","Zasoby","Wdrożenia","Skrypty"]
 		"secpol.msc": return ["Konta","Logowanie"]
 		"gpedit.msc": return ["System","USB","Sieć"]
 		"fsmgmt.msc": return ["Udziały","Sesje"]
@@ -247,7 +247,10 @@ func _accounts() -> void:
 func _shares() -> void:
 	if filter_index==0:
 		headers = ["Udział","Protokół","Reguły dostępu"]
-		for share in disk.shares:
+		for share in Shares.exports(disk):
+			if share.has("system"):
+				add_row(share.name,share.name,"SMB","AD DS",Files.path(ui.host,share.folder),["Otwórz"],share)
+				continue
 			var info := Shares.origin(ui.host,share.folder)
 			if not info:
 				continue
@@ -278,8 +281,11 @@ func _select(index: int) -> void:
 	selected_id = entries[choice].key if entries else ""
 	offset = clampi(offset,maxi(0,choice-capacity()+1),mini(choice,maxi(0,entries.size()-capacity())))
 
+func row_step() -> int:
+	return 33 if section=="gpmc.msc" and filter_index==6 else 35
+
 func capacity() -> int:
-	return maxi(1,int((size.y-344)/35))
+	return maxi(1,int((size.y-344)/row_step()))
 
 func nav_rect(i: int) -> Rect2:
 	var h := minf(38,(size.y-173)/pages().size())
@@ -290,7 +296,7 @@ func tab_rect(i: int) -> Rect2:
 	return Rect2(size.x-18-(tabs().size()-i)*span,103,span-5,32)
 
 func item_rect(i: int) -> Rect2:
-	return Rect2(LEFT+14,179+i*35,size.x-LEFT-32,34)
+	return Rect2(LEFT+14,179+i*row_step(),size.x-LEFT-32,row_step()-1)
 
 func action_rect(i: int) -> Rect2:
 	return Rect2(LEFT+28+i*184,size.y-99,176,39)
@@ -329,7 +335,7 @@ func _draw() -> void:
 		icon(tools[file][2],Vector2(nav.position.x+20,nav.get_center().y),minf(22,nav.size.y-2))
 		label(nav.position.x+39,nav.get_center().y+6,tools[file][1],15 if ui.server else 16,Color.WHITE if active else ink,nav.size.x-44,active)
 	var available := size.x-LEFT-40-tabs().size()*(121 if section=="lusrmgr.msc" else 101)
-	label(LEFT+18,127,tools[section][0],21,ink,210 if section=="fsmgmt.msc" else available,true)
+	label(LEFT+18,127,"GPO" if section=="gpmc.msc" else tools[section][0],21,ink,210 if section=="fsmgmt.msc" else available,true)
 	for i in tabs().size():
 		chip(tab_rect(i),tabs()[i],filter_index==i)
 	if section=="fsmgmt.msc" and filter_index==0:
@@ -351,7 +357,7 @@ func _draw() -> void:
 			var value: String = [entry.title,entry.state,entry.extra][j]
 			label(cols[j],r.position.y+23,value,16,tint if active and j==0 else ink,widths[j],active and j==0)
 	if entries.size()>capacity():
-		var height := capacity()*35.0
+		var height := float(capacity()*row_step())
 		box(Rect2(size.x-12,179,5,height),panel,2)
 		box(Rect2(size.x-12,179+height*offset/entries.size(),5,height*capacity()/entries.size()),muted,2)
 	if entries:

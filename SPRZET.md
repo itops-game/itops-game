@@ -707,7 +707,7 @@ Pierwsze logowanie wymaga łączności z kontrolerem. Później użytkownik moż
 
 **Ćwiczenie na wypadek awarii.** Odłącz DC01 od sieci, utwórz konto na DC02 i zaloguj się nim po raz pierwszy na stacji w domenie. Stacja wybierze dostępny kontroler. Po ponownym podłączeniu DC01 wybierz **Replikuj teraz** i odszukaj nowe konto na DC01.
 
-Każdy kontroler przechowuje oddzielną kopię użytkowników, danych logowania, grup i członkostw, OU, obiektów komputerów, łączy i zasad GPO. Podczas awarii serwery pracują na własnych kopiach. Po odzyskaniu łączności gra łączy zmiany różnych obiektów. Gdy oba serwery zmieniły ten sam obiekt, wygrywa nowsza zarejestrowana wersja całego obiektu. Profile, udziały SMB, pliki i kolejki wydruku pozostają lokalne. Replikacja AD nie zapewnia dostępności plików po awarii ich serwera.
+Każdy kontroler przechowuje oddzielną kopię użytkowników, danych logowania, grup i członkostw, OU, obiektów komputerów, łączy i zasad GPO. Podczas awarii serwery pracują na własnych kopiach. Po odzyskaniu łączności gra łączy zmiany różnych obiektów. Gdy oba serwery zmieniły ten sam obiekt, wygrywa nowsza zarejestrowana wersja całego obiektu. Kontrolery synchronizują też pliki SYSVOL, w tym zawartość NETLOGON. Profile mobilne, pozostałe udziały SMB i kolejki wydruku pozostają na serwerach, które je obsługują.
 
 #### Zasady grupy
 
@@ -735,6 +735,44 @@ Na kontrolerze otwórz `gpmc.msc`, zaznacz GPO połączony z domeną lub jednost
 ![Preferencje użytkownika w GPO](docs/pc/office-ad-resources.jpg)
 
 Możesz dodać kilka dysków i drukarek. W zakładce **Osoba** ustaw też wielkość ikon, widoczność plików na pulpicie, otwieranie jednym kliknięciem i sekundy na zegarze. Na stacji uruchom `gpupdate /force` i sprawdź wynik w `rsop.msc`. Aby wycofać wpis, zaznacz go i kliknij **Nie konfiguruj**. Po odświeżeniu gra przywraca lokalne preferencje i zachowuje ręcznie dodane urządzenia oraz mapowania.
+
+#### Skrypty GPO, SYSVOL i NETLOGON
+
+Na kontrolerze domeny otwórz **`gpmc.msc` → Obiekty**, wybierz GPO i przejdź do **Skrypty**. Zaznacz zdarzenie, wybierz **Nowy skrypt** i wpisz nazwę, np. `sesja.cmd`. Gra utworzy plik w NETLOGON, przypisze go do zdarzenia i otworzy w Notatniku. Zmiany zapisują się podczas edycji.
+
+![Przypisywanie skryptów w GPO](docs/pc/office-ad-scripts.jpg)
+
+| Zdarzenie | Gdzie podłączyć GPO | Kiedy działa |
+| --- | --- | --- |
+| Uruchamianie | Domena lub OU komputera | Po starcie systemu, przed logowaniem, także bez monitora |
+| Logowanie | Domena lub OU konta | Po wczytaniu profilu i przekierowaniu folderów |
+| Wylogowanie | Domena lub OU konta | Przed zapisem profilu mobilnego |
+| Zamykanie | Domena lub OU komputera | Po wylogowaniu, przed wyłączeniem lub restartem |
+
+Dla skryptów komputera wybierz filtr **Wszyscy**. Skrypty użytkownika możesz ograniczyć do konta lub grupy. Gra sprawdza łącza od domeny do podrzędnych OU. W każdym GPO wykonuje skrypty od góry listy. **Przesuń wyżej** zmienia kolejność. **Odłącz skrypt** usuwa przypisanie i pozostawia plik. **Dodaj skrypt** przyjmuje nazwę istniejącego pliku lub ścieżkę względem NETLOGON, np. `Finanse\start.cmd`.
+
+**Gdzie są pliki**
+
+W Eksploratorze kontrolera wybierz **SYSVOL** lub **NETLOGON**. Udziały można też otworzyć przez sieć, np. `\\DC01\SYSVOL` i `\\biuro.example\NETLOGON`. Zwykłe konto ma odczyt. Do edycji użyj administratora domeny.
+
+![Pliki NETLOGON w Eksploratorze](docs/pc/office-ad-netlogon.jpg)
+
+- **NETLOGON** prowadzi do `SYSVOL\biuro.example\scripts`. W obu miejscach widzisz te same pliki na danym kontrolerze.
+- W `SYSVOL\biuro.example\Policies` każdy obiekt GPO ma katalog ze swoim identyfikatorem, plik `GPT.INI` i listy `scripts.ini` w podkatalogach User i Machine. Te pliki gra tworzy na podstawie ustawień GPO.
+- Zmiany zawartości, podfoldery i usunięcia są replikowane między dostępnymi kontrolerami. Synchronizacja działa także przy wylogowanych użytkownikach. Możesz wymusić ją w **`dssite.msc` → Replikuj teraz**. Podczas awarii serwery zachowują własne kopie. Przy konflikcie tej samej ścieżki wygrywa nowsza zarejestrowana wersja.
+- W dzienniku zdarzeń szukaj wpisów **Skrypt**. Gdy brakuje pliku lub dostępu do NETLOGON, gra zapisuje błąd i kontynuuje sesję. Odblokowanie ekranu i `gpupdate /force` nie powtarzają logowania. Nagłe odcięcie zasilania pomija skrypty końcowe.
+
+**Przykładowy skrypt logowania**
+
+```bat
+@echo off
+mkdir Dokumenty\Raporty
+echo %DATE% %TIME% %USERNAME% %COMPUTERNAME% >> Dokumenty\Raporty\sesje.log
+```
+
+Skrypty działają w symulacji gry. Obsługują pliki tekstowe CMD, BAT i TXT oraz polecenia `echo`, `mkdir` lub `md`, komentarze `rem` i `::`. Operator `>` zastępuje treść, a `>>` dopisuje wiersz do pliku TXT lub LOG. Samo `echo` dodaje wpis w dzienniku. Dostępne są też zmienne `%USERDOMAIN%`, `%LOGONSERVER%` i `%EVENT%`.
+
+Konto użytkownika może pisać w **Dokumentach**, na **Pulpicie** i we **Wspólne**, jeśli ma uprawnienia. Skrypty komputera korzystają z konta SYSTEM i folderu **Wspólne**. Plik skryptu może mieć do 100 wierszy i 16 384 znaków. Gra nie uruchamia powłoki ani programów na urządzeniu gracza.
 
 #### Wdrażanie programów, przekierowanie folderów i profile mobilne
 

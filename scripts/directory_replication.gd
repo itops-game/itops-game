@@ -1,11 +1,14 @@
 extends RefCounted
 ## Each controller owns a detached copy. Only directory attributes travel.
 const Roles := preload("res://scripts/server_roles.gd")
+const Storage := Roles.Storage
 const Accounts := Roles.Media.Accounts
 const ATTRS := ["login","identity","admin","groups","ou","roaming","disabled","digest","salt","previous","failed_logins","last_failure","locked_until"]
 const SECURITY := ["password_min","password_history","complex","lock_limit","lock_minutes","lock_reset"]
 
 static func directory(disk: Dictionary) -> Dictionary:
+	if disk.config.get("directory",false):
+		Storage.ensure(disk,Roles.option(disk,"directory").to_lower())
 	if disk.has("replica"):
 		disk.replica.config.host = disk.config.host
 		disk.replica.config.admin = Accounts.current(disk).get("account","")
@@ -55,6 +58,9 @@ static func extract(data: Dictionary,keys: Array) -> Dictionary:
 static func capture(dc: Dictionary) -> void:
 	prepare(dc)
 	var objects := {}
+	if dc.has("sysvol"):
+		Storage.manifest(dc)
+		Storage.collect(objects,dc.sysvol.items[0])
 	for user in dc.users.values():
 		if not user.has("domain_id"):
 			objects["u"+user.login] = extract(user,ATTRS)
@@ -86,6 +92,7 @@ static func capture(dc: Dictionary) -> void:
 static func write(dc: Dictionary,key: String,value: Variant) -> void:
 	var id := key.substr(1)
 	match key[0]:
+		"f": Storage.write(dc,id,value)
 		"u":
 			if value==null:
 				dc.users.erase(id)
@@ -139,6 +146,7 @@ static func receive(dst: Dictionary,src: Dictionary) -> int:
 		dst.versions[key] = src.versions[key]
 		dst.snapshots[key] = value.duplicate(true) if value is Dictionary else value
 		changes += 1
+	if changes and dst.has("sysvol"): Storage.manifest(dst)
 	dst.last_contact[src.realm] = Time.get_time_string_from_system()
 	return changes
 
@@ -194,6 +202,7 @@ static func promote(host: Node,target: String,login: String,secret: String) -> S
 	# Local accounts and their files remain independent even for equal logins.
 	var dc := {"realm":disk.realm,"forest":cfg.domain_id,"users":{},"next_uid":1000,"defaults":disk.defaults,"edition":disk.edition,"role_options":disk.role_options,"config":cfg.duplicate(true),"journal":disk.journal,"events":disk.events}
 	disk.replica = dc
+	Storage.ensure(disk,name)
 	prepare(dc)
 	src.partners[disk.realm] = cfg.host
 	capture(src)

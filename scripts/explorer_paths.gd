@@ -7,6 +7,8 @@ static func volumes(view: Control) -> Dictionary:
 	var disk: Dictionary = view.session.disk
 	var home: String = ("/home/" if view.unix else "C:/Users/")+disk.config.admin
 	var result := {home:disk.root}
+	if disk.config.directory and disk.has("sysvol"):
+		result["C:/Windows/SYSVOL/sysvol"] = disk.sysvol
 	if view.unix and Files.named(disk.root,"Wspólne"):
 		result["/srv/zespol"] = disk.shared
 	var index := 0
@@ -98,6 +100,16 @@ static func navigate(view: Control,raw: String) -> void:
 		var parts := Array(path.trim_prefix("smb:").split("/",false))
 		if parts:
 			var host_name: String = parts.pop_front()
+			if parts and parts[0].to_upper() in ["SYSVOL","NETLOGON"]:
+				var dc := preload("res://scripts/domain_scripts.gd").server(view.ui.host)
+				if dc:
+					var host_disk: Dictionary = dc.startup.disk
+					var domain := preload("res://scripts/server_roles.gd").option(host_disk,"directory")
+					if host_name.to_lower()==domain.to_lower(): host_name = host_disk.config.host
+					if dc==view.ui.host and host_name.to_lower()==host_disk.config.host.to_lower():
+						var share_name: String = parts.pop_front()
+						follow(view,host_disk.sysvol if share_name.to_upper()=="SYSVOL" else host_disk.netlogon,parts)
+						return
 			for device in Discovery.scan(view.ui.host):
 				if device.has("id") and (device.name.to_lower()==host_name.to_lower() or device.info==host_name):
 					view.pending_path = parts

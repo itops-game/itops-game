@@ -40,6 +40,7 @@ func top_tool(i: int) -> Rect2:
 	return Rect2(size.x-462+i*147,62,138,39)
 
 func running() -> bool:
+	if role=="files" and session.disk.has("directory_smb"): return false
 	return session.config.get(role,false)
 
 func installed() -> bool:
@@ -82,7 +83,7 @@ func _draw() -> void:
 		label(r.position.x+17,162,["Stan usługi","Adres IPv4","Port usługi"][i],15,muted,r.size.x-23)
 		label(r.position.x+17,193,states[i] if states[i] else "Brak adresu",19,ink,r.size.x-24,true)
 	label(x,257,data[0],26,ink,width,true)
-	label(x,288,data[4],17,muted,width)
+	label(x,288,"SYSVOL i NETLOGON są już dostępne przez AD DS." if role=="files" and disk.has("directory_smb") else data[4],17,muted,width)
 	if data[2]:
 		label(x,337,data[2],16,tint,width,true)
 		box(field_rect(),panel,5,tint if editing else rule)
