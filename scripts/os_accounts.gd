@@ -208,7 +208,7 @@ static func membership(disk: Dictionary,user: Dictionary,group: String,enable: b
 	var unix := is_unix(disk)
 	if "\\" in group:
 		return "Grupą zarządza kontroler domeny."
-	if group in Groups.AUTO or (unix and group==user.login):
+	if group in Groups.AUTO or group=="Komputery domeny" or (unix and group==user.login):
 		return "Członkostwo automatyczne."
 	if group==("sudo" if unix else "Administratorzy"):
 		return set_role(disk,user,enable)

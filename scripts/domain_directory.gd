@@ -114,10 +114,28 @@ static func match_filter(item: Dictionary,user: Dictionary) -> bool:
 		return true
 	return user.identity==item.filter or (item.filter.begins_with("@") and item.filter.substr(1) in user.groups)
 
+const PATHS := {"redirect_desktop":"Pulpit","redirect_docs":"Dokumenty","roaming":"Profil mobilny"}
+
+static func unc(value: String) -> String:
+	return value.strip_edges().replace("/","\\").trim_suffix("\\")
+
+static func parts(value: String) -> PackedStringArray:
+	var path := unc(value)
+	if not path.begins_with("\\\\"):
+		return []
+	var result := path.substr(2).split("\\")
+	if result.size()<2 or result.size()>12:
+		return []
+	for name in result:
+		if not Files.valid_name(name): return []
+	return result
+
 static func resource(key: String) -> bool:
-	return key=="wallpaper" or key.begins_with("drive_") or key.begins_with("printer_")
+	return key in PATHS or key=="wallpaper" or key.begins_with("drive_") or key.begins_with("printer_")
 
 static func title(key: String) -> String:
+	if key in PATHS: return PATHS[key]
+	if key.begins_with("deploy_"): return "Instalacja • "+Files.Software.label(key.substr(7))
 	if key=="wallpaper": return "Tapeta pulpitu"
 	if key.begins_with("drive_"): return "Dysk "+key.substr(6)+":"
 	if key.begins_with("printer_"): return "Drukarka "+key.substr(8)
@@ -136,7 +154,7 @@ static func effective(dc: Dictionary,ou: String,user: Dictionary,keys: Dictionar
 			if not item.enabled or scope not in item.links or not match_filter(item,user):
 				continue
 			for key in item.rules:
-				if key in keys or (keys.has("no_cmd") and resource(key)):
+				if key in keys or (keys.has("no_cmd") and resource(key)) or (keys.has("no_cache") and key.begins_with("deploy_")):
 					values[key] = item.rules[key]
 					sources[key] = item.name
 	return {"values":values,"sources":sources}
@@ -185,6 +203,8 @@ static func apply(host: Node,interactive := true) -> String:
 	if interactive and profile.has("applied") and profile.domain_id==disk.config.domain_id:
 		overlay(disk,profile.applied)
 	Printers.apply_policy(disk)
+	if peer and host.desktop:
+		host.desktop.enterprise.deploy(host)
 	if host.desktop and host.desktop.shell and host.desktop.shell.shares:
 		host.desktop.shell.shares.refresh()
 	if disk.config.get("deny_remote",false):
@@ -217,6 +237,9 @@ static func sync_profile(dc: Dictionary,profile: Dictionary,user: Dictionary) ->
 	profile.admin = user.admin or profile.get("local_admin",false)
 	profile.domain_admin = user.admin
 	profile.applied = effective(dc,user.get("ou",""),user,USER_RULES)
+	if user.get("roaming","") and not profile.applied.sources.has("roaming"):
+		profile.applied.values.roaming = user.roaming
+		profile.applied.sources.roaming = "Konto AD"
 	if profile.get("salt","")!=user.salt:
 		profile.tickets = {}
 		profile.erase("cached_login")

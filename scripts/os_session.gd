@@ -774,7 +774,7 @@ func tick(delta: float) -> bool:
 				config.shortcuts.append(page)
 			message = "Zainstalowano "+Software.label(job.iso)
 		elif job.kind in ["download","fetch"]:
-			recent_download = Files.download(disk,job.iso,job.format)
+			recent_download = Files.download(disk,job.iso,job.format,host)
 			message = "Zapisano   •   "+config.download_folder+" / "+recent_download.name if recent_download else "Nie można zapisać pliku w folderze "+config.download_folder+"."
 		elif job.kind=="burn":
 			Files.write_usb(job.media,job.iso)

@@ -47,7 +47,11 @@ func fill() -> void:
 		w.add_row("gpupdate","Odśwież zasady","Domena",disk.config.get("domain","—"),"Pobierz ustawienia użytkownika i komputera z kontrolera.",["Odśwież"])
 		for key in disk.get("gpo_sources",{}):
 			var value := AD.display(key,disk.config[key])
-			w.add_row(key,AD.title(key),value,disk.gpo_sources[key],disk.gpo_sources[key]+"   •   "+AD.title(key)+"   •   "+value)
+			var detail: String = disk.gpo_sources[key]+"   •   "+AD.title(key)+"   •   "+value
+			if key in AD.PATHS or key.begins_with("deploy_"):
+				var state: String = ui.enterprise.statuses.get(key,"Po ponownym zalogowaniu")
+				detail += "   •   "+state
+			w.add_row(key,AD.title(key),value,disk.gpo_sources[key],detail)
 		return
 	if w.section in SERVICES:
 		fill_services()
@@ -136,7 +140,18 @@ func fill_policies() -> void:
 			var filters := targets()
 			w.add_row(item.name,item.name,w._on(item.enabled),filters.get(item.filter,"Usunięte konto"),"Łącza • "+(", ".join(paths) if paths else "Brak"),["Edytuj","Filtrowanie","Wyłącz GPO" if item.enabled else "Włącz GPO"],item)
 		return
-	if w.filter_index==4:
+	if w.filter_index==5:
+		w.headers = ["Ustawienie","Dotyczy","Stan"]
+		for key in AD.PATHS:
+			var path: String = gpo.rules.get(key,"")
+			var hint := "Udział profili, np. \\\\SRV\\Profile. Dane są wczytywane przy logowaniu." if key=="roaming" else "Podaj udział, np. \\\\SRV\\Dane. Każde konto otrzyma osobny folder."
+			w.add_row(key,AD.title(key),"Użytkownik","Przypisano" if path else "—",path if path else hint,["Ustaw ścieżkę","Nie konfiguruj"])
+		for id in AD.Files.Software.native(false):
+			var key: String = "deploy_"+id
+			var path: String = gpo.rules.get(key,"")
+			var hint: String = "Filtr użytkowników wyklucza komputery. Wybierz Wszyscy." if gpo.filter else "Źródło SMB • "+AD.Files.Software.PRODUCTS[id].file+".exe"
+			w.add_row(key,AD.title(key),"Komputer","Przypisano" if path else "—",path if path else hint,["Przypisz pakiet","Nie konfiguruj"])
+	elif w.filter_index==4:
 		w.headers = ["Preferencje użytkownika","Wartość","GPO"]
 		var bg: String = AD.display("wallpaper",gpo.rules.wallpaper) if gpo.rules.has("wallpaper") else "Nie ustawiono"
 		w.add_row("wallpaper","Tapeta pulpitu",bg,gpo.name,"Wybierz tło pulpitu dla kont objętych obiektem "+gpo.name+".",["Ustaw tapetę","Nie konfiguruj"])
@@ -210,6 +225,9 @@ func perform(entry: Dictionary,action: String) -> void:
 		"Edytuj":
 			w.select_tab(1)
 			return
+		"Ustaw ścieżkę","Przypisz pakiet":
+			add_text("\\\\serwer\\udział" if action=="Ustaw ścieżkę" else "Udział lub plik EXE")
+			fields[0].value = gpo.rules.get(entry.key,"")
 		"Ustaw tapetę":
 			var choices := {}
 			for i in AD.WALLPAPERS.size():
@@ -252,6 +270,9 @@ func perform(entry: Dictionary,action: String) -> void:
 		for unit in ad.ous:
 			units[unit] = AD.scope_name(disk,unit)
 		select_field("Połącz z" if action=="Nowy GPO" else "Jednostka nadrzędna",units,subject.get("ou",""))
+	if action=="Właściwości" and subject.has("login"):
+		add_text("Profil mobilny (UNC)")
+		fields.back().value = subject.get("roaming","")
 	if action in ["Nowy GPO","Filtrowanie"]:
 		select_field("Filtr zabezpieczeń",targets(),subject.get("filter",""))
 	if fields:
@@ -279,6 +300,13 @@ func commit(key: String,action: String,item: Dictionary,values: Array,policy: Di
 		issue = "Zaloguj się jako administrator domeny."
 	else:
 		match action:
+			"Ustaw ścieżkę","Przypisz pakiet":
+				if not AD.parts(values[0]):
+					issue = "Wpisz ścieżkę UNC, np. \\\\SRV\\Dane."
+				elif action=="Przypisz pakiet" and policy.filter:
+					issue = "Dla komputerów wybierz filtr Wszyscy."
+				else:
+					policy.rules[key] = AD.unc(values[0])
 			"Ustaw tapetę": policy.rules.wallpaper = int(values[0])
 			"Mapuj dysk":
 				var path: String = values[1].strip_edges().replace("/","\\")
@@ -310,6 +338,12 @@ func commit(key: String,action: String,item: Dictionary,values: Array,policy: Di
 					issue = AD.set_ou(disk,item.unit,values[0],true)
 				elif item.has("group"):
 					ad.group_ou[item.group] = values[0]
+				elif item.has("login"):
+					if values[1].strip_edges() and not AD.parts(values[1]):
+						issue = "Wpisz ścieżkę udziału lub zostaw puste pole."
+					else:
+						item.ou = values[0]
+						item.roaming = AD.unc(values[1])
 				else:
 					item.ou = values[0]
 			"Resetuj hasło":
@@ -376,7 +410,7 @@ func _draw() -> void:
 	box(r,paper,12,rule,10)
 	box(Rect2(r.position,r.size*Vector2(1,0)+Vector2(0,62)),Color("164a78"),10)
 	icon("Konta",r.position+Vector2(37,31),32)
-	label(r.position.x+66,r.position.y+39,operation+"   /   "+w.selected_id.replace("+",Roles.option(disk,"directory")),20,Color.WHITE,555,true)
+	label(r.position.x+66,r.position.y+39,operation+"   /   "+AD.title(w.selected_id.replace("+",Roles.option(disk,"directory"))),20,Color.WHITE,555,true)
 	for i in fields.size():
 		var field: Dictionary = fields[i]
 		var f := field_rect(i)
@@ -389,7 +423,12 @@ func _draw() -> void:
 		else:
 			var value: String = "•".repeat(field.value.length()) if field.secret else field.value
 			label(f.position.x+11,f.position.y+29,value.right(32)+("▏" if focus_index==i else ""),17,ink,f.size.x-22)
-	label(r.position.x+24,r.end.y-79,message if message else "Tab   Kolejne pole     •     ← →   Wybierz     •     Enter   Zapisz",15,Color("ea735e") if message else muted,r.size.x-46)
+	var hint := "Tab   Kolejne pole     •     ← →   Wybierz     •     Enter   Zapisz"
+	if operation=="Ustaw ścieżkę":
+		hint = "Np. \\\\SRV\\Dane   •   Gra doda folder użytkownika przy logowaniu."
+	elif operation=="Przypisz pakiet":
+		hint = "Np. \\\\SRV\\Programy   •   Odczyt dla grupy Komputery domeny"
+	label(r.position.x+24,r.end.y-79,message if message else hint,15,Color("ea735e") if message else muted,r.size.x-46)
 	chip(button(false),"Anuluj")
 	chip(button(true),"Zapisz",true)
 
@@ -429,5 +468,5 @@ func key(event: InputEventKey) -> void:
 	elif code==KEY_BACKSPACE:
 		field.value = field.value.left(-1)
 	elif event.unicode>=32 and event.unicode!=127 and not event.ctrl_pressed:
-		field.value = (field.value+String.chr(event.unicode)).left(132 if operation=="Mapuj dysk" else 48)
+		field.value = (field.value+String.chr(event.unicode)).left(132 if operation in ["Mapuj dysk","Ustaw ścieżkę","Przypisz pakiet","Właściwości"] else 48)
 	queue_redraw()
