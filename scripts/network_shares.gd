@@ -155,7 +155,7 @@ func valid() -> bool:
 	var error := endpoint_error(peer) if is_instance_valid(peer) else "Komputer jest niedostępny."
 	if error=="":
 		var user: Dictionary = boot.disk.users.get(login,{})
-		if user.get("disabled",false) or not is_same(peer.startup,boot) or user.get("identity")!=identity or user.get("salt")!=revision:
+		if not is_same(peer.startup,boot) or not Domain.valid_session(peer,user) or user.get("identity")!=identity or user.get("salt")!=revision:
 			error = "Sesja wygasła. Zaloguj się ponownie."
 	if error!="":
 		end_session(error)

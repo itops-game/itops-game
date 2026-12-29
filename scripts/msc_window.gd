@@ -385,6 +385,8 @@ func scroll(amount: int) -> void:
 	queue_redraw()
 
 func select_tab(index: int) -> void:
+	if section=="gpmc.msc" and filter_index==0 and entries and entries[choice].data.has("rules"):
+		directory_console.gpo = entries[choice].data
 	filter_index = index
 	selected_id = ""
 	choice = 0

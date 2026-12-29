@@ -229,7 +229,7 @@ func alive(kind: String) -> bool:
 		return false
 	var disk: Dictionary = link.boot.disk
 	var user: Dictionary = link.user
-	if user.get("disabled",false) or not is_same(disk.users.get(user.login),user) or user.digest!=link.digest or Accounts.locked(disk,user):
+	if not Session.Domain.valid_session(peer,user) or not is_same(disk.users.get(user.login),user) or user.digest!=link.digest or Accounts.locked(disk,user):
 		return false
 	if kind=="remote":
 		return peer.desktop and peer.desktop.controller_id==get_instance_id() and peer.desktop.shell and disk.config.admin==user.login and not Session.MSC.remote_error(peer,user,Roles.Net.address(ui.host),true)

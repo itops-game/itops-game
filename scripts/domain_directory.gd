@@ -153,6 +153,9 @@ static func apply(host: Node,interactive := true) -> String:
 				sync_profile(dc,profile,account)
 			else:
 				profile.applied = {}
+				profile.erase("cached_login")
+				profile.domain_groups = []
+				profile.admin = false
 	restore(disk)
 	if disk.has("device_rules"):
 		overlay(disk,disk.device_rules)
@@ -229,7 +232,7 @@ static func authenticate(host: Node,address: String,password: String,offline := 
 		realm = login.get_slice("@",1)
 		login = login.get_slice("@",0)
 	var domain: String = cfg.get("domain",Server.option(disk,"directory").to_lower() if cfg.directory else "")
-	var local: bool = realm in [".",cfg.host.to_lower()] or (not realm and not offline)
+	var local: bool = realm=="." or (realm==cfg.host.to_lower() and realm!=domain.get_slice(".",0)) or (not realm and not offline)
 	if not local and (not domain or realm not in ["",domain,domain.get_slice(".",0)]):
 		return {"error":"Nieznana domena."}
 	var dc := disk
@@ -248,6 +251,9 @@ static func authenticate(host: Node,address: String,password: String,offline := 
 	if not local:
 		Media.log_event(dc,"Ochrona • "+("Odmowa" if error else "Logowanie")+" • "+cfg.host+" • "+user.login)
 	if error:
+		if not is_same(dc,disk) and (user.get("disabled",false) or Accounts.locked(dc,user)):
+			var old := lookup(disk,domain.get_slice(".",0)+"\\"+login)
+			old.erase("cached_login")
 		return {"error":error}
 	if not is_same(dc,disk):
 		var profile := local_profile(disk,dc,user)
@@ -256,3 +262,38 @@ static func authenticate(host: Node,address: String,password: String,offline := 
 			Accounts.set_password(profile.cached_login,password)
 		return {"error":"","user":profile}
 	return {"error":"","user":user}
+
+static func valid_session(host: Node,user: Dictionary) -> bool:
+	if not user or user.get("disabled",false):
+		return false
+	if not user.has("domain_id"):
+		return true
+	var peer := controller(host)
+	if not peer or user.domain_id!=peer.startup.disk.realm:
+		return false
+	var dc: Dictionary = peer.startup.disk
+	var account: Dictionary = dc.users.get(user.account,{})
+	return account.get("identity")==user.identity and not account.get("disabled",false) and account.get("salt")==user.salt and not Accounts.locked(dc,account)
+
+static func change_password(host: Node,old: String,password: String) -> String:
+	var peer := controller(host)
+	if not peer:
+		return "Kontroler domeny niedostępny."
+	var disk: Dictionary = host.startup.disk
+	var profile := Accounts.current(disk)
+	var dc: Dictionary = peer.startup.disk
+	var account: Dictionary = dc.users.get(profile.get("account",""),{})
+	if not account or account.identity!=profile.identity:
+		return "Konto domenowe jest niedostępne."
+	var issue := Accounts.login_error(dc,account,old)
+	if not issue:
+		issue = Accounts.password_problem(dc,account.login,password)
+	if issue:
+		return issue
+	Accounts.set_password(account,password,dc.config.get("password_history",0))
+	sync_profile(dc,profile,account)
+	if not disk.config.get("no_cache",false):
+		profile.cached_login = {}
+		Accounts.set_password(profile.cached_login,password)
+	Media.log_event(dc,"Ochrona • Zmiana hasła • "+account.login)
+	return ""

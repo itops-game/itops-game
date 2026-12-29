@@ -125,7 +125,20 @@ func run():
 	send_password(client,"ola")
 	send_password(client,"Test-481")
 	check(client.shell!=null,"Cached sign-in")
+	cfg.wifi = true
+	var panel = settings(client)
+	panel.pick(6)
+	panel.fields = ["Test-481","New-481","New-481"]
+	panel.submit()
+	check(Accounts.verify(ola,"New-481") and not Accounts.verify(ola,"Test-481"),"Password changed on controller")
+	check(AD.authenticate(pc,"BIURO\\ola","New-481").error=="","Network logon with new password")
+	disk.ad.policies[1].rules.no_cache = true
+	AD.apply(pc)
 	logout(client)
+	cfg.wifi = false
+	send_password(client,"ola")
+	send_password(client,"New-481")
+	check(not client.shell and client.auth.error!="","Enforce online-only policy")
 	cfg.wifi = true
 	client.send(key_event(KEY_RIGHT),true,true,false)
 	sign_in(client)

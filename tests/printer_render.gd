@@ -206,6 +206,34 @@ func run():
 	check(rdp.links.has("remote"),"Remote monitor connected")
 	await desktop_shot(view,"remote-view")
 	rdp.drop("remote")
+	target.desktop.auth._close()
+	var directory = preload("res://scripts/domain_directory.gd")
+	var dc = target.startup.disk
+	directory.set_ou(dc,"Firma","")
+	directory.set_ou(dc,"Księgowość","Firma")
+	directory.create_user(dc,"anna","Demo-01","Księgowość")
+	directory.create_user(dc,"tomasz","Demo-02","Firma")
+	directory.create_group(dc,"Finanse","Księgowość")
+	directory.Accounts.membership(dc,dc.users.anna,"Finanse",true)
+	directory.policy(dc,"Ochrona nośników","Firma","@Finanse")
+	dc.ad.policies[0].rules.no_usb_write = true
+	remote_shell.open_msc("dsa.msc")
+	var mmc = remote_shell.windows[remote_shell.current]
+	mmc._select(2)
+	await desktop_shot(target.desktop,"ad-users")
+	mmc._select(0)
+	mmc.perform(0)
+	await desktop_shot(target.desktop,"ad-form")
+	mmc.open_page("gpmc.msc")
+	mmc.select_tab(2)
+	mmc._select(5)
+	await desktop_shot(target.desktop,"ad-gpo")
+	rdp.join_domain(target,dc.realm,dc.users.technik.identity)
+	view.sign_out()
+	view.auth.domain_login = "anna@biuro.example"
+	view.auth.typing_login = false
+	view.auth.queue_redraw()
+	await desktop_shot(view,"ad-login")
 	for node in peers:
 		node.queue_free()
 	await process_frame
