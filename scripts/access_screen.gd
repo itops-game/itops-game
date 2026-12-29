@@ -97,7 +97,12 @@ func _submit() -> void:
 		return
 	var user := selected()
 	var online: bool = users[index]==OTHER or user.has("domain_id")
-	if online:
+	# Admin consent has no password field. Check the live domain session instead.
+	if online and mode=="uac" and not needs_password():
+		if not Domain.valid_session(ui.host,user):
+			error = "Sesja domenowa wygasła lub kontroler jest niedostępny."
+			return
+	elif online:
 		if typing_login:
 			typing_login = false
 			return
