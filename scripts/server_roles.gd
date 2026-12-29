@@ -51,6 +51,10 @@ static func configure(host: Node,key: String,value: String,operation: String) ->
 	var installed := roles(disk)
 	if not Media.IMAGES[disk.edition].server or Media.Accounts.is_unix(disk):
 		return "Wymagany system Fenora Server."
+	if key=="directory" and disk.has("replica") and (operation=="remove" or (operation in ["install","save"] and value.to_lower()!=cfg.domain)):
+		return "Kontroler repliki należy do domeny "+cfg.domain+"."
+	if key=="directory" and disk.get("partners",{}).size()>1 and (operation=="remove" or (operation=="save" and value.to_lower()!=option(disk,key).to_lower())):
+		return "Domena ma inne kontrolery. Możesz zatrzymać usługę."
 	if operation in ["install","save"]:
 		var issue := validate(key,value)
 		if issue:
@@ -139,7 +143,7 @@ static func resolve(host: Node,target: String) -> Node:
 	for controller in nearby:
 		var directory: Dictionary = controller.startup.disk
 		if directory.config.directory and directory.config.dns_service and FW.service(controller,"dns_service",Net.address(host)) and FW.permits(host,true,6,"UDP",53,Net.address(controller),false):
-			domains.append(directory.realm+"@"+option(directory,"directory").to_lower())
+			domains.append(directory.get("replica",directory).get("forest",directory.realm)+"@"+option(directory,"directory").to_lower())
 	for peer in nearby:
 		var disk: Dictionary = peer.startup.disk
 		var cfg: Dictionary = disk.config

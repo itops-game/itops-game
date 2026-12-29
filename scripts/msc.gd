@@ -18,6 +18,7 @@ const Snap := {
 const Resultant := {"rsop.msc":["Wynikowy zestaw zasad","Wynikowe zasady","Ochrona"]}
 const ServerSnap := {
 	"dsa.msc":["Active Directory","Użytkownicy i komputery AD","Konta"],
+	"dssite.msc":["Lokacje i usługi AD","Lokacje i usługi AD","Sieć"],
 	"gpmc.msc":["Zarządzanie GPO","Zarządzanie zasadami grupy","MMC"],
 	"dnsmgmt.msc":["Menedżer DNS","Menedżer DNS","Sieć"],
 	"dhcpmgmt.msc":["Menedżer DHCP","Menedżer DHCP","Sieć"],

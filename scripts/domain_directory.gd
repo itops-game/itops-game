@@ -1,6 +1,7 @@
 extends RefCounted
 ## Simulated directory. An AD DS controller owns its accounts. Member machines
 ## keep separate profiles keyed by the controller realm and immutable identity.
+const Replica := preload("res://scripts/directory_replication.gd")
 const Server := preload("res://scripts/server_roles.gd")
 const Media := Server.Media
 const Accounts := Media.Accounts
@@ -40,16 +41,16 @@ static func controller(host: Node) -> Node:
 	var cfg: Dictionary = disk.config
 	if not cfg.has("domain_id"):
 		return null
+	if disk.has("replica") and cfg.directory and cfg.dns_service:
+		register(disk.replica,disk)
+		return host
 	for peer in Server.peers(host):
-		var dc: Dictionary = peer.startup.disk
-		if dc.realm!=cfg.domain_id or Server.option(dc,"directory").to_lower()!=cfg.domain:
+		var directory := Replica.directory(peer.startup.disk)
+		if Replica.domain_id(directory)!=cfg.domain_id or Server.option(directory,"directory").to_lower()!=cfg.domain:
 			continue
-		if not Server.available(host,peer,"directory") or not dc.config.dns_service:
-			return null
-		if not Server.FW.service(peer,"dns_service",Server.Net.address(host)) or not Server.FW.permits(host,true,6,"UDP",53,Server.Net.address(peer),false):
-			return null
-		register(dc,disk)
-		return peer
+		if Replica.reachable(host,peer):
+			register(directory,disk)
+			return peer
 	return null
 
 static func scopes(dc: Dictionary,ou: String) -> Array:
@@ -99,7 +100,7 @@ static func policy(dc: Dictionary,name: String,ou: String,filter: String) -> Str
 		return "Wpisz nazwę i wybierz lokalizację."
 	if ad.policies.any(func(item):return item.name.to_lower()==name.to_lower()):
 		return "Obiekt zasad o tej nazwie już istnieje."
-	ad.policies.append({"name":name,"links":[ou],"filter":filter,"rules":{},"enabled":true})
+	ad.policies.append({"order":Time.get_ticks_usec(),"name":name,"links":[ou],"filter":filter,"rules":{},"enabled":true})
 	return ""
 
 static func match_filter(item: Dictionary,user: Dictionary) -> bool:
@@ -143,11 +144,12 @@ static func apply(host: Node,interactive := true) -> String:
 	var profile := Accounts.current(disk)
 	var peer := controller(host)
 	if peer:
-		var dc: Dictionary = peer.startup.disk
+		Replica.sync(peer)
+		var dc := Replica.directory(peer.startup.disk)
 		var computer: Dictionary = dc.ad.computers[disk.realm]
 		disk.device_rules = effective(dc,computer.ou,{"identity":disk.realm,"groups":[]},DEVICE_RULES)
 		disk.domain_group_names = dc.custom_groups.duplicate()
-		if interactive and profile.get("domain_id")==dc.realm:
+		if interactive and profile.get("domain_id")==Replica.domain_id(dc):
 			var account: Dictionary = dc.users.get(profile.account,{})
 			if account.get("identity")==profile.identity and not account.get("disabled",false):
 				sync_profile(dc,profile,account)
@@ -172,7 +174,8 @@ static func leave(host: Node) -> void:
 	var disk: Dictionary = host.startup.disk
 	var peer := controller(host)
 	if peer:
-		peer.startup.disk.ad.computers.erase(disk.realm)
+		Replica.directory(peer.startup.disk).ad.computers.erase(disk.realm)
+		Replica.sync(peer)
 	restore(disk)
 	disk.erase("device_rules")
 	disk.erase("domain_group_names")
@@ -206,7 +209,7 @@ static func local_profile(disk: Dictionary,dc: Dictionary,user: Dictionary) -> D
 	if not disk.users.has(key):
 		var data := {}
 		Files.initialize(data)
-		var fresh := {"login":key,"uid":disk.next_uid,"identity":user.identity,"groups":["Użytkownicy"],"home":data.root,"prefs":disk.defaults.duplicate(true),"access":1,"team":false,"admin":false,"domain_id":dc.realm,"account":user.login}
+		var fresh := {"login":key,"uid":disk.next_uid,"identity":user.identity,"groups":["Użytkownicy"],"home":data.root,"prefs":disk.defaults.duplicate(true),"access":1,"team":false,"admin":false,"domain_id":Replica.domain_id(dc),"account":user.login}
 		Files.Rights.owner(fresh.home,fresh)
 		disk.next_uid += 1
 		disk.users[key] = fresh
@@ -243,7 +246,8 @@ static func authenticate(host: Node,address: String,password: String,offline := 
 			if offline and not cfg.get("no_cache",false) and saved.get("domain_id")==cfg.domain_id and saved.has("cached_login") and Accounts.verify(saved.cached_login,password):
 				return {"error":"","user":saved,"cached":true}
 			return {"error":"Kontroler domeny niedostępny."}
-		dc = peer.startup.disk
+		Replica.sync(peer)
+		dc = Replica.directory(peer.startup.disk)
 	var user := lookup(dc,login)
 	if not user or user.has("domain_id") or not user.has("digest"):
 		return {"error":"Nieprawidłowy użytkownik lub hasło."}
@@ -269,9 +273,9 @@ static func valid_session(host: Node,user: Dictionary) -> bool:
 	if not user.has("domain_id"):
 		return true
 	var peer := controller(host)
-	if not peer or user.domain_id!=peer.startup.disk.realm:
+	if not peer or user.domain_id!=Replica.domain_id(Replica.directory(peer.startup.disk)):
 		return false
-	var dc: Dictionary = peer.startup.disk
+	var dc := Replica.directory(peer.startup.disk)
 	var account: Dictionary = dc.users.get(user.account,{})
 	return account.get("identity")==user.identity and not account.get("disabled",false) and account.get("salt")==user.salt and not Accounts.locked(dc,account)
 
@@ -281,7 +285,7 @@ static func change_password(host: Node,old: String,password: String) -> String:
 		return "Kontroler domeny niedostępny."
 	var disk: Dictionary = host.startup.disk
 	var profile := Accounts.current(disk)
-	var dc: Dictionary = peer.startup.disk
+	var dc := Replica.directory(peer.startup.disk)
 	var account: Dictionary = dc.users.get(profile.get("account",""),{})
 	if not account or account.identity!=profile.identity:
 		return "Konto domenowe jest niedostępne."
@@ -296,4 +300,5 @@ static func change_password(host: Node,old: String,password: String) -> String:
 		profile.cached_login = {}
 		Accounts.set_password(profile.cached_login,password)
 	Media.log_event(dc,"Ochrona • Zmiana hasła • "+account.login)
+	Replica.sync(peer)
 	return ""

@@ -26,12 +26,12 @@ jobs:
       - name: Import project in a clean workspace
         id: import
         run: |
-          for script in scripts/domain_console.gd scripts/domain_directory.gd scripts/server_manager.gd scripts/remote_window.gd scripts/host_desktop.gd tests/remote_test.gd; do
+          for script in scripts/directory_replication.gd tests/replication_test.gd scripts/domain_console.gd scripts/domain_directory.gd scripts/server_manager.gd scripts/remote_window.gd scripts/host_desktop.gd tests/remote_test.gd; do
             godot --headless --path . --check-only --script "res://$script" >> "$RUNNER_TEMP/parse.log" 2>&1 || true
           done
           head -120 "$RUNNER_TEMP/parse.log"
           if grep 'Parse Error' "$RUNNER_TEMP/parse.log"; then exit 1; fi
-          timeout 35 godot --headless --fixed-fps 30 --quit-after 600 --script res://tests/domain_test.gd > "$RUNNER_TEMP/ad.log" 2>&1 || { head -100 "$RUNNER_TEMP/ad.log"; exit 1; }
+          timeout 35 godot --headless --fixed-fps 30 --quit-after 600 --script res://tests/replication_test.gd > "$RUNNER_TEMP/ad.log" 2>&1 || { head -100 "$RUNNER_TEMP/ad.log"; exit 1; }
           head -60 "$RUNNER_TEMP/ad.log"
           if ! grep -q 'failures = 0' "$RUNNER_TEMP/ad.log" || grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/ad.log"; then exit 1; fi
           timeout 35 godot --headless --fixed-fps 30 --quit-after 600 --script res://tests/remote_test.gd > "$RUNNER_TEMP/rdp.log" 2>&1 || { head -100 "$RUNNER_TEMP/rdp.log"; exit 1; }
@@ -63,7 +63,7 @@ jobs:
         run: |
           rc=0
           timeout 200 xvfb-run -a godot --resolution 1080x675 --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --quit-after 1500 --script res://tests/printer_render.gd > "$RUNNER_TEMP/render.log" 2>&1 || rc=$?
-          grep '^RENDER_' "$RUNNER_TEMP/render.log" || true
+          grep '^RENDER_ad-' "$RUNNER_TEMP/render.log" || true
           grep -v '^RENDER_' "$RUNNER_TEMP/render.log" | tail -65
           if ! grep -q 'Printer previews failures = 0' "$RUNNER_TEMP/render.log" || grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/render.log"; then exit 1; fi
           exit "$rc"

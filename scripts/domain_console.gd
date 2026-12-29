@@ -20,7 +20,28 @@ func setup(owner_window: Control) -> void:
 	disk = w.session.disk
 	hide()
 
+func controllers() -> void:
+	w.headers = ["Kontroler","Stan","Ostatni kontakt"]
+	if not disk.config.directory:
+		if disk.has("replica") or "directory" in Roles.roles(disk):
+			w.add_row("role","Active Directory DS","Zatrzymano","—","Uruchom usługę katalogową.",["Menedżer serwera"],{"role":"directory"})
+		else:
+			w.add_row("+","Dodatkowy kontroler","Nowy","—","Dołącz do istniejącej domeny. Kreator zainstaluje role AD DS oraz DNS na tym serwerze.",["Dodaj kontroler"])
+		return
+	var dc := AD.Replica.directory(disk)
+	var online := AD.Replica.partners(ui.host).map(func(n): return n.startup.disk.realm)
+	AD.Replica.prepare(dc)
+	for id in dc.partners:
+		var here: bool = id==dc.realm
+		var state := "Ten serwer" if here else ("Dostępny" if id in online else "Brak łączności")
+		var detail := Roles.option(disk,"directory")+"   •   "+("Nowy kontroler dodaj w dssite.msc na kolejnym serwerze." if here else "Replikacja dwukierunkowa • AD DS i DNS")
+		w.add_row(id,dc.partners[id],state,dc.last_contact.get(id,"—"),detail,["Replikuj teraz"])
+
 func fill() -> void:
+	disk = w.session.disk
+	if w.section=="dssite.msc":
+		controllers()
+		return
 	if w.section=="rsop.msc":
 		w.headers = ["Ustawienie","Wynik","Obiekt GPO"]
 		w.add_row("gpupdate","Odśwież zasady","Domena",disk.config.get("domain","—"),"Pobierz ustawienia użytkownika i komputera z kontrolera.",["Odśwież"])
@@ -34,6 +55,7 @@ func fill() -> void:
 	if not disk.config.directory:
 		w.add_row("role","Active Directory DS","Nieaktywna","Serwer","Dodaj rolę AD DS w Menedżerze serwera.",["Menedżer serwera"],{"role":"directory"})
 		return
+	disk = AD.Replica.directory(disk)
 	ad = AD.catalog(disk)
 	if w.section=="dsa.msc":
 		fill_directory()
@@ -60,7 +82,7 @@ func fill_services() -> void:
 		if key=="dns_service":
 			w.add_row("alias",Roles.option(disk,key),"A",Roles.Net.address(ui.host),"Adres serwera WWW i usług lokalnych.")
 			for machine in Roles.peers(ui.host):
-				if machine.startup.disk.config.get("domain_id")==disk.realm:
+				if machine.startup.disk.config.get("domain_id")==AD.Replica.domain_id(AD.Replica.directory(disk)):
 					var fqdn: String = machine.startup.disk.config.host+"."+Roles.option(disk,"directory")
 					w.add_row(fqdn,fqdn,"A",Roles.Net.address(machine),"Rejestracja stacji domenowej.")
 		if key=="rds" and ui.controller_id and is_instance_id_valid(ui.controller_id):
@@ -175,6 +197,10 @@ func perform(entry: Dictionary,action: String) -> void:
 		"Edytuj":
 			w.select_tab(1)
 			return
+		"Dodaj kontroler":
+			add_text("Kontroler • IP / nazwa")
+			add_text("Admin domeny")
+			add_text("Hasło",true)
 		"Nowe konto":
 			add_text("Nazwa logowania")
 			add_text("Hasło",true)
@@ -215,10 +241,20 @@ func authorize_change(key: String) -> void:
 
 func commit(key: String,action: String,item: Dictionary,values: Array,policy: Dictionary) -> void:
 	var issue := ""
-	if w.section in ["dsa.msc","gpmc.msc"] and not disk.config.directory:
+	var machine: Dictionary = w.session.disk
+	if w.section in ["dsa.msc","gpmc.msc"] and not machine.config.directory:
 		issue = "Kontroler domeny niedostępny."
+	elif w.section in ["dsa.msc","gpmc.msc"] and machine.has("replica") and not Accounts.current(machine).get("domain_admin",false):
+		issue = "Zaloguj się jako administrator domeny."
 	else:
 		match action:
+			"Dodaj kontroler":
+				issue = AD.Replica.promote(ui.host,values[0],values[1],values[2])
+			"Replikuj teraz":
+				var count := AD.Replica.sync(ui.host)
+				w.notice = "Połączone kontrolery • "+str(count)
+				w.refresh_list()
+				return
 			"Nowe konto": issue = AD.create_user(disk,values[0].strip_edges(),values[1],values[3])
 			"Nowa grupa": issue = AD.create_group(disk,values[0].strip_edges(),values[1])
 			"Nowa jednostka": issue = AD.set_ou(disk,values[0].strip_edges(),values[1])
@@ -265,7 +301,9 @@ func commit(key: String,action: String,item: Dictionary,values: Array,policy: Di
 	else:
 		cancel()
 		w.notice = "Zapisano • "+action
-		AD.Media.log_event(disk,"Ochrona • "+w.section+" • "+disk.config.admin+" • "+action+" • "+key)
+		if w.section in ["dsa.msc","gpmc.msc"]:
+			AD.Replica.sync(ui.host)
+		AD.Media.log_event(machine,"Ochrona • "+w.section+" • "+machine.config.admin+" • "+action+" • "+key)
 	w.refresh_list()
 
 func card() -> Rect2:

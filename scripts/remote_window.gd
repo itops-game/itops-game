@@ -110,6 +110,10 @@ func key(event: InputEventKey) -> void:
 
 func submit() -> void:
 	var kind: String = TYPES[mode]
+	if kind=="directory" and ("directory" in Roles.roles(session.disk) or session.config.directory):
+		notice = "Kontrolerami zarządzaj przez dssite.msc."
+		queue_redraw()
+		return
 	if kind=="directory" and session.config.has("domain"):
 		if Accounts.current(session.disk).has("domain_id"):
 			notice = "Przed opuszczeniem domeny zaloguj się lokalnie."
@@ -136,7 +140,10 @@ func enter(kind: String,secret: String) -> String:
 	if not Roles.available(ui.host,peer,kind):
 		return "Usługa niedostępna. Sprawdź adresację, usługę i zaporę."
 	var disk: Dictionary = peer.startup.disk
-	var auth := Session.Domain.authenticate(peer,fields[1],secret)
+	var account: String = fields[1]
+	if kind=="directory" and disk.has("replica") and not ("@" in account or "\\" in account):
+		account += "@"+disk.config.domain
+	var auth := Session.Domain.authenticate(peer,account,secret)
 	if auth.error:
 		Session.Media.log_event(disk,"Ochrona • Odmowa logowania • "+kind)
 		return auth.error
@@ -198,12 +205,12 @@ func join_domain(peer: Node,realm: String,identity: String) -> void:
 	if not Roles.available(ui.host,peer,"directory") or peer.startup.disk.realm!=realm:
 		notice = "Utracono połączenie z kontrolerem."
 		return
-	var dc: Dictionary = peer.startup.disk
-	if not dc.users.values().any(func(account):return account.identity==identity and account.admin):
+	var dc := Session.Domain.Replica.directory(peer.startup.disk)
+	if not dc.users.values().any(func(account):return account.identity==identity and account.admin and not account.get("disabled",false)):
 		notice = "Administrator utracił uprawnienia."
 		return
 	session.config.domain = Roles.option(dc,"directory").to_lower()
-	session.config.domain_id = realm
+	session.config.domain_id = Session.Domain.Replica.domain_id(dc)
 	Session.Domain.register(dc,session.disk)
 	Session.Domain.apply(ui.host)
 	notice = "Dołączono do domeny • "+session.config.domain
