@@ -17,6 +17,9 @@ func run():
 	var files = disk.lunaris.files
 	var cli = term(pc)
 	var user = term(client)
+	sudo(cli,"apt install samba openssh-server ufw iptables apache2 nginx dnsmasq vsftpd kea-dhcp4-server rsyslog chrony wireguard openvpn")
+	sudo(cli,"ufw enable")
+	sudo(user,"apt install ansible")
 	var ed = cli.linux_cli.editor
 	cli._execute("cd /etc/ssh")
 	cli._execute("pwd")
@@ -50,7 +53,7 @@ func run():
 	stroke(client,KEY_O,true)
 	stroke(client,KEY_ENTER)
 	stroke(client,KEY_X,true)
-	check("# remote" in files[Config.PATHS.dnsmasq] and "# remote" not in client.startup.disk.lunaris.files[Config.PATHS.dnsmasq],"SSH edits only remote disk")
+	check("# remote" in files[Config.PATHS.dnsmasq] and "# remote" not in client.startup.disk.lunaris.files.get(Config.PATHS.dnsmasq,""),"SSH edits only remote disk")
 	user._execute("exit")
 	edit_config(user,Config.PATHS.ansible,"# storage ansible_host=nas","storage ansible_host=web ansible_port=2222")
 	connect_to(user,"ansible storage -k -m ping")

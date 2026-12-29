@@ -3,6 +3,7 @@ const Roles := preload("res://scripts/server_roles.gd")
 const Linux := Media.Linux
 
 func term(pc):
+	if pc.desktop.tty: return pc.desktop.system
 	var sh = pc.desktop.shell
 	sh.launch(sh.apps.find("Terminal"))
 	return sh.windows[sh.current].session
@@ -34,6 +35,11 @@ func run():
 	var fen = machine("fen","windows")
 	var disk = server.startup.disk
 	var local = pc.startup.disk
+	sudo(term(server),"apt install samba ufw iptables apache2 nginx openssh-server dnsmasq kea-dhcp4-server vsftpd chrony rsyslog openvpn wireguard")
+	sudo(term(server),"ufw enable")
+	sudo(term(server),"systemctl enable --now rsyslog")
+	sudo(term(pc),"apt install ansible openvpn wireguard ufw chrony")
+	graphical_server(server.desktop)
 	var sh = server.desktop.shell
 	sh.launch(sh.apps.find("Role serwera"))
 	var manager = sh.windows[sh.current]

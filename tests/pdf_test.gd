@@ -6,6 +6,7 @@ const BODY := "Raport (test)   •   Łódź\nZażółć gęślą jaźń\n\nKoni
 
 func exercise_pdf(edition):
 	var pc = machine(edition,"pdf-01")
+	graphical_server(pc.desktop)
 	var desk = pc.desktop
 	var sh = desk.shell
 	var disk = pc.startup.disk

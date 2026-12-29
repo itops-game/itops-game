@@ -49,6 +49,7 @@ func directory(path: String) -> Array:
 		for item in local.items: entries.append(item.name+("/" if item.kind=="folder" else ""))
 	var base := path.trim_suffix("/")+"/"
 	for full in host.startup.disk.lunaris.files.keys()+Config.ALIASES.keys()+[home+"/"]:
+		if full in Config.ALIASES and not host.startup.disk.lunaris.files.has(Config.ALIASES[full]): continue
 		if full.begins_with(base):
 			var tail: String = full.trim_prefix(base)
 			if not tail: continue

@@ -82,6 +82,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 		device.set_meta("feeds",{})
 		device.set_meta("links",{})
 		device.set_meta("lan_neighbors",[])
+		device.set_meta("lan_paths",[])
 		device.set_meta("internet",false)
 		device.set_meta("poe_ports",{})
 		if live(device):
@@ -115,7 +116,9 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 				if not peers.has(unit):
 					peers[unit] = []
 				peers[unit].append(ends[1-i].unit)
-				unit.get_meta("lan_neighbors").append(ends[1-i].unit.get_instance_id())
+				var peer: Dictionary = ends[1-i]
+				unit.get_meta("lan_neighbors").append(peer.unit.get_instance_id())
+				unit.get_meta("lan_paths").append({"dev":ends[i].get("interface_name","eth0"),"other":peer.get("interface_name","eth0"),"id":peer.unit.get_instance_id()})
 	_internet(peers)
 	for device in devices:
 		_update_lights(device)

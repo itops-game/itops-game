@@ -46,7 +46,7 @@ static func report(session: RefCounted,message: String) -> void:
 		session.history.append(line)
 	while session.history.size()>10:
 		session.history.pop_front()
-	session.host.desktop.shell.files_changed()
+	if session.host.desktop.shell: session.host.desktop.shell.files_changed()
 
 static func run(session: RefCounted,line: String) -> bool:
 	var args := words(line.strip_edges())

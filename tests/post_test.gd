@@ -17,16 +17,25 @@ func send_password(desk,password := "test-34"):
 
 func sign_in(desk,password := "test-34"):
 	check(desk.auth.mode=="login","OS boots to sign-in")
+	if desk.text_mode: send_password(desk,desk.system.config.admin)
 	var first: bool = not desk.auth.selected().has("digest")
 	send_password(desk,password)
 	if first:
 		send_password(desk,password)
-	check(desk.shell!=null and not desk.auth.visible,"Local account login")
+	check((desk.tty!=null if desk.text_mode else desk.shell!=null) and not desk.auth.visible,"Local account login")
 
 func approve(desk):
 	check(desk.auth.mode in ["uac","sudo"],"Require privilege confirmation")
 	send_password(desk,"test-34" if desk.auth.needs_password() else "")
 	check(not desk.auth.visible,"Authorize one operation")
+
+func graphical_server(desk):
+	if not desk.text_mode: return
+	desk.system._execute("sudo apt install lunaris-desktop")
+	approve(desk)
+	desk.system._execute("exit")
+	sign_in(desk)
+	check(desk.shell!=null and not desk.tty,"Optional graphical server session")
 
 func check_guide(rack):
 	var drawer = game._service_bench.get_node("PostDrawer")

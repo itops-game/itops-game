@@ -3,6 +3,9 @@ extends SubViewport
 const DomainScripts := preload("res://scripts/domain_scripts.gd")
 const Shell := preload("res://scripts/desktop_shell.gd")
 var shell: Shell
+const Console := preload("res://scripts/linux_tty.gd")
+var tty: Console
+var text_mode := false
 var enterprise := preload("res://scripts/domain_workspace.gd").new()
 const Login := preload("res://scripts/access_screen.gd")
 var auth: Login
@@ -98,6 +101,7 @@ func _ready() -> void:
 	pointer.hide()
 	add_child(pointer)
 	if system.mode=="system":
+		text_mode = server and unix and "lunaris-desktop" not in system.disk.lunaris.installed
 		auth = Login.new()
 		add_child(auth)
 		auth.setup(self)
@@ -109,6 +113,13 @@ func start_session(login: String) -> void:
 	enterprise.begin(system)
 	Session.Media.log_event(disk,"Zalogowano • "+login)
 	system = Session.new(host,0)
+	if text_mode:
+		system.change_page(system.navigation().find("Terminal"))
+		tty = Console.new()
+		add_child(tty)
+		tty.start(self,system)
+		pointer.hide()
+		return
 	style_editor(system.config.get("dark",server or unix))
 	var docs := Session.Files.named(disk.root,"Dokumenty")
 	set_note(Session.Files.named(docs,"Notatki.txt"))
@@ -131,10 +142,12 @@ func sign_out() -> void:
 	if editor.get_parent()!=self:
 		editor.reparent(self,false)
 	set_note({})
-	for node in [shell.desktop,shell.layer,shell]:
+	for node in [tty] if tty else [shell.desktop,shell.layer,shell]:
 		node.hide()
 		node.queue_free()
 	shell = null
+	tty = null
+	text_mode = server and unix and "lunaris-desktop" not in disk.lunaris.installed
 	system = Session.new(host,0)
 	pointer.scale = Vector2.ONE
 	auth.login()
@@ -147,7 +160,7 @@ func lock_screen() -> void:
 		auth.login(true)
 
 func authorize(reason: String,run: Callable) -> void:
-	if auth and shell:
+	if auth and (shell or tty):
 		auth.request(reason,run)
 
 func set_note(file: Dictionary) -> void:
@@ -214,7 +227,7 @@ func set_devices(mouse: bool, keyboard: bool) -> void:
 		var release := InputEventMouseButton.new()
 		release.button_index = MOUSE_BUTTON_LEFT
 		_mouse(release)
-	pointer.visible = mouse
+	pointer.visible = mouse and not text_mode
 	keyboard_ready = keyboard
 	update_focus()
 
@@ -244,6 +257,7 @@ func focus(active: bool) -> void:
 
 func _process(delta: float) -> void:
 	clock += delta
+	if tty: return
 	if shell:
 		if system.disk.config.directory and Session.Media.Accounts.current(system.disk).get("retired",false):
 			sign_out()
@@ -321,6 +335,11 @@ func send(event: InputEvent, mouse: bool, keyboard: bool, _kvm: bool,source_id :
 	if controller_id!=source_id:
 		return
 	set_devices(mouse,keyboard)
+	if text_mode:
+		if keyboard and event is InputEventKey and event.pressed:
+			if auth.visible: auth.input_event(event)
+			elif tty: tty.key(event)
+		return
 	if not (event is InputEventMouseMotion) and client_active() and shell.client().forward(event,mouse,keyboard):
 		return
 	if mouse and event is InputEventMouseMotion:

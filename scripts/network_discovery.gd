@@ -115,6 +115,11 @@ static func scan(host: Node,discovery := true) -> Array:
 			queue.append_array(wifi[radio])
 			wifi.erase(radio)
 		if device!=host or Media.lan_up(device):
+			var paths: Array = device.get_meta("lan_paths",[])
+			if paths:
+				for link in paths:
+					if Media.path_up(device,link): queue.append(instance_from_id(link.id))
+				continue
 			for id in device.get_meta("lan_neighbors",[]):
 				if is_instance_id_valid(id):
 					queue.append(instance_from_id(id))

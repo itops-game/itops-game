@@ -19,8 +19,8 @@ func connections(os):
 	Accounts.add(disk,"ola","ola-123",false)
 	Accounts.add(linux_disk,"jan","jan-123",false)
 	check(Shares.publish(a,docs,"Dzial",{"@Wszyscy":1,"@Administratorzy":2},true)=="","Windows group grant")
-	b.desktop.shell.launch(b.desktop.shell.apps.find("Terminal"))
-	for line in ["sudo groupadd projekty","sudo usermod -aG projekty jan","sudo chgrp projekty ~/Dokumenty","sudo chmod 770 ~/Dokumenty","sudo systemctl enable --now smbd","sudo ufw allow Samba",'sudo net usershare add Kopie ~/Dokumenty "" @projekty:F guest_ok=n']:
+	check(b.desktop.tty!=null,"SMB from console server")
+	for line in ["sudo apt install samba ufw","sudo groupadd projekty","sudo usermod -aG projekty jan","sudo chgrp projekty ~/Dokumenty","sudo chmod 770 ~/Dokumenty","sudo systemctl enable --now smbd","sudo ufw allow Samba",'sudo net usershare add Kopie ~/Dokumenty "" @projekty:F guest_ok=n']:
 		b.desktop.system._execute(line)
 		approve(b.desktop)
 	check(copies.get("file_group")=="projekty" and linux_disk.shares.size()==1,"POSIX group and Samba share")

@@ -225,20 +225,20 @@ func run():
 	check(desk.editor.text.ends_with("t!"),"KVM edits the same note")
 	root.push_input(key_event(KEY_PAGEDOWN))
 	sign_in(server.desktop)
-	var server_shell = server.desktop.shell
-	hit(server.desktop,server_shell.task(5))
-	check(server_shell.current==5 and server_shell.windows[5].app=="Role serwera","Server tools on KVM")
-	hit(server.desktop,server_shell.task(0))
+	check(server.desktop.tty and not server.desktop.shell and not server.desktop.pointer.visible,"TTY on KVM")
+	type_text("hostname")
+	root.push_input(key_event(KEY_ENTER))
+	check(server.desktop.system.history.back()=="rack-01","Console on second KVM channel")
 	type_text("serwer")
-	check(session.host==server and server.desktop.editor.text=="serwer" and desk.editor.text.ends_with("!"),"Channel isolation")
+	check(session.host==server and server.desktop.system.command=="serwer" and desk.editor.text.ends_with("!"),"Channel isolation")
 	server.bios_settings.usb0 = false
 	type_text("abc")
-	check(not session.keyboard and not session.mouse and server.desktop.editor.text=="serwer","Disabled KVM USB port blocks input but preserves video")
+	check(not session.keyboard and not session.mouse and server.desktop.system.command=="serwer","Disabled KVM USB port blocks input but preserves video")
 	server.bios_settings.usb0 = true
 	field.unplug(jack(server,"USB-A"))
 	game.held_device = ""
 	type_text("abc")
-	check(not session.keyboard and not session.mouse and server.desktop.editor.text=="serwer","VGA alone is view-only")
+	check(not session.keyboard and not session.mouse and server.desktop.system.command=="serwer","VGA alone is view-only")
 	root.push_input(key_event(KEY_PAGEUP))
 	check(session.host==pc and desk.editor.text.ends_with("t!"),"Restore first machine")
 	field.unplug(jack(kvm,"C14"))

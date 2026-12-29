@@ -18,14 +18,27 @@ const ALIASES := {
 }
 const LIMIT := 16384
 
+const EXTRA := {
+	"nginx":[NGINX,"/var/www/nginx/index.html"],
+	"apache2":[APACHE,"/var/www/html/index.html"],
+	"ansible":["/etc/ansible/ansible.cfg"]
+}
+
 static func install(disk: Dictionary) -> void:
 	var data: Dictionary = disk.lunaris
-	if data.has("files"): return
+	data.files = {"/etc/hostname":disk.config.host+"\n","/etc/resolv.conf":"nameserver "+disk.config.dns+"\n","/etc/os-release":"NAME=Lunaris\nVERSION_ID=24\n"}
+	data.live = {}
+	data.generation = data.get("generation",{})
+	for unit in data.installed: unpack(disk,unit)
+
+static func unpack(disk: Dictionary,unit: String) -> void:
+	if not PATHS.has(unit): return
+	var data: Dictionary = disk.lunaris
 	var old: Dictionary = data.values
 	var scope: PackedStringArray = old.get("kea-dhcp4","100-199").split("-")
 	var base: String = disk.config.ip.get_basename()
 	var mode: String = old.get("vsftpd","both")
-	data.files = {
+	var templates := {
 		PATHS.smbd:"[global]\n   workgroup = WORKGROUP\n   usershare max shares = 100\n\n# [Dane]\n#    path = /srv/zespol\n#    valid users = @users\n#    read only = yes\n",
 		PATHS.ssh:"Port 22\nPasswordAuthentication yes\nSubsystem sftp internal-sftp\n# AllowUsers technik\n",
 		NGINX:"events {\n}\nhttp {\n    include /etc/nginx/sites-enabled/*;\n}\n",
@@ -45,8 +58,8 @@ static func install(disk: Dictionary) -> void:
 		"/etc/ansible/ansible.cfg":"[defaults]\ninventory = /etc/ansible/hosts\n",
 		PATHS.ufw:"*filter\nCOMMIT\n",PATHS.iptables:"*filter\nCOMMIT\n"
 	}
-	data.live = {}
-	data.generation = data.get("generation",{})
+	for file in [PATHS[unit]]+EXTRA.get(unit,[]):
+		if not data.files.has(file): data.files[file] = templates[file]
 
 static func path(raw: String,cwd: String,home: String) -> String:
 	if raw=="~" or raw.begins_with("~/"): raw = home+raw.substr(1)
@@ -188,6 +201,7 @@ static func samba(disk: Dictionary,lines: PackedStringArray) -> Dictionary:
 
 static func parse(disk: Dictionary,name: String,default_port: int) -> Dictionary:
 	var files: Dictionary = disk.lunaris.files
+	if name not in disk.lunaris.installed: return error("Brak pakietu • "+name)
 	var text: String = files[PATHS[name]]
 	var lines := clean(text)
 	if not lines: return error("Pusta konfiguracja.")

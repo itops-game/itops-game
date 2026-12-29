@@ -171,6 +171,11 @@ func _account_command(line: String) -> bool:
 		if form=="delete" and target==config.admin:
 			history.append("Nie można usunąć bieżącego konta.")
 			return true
+		if host.desktop.tty:
+			var begin: Callable = host.desktop.tty.begin_account.bind(form,target)
+			if verb=="passwd": begin.call()
+			else: host.desktop.authorize(line,begin)
+			return true
 		var shell: Control = host.desktop.shell
 		shell.launch(4)
 		var settings: Control = shell.windows[4]
@@ -246,7 +251,7 @@ func _set_mode(item: Dictionary,mode: int) -> void:
 	item.mode = mode
 	Media.log_event(disk,"chmod • "+config.admin+" • "+item.name)
 	history.append("Zapisano uprawnienia.")
-	host.desktop.shell.files_changed()
+	if host.desktop.shell: host.desktop.shell.files_changed()
 
 func _execute(line: String) -> void:
 	scroll = 0
@@ -319,7 +324,7 @@ func _execute(line: String) -> void:
 			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig /renew   nslookup   mstsc   ping   gpupdate   gpresult /r   mmc   cls")
 			result += "\n"+("id   groups   getent group   chmod   sudo -l   net usershare help" if unix else "whoami /groups   net user   net localgroup Administratorzy")
 			result += "\n"+("passwd   sudo adduser LOGIN   sudo deluser LOGIN" if unix else "net user LOGIN /add   net user LOGIN /delete")
-			if unix: result += "\nlunactl    Usługi, zapora i połączenia    •    ss -lntu    journalctl"
+			if unix: result += "\nls -la   cd   pwd   find /etc -name '*.conf'   cat   grep   head   tail\nmkdir   touch   mv   cp   rm   rmdir   nano   vim   echo   history\nip addr   ip link   ip route   nmcli dev status   hostnamectl\nsudo apt update   sudo apt install nginx   apt list --installed   exit\nlunactl    Usługi, zapora i połączenia    •    ss -lntu    journalctl"
 			if not unix:
 				result += "\ngpupdate /force    gpresult /r    gpresult /scope user /v    PgUp / PgDn"
 				if heading=="PowerShell":
@@ -699,6 +704,7 @@ func _save_field(approved := false) -> void:
 		draft[editing] = buffer
 	else:
 		config[editing] = buffer
+		if image.unix and editing=="host": disk.lunaris.files["/etc/hostname"] = buffer+"\n"
 		Media.log_event(disk,"Zmieniono • "+NAMES[editing]+" • "+buffer)
 	editing = ""
 	message = ""
@@ -785,6 +791,10 @@ func activate(index: int,approved := false) -> void:
 	elif action!="" and action in config:
 		if not config[action] and config.get("service_modes",{}).get(action,-1)==2:
 			message = "Usługa wyłączona. Zmień typ uruchomienia w services.msc."
+			refresh()
+			return
+		if action=="firewall" and image.unix and "ufw" not in disk.lunaris.installed:
+			message = "Najpierw wykonaj sudo apt install ufw"
 			refresh()
 			return
 		if action=="firewall" and not image.unix:

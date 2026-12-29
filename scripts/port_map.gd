@@ -42,6 +42,7 @@ static func ports_for(unit: Node3D) -> Array:
 		p.unit = unit
 		p.channel = p.get("channel",-1)
 		counts[p.kind] = counts.get(p.kind,0)+1
+		if p.kind=="RJ45": p.interface_name = "eth"+str(counts[p.kind]-1)
 		p.label = "%s  %02d" % [p.kind,p.channel+1 if p.channel>=0 else counts[p.kind]]
 		if p.has("slot"):
 			p.label = unit.target_label(p.slot)

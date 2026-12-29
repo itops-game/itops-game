@@ -33,7 +33,7 @@ func login(locked := false) -> void:
 	_reset()
 
 func request(action: String,run: Callable) -> void:
-	if mode!="" or not ui.shell:
+	if mode!="" or not (ui.shell or ui.tty):
 		return
 	var current := Accounts.current(disk)
 	mode = "sudo" if unix else "uac"
@@ -51,7 +51,7 @@ func request(action: String,run: Callable) -> void:
 
 func _reset() -> void:
 	domain_login = ""
-	typing_login = users[index]==OTHER
+	typing_login = users[index]==OTHER or ui.text_mode and mode=="login"
 	password = ""
 	first = ""
 	error = ""
@@ -94,6 +94,15 @@ func _switch_user(step: int) -> void:
 func _submit() -> void:
 	if mode=="denied":
 		_close()
+		return
+	if ui.text_mode and typing_login:
+		if domain_login not in users:
+			error = "Nieznany użytkownik."
+			domain_login = ""
+			return
+		index = users.find(domain_login)
+		typing_login = false
+		error = ""
 		return
 	var user := selected()
 	if not user and users[index]!=OTHER:
@@ -164,6 +173,7 @@ func _submit() -> void:
 		run.call()
 		if ui.shell:
 			ui.shell.files_changed()
+		elif ui.tty: ui.tty.queue_redraw()
 
 func input_event(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
@@ -181,7 +191,11 @@ func input_event(event: InputEvent) -> void:
 		elif arrow(1).has_point(p):
 			_switch_user(1)
 	elif event is InputEventKey and event.pressed:
-		if event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
+		if ui.text_mode and event.ctrl_pressed and event.keycode==KEY_C:
+			if mode=="login": login()
+			else: _close()
+		elif ui.text_mode and event.keycode in [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_TAB]: return
+		elif event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 			_submit()
 		elif users[index]==OTHER and event.keycode==KEY_TAB:
 			typing_login = not typing_login
@@ -220,6 +234,27 @@ func _password(y: int,hint: String) -> void:
 
 func _draw() -> void:
 	if mode=="":
+		return
+	if ui.text_mode:
+		var mono: Font = ui.system.linux_cli.editor.mono
+		var y := 35
+		var title: String = "Lunaris Server 24 LTS   "+disk.config.host+"   tty1"
+		var hint := ""
+		if mode=="login":
+			box(Rect2(Vector2.ZERO,size),Color("0d1117"))
+			hint = disk.config.host+" login: "+domain_login
+			if not typing_login:
+				hint += "\n"+("Powtórz nowe hasło: " if first else ("Nowe hasło: " if not selected().has("digest") else "Hasło: "))
+		else:
+			box(Rect2(0,612,1280,108),Color("101c28"))
+			y = 638
+			title = reason
+			hint = "[sudo] hasło użytkownika "+disk.config.admin+": " if mode!="denied" else "Brak uprawnień sudo. Naciśnij Enter."
+		draw_string(mono,Vector2(22,y),title,HORIZONTAL_ALIGNMENT_LEFT,1236,18,Color("89bfff"))
+		for part in hint.split("\n"):
+			y += 28
+			draw_string(mono,Vector2(22,y),part,HORIZONTAL_ALIGNMENT_LEFT,1236,18,Color("dce5ed"))
+		if error: draw_string(mono,Vector2(22,y+27),error,HORIZONTAL_ALIGNMENT_LEFT,1236,18,Color("ff9575"))
 		return
 	if mode in ["login","lock"]:
 		_login_view()

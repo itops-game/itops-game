@@ -6,6 +6,8 @@ const Linux := Media.Linux
 const Net := Server.Net
 const Files := Media.Files
 const Admin := preload("res://scripts/admin_commands.gd")
+const Network := preload("res://scripts/linux_network.gd")
+const ShellFiles := preload("res://scripts/linux_files.gd")
 const Editor := preload("res://scripts/linux_editor.gd")
 const Config := Linux.Config
 var editor: Editor
@@ -71,22 +73,52 @@ static func packages(machine: Node,a: Array) -> String:
 	var disk: Dictionary = machine.startup.disk
 	var data := Linux.state(disk)
 	a = a.filter(func(x):return x!="-y")
-	if a.size()<2 or a[0] not in ["install","remove"]: return "apt install | remove PAKIET"
+	if a==["list","--installed"]:
+		var list := ["nano","vim","iproute2","network-manager"]
+		for name in data.installed: list.append(Linux.package(name))
+		list.sort()
+		return "\n".join(list)
+	if a.size()>=2 and a[0]=="search":
+		var matches := []
+		for name in Linux.UNITS.keys()+Linux.TOOLS:
+			if a[1].to_lower() in Linux.package(name) or a[1].to_lower() in name:
+				matches.append(Linux.package(name)+("  [installed]" if name in data.installed else ""))
+		return "\n".join(matches) if matches else "Brak pakietu."
+	if a!=["update"] and (a.size()<2 or a[0] not in ["install","remove"]): return "apt update | install | remove PAKIET | list --installed | search NAZWA"
 	var names := []
 	for item in a.slice(1):
 		var unit := Linux.unit(item)
-		if unit not in Linux.UNITS and unit not in ["ansible","ufw","iptables"]: return "Brak pakietu • "+item
-		names.append(unit)
+		if unit not in Linux.UNITS and unit not in Linux.TOOLS: return "Brak pakietu • "+item
+		if unit not in names: names.append(unit)
+	if a[0]!="remove":
+		if not Media.uplink(machine,disk.config) or not Net.address(machine): return "apt • Brak internetu. Sprawdź ip addr i ip route."
+		if not Net.Firewall.permits(machine,true,0,"UDP",53,disk.config.dns) or not Net.Firewall.permits(machine,true,0,"TCP",443,""): return "apt • Zapora blokuje DNS lub HTTPS."
+		if a[0]=="update":
+			data.updated = Time.get_datetime_string_from_system()
+			return "Hit:1 https://packages.lunaris.example stable InRelease\nListy pakietów aktualne."
+	var output := []
 	for unit in names:
+		var label := Linux.package(unit)
 		if a[0]=="install":
-			if unit not in data.installed: data.installed.append(unit)
+			if unit in data.installed:
+				output.append(label+" • już zainstalowany")
+				continue
+			Config.unpack(disk,unit)
+			data.installed.append(unit)
+			output.append("Zainstalowano "+label)
+			if unit=="ufw": Linux.reload_rules(disk,true)
+			if unit=="lunaris-desktop": output.append("Wpisz exit i zaloguj się ponownie.")
 		else:
+			if unit not in data.installed:
+				output.append(label+" • brak pakietu")
+				continue
 			if unit in Linux.UNITS: Linux.change(disk,unit,"disable",true)
 			if unit=="ufw": disk.config.firewall = false
 			if unit=="iptables": data.chains.clear()
 			data.installed.erase(unit)
+			output.append("Usunięto "+label)
 	Media.log_event(disk,"apt • "+" ".join(a))
-	return "apt • "+a[0]+" • "+", ".join(names)
+	return "\n".join(output)
 
 static func inspect(machine: Node,a: Array) -> String:
 	var disk: Dictionary = machine.startup.disk
@@ -96,7 +128,8 @@ static func inspect(machine: Node,a: Array) -> String:
 	match cmd:
 		"systemctl","services":
 			if a.size()<=1 or a[1] in ["list-units","list-unit-files","--type=service","status"] and a.size()==2:
-				for unit in Linux.UNITS: lines.append(Linux.status(disk,unit))
+				for unit in Linux.UNITS:
+					if unit in data.installed: lines.append(Linux.status(disk,unit))
 			elif a.size()==3:
 				var name := Linux.unit(a[2])
 				if name not in Linux.UNITS: return "Nieznana usługa."
@@ -138,12 +171,40 @@ func run(session: RefCounted,line: String) -> bool:
 	if link:
 		result(session,remote(a))
 		return true
-	if not a: return false
+	if not a: return line.strip_edges().is_empty()
 	var sudo: bool = a[0]=="sudo"
 	if sudo: a.pop_front()
 	if not a: return false
 	var cmd: String = a[0]
 	var disk: Dictionary = session.disk
+	if cmd in ["logout","exit"] and host.desktop and host.desktop.tty:
+		host.desktop.sign_out()
+		return true
+	if cmd in ["reboot","poweroff","shutdown"]:
+		if sudo: host.desktop.authorize(cmd,host.finish_bios.bind(true) if cmd=="reboot" else host.press_power)
+		else: result(session,"Wymagane sudo.")
+		return true
+	if cmd=="dhclient" and not sudo and not disk.config.dhcp:
+		result(session,"Wymagane sudo.")
+		return true
+	if cmd in Network.VERBS or cmd in ShellFiles.COMMANDS and not (cmd=="tail" and a.back()=="/var/log/syslog"):
+		if sudo: host.desktop.authorize("sudo • "+" ".join(a).left(80),utility.bind(session,a,true))
+		elif cmd in Network.VERBS and Network.needs_root(a): result(session,"Wymagane sudo.")
+		else: utility(session,a,false)
+		return true
+	if cmd in ["uname","date","history"]:
+		if cmd=="uname": result(session,"Linux "+disk.config.host+" Lunaris 24 LTS x86_64")
+		elif cmd=="date": result(session,Time.get_datetime_string_from_system(false,true))
+		else: result(session,"\n".join(host.desktop.tty.commands) if host.desktop and host.desktop.tty else "Historia dostępna w tty1.")
+		return true
+	if cmd in ["apt","apt-get"] and a.size()>1 and a[1] in ["list","search"]:
+		result(session,packages(host,a.slice(1)))
+		return true
+	var package: String = {"iptables-save":"iptables","iptables-restore":"iptables","wg":"wg-quick@wg0","wg-quick":"wg-quick@wg0","openvpn":"openvpn","chronyc":"chrony"}.get(cmd,"")
+	if a.slice(0,2)==["net","usershare"] and a.back()!="help": package = "smbd"
+	if package and package not in disk.lunaris.installed:
+		result(session,"Brak pakietu • sudo apt install "+Linux.package(package))
+		return true
 	if cmd=="lunactl":
 		if a.size()==1: result(session,"\n".join(HELP))
 		elif a[1]=="files":
@@ -172,15 +233,18 @@ func run(session: RefCounted,line: String) -> bool:
 	if cmd in ["ss","journalctl","tail","services","cat"] or cmd=="systemctl" and (a.size()==1 or a[1] in ["list-unit-files","list-units","--type=service","status","is-enabled","is-active"]) or cmd=="ufw" and (a.size()==1 or a[1]=="status"):
 		result(session,inspect(host,a))
 		return true
-	if cmd=="dhclient" and not sudo:
-		result(session,Server.renew(host))
-		return true
-	if cmd not in ["systemctl","ufw","iptables","apt","apt-get","iptables-save","iptables-restore","wg-quick","dhclient","service"]: return false
+	if cmd not in ["systemctl","ufw","iptables","apt","apt-get","iptables-save","iptables-restore","wg-quick","service"]: return false
 	if not sudo:
 		result(session,"Wymagane sudo.")
 		return true
 	host.desktop.authorize("sudo • "+" ".join(a).left(80),apply.bind(session,a))
 	return true
+
+func utility(session: RefCounted,a: Array,root: bool) -> void:
+	if not is_same(host.startup,session.boot): return
+	var message := Network.run(host,a) if a[0] in Network.VERBS else ShellFiles.run(editor,a,root)
+	if message: result(session,message)
+	elif host.desktop and host.desktop.shell: host.desktop.shell.files_changed()
 
 func edit(session: RefCounted,a: Array) -> void:
 	if is_same(host.startup,session.boot): result(session,editor.command(a,true))
@@ -205,7 +269,6 @@ func apply(session: RefCounted,a: Array) -> void:
 			if not message:
 				Media.log_event(disk,cmd+" • "+" ".join(a))
 				message = "Zapisano reguły."
-		"dhclient": message = Server.renew(host)
 		"iptables-save":
 			var body := Config.rules_text(disk.lunaris.chains,false)
 			if not a: message = body

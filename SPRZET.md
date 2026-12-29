@@ -220,7 +220,7 @@ Na komputerach z fabrycznym systemem w biurze pierwsze konto to **technik**. Prz
 
 ![Pierwsze logowanie na komputerze biurowym](docs/pc/login-first.jpg)
 
-![Wybór konta na serwerze Lunaris](docs/pc/login-lunaris.jpg)
+![Wybór konta po doinstalowaniu pulpitu Lunaris](docs/pc/login-lunaris.jpg)
 
 ### Uprawnienia w Fenorze i Lunaris
 
@@ -406,13 +406,82 @@ Fenora i Lunaris obsługują symulowane udziały SMB, również w edycjach serwe
 
 ![Zmiana uprawnień i zakończenie udostępniania](docs/pc/share-manage.jpg)
 
+### Konsola Lunaris Server
+
+Po instalacji serwer uruchamia **tty1**. Przy monitorze lub przez KVM wpisz nazwę użytkownika z instalatora i naciśnij Enter. Wpisz hasło z gry i ponownie naciśnij Enter. Przy wpisywaniu hasła nic nie pojawia się na ekranie. Do pracy wystarczy podłączona klawiatura.
+
+![Sesja tekstowa Lunaris Server z instalacją Nginx i OpenSSH](docs/pc/lunaris-tty.jpg)
+
+- **↑ i ↓** przywołują polecenia. Strzałki w bok, Home i End przesuwają kursor. Ctrl+C anuluje wpisywanie, Ctrl+L czyści ekran. Na KVM PgUp i PgDn przełączają kanał.
+- Wpisz `help`, `history`, `whoami`, `id`, `groups`, `uname -a`, `date`, `lsblk` lub `free -h`. Polecenie `exit` kończy sesję. Administrator może użyć `sudo reboot` albo `sudo poweroff`.
+- Nazwę hosta sprawdzisz przez `hostname`, adres przez `hostname -I`. Polecenie `sudo hostnamectl set-hostname nas-02` zmienia nazwę również po restarcie. Samo `sudo hostname nas-02` zmienia ją do restartu.
+- Do zarządzania lokalnymi kontami służą m.in. `sudo adduser ola`, `sudo passwd ola` i `sudo deluser ola`. Wpisz hasło po wyświetleniu pytania. Polecenie `passwd` zmienia własne hasło.
+
+#### Karty sieciowe
+
+Połącz serwer przewodem z routerem lub ze switchem mającym połączenie z routerem. Zacznij od `nmcli device status`, `ip link show`, `ip addr`, `ip route` i `resolvectl status`. Wbudowane gniazdo LAN ma nazwę `eth0`. Dodatkowe gniazda RJ45 mają kolejne numery. `wlan0` pojawia się przy sprawnej karcie Wi-Fi. Użyj nazwy interfejsu, który ma połączenie.
+
+Przykład stałego adresu w sieci biura. Najpierw wybierz wolny adres.
+
+```sh
+sudo nmcli con mod eth0 ipv4.addresses 192.168.10.42/24 ipv4.gateway 192.168.10.1 ipv4.dns 192.168.10.1 ipv4.method manual
+sudo nmcli con up eth0
+ip addr show eth0
+ip route
+```
+
+Powrót do DHCP wymaga `sudo nmcli con mod eth0 ipv4.method auto` i `sudo nmcli con up eth0`. Polecenie `sudo dhclient eth0` odnawia dzierżawę. Stan portu zmienisz przez `sudo ip link set eth0 down` lub `sudo ip link set eth0 up`. Do połączenia bezprzewodowego służą `nmcli dev wifi list` i `sudo nmcli dev wifi connect Office`. Gra przechowuje profile kart, a ruch hosta korzysta z jednej aktywnej konfiguracji IPv4. Przy jednoczesnym połączeniu kablowym i Wi-Fi pierwszeństwo ma LAN.
+
+#### Praca na plikach
+
+```sh
+pwd
+ls -la
+mkdir raporty
+cd raporty
+echo Test > stan.txt
+cp stan.txt kopia.txt
+mv kopia.txt archiwum.txt
+find . -type f -name '*.txt'
+grep Test stan.txt
+cat archiwum.txt
+cd ..
+find /etc -name '*.conf'
+```
+
+W katalogu domowym działają też `touch`, `rm`, `rmdir`, `head`, `tail`, `wc -l` i `tree`. Edytory `nano` i `vim` są dostępne od początku. Wszystkie polecenia działają na symulowanych maszynach. Składnia obejmuje funkcje obsługiwane w grze.
+
 ### Usługi systemowe w Lunaris
 
-W **Lunaris Server** otwórz **Aplikacje → Usługi systemowe**. Wybierz usługę po lewej. Uruchomienie procesu, włączenie autostartu i otwarcie portu to trzy osobne czynności. Zielona kropka oznacza pracujący proces, pomarańczowa sygnalizuje błąd. Przyciski **Dziennik** i **Reguły UFW** otwierają terminal.
+W obu edycjach Lunaris **nowa instalacja nie ma pakietów usług**. Pobieranie wymaga dostępu do internetu w grze. Sam switch bez połączenia z routerem wystarczy do pracy w sieci lokalnej. Do pobierania przez APT potrzebne są też DNS i HTTPS. Wykonaj na serwerze
 
-![Panel usług Lunaris Server z uruchomionym Nginx](docs/pc/office-linux-services.jpg)
+```sh
+sudo apt update
+sudo apt install openssh-server nginx ufw
+sudo ufw allow 22/tcp
+sudo ufw allow 80/tcp
+sudo ufw enable
+sudo systemctl enable --now ssh nginx
+ss -lntu
+```
 
-W obu edycjach Lunaris wpisz w terminalu `lunactl`, aby wyświetlić pomoc. Pakiety są dostępne od początku, a rsyslog uruchamia się wraz z systemem. Możesz usunąć pakiet przez `sudo apt remove nginx` i przywrócić go przez `sudo apt install nginx`. Używaj kont i haseł z gry. Wszystkie polecenia dotyczą wyłącznie symulowanych maszyn.
+Pakiety do kolejnych ćwiczeń wybierz z tabeli. Polecenie `apt search samba` wyszukuje pakiet, a `apt list --installed` pokazuje zainstalowane programy. Instalacja dodaje domyślne pliki konfiguracji. Usługi uruchamiaj przez `systemctl`. Polecenie `sudo apt remove nginx` działa również bez internetu, zatrzymuje usługę i zachowuje pliki do ponownej instalacji.
+
+| Pakiet do `sudo apt install` | Jednostka lub narzędzie |
+|---|---|
+| `samba`, `openssh-server` | `smbd`, `ssh` z SFTP |
+| `nginx`, `apache2`, `vsftpd` | `nginx`, `apache2`, `vsftpd` |
+| `dnsmasq`, `kea-dhcp4-server` | `dnsmasq`, `kea-dhcp4` |
+| `rsyslog`, `chrony` | `rsyslog`, `chrony` |
+| `wireguard`, `openvpn` | `wg-quick@wg0`, `openvpn` |
+| `ansible`, `ufw`, `iptables` | Narzędzia wiersza poleceń |
+
+Polecenia `lunactl` i `lunactl files` wyświetlają pomoc oraz ścieżki konfiguracji. Klient potrzebuje własnego pakietu do Ansible, OpenVPN, WireGuard lub Chrony. Podstawowe klienty SSH, SFTP i FTP są dostępne od początku.
+
+**Opcjonalny pulpit serwera** zainstalujesz przez `sudo apt install lunaris-desktop`. Wpisz `exit` i zaloguj się ponownie. Wybierz **Aplikacje → Usługi systemowe**. Zielona kropka oznacza pracujący proces, pomarańczowa sygnalizuje błąd. Wersja Lunaris dla komputerów osobistych nadal uruchamia pulpit domyślnie.
+
+![Opcjonalny panel usług Lunaris Server](docs/pc/office-linux-services.jpg)
+
 
 #### Nano i Vim w terminalu
 
@@ -466,7 +535,7 @@ Na drugim komputerze użyj `ssh -p 2222 technik@nas` lub `sftp -P 2222 technik@n
 W pliku HTML wpisz `<title>Portal pracowników</title>`. W dnsmasq pozostaw `host-record=intranet.example` dla tego hosta. Apache i Nginx używają tego samego portu TCP 80, więc przed zmianą serwera WWW zatrzymaj poprzedni proces i wyłącz jego autostart.
 
 ```sh
-sudo systemctl disable --now apache2
+sudo apt install nginx dnsmasq ufw
 sudo nano /var/www/nginx/index.html
 sudo nano /etc/dnsmasq.conf
 nginx -t
@@ -489,6 +558,7 @@ Dla **Kea DHCPv4** ustaw najpierw stały IPv4 z prefiksem 24 na serwerze. Otwór
 Poniższy przykład zakłada serwer o nazwie `nas` z kontem `technik`. Na serwerze wykonaj kolejno
 
 ```sh
+sudo apt install openssh-server vsftpd ufw
 sudo systemctl enable --now ssh vsftpd
 sudo ufw allow OpenSSH
 sudo ufw allow 21/tcp
@@ -524,6 +594,7 @@ Tunele łączą w grze hosty Lunaris z różnych podsieci przez istniejącą sie
 Udziały na komputerach i serwerach Lunaris tworzy się w terminalu. W tym przykładzie istnieje już lokalne konto `ola` z hasłem. Wykonaj polecenia jako użytkownik z uprawnieniami sudo.
 
 ```sh
+sudo apt install samba ufw
 sudo groupadd projekty
 sudo usermod -aG projekty ola
 sudo chgrp projekty ~/Dokumenty
@@ -639,7 +710,7 @@ Lista sieci wymaga sprawnej karty Wi-Fi PCIe albo adaptera Wi-Fi USB i włączon
 
 - **Sieć i Internet** pozwala włączyć lub wyłączyć Wi-Fi (klawisz **W**) i przełączyć DHCP na konfigurację ręczną. Ustaw IPv4, prefiks, bramę i DNS, a następnie wybierz **Zastosuj**. Sieć biurowa używa `192.168.10.0/24`, a brama i DNS mają adres `192.168.10.1`.
 - **Ustawienia → Administracja** pozwala zmienić nazwę komputera, przejść do kont, ustawić zaporę, zdalny dostęp, automatyczne aktualizacje i ponownie uruchomić maszynę.
-- **Menedżer serwera** w Fenora Server służy do zarządzania rolami. W Lunaris Server otwórz **Usługi systemowe**. Na obu platformach serwer DHCP wymaga stałego adresu IPv4.
+- **Menedżer serwera** w Fenora Server służy do zarządzania rolami. W Lunaris Server użyj [konsoli](#konsola-lunaris-server) albo doinstaluj pulpit i otwórz **Usługi systemowe**. Na obu platformach serwer DHCP wymaga stałego adresu IPv4.
 - W **Konsoli** lub **Terminalu** wpisz `help`. Sprawdź adres przez `ipconfig` lub `ip addr`, dyski przez `disklist` lub `lsblk` i włączone usługi przez `services` lub `systemctl`.
 - Do nawigacji bez myszy służą **Tab**, **Shift+Tab**, **↑ ↓** i **Enter**. Przy edycji pola wpisz nową wartość i zatwierdź ją przez **Enter**. **Tab** anuluje edycję.
 
@@ -647,7 +718,7 @@ Systemy, Internet, obrazy ISO i usługi działają jako symulacja w grze. Polece
 
 ![Okno ustawień Fenory](docs/pc/fenora-settings.jpg)
 
-![Ustawienia ról w Lunaris Server](docs/pc/os-roles.jpg)
+![Ustawienia ról po doinstalowaniu pulpitu Lunaris Server](docs/pc/os-roles.jpg)
 
 ![Terminal z listą dysków serwera](docs/pc/os-terminal.jpg)
 

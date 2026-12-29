@@ -39,10 +39,18 @@ func exercise(edition: String):
 	desk.focus(true)
 	var linux: bool = desk.unix
 	check(not desk.shell and desk.auth.visible,"No desktop before login")
+	if desk.text_mode: send_password(desk,"technik")
 	send_password(desk,"aaaa")
 	send_password(desk,"bbbb")
 	check(not desk.shell and not disk.users.technik.has("digest"),"First password must match")
+	if desk.text_mode: desk.auth.login()
 	sign_in(desk)
+	if linux:
+		pc.install_into("usb3","wifi_usb")
+		graphical_server(desk)
+		for cmd in ["sudo apt install ufw","sudo ufw enable"]:
+			desk.system._execute(cmd)
+			approve(desk)
 	var admin_home: Dictionary = disk.root
 	check(Accounts.verify(disk.users.technik,"test-34"),"First password set")
 	var private_file := Files.text_file("private.txt")

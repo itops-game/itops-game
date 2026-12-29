@@ -16,7 +16,7 @@ static func format_disk(disk: Dictionary, edition: String, hostname: String, adm
 		"invert_scroll":false,"editor_size":25,"double_ms":500,
 		"host":hostname,"admin":admin,"dhcp":true,"ip":"192.168.10.20","prefix":"24",
 		"gateway":"192.168.10.1","dns":"192.168.10.1","wifi":true,"ssid":"Office",
-		"firewall":true,"smb_rule":false,"remote":false,"updates":true,"files":false,
+		"firewall":not IMAGES[edition].unix,"smb_rule":false,"remote":false,"updates":true,"files":false,
 		"ftp":false,"vpn":false,"routing":false,"iscsi":false,"rds":false,
 		"web":false,"directory":false,"dns_service":false,"dhcp_service":false
 	}
@@ -124,10 +124,21 @@ static func has_radio(unit: Node) -> bool:
 			return true
 	return false
 
+static func port_enabled(unit: Node,dev: String) -> bool:
+	if not unit.has_method("post_passed"): return true
+	var cfg: Dictionary = unit.startup.get("disk",{}).get("config",{})
+	return not cfg.get("lan_disabled",false) and dev not in cfg.get("ports_down",[])
+
+static func path_up(unit: Node,link: Dictionary) -> bool:
+	return is_instance_id_valid(link.id) and port_enabled(unit,link.dev) and port_enabled(instance_from_id(link.id),link.other)
+
 static func lan_up(unit: Node) -> bool:
 	if unit.get("startup") and unit.startup.get("disk",{}).get("config",{}).get("lan_disabled",false):
 		return false
-	return unit.bios_settings.get("lan",true) and (unit.get_meta("internet",false) or not unit.get_meta("links",{}).is_empty())
+	if not unit.bios_settings.get("lan",true): return false
+	var paths: Array = unit.get_meta("lan_paths",[])
+	if paths: return paths.any(func(link):return path_up(unit,link))
+	return port_enabled(unit,"eth0") and (unit.get_meta("internet",false) or not unit.get_meta("links",{}).is_empty())
 
 static func networks(unit: Node) -> Dictionary:
 	if not has_radio(unit):
@@ -147,7 +158,8 @@ static func uplink(unit: Node, config: Dictionary) -> String:
 	if not config.dhcp and (config.gateway!="192.168.10.1" or not config.ip.begins_with("192.168.10.")):
 		return ""
 	if lan_up(unit) and unit.get_meta("internet",false):
-		return "Ethernet"
+		var paths: Array = unit.get_meta("lan_paths",[])
+		if not paths or paths.any(func(link):return path_up(unit,link) and instance_from_id(link.id).get_meta("internet",false)): return "Ethernet"
 	if config.wifi and config.ssid!="" and has_radio(unit):
 		if config.ssid=="Office" or networks(unit).get(config.ssid,false):
 			return "Wi-Fi • "+config.ssid

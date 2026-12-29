@@ -225,6 +225,10 @@ func run():
 		var desk = pc.desktop
 		desk.focus(true)
 		sign_in(desk)
+		if desk.text_mode:
+			pc.install_into("usb3","wifi_usb")
+			graphical_server(desk)
+			pc.take_out("usb3")
 		check_networks(pc,desk)
 		check_search(pc,desk)
 		check_pins(desk)

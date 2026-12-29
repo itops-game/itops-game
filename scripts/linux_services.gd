@@ -17,6 +17,12 @@ const UNITS := {
 	"chrony":["Chrony / NTP","UDP",123,"","","Udostępnia czas gry. Na kliencie sprawdź chronyc sources."]
 }
 const ALIASES := {"samba":"smbd","sshd":"ssh","openssh-server":"ssh","sftp":"ssh","apache":"apache2","kea-dhcp4-server":"kea-dhcp4","syslog":"rsyslog","ftp":"vsftpd","ftps":"vsftpd","wireguard":"wg-quick@wg0","wg0":"wg-quick@wg0","openvpn-server@server":"openvpn","chronyd":"chrony"}
+const PACKAGES := {"smbd":"samba","ssh":"openssh-server","wg-quick@wg0":"wireguard","kea-dhcp4":"kea-dhcp4-server"}
+const TOOLS := ["ansible","ufw","iptables","lunaris-desktop"]
+
+static func package(name: String) -> String:
+	return PACKAGES.get(name,name)
+
 const LEGACY := {"files":"smbd","remote":"ssh","web":"apache2","dns_service":"dnsmasq","dhcp_service":"kea-dhcp4","ftp":"vsftpd"}
 
 static func unit(raw: String) -> String:
@@ -25,14 +31,15 @@ static func unit(raw: String) -> String:
 
 static func state(disk: Dictionary) -> Dictionary:
 	if not disk.has("lunaris"):
-		var enabled := ["rsyslog"]
+		var enabled := []
 		for key in LEGACY:
 			if disk.config.get(key,false): enabled.append(LEGACY[key])
-		disk.lunaris = {"installed":UNITS.keys()+["ansible","ufw","iptables"],"enabled":enabled,"active":enabled.duplicate(),"values":{},"rules":{},"chains":[],"syslog":[],"failures":{},"peers":{},"generation":{}}
+		disk.lunaris = {"installed":enabled.duplicate(),"enabled":enabled,"active":enabled.duplicate(),"values":{},"rules":{},"chains":[],"syslog":[],"failures":{},"peers":{},"generation":{}}
 		if not disk.has("role_options"): disk.role_options = {}
+	if not disk.lunaris.has("profiles"): disk.lunaris.profiles = {}
 	if not disk.lunaris.has("files"):
 		Config.install(disk)
-		save_ufw(disk)
+		if "ufw" in disk.lunaris.installed: save_ufw(disk)
 	return disk.lunaris
 
 static func number(disk: Dictionary,name: String) -> int:
@@ -63,7 +70,8 @@ static func log_line(disk: Dictionary,text: String) -> void:
 
 static func change(disk: Dictionary,name: String,action: String,now := false) -> String:
 	var data := state(disk)
-	if not name in UNITS or not name in data.installed: return "Nie znaleziono usługi • "+name
+	if not name in UNITS: return "Nie znaleziono usługi • "+name
+	if not name in data.installed: return "Nie znaleziono usługi • sudo apt install "+package(name)
 	if action in ["enable","disable"]:
 		if action=="enable" and not name in data.enabled: data.enabled.append(name)
 		if action=="disable": data.enabled.erase(name)
@@ -122,10 +130,16 @@ static func save_ufw(disk: Dictionary) -> void:
 
 static func boot(disk: Dictionary) -> void:
 	var data := state(disk)
+	if data.has("temporary"):
+		disk.config.merge(data.temporary,true)
+		data.erase("temporary")
+	var name_text: String = data.files.get("/etc/hostname","").strip_edges()
+	if name_text and name_text.length()<=20 and ("a"+name_text.replace("-","")).is_valid_ascii_identifier(): disk.config.host = name_text
 	data.active.clear()
 	data.failures.clear()
 	data.chains.clear()
 	for fw in ["ufw","iptables"]:
+		if fw not in data.installed: continue
 		var issue := reload_rules(disk,fw=="ufw")
 		if issue: data.failures[fw] = issue
 	publish(disk)
@@ -152,6 +166,7 @@ static func permits(disk: Dictionary,outgoing: bool,protocol: String,number: int
 
 static func ufw(disk: Dictionary,args: Array) -> String:
 	var data := state(disk)
+	if "ufw" not in data.installed: return "Brak pakietu • sudo apt install ufw"
 	if not args or args[0]=="status":
 		var lines := ["Status • "+("active" if disk.config.firewall else "inactive")]
 		if disk.config.smb_rule: lines.append("445/tcp    ALLOW")

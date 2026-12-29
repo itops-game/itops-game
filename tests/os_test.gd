@@ -36,44 +36,22 @@ func choose_usb(machine):
 	check(machine.bios_settings.boot=="usb","Persist boot order on reboot")
 	machine.finish_bios(false)
 
-func press_dhcp_service(app):
-	for i in app.rows.size():
-		if app.rows[i][2]=="dhcp_service":
-			press_row(app,i)
-			return
-	check(false,"Missing DHCP server control")
+func server_cmd(app,cmd):
+	app._execute("sudo "+cmd)
+	approve(app.host.desktop)
 
 func test_settings(app):
-	app.change_page(4)
-	press_row(app,0)
-	for c in "node-02":
-		var key := key_event(KEY_N)
-		key.unicode = c.unicode_at(0)
-		app.key(key)
-	app.key(key_event(KEY_ENTER))
-	approve(app.host.desktop)
+	server_cmd(app,"hostnamectl set-hostname node-02")
 	check(app.config.host=="node-02","Edit and commit the hostname")
-	press_row(app,3)
-	check(app.config.remote,"Remote administration")
-	app.change_page(5)
-	press_dhcp_service(app)
-	check(not app.config.dhcp_service and app.message.contains("IPv4"),"DHCP server requires a static address")
-	if app.image.unix:
-		check(not app.rows.any(func(item): return item[2]=="files"),"Lunaris shows Samba status without a GUI switch")
-	app.change_page(3)
-	press_row(app,0)
-	app.draft.ip = "192.168.10.999"
-	press_row(app,5)
-	check(app.config.dhcp and app.message!="","Invalid IPv4 rejected")
-	app.draft.ip = "192.168.10.42"
-	app.draft.gateway = "192.168.20.1"
-	press_row(app,5)
-	check(app.config.dhcp,"Reject a gateway outside the subnet")
-	app.draft.gateway = "192.168.10.1"
-	press_row(app,5)
-	app.change_page(5)
-	press_dhcp_service(app)
-	check(app.config.dhcp_service and app.config.ip=="192.168.10.42","Apply IPv4 and activate DHCP server")
+	server_cmd(app,"apt install openssh-server")
+	check("internetu" in app.history.back() and not app.config.remote,"Offline apt blocked")
+	server_cmd(app,"nmcli con mod eth0 ipv4.addresses 192.168.10.999/24")
+	check(app.config.dhcp and "IPv4" in app.history.back(),"Invalid IPv4 rejected")
+	server_cmd(app,"nmcli con mod eth0 ipv4.addresses 192.168.10.42/24 ipv4.gateway 192.168.20.1")
+	check(app.config.dhcp and "Brama" in app.history.back(),"Reject a gateway outside the subnet")
+	server_cmd(app,"nmcli con mod eth0 ipv4.addresses 192.168.10.42/24 ipv4.gateway 192.168.10.1")
+	server_cmd(app,"nmcli con up eth0")
+	check(not app.config.dhcp and app.config.ip=="192.168.10.42","Apply IPv4")
 
 func run():
 	game = load("res://scenes/main.tscn").instantiate()
@@ -234,8 +212,16 @@ func run():
 	pair("cord_rack",jack(ups,"C13",3),jack(switch,"C14"))
 	pair("patch6a",jack(server,"RJ45"),jack(switch,"RJ45"))
 	check(Media.uplink(server,app.config)=="","Switch without upstream cannot fetch ISO")
+	server_cmd(app,"apt install nginx")
+	check("nginx" not in app.disk.lunaris.installed,"Isolated switch cannot reach apt repository")
 	pair("patch6a",jack(router,"RJ45"),jack(switch,"RJ45",1))
 	check(Media.uplink(server,app.config)=="Ethernet","Ethernet via a powered switch and router")
+	server_cmd(app,"ip link set eth0 down")
+	check(not Media.uplink(server,app.config),"Disable the connected Ethernet interface")
+	server_cmd(app,"ip link set eth0 up")
+	server_cmd(app,"apt install openssh-server kea-dhcp4-server samba")
+	server_cmd(app,"systemctl enable --now ssh kea-dhcp4 smbd")
+	check(app.config.dhcp_service and app.config.remote and app.config.files,"Install over powered LAN and enable services")
 	var discovery := preload("res://scripts/network_discovery.gd")
 	check(discovery.scan(server).size()==2,"Discover switch and router over the active LAN")
 	server.bios_settings.onboard = false

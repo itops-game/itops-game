@@ -104,13 +104,18 @@ func terminal(command: String) -> void:
 		window.queue_redraw()
 
 func perform(i: int) -> void:
+	if i==0 and unit not in Linux.state(session.disk).installed:
+		terminal("")
+		var cli = shell.windows[shell.current].session
+		if not cli.linux_cli.prompt(): cli.command = "sudo apt install "+Linux.package(unit)
+		return
 	if i==3:
 		terminal("journalctl -u "+unit)
 		return
 	var data := Linux.state(session.disk)
 	var op := ""
 	match i:
-		0: op = ("stop" if unit in data.active else "start") if unit in data.installed else "install"
+		0: op = "stop" if unit in data.active else "start"
 		1:
 			if unit not in data.installed: return
 			op = "disable" if unit in data.enabled else "enable"
@@ -119,7 +124,6 @@ func perform(i: int) -> void:
 
 func apply_action(name: String,op: String) -> void:
 	match op:
-		"install": notice = CLI.packages(ui.host,["install",name])
 		"allow","deny":
 			notice = Linux.ufw(session.disk,[op,Linux.port(name,session.disk)]) if "ufw" in Linux.state(session.disk).installed else "Brak pakietu. Użyj sudo apt install ufw."
 			if not notice:

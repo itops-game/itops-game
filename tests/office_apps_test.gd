@@ -75,6 +75,7 @@ func install_app(pc,key,pin := true):
 
 func exercise_office(os):
 	var pc = machine(os,"office")
+	graphical_server(pc.desktop)
 	var disk = pc.startup.disk
 	var d = pc.desktop
 	var sh = d.shell

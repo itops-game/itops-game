@@ -21,13 +21,19 @@ func explorer(pc):
 
 func share_folder(pc,folder,level):
 	var d = pc.desktop
-	var f = explorer(pc)
-	f.browse(pc.startup.disk.root,folder)
+	var f = null
+	if d.shell:
+		f = explorer(pc)
+		f.browse(pc.startup.disk.root,folder)
 	if d.unix:
-		check(f.tool_count()==8 and not f.allowed(8),"No graphical Samba publishing")
-		d.shell.launch(d.shell.apps.find("Terminal"))
+		if f: check(f.tool_count()==8 and not f.allowed(8),"No graphical Samba publishing")
+		if d.shell: d.shell.launch(d.shell.apps.find("Terminal"))
 		if not d.system.config.files:
+			d.system._execute("sudo apt install samba ufw")
+			approve(d)
 			d.system._execute("sudo systemctl enable --now smbd")
+			approve(d)
+			d.system._execute("sudo ufw enable")
 			approve(d)
 			d.system._execute("sudo ufw allow Samba")
 			approve(d)
