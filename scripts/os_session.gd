@@ -248,7 +248,7 @@ func _execute(line: String) -> void:
 			return
 		var ps := heading=="PowerShell"
 		var name := verb.get_slice(" ",0).trim_suffix(".exe")
-		if name in ["gpupdate","gpresult","rundll32","copy","mkdir","md","type","echo","set","if","cmd","call","powershell","pwsh","&"] or verb.split(" ",false).slice(0,2)==PackedStringArray(["net","use"]) or verb.begins_with(".\\") or verb.begins_with("\\\\") or (ps and (verb.begins_with("if(") or verb.begins_with("$") or "-" in name) and name!="get-help"):
+		if name in ["gpupdate","gpresult","rundll32","copy","mkdir","md","type","echo","set","if","cmd","call","powershell","pwsh","&"] or verb.split(" ",false).slice(0,2)==PackedStringArray(["net","use"]) or verb.begins_with(".\\") or verb.begins_with("\\\\") or (ps and (verb.begins_with("if(") or verb.begins_with("$") or "-" in name) and verb!="get-help"):
 			if not console or console.ps!=ps:
 				console = DomainScripts.Commands.new(host,DomainScripts.server(host),false,ps,true)
 			var error := console.terminal(line)
@@ -304,6 +304,7 @@ func _execute(line: String) -> void:
 					result += '\nAdd-Printer -ConnectionName "\\\\DC01\\Vela Mono 410"'
 					result += '\nCopy-Item Z:\\plan.txt "$env:USERPROFILE\\Desktop" -Force'
 					result += "\nGet-PSDrive   Get-Printer   Get-Content   .\\Documents\\start.ps1"
+					result += "\nGet-Help ActiveDirectory    Konta, grupy, OU i import z CSV"
 				else:
 					result += "\nnet use Z: \\\\DC01\\Dane /persistent:yes    net use Z: /delete"
 					result += '\ncopy /Y Z:\\plan.txt "%USERPROFILE%\\Desktop"'
@@ -606,7 +607,9 @@ func key(event: InputEventKey) -> void:
 			scroll = clampi(scroll+(9 if event.keycode==KEY_PAGEUP else -9),0,maxi(0,history.size()-10))
 		elif event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 			var sensitive := command.to_lower().begins_with("net user ") and command.split(" ",false).size()>4
-			history.append(prompt()+("net user …" if sensitive else command))
+			var private := command.to_lower()
+			var hide := "-accountpassword" in private or "convertto-securestring" in private or ".csv" in private and "content" in private or private.begins_with("$") and "=" in private
+			history.append(prompt()+("net user …" if sensitive else ("[ukryto dane]" if hide else command)))
 			_execute(command)
 			command = ""
 		elif event.keycode==KEY_BACKSPACE:

@@ -126,7 +126,7 @@ func store_item(info: Dictionary,item: Dictionary,force: bool) -> String:
 func write(raw: String,body: String,append: bool) -> String:
 	var path := normalize(raw)
 	var split := path.rfind("\\")
-	if split<=0 or path.get_extension().to_lower() not in ["txt","log"]: return "Wybierz ścieżkę do TXT lub LOG."
+	if split<=0 or path.get_extension().to_lower() not in ["txt","log","csv"]: return "Wybierz ścieżkę do TXT, LOG lub CSV."
 	var parent := resolve(path.left(split),true)
 	if not parent: return "Brak dostępu do folderu."
 	var item := Files.text_file(path.substr(split+1))

@@ -709,6 +709,58 @@ Pierwsze logowanie wymaga łączności z kontrolerem. Później użytkownik moż
 
 Każdy kontroler przechowuje oddzielną kopię użytkowników, danych logowania, grup i członkostw, OU, obiektów komputerów, łączy i zasad GPO. Podczas awarii serwery pracują na własnych kopiach. Po odzyskaniu łączności gra łączy zmiany różnych obiektów. Gdy oba serwery zmieniły ten sam obiekt, wygrywa nowsza zarejestrowana wersja całego obiektu. Kontrolery synchronizują też pliki SYSVOL, w tym zawartość NETLOGON. Profile mobilne, pozostałe udziały SMB i kolejki wydruku pozostają na serwerach, które je obsługują.
 
+#### Active Directory w PowerShell
+
+W Fenorze otwórz **PowerShell** i wpisz `Get-Help ActiveDirectory`. Moduł jest dostępny automatycznie. Do wprowadzania zmian użyj konta administratora domeny na kontrolerze lub na komputerze dołączonym do domeny. Na stacji roboczej potrzebne jest połączenie z kontrolerem. Konto lokalne dodatkowego kontrolera nie daje uprawnień do zarządzania domeną.
+
+**Utwórz jednostkę, grupę i konto**
+
+~~~powershell
+New-ADOrganizationalUnit -Name Biuro
+New-ADGroup -Name Kadry -GroupScope Global -Path Biuro
+New-ADUser -Name "Jan Nowak" -SamAccountName j.nowak -Path Biuro -AccountPassword (ConvertTo-SecureString 'Demo-125!' -AsPlainText -Force) -Enabled $true
+Add-ADGroupMember -Identity Kadry -Members j.nowak
+~~~
+
+Podaj nazwę istniejącej jednostki lub jej pełną ścieżkę, np. `-Path "OU=Biuro,DC=biuro,DC=example"`. Tak samo wskazujesz rodzica przy tworzeniu podrzędnej OU. Gra obsługuje globalne grupy zabezpieczeń. Po `-Members` możesz podać kilka loginów oddzielonych przecinkiem.
+
+**Załóż konta z pliku CSV**
+
+W Eksploratorze otwórz **Dokumenty → Nowy TXT**, wpisz nazwę `konta.csv` i otwórz plik w Notatniku. Do ćwiczenia użyj wyłącznie fikcyjnych haseł. Są zapisane w pliku jawnym tekstem. Po imporcie usuń plik lub ogranicz do niego dostęp.
+
+~~~csv
+SamAccountName;Name;Password;Path;Groups
+anna;Anna Nowak;Demo-123!;Biuro;Kadry
+piotr;Piotr Mazur;Demo-124!;Biuro;Kadry
+~~~
+
+Najpierw sprawdź wynik z `-WhatIf`. To polecenie sprawdza poprawność danych bez tworzenia kont. Jeśli raport jest poprawny, powtórz import bez tego przełącznika i sprawdź skład grupy.
+
+~~~powershell
+Import-Csv Documents\konta.csv | New-ADUser -WhatIf
+Import-Csv Documents\konta.csv | New-ADUser
+Get-ADGroupMember Kadry
+Get-ADUser anna
+~~~
+
+![Tworzenie kont z CSV i sprawdzanie grupy Kadry](docs/pc/office-ad-powershell-csv.jpg)
+
+- Jeden import przyjmuje do 500 rekordów i 256 KiB. Użyj przecinka lub średnika jako separatora. Jeden rekord zajmuje jeden wiersz. Pole zawierające separator ujmij w cudzysłów.
+- OU i grupy muszą już istnieć. W kolumnie `Groups` możesz wpisać kilka nazw oddzielonych przecinkami. Skrócone mapowanie kolumn `Password`, `Path` i `Groups` jest udogodnieniem gry.
+- Gra zapisuje poprawne wiersze i podaje numery wierszy z błędami. Pomija duplikaty oraz rekordy z błędną grupą, OU lub hasłem. W kolejnym imporcie użyj poprawionych wierszy. Istniejące konta zachowują dane.
+- Konto z hasłem jest domyślnie aktywne. Bez hasła gra utworzy konto wyłączone. Aby je uruchomić, ustaw hasło i włącz konto w `dsa.msc`.
+- Zmiany widać w `dsa.msc` i po replikacji na pozostałych kontrolerach. Do przeglądania obiektów służą też `Get-ADOrganizationalUnit -Filter *`, `Get-ADGroup -Filter *` oraz `Get-ADUser -Filter *`.
+
+**Inne nagłówki CSV**
+
+W pliku PS1 możesz przypisać własne nazwy kolumn przez `ForEach-Object`. Gra obsługuje w tym bloku pojedyncze polecenie `New-ADUser`. Dla nagłówka `Konto,Osoba,Haslo,OU` użyj poniższego skryptu.
+
+~~~powershell
+Import-Csv Documents\lista.csv | ForEach-Object {
+    New-ADUser -SamAccountName $_.Konto -Name $_.Osoba -AccountPassword (ConvertTo-SecureString $_.Haslo -AsPlainText -Force) -Path $_.OU -Enabled $true
+}
+~~~
+
 #### Zasady grupy
 
 W `gpmc.msc` wybierz **Nowy GPO**, nazwij obiekt „Ochrona nośników”, połącz go z jednostką Firma i ustaw filtr na grupę Finanse. Zaznacz obiekt, wybierz **Edytuj**, a następnie **Osoba → Odmów zapisu na USB → Włącz zasadę**. Anna w podrzędnej jednostce Księgowość odziedziczy ograniczenie. Użytkownik spoza grupy zachowa swoje ustawienia. Samo przeniesienie grupy do jednostki nie przenosi jej członków.

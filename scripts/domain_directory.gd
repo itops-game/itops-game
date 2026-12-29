@@ -92,10 +92,12 @@ static func create_group(dc: Dictionary,name: String,ou: String) -> String:
 	dc.ad.group_ou[name] = ou
 	return ""
 
-static func create_user(dc: Dictionary,login: String,secret: String,ou: String) -> String:
+static func create_user(dc: Dictionary,login: String,secret: String,ou: String,disabled := false) -> String:
 	if not catalog(dc).ous.has(ou) or secret.length()>48:
 		return "Sprawdź jednostkę i długość hasła."
-	var error := Accounts.add(dc,login,secret,false)
+	for group in dc.custom_groups:
+		if group.to_lower()==login.to_lower(): return "Nazwa jest zajęta przez grupę."
+	var error := Accounts.add(dc,login,secret,false,disabled)
 	if not error:
 		dc.users[login].ou = ou
 	return error

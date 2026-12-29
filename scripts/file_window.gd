@@ -287,6 +287,7 @@ func _browser() -> void:
 		var description: String = {"installer":"Instalator","folder":"Folder","iso":"Obraz ISO","text":"Dokument tekstowy","docx":"Dokument DOCX","xlsx":"Arkusz XLSX","pdf":"Dokument PDF","loader":"EFI","payload":"Obraz instalacji"}.get(kind,"Plik")
 		if kind=="text" and item.name.get_extension().to_lower() in ["cmd","bat","ps1"]:
 			description = "Skrypt "+item.name.get_extension().to_upper()
+		if kind=="text" and item.name.get_extension().to_lower()=="csv": description = "Dane CSV"
 		var length := ""
 		if kind=="network":
 			text = item.name+"   "+item.host+" / "+item.share
@@ -461,7 +462,7 @@ func commit() -> void:
 				prompt = ""
 		"Zmień nazwę": notice = Files.rename_item(ui.host,selected,filename)
 		"Nowy folder","Nowy TXT":
-			if prompt=="Nowy TXT" and filename!="" and not filename.to_lower().ends_with(".txt") and not (filename.get_extension().to_lower() in ["bat","cmd","ps1"] and not unix):
+			if prompt=="Nowy TXT" and filename!="" and not filename.to_lower().ends_with(".txt") and not (filename.get_extension().to_lower() in ["bat","cmd","ps1","csv"] and not unix):
 				filename += ".txt"
 			var item := Files.folder(filename) if prompt=="Nowy folder" else Files.text_file(filename)
 			notice = Files.put(ui.host,directory,item)

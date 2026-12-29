@@ -3,7 +3,7 @@ extends RefCounted
 const Roles := preload("res://scripts/server_roles.gd")
 const Storage := Roles.Storage
 const Accounts := Roles.Media.Accounts
-const ATTRS := ["login","identity","admin","groups","ou","roaming","disabled","digest","salt","previous","failed_logins","last_failure","locked_until"]
+const ATTRS := ["login","display_name","identity","admin","groups","ou","roaming","disabled","digest","salt","previous","failed_logins","last_failure","locked_until"]
 const SECURITY := ["password_min","password_history","complex","lock_limit","lock_minutes","lock_reset"]
 
 static func directory(disk: Dictionary) -> Dictionary:

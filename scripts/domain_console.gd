@@ -104,7 +104,7 @@ func fill_directory() -> void:
 				if user.has("domain_id"):
 					continue
 				var state := "Wyłączone" if user.get("disabled",false) else ("Blokada" if Accounts.locked(disk,user) else Accounts.role(disk,user))
-				var details: String = user.login+"@"+domain+"   •   "+", ".join(user.groups)
+				var details: String = (user.display_name+"   •   " if user.has("display_name") else "")+user.login+"@"+domain+"   •   "+", ".join(user.groups)
 				w.add_row(user.login,user.login,state,user.get("ou","") if user.get("ou","") else "Domena",details,["Właściwości","Resetuj hasło","Odblokuj" if Accounts.locked(disk,user) else ("Włącz" if user.get("disabled",false) else "Wyłącz")],user)
 		1:
 			w.add_row("+","Utwórz grupę","Zabezpieczenia",domain,"Grupy służą do przydzielania uprawnień i filtrowania zasad.",["Nowa grupa"])

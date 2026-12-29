@@ -35,12 +35,13 @@ static func role(disk: Dictionary,user: Dictionary) -> String:
 		return "sudo" if user.admin else "Użytkownik"
 	return "Administrator" if user.admin else "Standardowy"
 
-static func valid_login(login: String,unix: bool) -> bool:
+static func valid_login(login: String,unix: bool,domain := false) -> bool:
 	if login.length()<1 or login.length()>20 or login.begins_with("-") or login.to_lower() in ["root","system","nobody"]:
 		return false
 	if unix and (login in Groups.POSIX or login.to_lower()!=login or login.left(1).is_valid_int()):
 		return false
 	for c in login.to_lower():
+		if domain and c=="." and not login.begins_with(".") and not login.ends_with("."): continue
 		if c not in "abcdefghijklmnopqrstuvwxyz0123456789-_":
 			return false
 	return true
@@ -128,15 +129,16 @@ static func remote_denial(disk: Dictionary,user: Dictionary) -> String:
 		return "Tylko administratorzy"
 	return "" if REMOTE_GROUP in user.groups else "Brak uprawnień"
 
-static func add(disk: Dictionary,login: String,password: String,admin: bool) -> String:
-	if not valid_login(login,is_unix(disk)):
+static func add(disk: Dictionary,login: String,password: String,admin: bool,disabled := false) -> String:
+	if not valid_login(login,is_unix(disk),disk.config.get("directory",false)):
+		if disk.config.get("directory",false): return "Login AD do 20 znaków. Użyj liter, cyfr, kropki, - lub _."
 		return "Login do 20 znaków. Użyj liter, cyfr, - lub _." if not is_unix(disk) else "Użyj małych liter, cyfr, - i _. Zacznij od litery lub _."
 	for key in disk.users:
 		if key.to_lower()==login.to_lower():
 			return "Taki login już istnieje."
 	if login in disk.get("custom_groups",[]):
 		return "Nazwa jest już zajęta przez grupę."
-	if disk.users:
+	if disk.users and (not disabled or password):
 		var problem := password_problem(disk,login,password)
 		if problem!="":
 			return problem
@@ -144,6 +146,7 @@ static func add(disk: Dictionary,login: String,password: String,admin: bool) -> 
 	Files.initialize(profile)
 	var user := {"login":login,"uid":disk.next_uid,"admin":admin,"team":admin,
 		"access":2 if admin else 1,"home":profile.root,"prefs":disk.defaults.duplicate(true)}
+	if disabled: user.disabled = true
 	user.groups = ["users"] if is_unix(disk) else ["Użytkownicy"]
 	user.identity = disk.realm+"-"+str(user.uid)
 	Files.Rights.owner(user.home,user)

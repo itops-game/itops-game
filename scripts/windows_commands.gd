@@ -2,6 +2,7 @@ extends RefCounted
 ## A bounded subset of CMD and PowerShell. No host OS commands or paths.
 const Paths := preload("res://scripts/script_files.gd")
 const AD := Paths.AD
+const Directory := preload("res://scripts/ad_powershell.gd")
 const Printers := AD.Printers
 const Files := AD.Files
 var paths: Paths
@@ -23,7 +24,7 @@ func _init(host: Node,controller: Node,system: bool,powershell: bool,session := 
 		"public":"C:\\Users\\Public","logonserver":"\\\\"+controller.startup.disk.config.host if controller else "",
 		"date":Time.get_date_string_from_system(),"time":Time.get_time_string_from_system()}
 
-func tokens(line: String) -> Array:
+func tokens(line: String,columns := false) -> Array:
 	var result := []
 	var quote := ""
 	var word := ""
@@ -56,7 +57,9 @@ func tokens(line: String) -> Array:
 			var start := i
 			while i<line.length() and line[i] in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:": i += 1
 			var key := line.substr(start,i-start).to_lower()
-			c = env.get(key.substr(4),"") if key.begins_with("env:") else variables.get(key,"")
+			if columns and key=="_": c = "$_"
+			elif key in ["true","false"]: c = key
+			else: c = env.get(key.substr(4),"") if key.begins_with("env:") else variables.get(key,"")
 		elif not ps and c=="%":
 			var end := line.find("%",i)
 			if end>=i:
@@ -72,15 +75,31 @@ func script(body: String) -> String:
 	var lines := body.replace("\r","").split("\n")
 	if lines.size()>100 or body.length()>16384: return "Przekroczono limit skryptu."
 	var first := ""
-	for i in lines.size():
-		var error := run(lines[i])
-		if error and not first: first = "Wiersz %d • %s" % [i+1,error]
+	var i := 0
+	while i<lines.size():
+		var number := i+1
+		var instruction := lines[i].strip_edges()
+		i += 1
+		# Consume the whole CSV pipeline before acting, including a PS1
+		# block split over multiple lines. Never run its body on its own.
+		if ps and instruction.to_lower().begins_with("import-csv "):
+			while i<lines.size() and (instruction.ends_with("|") or ("{" in instruction and not instruction.ends_with("}"))):
+				var extra := lines[i].strip_edges()
+				i += 1
+				if extra and not extra.begins_with("#"): instruction += " "+extra
+		var error := run(instruction)
+		if error and not first: first = "Wiersz %d • %s" % [number,error]
 	return first
 
 func run(raw: String) -> String:
 	var line := raw.strip_edges().trim_prefix("@").strip_edges()
 	var lower := line.to_lower()
 	if not line or (ps and line.begins_with("#")) or (not ps and (lower.begins_with("::") or lower.begins_with("rem ") or lower in ["rem","echo off","echo on"])): return ""
+	if ps and lower in ["get-help activedirectory","get-help new-aduser","get-help import-csv"]:
+		output.append_array(Directory.HELP)
+		return ""
+	if ps and lower.get_slice(" ",0) in Directory.COMMANDS:
+		return Directory.new(self).execute(line)
 	if ps and line.begins_with("$") and "=" in line:
 		var key := lower.get_slice("=",0).substr(1).strip_edges()
 		var value := tokens(line.substr(line.find("=")+1).strip_edges())
