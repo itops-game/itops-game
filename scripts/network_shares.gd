@@ -97,6 +97,7 @@ func endpoint_error(machine: Node) -> String:
 
 static func same_network(a: Node,b: Node) -> bool:
 	# Active physical path is checked separately. No routing between subnets.
+	if Media.managed(a) or Media.managed(b): return Discovery.path_to(a,b).get("same",false)
 	var first := Discovery.address(a)
 	var second := Discovery.address(b)
 	if first=="" or second=="":

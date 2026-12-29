@@ -211,6 +211,7 @@ func _chmod(line: String) -> bool:
 	var path := args[2].strip_edges().trim_prefix('"').trim_suffix('"').trim_suffix("/")
 	if path=="/srv/zespol" and sudo and args[1] in ["2770","2775","2777"]:
 		return false
+	if linux_cli: path = linux_cli.editor.resolve(path)
 	path = path.trim_prefix("/home/"+config.admin+"/").trim_prefix("~/")
 	if path.begins_with("/srv/zespol/"):
 		path = "Wspólne/"+path.trim_prefix("/srv/zespol/")
@@ -324,7 +325,7 @@ func _execute(line: String) -> void:
 			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig /renew   nslookup   mstsc   ping   gpupdate   gpresult /r   mmc   cls")
 			result += "\n"+("id   groups   getent group   chmod   sudo -l   net usershare help" if unix else "whoami /groups   net user   net localgroup Administratorzy")
 			result += "\n"+("passwd   sudo adduser LOGIN   sudo deluser LOGIN" if unix else "net user LOGIN /add   net user LOGIN /delete")
-			if unix: result += "\nls -la   cd   pwd   find /etc -name '*.conf'   cat   grep   head   tail\nmkdir   touch   mv   cp   rm   rmdir   nano   vim   echo   history\nip addr   ip link   ip route   nmcli dev status   hostnamectl\nsudo apt update   sudo apt install nginx   apt list --installed   exit\nlunactl    Usługi, zapora i połączenia    •    ss -lntu    journalctl"
+			if unix: result += "\nls -la   cd   pwd   find /etc -name '*.conf'   cat   grep   head   tail\nmkdir   touch   mv   cp   rm   rmdir   nano   vim   echo   history\nip addr   ip link   ip route   nmcli dev status   hostnamectl\nnetplan get   sudo netplan generate   sudo netplan apply   getfacl   setfacl\nsudo apt update   sudo apt install nginx   apt list --installed   exit\nlunactl    Usługi, zapora i połączenia    •    ss -lntu    journalctl"
 			if not unix:
 				result += "\ngpupdate /force    gpresult /r    gpresult /scope user /v    PgUp / PgDn"
 				if heading=="PowerShell":

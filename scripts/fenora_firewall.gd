@@ -144,6 +144,9 @@ static func matches_ip(value: String,ip: String,local: String,prefix: int) -> bo
 	return false
 
 static func local_address(host: Node) -> String:
+	if Media.managed(host):
+		var dev := Media.primary(host,host.startup.disk)
+		return Media.device_ip(host,dev) if dev else ""
 	var cfg: Dictionary = host.startup.disk.config
 	if not cfg.dhcp:
 		return cfg.ip

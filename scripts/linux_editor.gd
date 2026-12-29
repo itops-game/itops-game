@@ -31,15 +31,19 @@ func _init(machine: Node) -> void:
 	cwd = home
 
 func resolve(raw: String) -> String:
-	return Config.path(raw,cwd,home)
+	var path := Config.path(raw,cwd,home)
+	if path=="/srv/zespol" or path.begins_with("/srv/zespol/"): return home+"/Wspólne"+path.trim_prefix("/srv/zespol")
+	return path
 
-func personal(path: String) -> Dictionary:
+func personal(path: String,require_read := true) -> Dictionary:
 	if remote: return {}
 	if path!=home and not path.begins_with(home+"/"): return {}
 	var file: Dictionary = host.startup.disk.root
 	for part in path.trim_prefix(home).split("/",false):
 		file = Files.named(file,part)
-		if not file or not Files.readable(Files.local_info(host,file)): return {}
+		if not file: return {}
+	# Rights checks search (+x) on each parent and read on the target.
+	if require_read and not Files.readable(Files.local_info(host,file)): return {}
 	return file
 
 func directory(path: String) -> Array:

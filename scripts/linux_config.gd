@@ -98,7 +98,7 @@ static func contains_ip(network: String,ip: String) -> bool:
 	var bits := int(network.get_slice("/",1))
 	for i in 4:
 		var shift := 8-clampi(bits-8*i,0,8)
-		if int(network.get_slice(".",i))>>shift!=int(ip.get_slice(".",i))>>shift: return false
+		if (int(network.get_slice("/",0).get_slice(".",i))>>shift)!=(int(ip.get_slice(".",i))>>shift): return false
 	return true
 
 static func kea(disk: Dictionary,text: String) -> Dictionary:
@@ -110,7 +110,12 @@ static func kea(disk: Dictionary,text: String) -> Dictionary:
 		node = node[key]
 	if not node is Array or node.size()!=1 or not node[0] is Dictionary: return error("Wymagana jedna podsieć.")
 	var base: String = disk.config.ip.get_basename()
-	if node[0].get("subnet")!=base+".0/24": return error("Oczekiwano podsieci "+base+".0/24.")
+	if disk.lunaris.get("adapters",{}):
+		base = ""
+		for p in disk.lunaris.adapters.values():
+			if not p.dhcp and p.prefix=="24" and node[0].get("subnet")==p.ip.get_basename()+".0/24": base = p.ip.get_basename()
+		if not base: return error("Wybierz podsieć interfejsu ze stałym IPv4 /24.")
+	elif node[0].get("subnet")!=base+".0/24": return error("Oczekiwano podsieci "+base+".0/24.")
 	var pools = node[0].get("pools")
 	if not pools is Array or pools.size()!=1 or not pools[0] is Dictionary: return error("Wymagana jedna pula.")
 	var pair := str(pools[0].get("pool","")).replace(" ","").split("-")
@@ -118,7 +123,7 @@ static func kea(disk: Dictionary,text: String) -> Dictionary:
 	for addr in pair:
 		if not ipv4(addr) or addr.get_basename()!=base or int(addr.get_extension()) not in range(2,255): return error("Adres poza zakresem podsieci.")
 	if int(pair[0].get_extension())>int(pair[1].get_extension()): return error("Odwrócony zakres pool.")
-	return {"value":pair[0].get_extension()+"-"+pair[1].get_extension()}
+	return {"network":base,"value":pair[0].get_extension()+"-"+pair[1].get_extension()}
 
 static func web_title(disk: Dictionary,name: String) -> String:
 	var data: Dictionary = disk.lunaris

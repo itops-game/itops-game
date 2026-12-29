@@ -185,6 +185,10 @@ static func remove(disk: Dictionary,user: Dictionary) -> String:
 
 static func access(disk: Dictionary,user: Dictionary) -> int:
 	if is_unix(disk):
+		if disk.shared.has("posix_acl"):
+			var info := {"disk":disk,"chain":[user.home,disk.shared],"media":disk}
+			var access_bits := Files.Rights.calculate(info,user)
+			return 2 if access_bits&2 else (1 if access_bits&5 else 0)
 		return 2 if user.team else disk.others
 	return user.access
 

@@ -13,6 +13,8 @@ static func owner(item: Dictionary,user: Dictionary,copy := false) -> void:
 	if copy:
 		item.erase("file_group")
 		item.erase("acl")
+		item.erase("posix_acl")
+		item.erase("default_acl")
 		item.erase("mode")
 	for child in item.get("items",[]):
 		owner(child,user,copy)
@@ -39,6 +41,39 @@ static func in_share(info: Dictionary) -> bool:
 static func group_of(item: Dictionary,info: Dictionary) -> String:
 	return item.get("file_group","zespol" if in_share(info) else item.get("owner_name","root"))
 
+static func store_acl(item: Dictionary,acl: Dictionary,defaults: Dictionary) -> void:
+	item.mode = (acl.owner<<6)|(acl.get("mask",acl.group)<<3)|acl.other
+	if acl.has("mask"): item.posix_acl = acl
+	else: item.erase("posix_acl")
+	if defaults: item.default_acl = defaults
+	else: item.erase("default_acl")
+
+static func inherit_acl(parent_item: Dictionary,item: Dictionary) -> void:
+	if not parent_item.has("default_acl"): return
+	var folder: bool = item.kind=="folder"
+	var acl: Dictionary = parent_item.default_acl.duplicate(true)
+	var limit := 7 if folder else 6
+	acl.owner &= limit
+	acl.other &= limit
+	if acl.has("mask"): acl.mask &= limit
+	else: acl.group &= limit
+	store_acl(item,acl,parent_item.default_acl.duplicate(true) if folder else {})
+
+static func posix(entry: Dictionary,info: Dictionary,user: Dictionary,mode: int,extended: bool) -> int:
+	if is_owner(entry,user): return mode>>6&7
+	var memberships := Groups.memberships(info.disk,user)
+	var member: bool = group_of(entry,info) in memberships
+	var group_bits := mode>>3&7
+	if not extended: return group_bits if member else mode&7
+	var acl: Dictionary = entry.posix_acl
+	if user.identity in acl.users: return acl.users[user.identity]&group_bits
+	var combined: int = acl.group if member else 0
+	for group in memberships:
+		if group in acl.groups:
+			member = true
+			combined |= acl.groups[group]
+	return combined&group_bits if member else mode&7
+
 static func calculate(info: Dictionary,user: Dictionary,inherit := false) -> int:
 	var disk: Dictionary = info.disk
 	var linux: bool = disk.edition.begins_with("luna")
@@ -48,12 +83,10 @@ static func calculate(info: Dictionary,user: Dictionary,inherit := false) -> int
 		var entry: Dictionary = info.chain[i]
 		var last: bool = i==info.chain.size()-1
 		if linux:
-			var mode := native_mode(entry,info)
+			var mode := 0b111101101 if shared and i==0 else native_mode(entry,info)
 			if not (last and inherit):
 				mode = entry.get("mode",mode)
-			var member: bool = group_of(entry,info) in Groups.memberships(disk,user)
-			var shift := 6 if is_owner(entry,user) else (3 if member else 0)
-			mask = (mode>>shift)&7
+			mask = posix(entry,info,user,mode,entry.has("posix_acl") and not (last and inherit))
 			if not last and not (mask & EXECUTE):
 				return 0
 		else:
@@ -87,7 +120,7 @@ static func permits(info: Dictionary,bits: int) -> bool:
 			return false
 	if info.has("account") and in_share(info):
 		if info.disk.edition.begins_with("luna"):
-			if not user.team and info.disk.others==0:
+			if not user.team and info.disk.others==0 and not info.disk.shared.has("posix_acl"):
 				return false
 		elif user.access==0:
 			return false

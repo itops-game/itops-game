@@ -19,6 +19,12 @@ static func ping(host: Node,target: String) -> String:
 	if target in ["127.0.0.1","localhost"]:
 		return "Odpowiedź z 127.0.0.1    <1 ms"
 	for entry in scan(host,false):
+		if entry.has("pair"):
+			var local: Dictionary = entry.pair
+			for path in entry.paths:
+				if path.to_ip==target: local = path
+			if not local.same and (Media.managed(host) or Media.managed(instance_from_id(entry.id))): continue
+			entry.info = local.to_ip
 		if target!=entry.info and target!=entry.name.to_lower():
 			continue
 		var ip: String = entry.info
@@ -90,38 +96,74 @@ static func scan(host: Node,discovery := true) -> Array:
 				if not wifi.has(name):
 					wifi[name] = []
 				wifi[name].append(device)
-	# Computers never forward traffic between Ethernet and wireless networks.
-	var queue := [host]
+	# Walk each originating interface separately. A computer terminates the path.
+	var queue := [[host,"",""]]
 	var seen := {}
+	var indexed := {}
 	while queue:
-		var device: Node = queue.pop_front()
-		if not is_instance_valid(device) or seen.has(device):
-			continue
-		seen[device] = true
+		var step: Array = queue.pop_front()
+		var device: Node = step[0]
+		var src: String = step[1]
+		var dst: String = step[2]
+		if not is_instance_valid(device): continue
+		var token := str(device.get_instance_id())+"/"+src+("/"+dst if device.is_in_group("system_hosts") else "")
+		if seen.has(token): continue
+		seen[token] = true
+		if device==host and src: continue
 		var info := describe(device,source)
 		if device!=host:
-			if not info:
-				continue
-			if discovery and (info.has("id") or info.has("printer_id")):
-				if not Firewall.permits(host,true,5,"UDP",3702,info.info,false):
-					continue
-				if info.has("id") and not Firewall.permits(device,false,5,"UDP",3702,source,false):
-					continue
-			result.append(info)
-			if device.is_in_group("system_hosts") or device.is_in_group("office_printers"):
-				continue
+			if not info: continue
+			if info.has("id"):
+				var pair := pair_info(host,device,src,dst)
+				info.info = pair.to_ip if pair.to_ip else "Brak DHCP"
+				info.pair = pair
+				if discovery and not Firewall.permits(device,false,5,"UDP",3702,pair.from_ip,false): continue
+			if discovery and (info.has("id") or info.has("printer_id")) and not Firewall.permits(host,true,5,"UDP",3702,info.info,false): continue
+			if not indexed.has(device):
+				result.append(info)
+				indexed[device] = info
+				if info.has("id"): info.paths = [info.pair]
+			elif info.has("id"):
+				var existing: Dictionary = indexed[device]
+				existing.paths.append(info.pair)
+				if info.pair.same and not existing.pair.same:
+					existing.info = info.info
+					existing.pair = info.pair
+			if device.is_in_group("system_hosts") or device.is_in_group("office_printers"): continue
 		var radio: String = ssid if device==host else info.get("name","")
-		if radio in wifi:
-			queue.append_array(wifi[radio])
-			wifi.erase(radio)
+		for neighbor in wifi.get(radio,[]):
+			if neighbor!=host: queue.append([neighbor,"wlan0" if device==host else src,"wlan0"])
 		if device!=host or Media.lan_up(device):
 			var paths: Array = device.get_meta("lan_paths",[])
 			if paths:
 				for link in paths:
-					if Media.path_up(device,link): queue.append(instance_from_id(link.id))
+					if Media.path_up(device,link): queue.append([instance_from_id(link.id),link.dev if device==host else src,link.other])
 				continue
 			for id in device.get_meta("lan_neighbors",[]):
-				if is_instance_id_valid(id):
-					queue.append(instance_from_id(id))
+				if is_instance_id_valid(id): queue.append([instance_from_id(id),"eth0" if device==host else src,"eth0"])
 	result.sort_custom(func(a,b):return a.name.naturalnocasecmp_to(b.name)<0)
 	return result
+
+
+static func pair_info(host: Node,peer: Node,src: String,dst: String) -> Dictionary:
+	var a := Media.device_ip(host,src) if Media.managed(host) else address(host)
+	var b := Media.device_ip(peer,dst) if Media.managed(peer) else address(peer)
+	var left := Media.adapter(host,src)
+	var right := Media.adapter(peer,dst)
+	var bits := maxi(24 if left.dhcp else int(left.prefix),24 if right.dhcp else int(right.prefix))
+	var same := false
+	if not a or not b: same = a==b and not (Media.managed(host) or Media.managed(peer))
+	elif a!=b: same = (Media.ipv4(a)>>(32-bits))==(Media.ipv4(b)>>(32-bits))
+	return {"src":src,"dst":dst,"from_ip":a,"to_ip":b,"same":same}
+
+static func path_to(host: Node,peer: Node,target := "",src := "") -> Dictionary:
+	for item in scan(host,false):
+		if item.get("id")!=peer.get_instance_id(): continue
+		if not target and not src: return item.pair
+		for path in item.paths:
+			if (not target or target==path.to_ip) and (not src or src==path.src): return path
+	return {}
+
+static func remote_ip(host: Node,peer: Node) -> String:
+	if not Media.managed(host) and not Media.managed(peer): return address(peer)
+	return path_to(host,peer).get("to_ip","")

@@ -114,36 +114,40 @@ static func peers(host: Node) -> Array:
 			result.append(instance_from_id(info.id))
 	return result
 
-static func renew(host: Node) -> String:
-	var cfg: Dictionary = host.startup.disk.config
+static func renew(host: Node,dev := "") -> String:
+	var managed := Media.managed(host)
+	if not dev and managed: dev = Media.primary(host,host.startup.disk)
+	var cfg := Media.adapter(host,dev)
+	if managed and not host.startup.disk.lunaris.adapters.has(dev): host.startup.disk.lunaris.adapters[dev] = cfg
 	cfg.erase("lease")
 	cfg.erase("lease_server")
-	if not cfg.dhcp:
-		return Net.address(host)
+	if not cfg.dhcp: return cfg.ip
 	var nearby := peers(host)
 	for peer in nearby:
 		var disk: Dictionary = peer.startup.disk
-		if not disk.config.dhcp_service or disk.config.dhcp or not FW.service(peer,"dhcp_service","") or not FW.permits(host,true,9,"UDP",67,Net.address(peer),false):
-			continue
+		if not disk.config.dhcp_service or not FW.service(peer,"dhcp_service",""): continue
+		var path := Net.path_to(host,peer,"",dev)
+		if not path or not FW.permits(host,true,9,"UDP",67,path.to_ip,false): continue
+		var adapter := Media.adapter(peer,path.dst)
+		if adapter.dhcp or adapter.prefix!="24": continue
+		if disk.has("lunaris") and disk.lunaris.live.get("kea-dhcp4",{}).get("network",adapter.ip.get_basename())!=adapter.ip.get_basename(): continue
 		var scope := option(disk,"dhcp_service").split("-")
-		var base: String = disk.config.ip.rsplit(".",true,1)[0]+"."
-		if not disk.has("leases"):
-			disk.leases = {}
-		var id: String = host.startup.disk.realm
-		var busy := nearby.map(func(n): return Net.address(n))
+		var base: String = adapter.ip.get_basename()+"."
+		if not disk.has("leases"): disk.leases = {}
+		var id: String = host.startup.disk.realm+("/"+dev if managed else "")
+		var busy := nearby.map(func(n): return Net.remote_ip(host,n))
 		var old: String = disk.leases.get(id,"")
 		disk.leases.erase(id)
 		for i in range(int(scope[0]),int(scope[1])+1):
 			var ip := base+str(i)
-			if ip in busy or ip in disk.leases.values():
-				continue
-			if not cfg.has("lease") or ip==old:
-				cfg.lease = ip
+			if ip in busy or ip in disk.leases.values(): continue
+			if not cfg.has("lease") or ip==old: cfg.lease = ip
 		if cfg.has("lease"):
-			cfg.lease_server = disk.config.ip
+			cfg.lease_server = adapter.ip
 			disk.leases[id] = cfg.lease
-			return cfg.lease
-	return Net.address(host)
+			break
+	if managed: Media.sync_primary(host,host.startup.disk)
+	return Media.device_ip(host,dev) if managed else Net.address(host)
 
 static func resolve(host: Node,target: String) -> Node:
 	var name := target.strip_edges().to_lower()
@@ -159,7 +163,7 @@ static func resolve(host: Node,target: String) -> Node:
 	for peer in nearby:
 		var disk: Dictionary = peer.startup.disk
 		var cfg: Dictionary = disk.config
-		var match_name: bool = name==cfg.host.to_lower() or name==Net.address(peer)
+		var match_name: bool = name==cfg.host.to_lower() or (Media.ipv4(name)>=0 and not Net.path_to(host,peer,name).is_empty())
 		if not match_name and (cfg.get("domain_id","")+"@"+cfg.get("domain","")) in domains:
 			match_name = name==cfg.host.to_lower()+"."+cfg.domain
 		if not match_name and cfg.dns_service and FW.service(peer,"dns_service",Net.address(host)) and FW.permits(host,true,6,"UDP",53,Net.address(peer),false):
@@ -167,7 +171,7 @@ static func resolve(host: Node,target: String) -> Node:
 			if match_name and Media.Accounts.is_unix(disk):
 				var address: String = disk.lunaris.live.dnsmasq.get("address","")
 				if address:
-					var hits := nearby.filter(func(device):return Net.address(device)==address)
+					var hits := nearby.filter(func(device):return not Net.path_to(host,device,address).is_empty())
 					return hits[0] if hits.size()==1 else null
 		if match_name:
 			if found:
@@ -196,8 +200,13 @@ static func tunnel(host: Node,peer: Node) -> String:
 		if FW.permits(host,true,13,"UDP",right.port,b,false) and FW.permits(peer,false,13,"UDP",right.port,a,false): return "wg0"
 	return ""
 
-static func routed(host: Node,peer: Node,nearby: Array) -> bool:
-	if tunnel(host,peer): return true
+static func routed(host: Node,peer: Node,nearby: Array,target := "") -> bool:
+	if Media.managed(host) or Media.managed(peer):
+		var path := Net.path_to(host,peer,target if Media.ipv4(target)>=0 else "")
+		if not path: return false
+		if path.same or tunnel(host,peer): return true
+		if path.from_ip!=Net.address(host) or path.to_ip!=Net.address(peer): return false
+	elif tunnel(host,peer): return true
 	var a := Net.address(host)
 	var b := Net.address(peer)
 	if not a or not b:
@@ -253,6 +262,6 @@ static func site(host: Node,url: String) -> Dictionary:
 				matched = true
 				title = Media.Linux.Config.web_title(disk,unit)
 		if not matched: return {}
-		if not own and (not routed(host,peer,peers(host)) or not FW.permits(host,true,FW.SERVICES.web[0],"TCP",port,Net.address(peer),false) or not FW.permits(peer,false,FW.SERVICES.web[0],"TCP",port,Net.address(host),false)): return {}
+		if not own and (not routed(host,peer,peers(host),target) or not FW.permits(host,true,FW.SERVICES.web[0],"TCP",port,Net.address(peer),false) or not FW.permits(peer,false,FW.SERVICES.web[0],"TCP",port,Net.address(host),false)): return {}
 	elif port!=80 or not own and not available(host,peer,"web"): return {}
-	return {"title":title,"name":disk.config.host,"ip":"127.0.0.1" if own else Net.address(peer)}
+	return {"title":title,"name":disk.config.host,"ip":"127.0.0.1" if own else Net.remote_ip(host,peer)}

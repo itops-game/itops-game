@@ -62,6 +62,7 @@ func save(approved := false) -> void:
 	if unix:
 		if clear_mode:
 			target.erase("mode")
+			target.erase("posix_acl")
 		else:
 			target.mode = mode
 	else:

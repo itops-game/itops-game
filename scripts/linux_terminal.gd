@@ -7,6 +7,7 @@ const Net := Server.Net
 const Files := Media.Files
 const Admin := preload("res://scripts/admin_commands.gd")
 const Network := preload("res://scripts/linux_network.gd")
+const ACL := preload("res://scripts/linux_acl.gd")
 const ShellFiles := preload("res://scripts/linux_files.gd")
 const Editor := preload("res://scripts/linux_editor.gd")
 const Config := Linux.Config
@@ -60,7 +61,10 @@ static func result(session: RefCounted,message: String) -> void:
 static func renew_clients(machine: Node) -> void:
 	if machine.startup.disk.config.dhcp_service:
 		for client in Server.peers(machine):
-			if client.startup.disk.config.dhcp: Server.renew(client)
+			if Media.managed(client):
+				for dev in client.startup.disk.lunaris.adapters:
+					if Media.adapter(client,dev).dhcp and Media.carrier(client,dev): Server.renew(client,dev)
+			elif client.startup.disk.config.dhcp: Server.renew(client)
 
 static func control(machine: Node,unit: String,action: String,now := false) -> String:
 	var disk: Dictionary = machine.startup.disk
@@ -74,12 +78,13 @@ static func packages(machine: Node,a: Array) -> String:
 	var data := Linux.state(disk)
 	a = a.filter(func(x):return x!="-y")
 	if a==["list","--installed"]:
-		var list := ["nano","vim","iproute2","network-manager"]
+		var list := ["nano","vim","iproute2","network-manager","acl"]
 		for name in data.installed: list.append(Linux.package(name))
 		list.sort()
 		return "\n".join(list)
 	if a.size()>=2 and a[0]=="search":
 		var matches := []
+		if a[1].to_lower() in "acl": matches.append("acl  [installed]")
 		for name in Linux.UNITS.keys()+Linux.TOOLS:
 			if a[1].to_lower() in Linux.package(name) or a[1].to_lower() in name:
 				matches.append(Linux.package(name)+("  [installed]" if name in data.installed else ""))
@@ -87,9 +92,11 @@ static func packages(machine: Node,a: Array) -> String:
 	if a!=["update"] and (a.size()<2 or a[0] not in ["install","remove"]): return "apt update | install | remove PAKIET | list --installed | search NAZWA"
 	var names := []
 	for item in a.slice(1):
+		if item=="acl" and a[0]=="install": continue
 		var unit := Linux.unit(item)
 		if unit not in Linux.UNITS and unit not in Linux.TOOLS: return "Brak pakietu • "+item
 		if unit not in names: names.append(unit)
+	if a[0]=="install" and not names: return "acl • już zainstalowany"
 	if a[0]!="remove":
 		if not Media.uplink(machine,disk.config) or not Net.address(machine): return "apt • Brak internetu. Sprawdź ip addr i ip route."
 		if not Net.Firewall.permits(machine,true,0,"UDP",53,disk.config.dns) or not Net.Firewall.permits(machine,true,0,"TCP",443,""): return "apt • Zapora blokuje DNS lub HTTPS."
@@ -187,7 +194,7 @@ func run(session: RefCounted,line: String) -> bool:
 	if cmd=="dhclient" and not sudo and not disk.config.dhcp:
 		result(session,"Wymagane sudo.")
 		return true
-	if cmd in Network.VERBS or cmd in ShellFiles.COMMANDS and not (cmd=="tail" and a.back()=="/var/log/syslog"):
+	if cmd in ["getfacl","setfacl"] or cmd in Network.VERBS or cmd in ShellFiles.COMMANDS and not (cmd=="tail" and a.back()=="/var/log/syslog"):
 		if sudo: host.desktop.authorize("sudo • "+" ".join(a).left(80),utility.bind(session,a,true))
 		elif cmd in Network.VERBS and Network.needs_root(a): result(session,"Wymagane sudo.")
 		else: utility(session,a,false)
@@ -242,7 +249,12 @@ func run(session: RefCounted,line: String) -> bool:
 
 func utility(session: RefCounted,a: Array,root: bool) -> void:
 	if not is_same(host.startup,session.boot): return
-	var message := Network.run(host,a) if a[0] in Network.VERBS else ShellFiles.run(editor,a,root)
+	var message: String
+	if a[0] in ["getfacl","setfacl"]:
+		message = ACL.run(editor,a,root)
+		if message.begins_with("Zapisano ACL"): Media.log_event(session.disk,message)
+	elif a[0] in Network.VERBS: message = Network.run(host,a)
+	else: message = ShellFiles.run(editor,a,root)
 	if message: result(session,message)
 	elif host.desktop and host.desktop.shell: host.desktop.shell.files_changed()
 
@@ -284,13 +296,13 @@ func apply(session: RefCounted,a: Array) -> void:
 				message = control(host,"wg-quick@wg0","start" if a[0]=="up" else "stop")
 	result(session,message)
 
-func available(peer: Node,unit: String) -> bool:
+func available(peer: Node,unit: String,target := "") -> bool:
 	if not is_instance_valid(peer) or peer.startup.get("mode")!="system": return false
 	var disk: Dictionary = peer.startup.disk
 	if not Media.Accounts.is_unix(disk) or not Linux.active(disk,unit): return false
 	var spec: Array = Linux.UNITS[unit]
 	var nearby := Server.peers(host)
-	if peer not in nearby or (unit!="openvpn" and not Server.routed(host,peer,nearby)): return false
+	if peer not in nearby or (unit!="openvpn" and not Server.routed(host,peer,nearby,target)): return false
 	var number := Linux.number(disk,unit)
 	if unit=="chrony" and not Config.contains_ip(disk.lunaris.live.chrony.get("allow",""),Net.address(host)): return false
 	return Net.Firewall.permits(host,true,0,spec[1],number,Net.address(peer)) and Net.Firewall.permits(peer,false,0,spec[1],number,Net.address(host))
@@ -300,10 +312,10 @@ func network(a: Array) -> String:
 	match a[0]:
 		"dig","nslookup":
 			var peer := Server.resolve(host,a[-1])
-			return Net.address(peer) if peer else "Nie znaleziono hosta."
+			return Net.remote_ip(host,peer) if peer else "Nie znaleziono hosta."
 		"ping":
 			var peer := Server.resolve(host,a[-1])
-			return Net.ping(host,Net.address(peer) if peer else a[-1])
+			return Net.ping(host,Net.remote_ip(host,peer) if peer and Media.ipv4(a[-1])<0 else a[-1])
 		"curl":
 			var site := Server.site(host,a[-1])
 			return site.title if site else "HTTP • Brak połączenia."
@@ -372,7 +384,7 @@ func begin(a: Array) -> String:
 		account = target.get_slice("@",0)
 		target = target.get_slice("@",1)
 	var peer := Server.resolve(host,target)
-	if not available(peer,ACCESS[kind]): return "Usługa niedostępna. Sprawdź sieć i zaporę."
+	if not available(peer,ACCESS[kind],target): return "Usługa niedostępna. Sprawdź sieć i zaporę."
 	var disk: Dictionary = peer.startup.disk
 	if port!=Linux.number(disk,ACCESS[kind]): return "Brak usługi na tym porcie."
 	var cfg: Dictionary = disk.lunaris.live[ACCESS[kind]]
@@ -382,13 +394,13 @@ func begin(a: Array) -> String:
 	if ACCESS[kind]=="vsftpd" and not cfg.get("local_enable",false): return "Logowanie lokalne wyłączone."
 	if kind in ["ftp","ftps"] and Linux.value(peer.startup.disk,"vsftpd") not in [kind,"both"]:
 		return "Tryb odrzucony przez vsftpd."
-	request = {"id":peer.get_instance_id(),"boot":peer.startup,"name":peer.startup.disk.config.host,"login":account,"kind":kind,"args":options,"generation":Linux.state(peer.startup.disk).generation.get(ACCESS[kind],0)}
+	request = {"target":target,"id":peer.get_instance_id(),"boot":peer.startup,"name":peer.startup.disk.config.host,"login":account,"kind":kind,"args":options,"generation":Linux.state(peer.startup.disk).generation.get(ACCESS[kind],0)}
 	return "Połączenie • "+kind+" • "+target
 
 func endpoint(info: Dictionary) -> Node:
 	if not is_instance_id_valid(info.id): return null
 	var peer: Node = instance_from_id(info.id)
-	if not is_same(peer.startup,info.boot) or not available(peer,ACCESS[info.kind]): return null
+	if not is_same(peer.startup,info.boot) or not available(peer,ACCESS[info.kind],info.target): return null
 	if info.generation!=Linux.state(peer.startup.disk).generation.get(ACCESS[info.kind],0): return null
 	if info.kind in ["ftp","ftps"] and Linux.value(peer.startup.disk,"vsftpd") not in [info.kind,"both"]: return null
 	return peer
@@ -465,7 +477,13 @@ func remote(a: Array) -> String:
 			a.erase("--now")
 			if a.size()!=4: return "sudo systemctl start USŁUGA"
 			return control(peer,Linux.unit(a[3]),a[2],now)
-		if a[0] in ["hostname","systemctl","ip","ss","services"]: return inspect(peer,a)
+		var elevated: bool = a[0]=="sudo"
+		var args := a.slice(1) if elevated else a
+		if args and args[0] in Network.VERBS:
+			if elevated and not user.admin: return "Brak uprawnień sudo na tym komputerze."
+			if not elevated and (Network.needs_root(args) or args[0]=="dhclient"): return "Wymagane sudo."
+			return Network.run(peer,args)
+		if a[0] in ["systemctl","ss","services"]: return inspect(peer,a)
 		if a[0] in ["journalctl","tail"] and user.admin: return inspect(peer,a)
 	var ftp: bool = link.kind in ["ftp","ftps"]
 	var volume: Dictionary = disk.ftp_site if ftp else disk
@@ -499,6 +517,7 @@ func remote(a: Array) -> String:
 		if Files._count(volume.root if ftp else user.home)>=Files.MAX_ENTRIES or not Files.fits(volume,source): return "Brak miejsca."
 		var copy := source.duplicate(true)
 		Files.Rights.owner(copy,user,true)
+		Files.Rights.inherit_acl(folder,copy)
 		folder.items.append(copy)
 		if peer.desktop and peer.desktop.shell: peer.desktop.shell.files_changed()
 		return "Wysłano • "+name

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Simulated disk contents. Each dictionary travels with one physical item.
 const Accounts := preload("res://scripts/os_accounts.gd")
+const Plan := preload("res://scripts/netplan.gd")
 const Linux := preload("res://scripts/linux_services.gd")
 const Files := preload("res://scripts/virtual_files.gd")
 const Post := preload("res://scripts/post_codes.gd")
@@ -71,6 +72,21 @@ static func boot(unit: Node) -> Dictionary:
 		for key in config.get("service_modes",{}):
 			config[key] = config.service_modes[key]==0 and (key!="dhcp_service" or not config.dhcp)
 		if IMAGES[disk.edition].unix:
+			var data := Linux.state(disk)
+			if not data.has("adapters"):
+				data.adapters = data.profiles.duplicate(true)
+				data.saved_adapters = data.adapters.duplicate(true)
+			if disk.edition=="luna_srv":
+				if not data.has("netplan_files"):
+					data.files[Plan.DEFAULT] = Plan.INITIAL
+					data.netplan_files = Plan.sources(disk)
+				var files := Plan.sources(disk)
+				if files!=data.netplan_files:
+					var parsed := Plan.read(files,interfaces(unit))
+					if parsed.has("error"): log_event(disk,"Netplan • "+parsed.error)
+					else: install_plan(disk,parsed.profiles,files)
+			data.adapters = data.saved_adapters.duplicate(true)
+			if data.adapters: sync_primary(unit,disk,false)
 			Linux.boot(disk)
 			unit.remove_meta("lunaris_vpn")
 		if config.get("deny_remote",false):
@@ -154,7 +170,100 @@ static func networks(unit: Node) -> Dictionary:
 				available[ssid] = available.get(ssid,false) or ap.get_meta("internet",false)
 	return available
 
+static func interfaces(host: Node) -> Array:
+	var result := []
+	if host.bios_settings.get("lan",true):
+		if host.bios_settings.get("onboard",true): result.append("eth0")
+		if host.bios_settings.get("expansion",true):
+			var index := 1
+			for key in host._slots:
+				var slot: Dictionary = host._slots[key]
+				if key not in ["nic","pcie"] or Hardware.kind(slot.comp)!="nic" or slot.get("faulty",false): continue
+				var part: Dictionary = Hardware.part(slot.comp)
+				if part.connector!="RJ45": continue
+				for jack in part.ports:
+					result.append("eth"+str(index))
+					index += 1
+	if has_radio(host): result.append("wlan0")
+	return result
+
+static func carrier(unit: Node,dev: String) -> bool:
+	if dev=="wlan0":
+		var cfg: Dictionary = unit.startup.disk.config
+		return cfg.wifi and cfg.ssid in networks(unit)
+	var paths: Array = unit.get_meta("lan_paths",[])
+	if paths: return paths.any(func(link):return link.dev==dev and path_up(unit,link))
+	return dev=="eth0" and lan_up(unit)
+
+static func has_wan(unit: Node,dev: String) -> bool:
+	if not carrier(unit,dev): return false
+	if dev=="wlan0": return networks(unit).get(unit.startup.disk.config.ssid,false)
+	if not unit.get_meta("internet",false): return false
+	var paths: Array = unit.get_meta("lan_paths",[])
+	return not paths or paths.any(func(link):return link.dev==dev and path_up(unit,link) and instance_from_id(link.id).get_meta("internet",false))
+
+static func managed(unit: Node) -> bool:
+	return not unit.startup.disk.get("lunaris",{}).get("adapters",{}).is_empty()
+
+static func adapter(unit: Node,dev: String) -> Dictionary:
+	var disk: Dictionary = unit.startup.disk
+	if not managed(unit): return disk.config
+	return disk.lunaris.adapters.get(dev,{"dhcp":true,"ip":"","prefix":"24","gateway":"192.168.10.1","dns":"192.168.10.1"})
+
+static func device_ip(unit: Node,dev: String) -> String:
+	var p := adapter(unit,dev)
+	if not p.dhcp: return p.ip
+	if p.get("lease",""): return p.lease
+	if not has_wan(unit,dev): return ""
+	var index := (11 if dev=="wlan0" else int(dev.trim_prefix("eth"))) if managed(unit) else 0
+	return "192.168.10.%d" % (30+(unit.get_instance_id()+index*17)%210)
+
+static func primary(unit: Node,disk: Dictionary,live := true) -> String:
+	var chosen := ""
+	var best := 999999
+	for dev in interfaces(unit):
+		var p: Dictionary = disk.lunaris.adapters.get(dev,{"dhcp":true,"gateway":"192.168.10.1"})
+		var score: int = p.get("metric",100) if p.gateway else 70000
+		if live and not carrier(unit,dev): score += 200000
+		elif live and p.dhcp and not device_ip(unit,dev): score += 100000
+		if not disk.lunaris.adapters.has(dev): score += 80000
+		if score<best:
+			chosen = dev
+			best = score
+	return chosen
+
+static func sync_primary(unit: Node,disk: Dictionary,live := true) -> void:
+	var dev := primary(unit,disk,live)
+	var data: Dictionary = disk.lunaris
+	if not data.adapters.has(dev): return
+	var p: Dictionary = data.adapters[dev]
+	for key in ["ip","prefix","gateway","dns","dhcp","lease","lease_server"]:
+		if key in p: disk.config[key] = p[key]
+		else: disk.config.erase(key)
+	var dns: Array = p.get("servers",[]).duplicate()
+	if not dns and p.dns: dns.append(p.dns)
+	data.files["/etc/resolv.conf"] = ""
+	for ip in dns: data.files["/etc/resolv.conf"] += "nameserver "+ip+"\n"
+
+static func install_plan(disk: Dictionary,profiles: Dictionary,files: Dictionary) -> void:
+	var data: Dictionary = disk.lunaris
+	data.profiles = profiles.duplicate(true)
+	data.saved_adapters = profiles.duplicate(true)
+	data.adapters = profiles.duplicate(true)
+	data.netplan_files = files.duplicate()
+	for dev in profiles:
+		if dev=="wlan0":
+			disk.config.wifi = true
+			if profiles[dev].has("ssid"): disk.config.ssid = profiles[dev].ssid
+		else: disk.config.get("ports_down",[]).erase(dev)
+
 static func uplink(unit: Node, config: Dictionary) -> String:
+	if unit.get("startup") and unit.startup.get("mode")=="system" and managed(unit):
+		var dev := primary(unit,unit.startup.disk)
+		if not dev or not has_wan(unit,dev): return ""
+		var p := adapter(unit,dev)
+		if p.gateway!="192.168.10.1" or not device_ip(unit,dev).begins_with("192.168.10."): return ""
+		return "Wi-Fi • "+config.ssid if dev=="wlan0" else "Ethernet"
 	if not config.dhcp and (config.gateway!="192.168.10.1" or not config.ip.begins_with("192.168.10.")):
 		return ""
 	if lan_up(unit) and unit.get_meta("internet",false):

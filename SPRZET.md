@@ -430,7 +430,73 @@ ip addr show eth0
 ip route
 ```
 
-Powrót do DHCP wymaga `sudo nmcli con mod eth0 ipv4.method auto` i `sudo nmcli con up eth0`. Polecenie `sudo dhclient eth0` odnawia dzierżawę. Stan portu zmienisz przez `sudo ip link set eth0 down` lub `sudo ip link set eth0 up`. Do połączenia bezprzewodowego służą `nmcli dev wifi list` i `sudo nmcli dev wifi connect Office`. Gra przechowuje profile kart, a ruch hosta korzysta z jednej aktywnej konfiguracji IPv4. Przy jednoczesnym połączeniu kablowym i Wi-Fi pierwszeństwo ma LAN.
+Powrót do DHCP wymaga `sudo nmcli con mod eth0 ipv4.method auto` i `sudo nmcli con up eth0`. Polecenie `sudo dhclient eth0` odnawia dzierżawę. Stan portu zmienisz przez `sudo ip link set eth0 down` lub `sudo ip link set eth0 up`. Do połączenia bezprzewodowego służą `nmcli dev wifi list` i `sudo nmcli dev wifi connect Office`.
+
+Każdy interfejs może mieć własny adres IPv4 i działać w osobnej podsieci. Podłącz przewody do odpowiednich portów. Klient z biura łączy się z adresem serwera po stronie biura, a klient z hali z adresem po stronie hali. Samo podłączenie obu sieci do serwera nie uruchamia przekazywania ruchu między nimi.
+
+#### Netplan na serwerze
+
+Sprawdź nazwy portów przez `ip link show`. Jeśli serwer ma dwa porty LAN, otwórz `sudo nano /etc/netplan/01-lunaris.yaml` i zastąp zawartość pliku poniższym przykładem. Podłącz `eth0` do sieci biura z bramą pod adresem `192.168.10.1`, a `eth1` do sieci hali. Wcięcia wpisuj spacjami.
+
+```yaml
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    eth0:
+      addresses: [192.168.10.8/24]
+      routes:
+        - to: default
+          via: 192.168.10.1
+          metric: 50
+      nameservers:
+        addresses: [192.168.10.1, 192.168.10.2]
+    eth1:
+      dhcp4: no
+      addresses:
+        - 10.3.0.8/24
+```
+
+W nano zapisz plik przez Ctrl+O i Enter, a następnie wyjdź przez Ctrl+X. Sprawdź konfigurację przed włączeniem jej na serwerze.
+
+```sh
+netplan get
+sudo netplan generate
+sudo netplan apply
+ip addr
+ip route
+hostname -I
+```
+
+Polecenie `generate` sprawdza pliki bez zmiany połączeń. Jeśli `apply` wykryje błąd, dotychczasowe ustawienia pozostaną aktywne. Po restarcie serwer odczytuje pliki z dysku. Pliki `.yaml` i `.yml` w `/etc/netplan` są czytane alfabetycznie. Kolejna definicja tej samej karty zastępuje cały jej profil.
+
+Gra obsługuje podzbiór Netplanu v2 z jednym adresem IPv4 na interfejs, DNS i trasą domyślną. Niższa metryka daje pierwszeństwo trasie. Aby pobrać konfigurację drugiego portu z DHCP, zastąp wszystkie wiersze pod `eth1:` jednym wierszem `dhcp4: true` z zachowaniem wcięcia. W tej sieci musi działać serwer DHCP.
+
+![Konsola Lunaris po zastosowaniu dwóch adresów i trasy domyślnej](docs/pc/lunaris-netplan.jpg)
+
+#### Listy ACL w Lunaris
+
+Uprawnienia POSIX ACL działają na plikach i katalogach użytkownika oraz w `/srv/zespol`. Przykład wymaga istniejącego konta `ola`. W razie potrzeby utwórz je przez `sudo adduser ola`.
+
+```sh
+cd ~/Dokumenty
+mkdir dzial
+chmod 700 dzial
+setfacl -m u:ola:rwx,g:users:r-x dzial
+setfacl -d -m u:ola:rwx dzial
+touch dzial/plan.txt
+setfacl -m m::r-- dzial/plan.txt
+getfacl dzial
+getfacl dzial/plan.txt
+```
+
+Użytkowniczka `ola` może tworzyć pliki w katalogu. Opcja `-d` ustawia ACL dziedziczoną przez nowe elementy. Maska `m::r--` ogranicza skuteczne prawa Oli do odczytu pliku `plan.txt`. Widać to przy wpisie `#effective:r--`. Dostęp przez SMB wymaga też odpowiednich uprawnień udziału.
+
+- `setfacl -x u:ola dzial/plan.txt` usuwa wpis użytkownika z pliku.
+- `setfacl -k dzial` usuwa domyślną ACL katalogu.
+- `setfacl -R -b dzial` usuwa rozszerzone i domyślne ACL w całym drzewie tego katalogu.
+
+![Prawa użytkownika, grupy i maska odczytu w getfacl](docs/pc/lunaris-acl.jpg)
 
 #### Praca na plikach
 

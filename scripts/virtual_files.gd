@@ -197,6 +197,7 @@ static func put(host: Node, parent: Dictionary, item: Dictionary) -> String:
 	if not fits(dest.media,item):
 		return "Brak miejsca na partycji."
 	Rights.owner(item,Rights.account(dest))
+	Rights.inherit_acl(parent,item)
 	parent.items.append(item)
 	return ""
 
@@ -256,6 +257,7 @@ static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool)
 	var item: Dictionary = source if move else source.duplicate(true)
 	if not move:
 		Rights.owner(item,Rights.account(dst),true)
+		Rights.inherit_acl(parent,item)
 	item.name = unique(parent,source.name)
 	item.erase("cell")
 	if cut:
@@ -288,6 +290,7 @@ static func download(disk: Dictionary, id: String,format := "",host: Node = null
 	if not fits(disk,file):
 		return {}
 	Rights.owner(file,Rights.current(disk))
+	Rights.inherit_acl(dest,file)
 	dest.items.append(file)
 	return file
 

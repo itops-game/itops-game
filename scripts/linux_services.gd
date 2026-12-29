@@ -88,7 +88,7 @@ static func change(disk: Dictionary,name: String,action: String,now := false) ->
 		var parsed := Config.parse(disk,name,UNITS[name][2])
 		if parsed.has("error"):
 			issue = Config.PATHS[name]+" • "+parsed.error
-		elif name=="kea-dhcp4" and (disk.config.dhcp or disk.config.prefix!="24"):
+		elif name=="kea-dhcp4" and not data.get("adapters",{}) and (disk.config.dhcp or disk.config.prefix!="24"):
 			issue = "Najpierw ustaw stały adres IPv4 z maską /24."
 		else:
 			for other in data.active:
