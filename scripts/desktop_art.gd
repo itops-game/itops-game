@@ -63,6 +63,11 @@ func icon(id: String,pos: Vector2,s: float) -> void:
 			else:
 				for i in 4:
 					box(Rect2(-20+i%2*22,-20+floori(i/2.0)*22,19,19),Color(["3ecbff","1b90fb","167afa","185be0"][i]),3)
+		"Kosz":
+			box(Rect2(-16,-14,32,36),Color("b4d2ec"),5,Color("e7f7ff"))
+			for x in [-9,0,9]: box(Rect2(x-2,-8,4,23),Color("5786ae"),2)
+			box(Rect2(-20,-19,40,6),Color("f1f8ff"),2)
+			box(Rect2(-8,-23,16,5),Color("d4ebff"),2)
 		"Sprzęt":
 			box(Rect2(-5,9,10,9),Color("8da5bf"),1)
 			box(Rect2(-14,17,28,4),Color("e2efff"),2)

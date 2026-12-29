@@ -37,7 +37,16 @@ var context_app := -1
 const Software := Session.Software
 var pending_iso := {}
 var pending_office := {}
+const Operations := preload("res://scripts/file_operations.gd")
+const SECOND := 100
+const BIN := 101
 var clipboard := {}
+var clip_items := []
+var copying := {}
+var mouse_ctrl := false
+var mouse_shift := false
+var drop_view: Control
+var drop_at := Vector2.ZERO
 var cutting := false
 var last_title := -1
 var title_time := 0
@@ -53,6 +62,7 @@ class Backdrop extends "res://scripts/desktop_art.gd":
 			var r: Rect2 = shell.shortcut(index)
 			_draw_item(r,shell.apps[index],shell.title(index),shell.hover=="icon"+str(index))
 		var files: Control = shell.items
+		_draw_item(files.tile(files.bin_cell()),"Kosz","Kosz",shell.hover=="trash")
 		for cell in files.grid:
 			var file: Dictionary = files.grid[cell]
 			var symbol: String = {"folder":"Pliki","docx":"Word","xlsx":"Excel","pdf":"Czytnik PDF","iso":"ISO","installer":"Instalator"}.get(file.kind,"Notatnik")
@@ -134,6 +144,8 @@ func task_ids() -> Array:
 	for id in apps.size():
 		if id in order or (id<app_count() and id in home.config.pins):
 			result.append(id)
+	for id in [SECOND,BIN]:
+		if id in order: result.append(id)
 	return result
 
 func toggle_pin(id: int) -> void:
@@ -224,9 +236,9 @@ func remove_package(package_id := "puls") -> bool:
 		view.session.page = view.id
 		windows[view.id] = view
 	for i in order.size():
-		if order[i]>id:
+		if id<order[i] and order[i]<SECOND:
 			order[i] -= 1
-	if current>id:
+	if id<current and current<SECOND:
 		current -= 1
 	Software.installed(home.config).erase(package_id)
 	if package_id=="puls":
@@ -237,6 +249,8 @@ func remove_package(package_id := "puls") -> bool:
 	return true
 
 func title(id: int) -> String:
+	if id==BIN: return "Kosz"
+	if id==SECOND: return "Pliki (2)" if unix else "Eksplorator (2)"
 	match apps[id]:
 		"Zadania": return "Monitor systemu" if unix else "Menedżer zadań"
 		"MMC": return "Narzędzia MMC"
@@ -258,8 +272,8 @@ func task(id: int) -> Rect2:
 	if unix:
 		var step := minf(64,656.0/maxi(1,ids.size()))
 		return Rect2(8,56+index*step,56,minf(56,step-2))
-	var span := minf(58.0,880.0/(ids.size()+1))
-	return Rect2(640-(ids.size()+1)*span*0.5+(index+1)*span,665,52,50)
+	var span := minf(58.0,800.0/(ids.size()+1))
+	return Rect2(640-(ids.size()+1)*span*0.5+(index+1)*span,665,minf(52,span),50)
 
 func start_button() -> Rect2:
 	return Rect2(0,0,190,44) if unix else task(-1)
@@ -392,7 +406,7 @@ func _bar() -> void:
 		var r := task(id)
 		if id==current or hover=="task"+str(id):
 			box(r,paper,8,rule)
-		icon(apps[id],r.get_center(),35 if not unix else 39)
+		icon(("Kosz" if id==BIN else "Pliki") if id>=SECOND else apps[id],r.get_center(),minf(39,r.size.y-3) if unix else 35)
 		if id in order:
 			var active: bool = id==current
 			var length := 23 if active else 9
@@ -434,6 +448,28 @@ func _bar() -> void:
 
 func _draw() -> void:
 	_bar()
+	if drop_view and current!=-1:
+		var pos := (drop_at+Vector2(12,14)).clamp(Vector2.ZERO,size-Vector2(246,50))
+		box(Rect2(pos,Vector2(244,46)),paper,7,tint,7)
+		icon("Pliki",pos+Vector2(25,23),26)
+		label(pos.x+48,pos.y+29,("Przenieś" if mouse_shift else "Kopiuj")+"   •   "+str(windows[current].drag_files.size()),16,ink,185,true)
+		return
+	if copying:
+		var progress: float = clampf(copying.elapsed/copying.duration,0,1)
+		var total := Session.Files.size_text(copying.bytes)
+		var name: String = copying.files[0].name if copying.files.size()==1 else "Elementów • "+str(copying.files.size())
+		box(Rect2(0,0,1280,720),Color("09122b47"))
+		box(Rect2(366,229,548,262),paper,12,rule,14)
+		icon("Pliki",Vector2(415,274),36)
+		label(445,282,"Przenoszenie" if copying.cut else "Kopiowanie",23,ink,308,true)
+		label(755,282,"%d%%" % int(progress*100),22,tint,127,true,HORIZONTAL_ALIGNMENT_RIGHT)
+		label(398,324,name,17,ink,480)
+		box(Rect2(399,343,482,12),rule,6)
+		if progress>0: box(Rect2(399,343,482*progress,12),accent,6)
+		label(398,390,Session.Files.size_text(int(progress*copying.bytes))+" z "+total+"   •   około %d s" % ceili(copying.duration-copying.elapsed),17,muted,485)
+		chip(copy_cancel(),"Anuluj")
+		label(398,448,"Do   "+Session.Files.path(ui.host,copying.dest).right(32),16,muted,321)
+		return
 	if context.has_area():
 		box(context,paper,9,rule,10)
 		for i in context_entries.size():
@@ -510,8 +546,50 @@ func appearance() -> void:
 	ui.style_editor(dark)
 	redraw()
 
+func copy_cancel() -> Rect2:
+	return Rect2(745,418,137,45)
+
+func paste_files(view: Control) -> void:
+	var sources := clip_items if clip_items and is_same(clip_items[0],clipboard) else [clipboard]
+	start_copy(view,sources,cutting,true)
+
+func start_copy(view: Control,sources: Array,cut: bool,from_clipboard: bool) -> void:
+	var plan := Operations.prepare(ui.host,view.directory,sources,cut)
+	plan.from_clipboard = from_clipboard
+	if plan.has("error"):
+		view.notice = plan.error
+		return
+	plan.view = view
+	if plan.duration>0:
+		copying = plan
+		redraw()
+	else: complete_copy(plan)
+
+func complete_copy(plan: Dictionary) -> void:
+	var view: Control = plan.view
+	view.notice = Operations.finish(ui.host,plan)
+	if not view.notice:
+		view.select_only(plan.dest.items.back())
+		view.offset = maxi(0,view._index(view.entries())-view.capacity()+1)
+		if plan.cut and plan.from_clipboard:
+			clipboard = {}
+			clip_items.clear()
+		view.notice = "Wklejono   •   "+(view.selected.name if plan.files.size()==1 else str(plan.files.size())+" elementów")
+		if view==items and plan.duration>0: items.place_selected()
+		files_changed()
+	elif plan.duration>0: permissions.alert(view.notice)
+	view.queue_redraw()
+	redraw()
+
 func tick(delta: float) -> void:
 	if not is_same(home.boot,ui.host.startup) or not ui.host.startup.has("disk"): return
+	if copying:
+		copying.elapsed += delta
+		if copying.elapsed>=copying.duration:
+			var plan := copying
+			copying = {}
+			complete_copy(plan)
+		redraw()
 	if home.config.has("domain_id") or home.config.directory:
 		policy_clock += delta
 		if policy_clock>=10.0:
@@ -641,7 +719,7 @@ func open_office(file: Dictionary) -> void:
 	windows[current].request("open",file)
 
 func office_active() -> bool:
-	return current!=-1 and not menu and apps[current] in ["Word","Excel","ONLYOFFICE"]
+	return current!=-1 and not menu and windows[current].app in ["Word","Excel","ONLYOFFICE"]
 
 func office_modal() -> bool:
 	return office_active() and (windows[current].prompt!="" or windows[current].edit or windows[current].select_all)
@@ -673,7 +751,7 @@ func open_iso(file: Dictionary) -> void:
 
 func refresh_access() -> void:
 	for index in order:
-		if apps[index] in ["Word","Excel","ONLYOFFICE"]:
+		if windows[index].app in ["Word","Excel","ONLYOFFICE"]:
 			windows[index].check_access()
 	var pdf := apps.find("Czytnik PDF")
 	if pdf in order:
@@ -687,6 +765,7 @@ func refresh_access() -> void:
 		ui.update_focus()
 	if clipboard and not Session.Files.readable(Session.Files.locate(ui.host,clipboard)):
 		clipboard = {}
+		clip_items.clear()
 
 func files_changed() -> void:
 	refresh_access()
@@ -696,7 +775,39 @@ func files_changed() -> void:
 		w.queue_redraw()
 	redraw()
 
+func extra_files(id: int,folder := {}) -> void:
+	var main := apps.find("Pliki")
+	if id==SECOND and main not in windows:
+		launch(main)
+		windows[main].browse(folder)
+	if id not in windows:
+		var w := preload("res://scripts/file_window.gd").new()
+		layer.add_child(w)
+		w.setup(self,main,Session.new(ui.host,main))
+		w.id = id
+		windows[id] = w
+		if id==BIN:
+			w.trash = true
+			w.directory = {}
+			w.app = "Kosz"
+		else:
+			w.browse(folder)
+	if id==SECOND and main in windows:
+		var half := floorf(work.size.x/2)
+		for index in [main,SECOND]:
+			var pane: Control = windows[index]
+			pane.maximized = false
+			pane.position = work.position+Vector2(half if index==SECOND else 0,0)
+			pane.size = Vector2(half,work.size.y)
+			pane.show()
+			pane.queue_redraw()
+	_focus(id)
+
 func launch(id: int,installer := false) -> void:
+	if id in [SECOND,BIN]:
+		if id in windows: _focus(id)
+		else: extra_files(id,home.disk.root)
+		return
 	if id<0 or id>=apps.size() or (id>=app_count() and not installer and id not in windows):
 		return
 	if not windows.has(id):
@@ -766,6 +877,7 @@ func context_item(i: int) -> Rect2:
 	return Rect2(context.position+Vector2(5,5+i*40),Vector2(235,40))
 
 func right_click(p: Vector2) -> void:
+	if copying: return
 	if permissions.visible or sharing.visible or printing.visible:
 		return
 	if network.visible:
@@ -792,6 +904,9 @@ func right_click(p: Vector2) -> void:
 		context_app = target.to_int()
 	if context_app>=0 and context_app<app_count():
 		context_entries = ["Otwórz","Usuń skrót z pulpitu" if context_app in shortcuts else "Dodaj skrót na pulpit","Odepnij od paska zadań" if context_app in home.config.pins else "Przypnij do paska zadań"]
+		if apps[context_app]=="Pliki": context_entries.append("Drugie okno")
+	elif target=="trash":
+		context_entries = ["Otwórz Kosz","Opróżnij Kosz"]
 	elif target=="tray":
 		context_entries = ["Ustawienia sieci"]
 		if Session.Media.has_radio(ui.host):
@@ -815,6 +930,12 @@ func right_click(p: Vector2) -> void:
 
 func context_action(action: String) -> void:
 	match action:
+		"Drugie okno":
+			launch(apps.find("Pliki"))
+			extra_files(SECOND,windows[current].directory)
+		"Otwórz Kosz","Opróżnij Kosz":
+			launch(BIN)
+			if action=="Opróżnij Kosz": windows[BIN].empty_bin()
 		"Personalizacja","Dodaj skrót…":
 			launch(4)
 			windows[4].select_tab(1 if action=="Personalizacja" else 4)
@@ -857,6 +978,7 @@ func _pointed(p: Vector2) -> String:
 		if w.visible and w.get_rect().has_point(p):
 			return "window"+str(order[i])
 	var cell := items.cell_at(p)
+	if cell==items.bin_cell(): return "trash"
 	if items.grid.has(cell) and items.tile(cell).has_point(p):
 		return "file"+str(cell)
 	for id in shortcuts:
@@ -865,6 +987,24 @@ func _pointed(p: Vector2) -> String:
 	return ""
 
 func motion(p: Vector2) -> void:
+	if copying:
+		redraw()
+		return
+	if drag=="select" and current!=-1:
+		var origin: Control = windows[current]
+		var hover_id := _pointed(p)
+		drop_view = null
+		if origin.drag_files and hover_id.begins_with("window") and hover_id.to_int()!=current:
+			var dest: Control = windows[hover_id.to_int()]
+			if dest.app=="Pliki" and dest.directory and not dest.prompt and p.y>=dest.position.y+144:
+				drop_view = dest
+				drop_at = p
+				origin.open_on_release = false
+				origin.marquee = Rect2()
+				origin.mark_all(origin.drag_files)
+		if not drop_view: origin.extend_box(p-origin.position)
+		redraw()
+		return
 	if printing.visible:
 		printing.queue_redraw()
 		return
@@ -903,12 +1043,33 @@ func motion(p: Vector2) -> void:
 		return
 	var target := _pointed(p)
 	if target!=hover:
-		if target.begins_with("icon") or hover.begins_with("icon") or target.begins_with("file") or hover.begins_with("file"):
+		if target=="trash" or hover=="trash" or target.begins_with("icon") or hover.begins_with("icon") or target.begins_with("file") or hover.begins_with("file"):
 			desktop.queue_redraw()
 		hover = target
 		queue_redraw()
 
-func press(p: Vector2) -> bool:
+func release_pointer(p: Vector2) -> void:
+	var selecting := drag=="select"
+	drag = ""
+	if selecting and current!=-1:
+		var batch: Array = windows[current].drag_files
+		windows[current].end_box()
+		if drop_view and drop_view.get_rect().has_point(p):
+			_focus(drop_view.id)
+			start_copy(drop_view,batch,mouse_shift,false)
+	drop_view = null
+	items.release_file(p)
+	mouse_ctrl = false
+	mouse_shift = false
+
+func press(p: Vector2,ctrl := false,shift := false) -> bool:
+	if copying:
+		if copy_cancel().has_point(p):
+			copying = {}
+			redraw()
+		return true
+	mouse_ctrl = ctrl
+	mouse_shift = shift
 	if printing.visible:
 		printing.press(p)
 		return true
@@ -966,8 +1127,13 @@ func press(p: Vector2) -> bool:
 		network.toggle()
 	elif target=="desktop":
 		show_desktop()
+	elif target=="trash":
+		launch(BIN)
 	elif target.begins_with("task"):
-		if current==id:
+		if id==apps.find("Pliki") and mouse_shift:
+			launch(id)
+			extra_files(SECOND,windows[id].directory)
+		elif current==id:
 			hide_app(id)
 		else:
 			launch(id)
@@ -1018,6 +1184,12 @@ func firewall_modal() -> bool:
 	return current!=-1 and not menu and windows[current].has_method("firewall_modal") and windows[current].firewall_modal()
 
 func key(event: InputEventKey) -> void:
+	if drag=="select": return
+	if copying:
+		if event.keycode in [KEY_ESCAPE,KEY_TAB]:
+			copying = {}
+			redraw()
+		return
 	if printing.visible:
 		printing.key(event)
 		return
@@ -1037,7 +1209,7 @@ func key(event: InputEventKey) -> void:
 	var code := event.keycode
 	if editing_terminal() and code not in [KEY_F4,KEY_F11]:
 		windows[current].key(event)
-	elif current>=0 and not menu and apps[current]=="Pulpit zdalny" and code==KEY_TAB:
+	elif current>=0 and not menu and windows[current].app=="Pulpit zdalny" and code==KEY_TAB:
 		windows[current].key(event)
 	elif items.prompt:
 		items.key(event)

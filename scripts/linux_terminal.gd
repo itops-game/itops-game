@@ -104,6 +104,11 @@ static func packages(machine: Node,a: Array) -> String:
 		if a[0]=="update":
 			data.updated = Time.get_datetime_string_from_system()
 			return "Hit:1 https://packages.lunaris.example stable InRelease\nListy pakietów aktualne."
+	if a[0]=="install" and disk.has("gb"):
+		var needed := 0
+		for unit in names:
+			if unit not in data.installed: needed += Files.apt_bytes(unit)
+		if needed>0 and needed>Files.available_bytes(disk): return "apt • Brak miejsca na dysku. Potrzeba "+Files.size_text(needed)+"."
 	var output := []
 	for unit in names:
 		var label := Linux.package(unit)

@@ -29,6 +29,9 @@ func tile(cell: int) -> Rect2:
 	var start: Vector2 = shell.work.position+Vector2(12,12)
 	return Rect2(start+span*Vector2(floori(float(cell)/rows()),cell%rows()),span-Vector2(6,10))
 
+func bin_cell() -> int:
+	return (columns()-1)*rows()
+
 func cell_at(p: Vector2) -> int:
 	var xy: Vector2 = ((p-tile(0).position)/spacing()).floor()
 	if xy.x<0 or xy.y<0 or xy.x>=columns() or xy.y>=rows():
@@ -52,13 +55,13 @@ func rebuild() -> void:
 	var capacity_cells := columns()*rows()
 	for file in directory.items:
 		var cell: int = file.get("cell",-1)
-		if cell>=shell.shortcuts.size() and cell<capacity_cells and not grid.has(cell):
+		if cell>=shell.shortcuts.size() and cell<capacity_cells and cell!=bin_cell() and not grid.has(cell):
 			grid[cell] = file
 		else:
 			pending.append(file)
 	var first: int = shell.shortcuts.size()
 	for file in pending:
-		while grid.has(first):
+		while grid.has(first) or first==bin_cell():
 			first += 1
 		if first>=capacity_cells:
 			break
@@ -66,7 +69,7 @@ func rebuild() -> void:
 		file.cell = first
 
 func place_selected() -> void:
-	if selected and next_cell>=shell.shortcuts.size() and not grid.has(next_cell):
+	if selected and next_cell>=shell.shortcuts.size() and next_cell!=bin_cell() and not grid.has(next_cell):
 		selected.cell = next_cell
 	next_cell = -1
 	rebuild()
@@ -126,7 +129,9 @@ func release_file(p: Vector2) -> void:
 	pressed_file = {}
 	var cell := cell_at(p)
 	if dragging:
-		if cell>=shell.shortcuts.size() and is_same(grid.get(file.get("cell",-1)),file):
+		if cell==bin_cell():
+			tool(6)
+		elif cell>=shell.shortcuts.size() and is_same(grid.get(file.get("cell",-1)),file):
 			if grid.has(cell):
 				grid[cell].cell = file.cell
 			file.cell = cell

@@ -67,6 +67,7 @@ static func boot(unit: Node) -> Dictionary:
 	if slot in ids and unit.medium(slot).get("edition","") in IMAGES:
 		# Servers may start without a monitor or an active desktop.
 		var disk: Dictionary = unit.medium(slot)
+		Files.ensure_capacity(unit,slot,disk)
 		var config: Dictionary = disk.config
 		config.merge({"ftp":false,"vpn":false,"routing":false,"iscsi":false,"rds":false})
 		for key in config.get("service_modes",{}):

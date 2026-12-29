@@ -318,9 +318,35 @@ Otwórz **Eksplorator** w Fenorze albo **Pliki** w Lunaris. Możesz też klikną
 - Polecenia znajdziesz na pasku i pod prawym przyciskiem myszy. **Ctrl+Shift+N** tworzy folder, **Ctrl+N** plik TXT, **F2** zmienia nazwę, a **Delete** otwiera okno potwierdzenia usunięcia. **Tab** anuluje wpis lub zamyka potwierdzenie.
 - **Ctrl+C** kopiuje, **Ctrl+X** wycina, a **Ctrl+V** wkleja plik lub cały folder z zawartością. Możesz przenosić dane między dyskami i pendrive’ami. Przy powtarzających się nazwach kopia otrzyma kolejny numer.
 - Otwórz plik TXT, aby edytować go w **Notatniku**. Zmiany zapisują się automatycznie. Dwuklik pliku ISO otwiera go w **Puls USB**. Jeśli program wymaga instalacji, otworzy się jego strona.
-- W przeglądarce **Ctrl+J** otwiera bieżący folder pobierania, a **Ctrl+L** pozwala wpisać adres. Strony producentów to `fenora.com` i `lunaris.com`. Dopisz `/server`, aby przejść do edycji serwerowej. Strony działają w symulowanej sieci gry.
+- W przeglądarce **Ctrl+J** otwiera lokalizację ostatnio pobranego pliku lub domyślny folder pobierania, a **Ctrl+L** pozwala wpisać adres. Strony producentów to `fenora.com` i `lunaris.com`. Dopisz `/server`, aby przejść do edycji serwerowej. Strony działają w symulowanej sieci gry.
 
-![Folder Pobrane i podłączony pendrive](docs/pc/os-files.jpg)
+#### Wybór dysku przy pobieraniu
+
+Na stronie obrazu ISO, Puls USB lub programu biurowego kliknij **Zapisz jako…** albo naciśnij **Ctrl+S**. Wybierz **Ten komputer** w Fenorze lub **Komputer** w Lunaris, otwórz dysk, partycję albo pendrive i przejdź do folderu. Przycisk **Zapisz tutaj** rozpocznie pobieranie. Przy następnym pobieraniu przycisk **Pobierz** nadal użyje domyślnego folderu z ustawień.
+
+![Wybór folderu Obrazy ISO na partycji D](docs/pc/storage-download.jpg)
+
+#### Dwa okna i zaznaczanie plików
+
+Kliknij **Drugie okno** obok paska adresu albo użyj **Ctrl+E**. W każdym oknie możesz otworzyć inny folder. Przełączysz się między oknami przez pasek zadań lub **Ctrl+Tab**.
+
+- Przeciągnij myszą po liście z wciśniętym lewym przyciskiem, aby zaznaczyć kilka wierszy. Na dole zobaczysz liczbę i łączny rozmiar elementów.
+- **Ctrl+klik** dodaje lub wyklucza pojedynczy element. **Shift+klik** zaznacza zakres, a **Ctrl+A** wybiera wszystko w folderze.
+- Przeciągnij zaznaczoną grupę do drugiego okna, aby ją skopiować. Przytrzymaj **Shift** od początku przeciągania, aby ją przenieść. Działają też **Ctrl+C**, **Ctrl+X** i **Ctrl+V**.
+
+![Zaznaczanie trzech plików przy dwóch otwartych oknach](docs/pc/storage-selection.jpg)
+
+Przy kopiowaniu od 8 MB zobaczysz pasek postępu, liczbę skopiowanych bajtów i szacowany czas. Symulacja uwzględnia rozmiar całej grupy, wolniejsze USB i kopiowanie sieciowe. **Anuluj** przerywa operację bez zapisywania niepełnych kopii. Przenoszenie w obrębie jednej partycji jest natychmiastowe.
+
+![Postęp kopiowania grupy z obrazem ISO](docs/pc/storage-transfer.jpg)
+
+#### Kosz i wolne miejsce
+
+Usuń zaznaczone pliki klawiszem **Delete** albo przeciągnij plik z pulpitu na ikonę **Kosz**. Po potwierdzeniu lokalne elementy wciąż zajmują miejsce na pierwotnym dysku. W Koszu możesz je przywrócić do pierwotnego folderu, usunąć trwale albo opróżnić cały Kosz. Jeśli folder źródłowy też został usunięty, najpierw go przywróć. Kosz pokazuje pliki bieżącego użytkownika z podłączonych nośników. Usuwanie z udziałów sieciowych i SYSVOL jest trwałe.
+
+![Przywracanie plików z Kosza](docs/pc/storage-trash.jpg)
+
+W widoku dysków sprawdzisz ilość wolnego miejsca na każdej partycji. System, zainstalowane programy, pakiety APT, dane użytkowników oraz zawartość Kosza zużywają jej pojemność. Gra przyjmuje szacunkowe rozmiary systemów i pakietów. Instalator pobrany na inny dysk nadal wymaga miejsca na program na partycji systemowej.
 
 ### Programy biurowe
 

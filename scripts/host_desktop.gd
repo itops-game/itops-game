@@ -315,12 +315,11 @@ func _mouse(event: InputEventMouseButton) -> void:
 						break
 			return
 		if pressed:
-			editor_drag = not shell.press(pointer.position)
+			editor_drag = not shell.press(pointer.position,event.ctrl_pressed,event.shift_pressed)
 			if not editor_drag:
 				return
 		else:
-			shell.drag = ""
-			shell.items.release_file(pointer.position)
+			shell.release_pointer(pointer.position)
 			if not editor_drag:
 				return
 			editor_drag = false

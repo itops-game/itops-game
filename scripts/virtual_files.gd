@@ -31,12 +31,18 @@ static func root(media: Dictionary) -> Dictionary:
 		media.root = folder("")
 	return media.root
 
+static func ensure_capacity(host: Node,slot: String,media: Dictionary) -> void:
+	if media.has("gb"): return
+	var gb := 64 if slot.begins_with("usb") else preload("res://scripts/install_plan.gd").capacity_gb(host._slots[slot].comp)
+	if gb>0: media.gb = gb
+
 static func slots(host: Node) -> Array:
 	var result := []
 	for id in host._slots:
 		if Post.is_disk(host,id) or (host._slots[id].comp=="flash" and host.bios_settings.get(id,true)):
 			var medium: Dictionary = host._slots[id].get("medium",{})
 			if not medium.has("edition") or is_same(medium,host.startup.get("disk")):
+				if medium: ensure_capacity(host,id,medium)
 				result.append(id)
 	return result
 
@@ -106,7 +112,7 @@ static func path(host: Node, item: Dictionary) -> String:
 	return "  /  ".join(parts)
 
 static func byte_size(item: Dictionary,skip := {}) -> int:
-	if is_same(item,skip):
+	if not item or is_same(item,skip):
 		return 0
 	match item.kind:
 		"iso","payload":
@@ -120,9 +126,22 @@ static func byte_size(item: Dictionary,skip := {}) -> int:
 		total += byte_size(child,skip)
 	return total
 
+# Estimates for the installed guest system and packages in the virtual catalog.
+const SYSTEM_GB := {"fen":18,"fen_srv":22,"luna":10,"luna_srv":4}
+static func apt_bytes(unit: String) -> int:
+	return int({"lunaris-desktop":2200,"ansible":180,"smbd":85,"apache2":32,"nginx":12,"ssh":8,"ufw":3,"iptables":5}.get(unit,15))*1000000
+
+static func size_text(amount: int) -> String:
+	for unit in [["GB",1000000000],["MB",1000000],["KB",1000]]:
+		if amount>=unit[1]: return String.num(float(amount)/unit[1],2).replace(".",",")+" "+unit[0]
+	return str(amount)+" B"
+
 static func available_bytes(volume: Dictionary) -> int:
 	var available: int = volume.gb*1000000000
+	for entry in volume.get("trash",[]): available -= byte_size(entry.file)
 	if volume.has("edition"):
+		available -= SYSTEM_GB.get(volume.edition,0)*1000000000
+		for unit in volume.get("lunaris",{}).get("installed",[]): available -= apt_bytes(unit)
 		# The shared folder can be mounted in several profiles at once.
 		for package_id in volume.get("config",{}).get("packages",[]):
 			available -= Software.PRODUCTS[package_id].bytes
@@ -131,7 +150,7 @@ static func available_bytes(volume: Dictionary) -> int:
 				available -= int(item.local_bytes) if item.has("redirected") else byte_size(item,volume.shared)
 		if volume.has("sysvol"): available -= byte_size(volume.sysvol)
 		return available-byte_size(volume.shared)
-	return available-byte_size(volume.root)
+	return available-byte_size(root(volume))
 
 static func fits(volume: Dictionary,item: Dictionary) -> bool:
 	return not volume.has("gb") or available_bytes(volume)>=byte_size(item)
@@ -229,7 +248,7 @@ static func unique(parent: Dictionary, label: String) -> String:
 		index += 1
 	return result
 
-static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool) -> String:
+static func paste_error(host: Node, parent: Dictionary, source: Dictionary, cut: bool) -> String:
 	var src := locate(host,source)
 	var dst := locate(host,parent)
 	if not src or not src.parent or not dst or parent.kind!="folder":
@@ -254,6 +273,14 @@ static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool)
 		return "Osiągnięto limit elementów na nośniku."
 	if not move and not fits(dst.media,source):
 		return "Brak miejsca na partycji docelowej."
+	return ""
+
+static func paste(host: Node,parent: Dictionary,source: Dictionary,cut: bool) -> String:
+	var error := paste_error(host,parent,source,cut)
+	if error: return error
+	var src := locate(host,source)
+	var dst := locate(host,parent)
+	var move: bool = cut and is_same(src.media,dst.media)
 	var item: Dictionary = source if move else source.duplicate(true)
 	if not move:
 		Rights.owner(item,Rights.account(dst),true)
@@ -265,6 +292,14 @@ static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool)
 	parent.items.append(item)
 	return ""
 
+static func download_file(id: String,format: String,unix: bool) -> Dictionary:
+	if id in Software.PRODUCTS:
+		var product: Dictionary = Software.PRODUCTS[id]
+		if not format: format = Software.default_format(id,unix)
+		if format not in product.formats: return {}
+		return {"name":product.file+"."+format,"kind":"installer","package":id,"format":format}
+	return {"name":ISO_NAMES[id]+"-x64.iso","kind":"iso","image":id}
+
 static func download(disk: Dictionary, id: String,format := "",host: Node = null) -> Dictionary:
 	var path_name: String = disk.config.download_folder
 	var dest := named(disk.root,path_name)
@@ -275,16 +310,9 @@ static func download(disk: Dictionary, id: String,format := "",host: Node = null
 		disk.root.items.append(dest)
 	if dest.get("kind")!="folder" or not writable(Rights.child(base,dest)) or _count(disk.root)>=MAX_ENTRIES:
 		return {}
-	var file: Dictionary
-	if id in Software.PRODUCTS:
-		var product: Dictionary = Software.PRODUCTS[id]
-		if format=="":
-			format = Software.default_format(id,disk.edition.begins_with("luna"))
-		if format not in product.formats:
-			return {}
-		file = {"name":unique(dest,product.file+"."+format),"kind":"installer","package":id,"format":format}
-	else:
-		file = {"name":unique(dest,ISO_NAMES[id]+"-x64.iso"),"kind":"iso","image":id}
+	var file := download_file(id,format,disk.edition.begins_with("luna"))
+	if not file: return {}
+	file.name = unique(dest,file.name)
 	if dest.has("redirected"):
 		return file if host and put(host,dest,file)=="" else {}
 	if not fits(disk,file):

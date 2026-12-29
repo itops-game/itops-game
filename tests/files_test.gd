@@ -125,6 +125,8 @@ func run():
 	hit(d,placed(f.place_rect(6),f))
 	shortcut(KEY_V)
 	var stick = pc.medium("usb3")
+	check(sh.copying and not stick.root.items,"Large copy waits before committing")
+	sh.tick(30)
 	check(f.selected==iso and not is_same(iso,f.selected) and not Media.boot_usb(pc),"Ordinary copy does not make USB bootable")
 	enter()
 	var u = sh.windows[usb_id]

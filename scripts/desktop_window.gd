@@ -154,7 +154,10 @@ func _hardware() -> void:
 			text += "   (system)"
 		label(x+30,y,text,mini(18,int(step)-2),tint if slot==session.boot.slot else ink,size.x-x-64,true)
 		if step>=43:
-			label(x+30,y+22,Session.Hardware.label_of(host._slots[slot].comp),16,muted,size.x-x-64)
+			var details := Session.Hardware.label_of(host._slots[slot].comp)
+			if medium.has("root") and medium.has("gb"):
+				details += "   •   wolne "+Session.Files.size_text(maxi(0,Session.Files.available_bytes(medium)))
+			label(x+30,y+22,details,16,muted,size.x-x-64)
 	_footer(session.message if session.message!="" else "POST OK     •     "+str(devices.size())+" nośników     •     "+session.status+"     •     Kliknij nośnik, aby otworzyć pliki.")
 
 func can_close() -> bool:

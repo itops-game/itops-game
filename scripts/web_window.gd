@@ -3,6 +3,46 @@ extends "res://scripts/desktop_window.gd"
 const HOME := "iso.itops.com"
 const FORMATS := ["exe","deb","run"]
 var package_type := ""
+var picker: Control
+
+func choosing() -> bool:
+	return picker!=null and picker.visible
+
+func save_rect() -> Rect2:
+	if history[cursor]==OFFICE: return office_button(2)
+	return Rect2(518,size.y-128,188,50)
+
+func offer_save() -> bool:
+	var url: String = history[cursor]
+	return session.net!="" and (url in SITES or url in [PULS,OFFICE]) and Session.Firewall.web(ui.host,false)
+
+func choose_folder() -> void:
+	if not offer_save(): return
+	if not picker:
+		picker = preload("res://scripts/file_window.gd").new()
+		add_child(picker)
+		picker.setup(shell,id,session)
+		picker.saving = true
+		picker.position = Vector2.ZERO
+		picker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	picker.show()
+	var place := Session.Files.named(session.disk.root,session.config.download_folder)
+	picker.browse(place if place.get("kind")=="folder" else session.disk.root)
+	editing_url = false
+	queue_redraw()
+
+func save_to(dest: Dictionary) -> void:
+	var url: String = history[cursor]
+	if url==PULS: session.download("puls",selected_format(),dest)
+	elif url==OFFICE: session.download(product,office_format,dest)
+	elif url in SITES: session.download(SITES[url],"",dest)
+	if session.job: picker.hide()
+	else: picker.notice = session.message
+	changed()
+
+func scroll(amount: int) -> void:
+	if choosing(): picker.scroll(amount)
+
 
 func format_rect(i: int) -> Rect2:
 	var span := minf(158,(size.x-336)/3)
@@ -27,7 +67,8 @@ func office_type(i: int) -> Rect2:
 	return Rect2(298+i*141,311,132,39)
 
 func office_button(i: int) -> Rect2:
-	return Rect2(298+i*215,size.y-114,203,46)
+	var width := (size.x-326)/3
+	return Rect2(293+i*width,size.y-114,width-8,46)
 
 func license_rect() -> Rect2:
 	return Rect2(440,311,200,39)
@@ -151,7 +192,7 @@ func _history(step: int) -> void:
 func _open_downloads() -> void:
 	shell.launch(shell.apps.find("Pliki"))
 	var files: Control = shell.windows[shell.current]
-	var dest := Session.Files.named(session.disk.root,session.config.download_folder)
+	var dest: Dictionary = Session.Files.locate(ui.host,session.recent_download).get("parent",Session.Files.named(session.disk.root,session.config.download_folder))
 	files.browse(dest if dest.get("kind")=="folder" else session.disk.root,session.recent_download)
 
 func _banner(r: Rect2, edition: String) -> void:
@@ -163,6 +204,7 @@ func _banner(r: Rect2, edition: String) -> void:
 	label(r.position.x+20,r.end.y-16,"Lunaris" if info.unix else "Fenora",23,Color.WHITE,r.size.x-40,true)
 
 func _draw() -> void:
+	if choosing(): return
 	_chrome()
 	if session.job:
 		_transfer()
@@ -247,6 +289,7 @@ func _draw() -> void:
 			chip(puls_link(),"Potrzebujesz programu do USB?    Pobierz Puls USB   ›")
 		chip(download_rect(),"↓   Pobierz ISO",choice==0)
 		chip(alternate_rect(),"Wersja na PC" if info.server else "Wersja serwerowa",choice==1)
+	if offer_save(): chip(save_rect(),"Zapisz jako…")
 	_footer(session.message if session.message!="" else "Ctrl+L    Adres      •      Ctrl+J    Folder pobierania      •      Alt+←    Wstecz")
 
 func _follow(i: int) -> void:
@@ -282,6 +325,13 @@ func _follow(i: int) -> void:
 		_visit(url.trim_suffix("/server") if url.ends_with("/server") else url+"/server")
 
 func activate(p: Vector2) -> void:
+	if choosing():
+		picker.activate(p)
+		queue_redraw()
+		return
+	if not session.job and save_rect().has_point(p) and offer_save():
+		choose_folder()
+		return
 	if session.job:
 		super.activate(p)
 		return
@@ -335,6 +385,13 @@ func activate(p: Vector2) -> void:
 	changed()
 
 func key(event: InputEventKey) -> void:
+	if choosing():
+		picker.key(event)
+		queue_redraw()
+		return
+	if not session.job and event.ctrl_pressed and event.keycode==KEY_S:
+		choose_folder()
+		return
 	if session.job:
 		super.key(event)
 		return

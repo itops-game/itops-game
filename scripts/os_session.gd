@@ -513,7 +513,7 @@ func refresh() -> void:
 					_add(entry,"","")
 	row = clampi(row,0,maxi(0,rows.size()-1))
 
-func download(id: String,format := "") -> void:
+func download(id: String,format := "",dest := {}) -> void:
 	if mode!="system" or heading!="Przeglądarka" or (id not in Media.IMAGES and id not in Software.PRODUCTS) or job:
 		return
 	message = ""
@@ -527,7 +527,16 @@ func download(id: String,format := "") -> void:
 	if package and format!="" and format not in Software.PRODUCTS[id].formats:
 		message = "Niewłaściwy format instalatora."
 		return
-	_start({"kind":"fetch" if package else "download","iso":id,"format":format,"duration":2.0 if package else 4.0})
+	var file := Files.download_file(id,format,image.unix)
+	var folder: Dictionary = dest if dest else Files.named(disk.root,config.download_folder)
+	var info := Files.locate(host,folder)
+	if folder and (folder.get("kind")!="folder" or not Files.writable(info)):
+		message = "Folder jest niedostępny lub tylko do odczytu."
+		return
+	if not Files.fits(info.get("media",disk),file):
+		message = "Brak miejsca na wybranym dysku. Potrzeba "+Files.size_text(Files.byte_size(file))+"."
+		return
+	_start({"kind":"fetch" if package else "download","iso":id,"format":format,"dest":folder,"duration":2.0 if package else 4.0})
 	refresh()
 
 func install_package(file: Dictionary,pin: bool,approved := false) -> void:
@@ -853,8 +862,15 @@ func tick(delta: float) -> bool:
 				config.shortcuts.append(page)
 			message = "Zainstalowano "+Software.label(job.iso)
 		elif job.kind in ["download","fetch"]:
-			recent_download = Files.download(disk,job.iso,job.format,host)
-			message = "Zapisano   •   "+config.download_folder+" / "+recent_download.name if recent_download else "Nie można zapisać pliku w folderze "+config.download_folder+"."
+			if job.dest:
+				var entry := Files.download_file(job.iso,job.format,image.unix)
+				entry.name = Files.unique(job.dest,entry.name)
+				message = Files.put(host,job.dest,entry)
+				if not message: recent_download = entry
+			else:
+				recent_download = Files.download(disk,job.iso,job.format,host)
+				message = "" if recent_download else "Nie można zapisać pliku w folderze "+config.download_folder+"."
+			if not message: message = "Zapisano   •   "+Files.path(host,recent_download)
 		elif job.kind=="burn":
 			Files.write_usb(job.media,job.iso)
 			message = "Pendrive gotowy. Podłącz go do celu i w BIOS-ie wybierz rozruch USB."

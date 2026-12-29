@@ -130,7 +130,9 @@ func write(path: String) -> String:
 			var issue := Files.put(host,personal(path.get_base_dir()),item)
 			if issue: return issue
 		else:
-			if not Files.writable(Files.local_info(host,item)): return "Odmowa zapisu."
+			var info := Files.local_info(host,item)
+			if not Files.writable(info): return "Odmowa zapisu."
+			if info.media.has("gb") and text.to_utf8_buffer().size()>Files.available_bytes(info.media)+Files.byte_size(item): return "Brak miejsca na dysku."
 			item.text = text
 	else:
 		if path=="/proc/sys/net/ipv4/ip_forward" and privileged:
