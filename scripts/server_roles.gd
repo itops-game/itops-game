@@ -101,15 +101,15 @@ static func configure(host: Node,key: String,value: String,operation: String,rep
 		cfg.smb_rule = false
 		disk.erase("directory_smb")
 	if key=="dhcp_service" and cfg.dhcp_service:
-		for client in peers(host):
+		for client in peers(host,false):
 			if client.startup.disk.config.dhcp:
 				renew(client)
 	Media.log_event(disk,"Menedżer serwera • "+CATALOG[key][0]+" • "+{"install":"Zainstalowano","remove":"Usunięto rolę","save":"Zapisano","start":"Uruchomiono","stop":"Zatrzymano"}[operation])
 	return ""
 
-static func peers(host: Node) -> Array:
+static func peers(host: Node,forward := true) -> Array:
 	var result := []
-	for info in Net.scan(host,false):
+	for info in Net.scan(host,false,forward):
 		if info.has("id") and is_instance_id_valid(info.id):
 			result.append(instance_from_id(info.id))
 	return result
@@ -121,13 +121,16 @@ static func renew(host: Node,dev := "") -> String:
 	if managed and not host.startup.disk.lunaris.adapters.has(dev): host.startup.disk.lunaris.adapters[dev] = cfg
 	cfg.erase("lease")
 	cfg.erase("lease_server")
+	if cfg.has("pre_lease_gateway"):
+		cfg.gateway = cfg.pre_lease_gateway
+		cfg.erase("pre_lease_gateway")
 	if not cfg.dhcp: return cfg.ip
-	var nearby := peers(host)
+	var nearby := peers(host,false)
 	for peer in nearby:
 		var disk: Dictionary = peer.startup.disk
 		if not disk.config.dhcp_service or not FW.service(peer,"dhcp_service",""): continue
 		var path := Net.path_to(host,peer,"",dev)
-		if not path or not FW.permits(host,true,9,"UDP",67,path.to_ip,false): continue
+		if not path or path.has("via") or not FW.permits(host,true,9,"UDP",67,path.to_ip,false): continue
 		var adapter := Media.adapter(peer,path.dst)
 		if adapter.dhcp or adapter.prefix!="24": continue
 		if disk.has("lunaris") and disk.lunaris.live.get("kea-dhcp4",{}).get("network",adapter.ip.get_basename())!=adapter.ip.get_basename(): continue
@@ -144,6 +147,10 @@ static func renew(host: Node,dev := "") -> String:
 			if not cfg.has("lease") or ip==old: cfg.lease = ip
 		if cfg.has("lease"):
 			cfg.lease_server = adapter.ip
+			var gateway: String = disk.get("lunaris",{}).get("live",{}).get("kea-dhcp4",{}).get("gateway","")
+			if gateway:
+				cfg.pre_lease_gateway = cfg.gateway
+				cfg.gateway = gateway
 			disk.leases[id] = cfg.lease
 			break
 	if managed: Media.sync_primary(host,host.startup.disk)
@@ -158,7 +165,7 @@ static func resolve(host: Node,target: String) -> Node:
 	var domains := []
 	for controller in nearby:
 		var directory: Dictionary = controller.startup.disk
-		if directory.config.directory and directory.config.dns_service and FW.service(controller,"dns_service",Net.address(host)) and FW.permits(host,true,6,"UDP",53,Net.address(controller),false):
+		if directory.config.directory and directory.config.dns_service and FW.service(controller,"dns_service",Net.source_ip(host,controller)) and FW.permits(host,true,6,"UDP",53,Net.address(controller),false):
 			domains.append(directory.get("replica",directory).get("forest",directory.realm)+"@"+option(directory,"directory").to_lower())
 	for peer in nearby:
 		var disk: Dictionary = peer.startup.disk
@@ -166,7 +173,7 @@ static func resolve(host: Node,target: String) -> Node:
 		var match_name: bool = name==cfg.host.to_lower() or (Media.ipv4(name)>=0 and not Net.path_to(host,peer,name).is_empty())
 		if not match_name and (cfg.get("domain_id","")+"@"+cfg.get("domain","")) in domains:
 			match_name = name==cfg.host.to_lower()+"."+cfg.domain
-		if not match_name and cfg.dns_service and FW.service(peer,"dns_service",Net.address(host)) and FW.permits(host,true,6,"UDP",53,Net.address(peer),false):
+		if not match_name and cfg.dns_service and FW.service(peer,"dns_service",Net.source_ip(host,peer)) and FW.permits(host,true,6,"UDP",53,Net.address(peer),false):
 			match_name = name==option(disk,"dns_service").to_lower() or (cfg.directory and name==cfg.host.to_lower()+"."+option(disk,"directory").to_lower())
 			if match_name and Media.Accounts.is_unix(disk):
 				var address: String = disk.lunaris.live.dnsmasq.get("address","")
@@ -201,8 +208,9 @@ static func tunnel(host: Node,peer: Node) -> String:
 	return ""
 
 static func routed(host: Node,peer: Node,nearby: Array,target := "") -> bool:
+	var path := Net.path_to(host,peer,target if Media.ipv4(target)>=0 else "")
+	if path.has("via"): return true
 	if Media.managed(host) or Media.managed(peer):
-		var path := Net.path_to(host,peer,target if Media.ipv4(target)>=0 else "")
 		if not path: return false
 		if path.same or tunnel(host,peer): return true
 		if path.from_ip!=Net.address(host) or path.to_ip!=Net.address(peer): return false
@@ -243,7 +251,7 @@ static func available(host: Node,peer: Node,key: String) -> bool:
 	var vpn: bool = key!="vpn" and host.get_meta("vpn_peer",0)==peer.get_instance_id() and peer.startup.disk.config.get("vpn",false) and FW.service(peer,"vpn",Net.address(host))
 	if key!="vpn" and not vpn and not routed(host,peer,nearby):
 		return false
-	return FW.permits(host,true,spec[0],"TCP",spec[1],Net.address(peer),false) and FW.service(peer,key,Net.address(host))
+	return FW.permits(host,true,spec[0],"TCP",spec[1],Net.address(peer),false) and FW.service(peer,key,Net.source_ip(host,peer))
 
 static func site(host: Node,url: String) -> Dictionary:
 	var target := url.trim_prefix("http://").trim_suffix("/")
@@ -262,6 +270,6 @@ static func site(host: Node,url: String) -> Dictionary:
 				matched = true
 				title = Media.Linux.Config.web_title(disk,unit)
 		if not matched: return {}
-		if not own and (not routed(host,peer,peers(host),target) or not FW.permits(host,true,FW.SERVICES.web[0],"TCP",port,Net.address(peer),false) or not FW.permits(peer,false,FW.SERVICES.web[0],"TCP",port,Net.address(host),false)): return {}
+		if not own and (not routed(host,peer,peers(host),target) or not FW.permits(host,true,FW.SERVICES.web[0],"TCP",port,Net.address(peer),false) or not FW.permits(peer,false,FW.SERVICES.web[0],"TCP",port,Net.source_ip(host,peer,target),false)): return {}
 	elif port!=80 or not own and not available(host,peer,"web"): return {}
 	return {"title":title,"name":disk.config.host,"ip":"127.0.0.1" if own else Net.remote_ip(host,peer)}

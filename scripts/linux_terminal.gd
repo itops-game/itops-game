@@ -17,6 +17,7 @@ const ACCESS := {"ssh":"ssh","ansible":"ssh","sftp":"ssh","ftp":"vsftpd","ftps":
 const HELP := [
 	"systemctl list-unit-files    systemctl status nginx    ss -lntu",
 	"sudo systemctl enable --now nginx    sudo systemctl stop nginx",
+	"sysctl net.ipv4.ip_forward    sudo iptables -t nat -L    sudo iptables -L FORWARD",
 	"sudo ufw allow 80/tcp    ufw status    sudo iptables -L",
 	"sudo nano /etc/nginx/sites-available/default    nginx -t",
 	"ssh LOGIN@HOST    sftp LOGIN@HOST    ftp LOGIN@HOST    ftps LOGIN@HOST",
@@ -60,7 +61,7 @@ static func result(session: RefCounted,message: String) -> void:
 
 static func renew_clients(machine: Node) -> void:
 	if machine.startup.disk.config.dhcp_service:
-		for client in Server.peers(machine):
+		for client in Server.peers(machine,false):
 			if Media.managed(client):
 				for dev in client.startup.disk.lunaris.adapters:
 					if Media.adapter(client,dev).dhcp and Media.carrier(client,dev): Server.renew(client,dev)
@@ -121,7 +122,7 @@ static func packages(machine: Node,a: Array) -> String:
 				continue
 			if unit in Linux.UNITS: Linux.change(disk,unit,"disable",true)
 			if unit=="ufw": disk.config.firewall = false
-			if unit=="iptables": data.chains.clear()
+			if unit=="iptables": Linux.Routing.reset(data)
 			data.installed.erase(unit)
 			output.append("Usunięto "+label)
 	Media.log_event(disk,"apt • "+" ".join(a))
@@ -179,6 +180,8 @@ func run(session: RefCounted,line: String) -> bool:
 		result(session,remote(a))
 		return true
 	if not a: return line.strip_edges().is_empty()
+	if a.size() in [6,7] and a[0]=="echo" and a.slice(2,5)==["|","sudo","tee"] and (a.size()==6 or a[5]=="-a"):
+		a = ["sudo","echo",a[1],">>" if a.size()==7 else ">",a[-1]]
 	var sudo: bool = a[0]=="sudo"
 	if sudo: a.pop_front()
 	if not a: return false
@@ -276,13 +279,22 @@ func apply(session: RefCounted,a: Array) -> void:
 				var lines := []
 				for name in a.slice(1): lines.append(control(host,Linux.unit(name),a[0],now))
 				message = "\n".join(lines)
+		"ufw","iptables","iptables-save","iptables-restore": message = firewall_command(disk,cmd,a)
+		"wg-quick":
+			if a.size()==2 and a[1]=="wg0" and a[0] in ["up","down"]:
+				message = control(host,"wg-quick@wg0","start" if a[0]=="up" else "stop")
+	result(session,message)
+
+static func firewall_command(disk: Dictionary,cmd: String,a: Array) -> String:
+	var message := "Sprawdź składnię polecenia."
+	match cmd:
 		"ufw","iptables":
 			message = Linux.ufw(disk,a) if cmd=="ufw" else Linux.iptables(disk,a)
 			if not message:
 				Media.log_event(disk,cmd+" • "+" ".join(a))
 				message = "Zapisano reguły."
 		"iptables-save":
-			var body := Config.rules_text(disk.lunaris.chains,false)
+			var body := Linux.Routing.save(disk.lunaris)
 			if not a: message = body
 			elif a==[">",Config.PATHS.iptables]:
 				disk.lunaris.files[Config.PATHS.iptables] = body
@@ -291,10 +303,7 @@ func apply(session: RefCounted,a: Array) -> void:
 			if a==["<",Config.PATHS.iptables] or a==[Config.PATHS.iptables]:
 				message = Linux.reload_rules(disk,false)
 				if not message: message = "Wczytano reguły."
-		"wg-quick":
-			if a.size()==2 and a[1]=="wg0" and a[0] in ["up","down"]:
-				message = control(host,"wg-quick@wg0","start" if a[0]=="up" else "stop")
-	result(session,message)
+	return message
 
 func available(peer: Node,unit: String,target := "") -> bool:
 	if not is_instance_valid(peer) or peer.startup.get("mode")!="system": return false
@@ -304,8 +313,9 @@ func available(peer: Node,unit: String,target := "") -> bool:
 	var nearby := Server.peers(host)
 	if peer not in nearby or (unit!="openvpn" and not Server.routed(host,peer,nearby,target)): return false
 	var number := Linux.number(disk,unit)
-	if unit=="chrony" and not Config.contains_ip(disk.lunaris.live.chrony.get("allow",""),Net.address(host)): return false
-	return Net.Firewall.permits(host,true,0,spec[1],number,Net.address(peer)) and Net.Firewall.permits(peer,false,0,spec[1],number,Net.address(host))
+	var source := Net.source_ip(host,peer,target)
+	if unit=="chrony" and not Config.contains_ip(disk.lunaris.live.chrony.get("allow",""),source): return false
+	return Net.Firewall.permits(host,true,0,spec[1],number,Net.address(peer)) and Net.Firewall.permits(peer,false,0,spec[1],number,source)
 
 func network(a: Array) -> String:
 	var disk: Dictionary = host.startup.disk
@@ -479,6 +489,10 @@ func remote(a: Array) -> String:
 			return control(peer,Linux.unit(a[3]),a[2],now)
 		var elevated: bool = a[0]=="sudo"
 		var args := a.slice(1) if elevated else a
+		if args and args[0] in ["iptables","iptables-save","iptables-restore"]:
+			if not elevated or not user.admin: return "Wymagane sudo administratora."
+			if "iptables" not in disk.lunaris.installed: return "Brak pakietu • sudo apt install iptables"
+			return firewall_command(disk,args[0],args.slice(1))
 		if args and args[0] in Network.VERBS:
 			if elevated and not user.admin: return "Brak uprawnień sudo na tym komputerze."
 			if not elevated and (Network.needs_root(args) or args[0]=="dhclient"): return "Wymagane sudo."

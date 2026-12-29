@@ -257,13 +257,22 @@ static func install_plan(disk: Dictionary,profiles: Dictionary,files: Dictionary
 			if profiles[dev].has("ssid"): disk.config.ssid = profiles[dev].ssid
 		else: disk.config.get("ports_down",[]).erase(dev)
 
-static func uplink(unit: Node, config: Dictionary) -> String:
+static func uplink(unit: Node,config: Dictionary,target := "203.0.113.10") -> String:
+	var direct := physical_uplink(unit,config)
+	if direct or not unit.get("startup") or unit.startup.get("mode")!="system": return direct
+	if not managed(unit) and config.dhcp and not config.get("lease",""): return ""
+	if not unit.is_inside_tree() or not (lan_up(unit) or config.wifi): return ""
+	# Discovery also uses Media to read the physical links. Resolve it only here.
+	return load("res://scripts/network_discovery.gd").shared_uplink(unit,target)
+
+static func physical_uplink(unit: Node, config: Dictionary) -> String:
 	if unit.get("startup") and unit.startup.get("mode")=="system" and managed(unit):
 		var dev := primary(unit,unit.startup.disk)
 		if not dev or not has_wan(unit,dev): return ""
 		var p := adapter(unit,dev)
 		if p.gateway!="192.168.10.1" or not device_ip(unit,dev).begins_with("192.168.10."): return ""
 		return "Wi-Fi • "+config.ssid if dev=="wlan0" else "Ethernet"
+	if config.dhcp and config.get("lease","") and not config.lease.begins_with("192.168.10."): return ""
 	if not config.dhcp and (config.gateway!="192.168.10.1" or not config.ip.begins_with("192.168.10.")):
 		return ""
 	if lan_up(unit) and unit.get_meta("internet",false):

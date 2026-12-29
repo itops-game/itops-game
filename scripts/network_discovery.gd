@@ -3,6 +3,7 @@ extends RefCounted
 const Media := preload("res://scripts/os_media.gd")
 const Firewall := preload("res://scripts/fenora_firewall.gd")
 const Hardware := Media.Hardware
+const Routing := Media.Linux.Routing
 
 static func association(host: Node) -> String:
 	if host.startup.get("mode")!="system":
@@ -16,6 +17,8 @@ static func address(host: Node) -> String:
 	return Firewall.local_address(host)
 
 static func ping(host: Node,target: String) -> String:
+	if target in ["1.1.1.1","8.8.8.8","8.8.4.4","9.9.9.9","192.168.10.1"] and Media.uplink(host,host.startup.disk.config,target) and Firewall.permits(host,true,11,"ICMPv4",0,target):
+		return "Odpowiedź z "+target+"    bajtów=32    czas=16 ms"
 	if target in ["127.0.0.1","localhost"]:
 		return "Odpowiedź z 127.0.0.1    <1 ms"
 	for entry in scan(host,false):
@@ -23,14 +26,14 @@ static func ping(host: Node,target: String) -> String:
 			var local: Dictionary = entry.pair
 			for path in entry.paths:
 				if path.to_ip==target: local = path
-			if not local.same and (Media.managed(host) or Media.managed(instance_from_id(entry.id))): continue
+			if not local.same and not local.has("via") and (Media.managed(host) or Media.managed(instance_from_id(entry.id))): continue
 			entry.info = local.to_ip
 		if target!=entry.info and target!=entry.name.to_lower():
 			continue
 		var ip: String = entry.info
 		if Media.ipv4(ip)<0 or not Firewall.permits(host,true,11,"ICMPv4",0,ip):
 			break
-		if entry.has("id") and not Firewall.permits(instance_from_id(entry.id),false,11,"ICMPv4",0,address(host)):
+		if entry.has("id") and not Firewall.permits(instance_from_id(entry.id),false,11,"ICMPv4",0,entry.pair.get("translated",entry.pair.from_ip)):
 			break
 		if entry.has("id") or entry.has("printer_id"):
 			return "Odpowiedź z "+ip+"    bajtów=32    czas<1 ms"
@@ -73,7 +76,7 @@ static func describe(unit: Node,peer := "") -> Dictionary:
 		return {"name":spec.model,"type":Hardware.NET_NAMES[spec.kind],"info":"Ethernet","detail":Hardware.label_of(id)}
 	return {}
 
-static func scan(host: Node,discovery := true) -> Array:
+static func scan(host: Node,discovery := true,forward := true) -> Array:
 	var result := []
 	if not host.is_inside_tree():
 		return result
@@ -141,6 +144,7 @@ static func scan(host: Node,discovery := true) -> Array:
 				continue
 			for id in device.get_meta("lan_neighbors",[]):
 				if is_instance_id_valid(id): queue.append([instance_from_id(id),"eth0" if device==host else src,"eth0"])
+	if forward and not discovery: append_routes(host,result,indexed)
 	result.sort_custom(func(a,b):return a.name.naturalnocasecmp_to(b.name)<0)
 	return result
 
@@ -164,6 +168,62 @@ static func path_to(host: Node,peer: Node,target := "",src := "") -> Dictionary:
 			if (not target or target==path.to_ip) and (not src or src==path.src): return path
 	return {}
 
+# Source visible at the destination after POSTROUTING.
+static func source_ip(host: Node,peer: Node,target := "") -> String:
+	var path := path_to(host,peer,target if Media.ipv4(target)>=0 else "")
+	if not path: return address(host)
+	return path.get("translated",path.from_ip)
+
 static func remote_ip(host: Node,peer: Node) -> String:
 	if not Media.managed(host) and not Media.managed(peer): return address(peer)
 	return path_to(host,peer).get("to_ip","")
+
+# Only directly reachable gateways are eligible. Broadcasts, discovery and
+# DHCP stay on their original link. A second scan never forwards recursively.
+static func gateways(host: Node,entries: Array) -> Array:
+	var result := []
+	for entry in entries:
+		if not entry.has("id"): continue
+		var router: Node = instance_from_id(entry.id)
+		var disk: Dictionary = router.startup.disk
+		if disk.edition!="luna_srv" or not disk.lunaris.get("ip_forward",false) or not Media.managed(router): continue
+		for path in entry.paths:
+			if not path.same or not path.to_ip or path.dst not in Media.interfaces(router): continue
+			if Media.adapter(host,path.src).gateway==path.to_ip:
+				result.append({"router":router,"path":path})
+	return result
+
+static func shared_uplink(host: Node,target: String) -> String:
+	for gateway in gateways(host,scan(host,false,false)):
+		var router: Node = gateway.router
+		var disk: Dictionary = router.startup.disk
+		var path: Dictionary = gateway.path
+		if not Media.physical_uplink(router,disk.config): continue
+		var wan := Media.primary(router,disk)
+		if not Routing.passes(disk.lunaris,path.dst,wan,path.from_ip,target): continue
+		if Routing.masquerade(disk.lunaris,wan,path.from_ip,target):
+			return "Wi-Fi • "+host.startup.disk.config.ssid if path.src=="wlan0" else "Ethernet"
+	return ""
+
+static func append_routes(host: Node,result: Array,indexed: Dictionary) -> void:
+	for gateway in gateways(host,result):
+		var router: Node = gateway.router
+		var data: Dictionary = router.startup.disk.lunaris
+		var incoming: Dictionary = gateway.path
+		for entry in scan(router,false,false):
+			if not entry.has("id") or entry.id==host.get_instance_id(): continue
+			var peer: Node = instance_from_id(entry.id)
+			if peer in indexed: continue
+			for outgoing in entry.paths:
+				if not outgoing.same or not outgoing.to_ip or outgoing.src not in Media.interfaces(router): continue
+				if not Routing.passes(data,incoming.dst,outgoing.src,incoming.from_ip,outgoing.to_ip): continue
+				var nat := Routing.masquerade(data,outgoing.src,incoming.from_ip,outgoing.to_ip)
+				if not nat and Media.adapter(peer,outgoing.dst).gateway!=outgoing.from_ip: continue
+				var path := {"src":incoming.src,"dst":outgoing.dst,"from_ip":incoming.from_ip,"to_ip":outgoing.to_ip,"same":false,"via":incoming.to_ip}
+				if nat: path.translated = outgoing.from_ip
+				entry.pair = path
+				entry.paths = [path]
+				entry.info = outgoing.to_ip
+				indexed[peer] = entry
+				result.append(entry)
+				break

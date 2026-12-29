@@ -5,10 +5,11 @@ const Media := Server.Media
 const Net := Server.Net
 const Linux := Media.Linux
 const KEYS := ["ip","prefix","dhcp","gateway","dns"]
-const VERBS := ["netplan","ip","nmcli","hostname","hostnamectl","resolvectl","ifconfig","dhclient"]
+const VERBS := ["sysctl","netplan","ip","nmcli","hostname","hostnamectl","resolvectl","ifconfig","dhclient"]
 
 static func needs_root(a: Array) -> bool:
 	match a[0]:
+		"sysctl": return a.slice(1) not in [[Linux.Routing.KEY],["-n",Linux.Routing.KEY]]
 		"netplan": return a.size()>1 and a[1] in ["generate","apply"]
 		"hostname": return a.size()>1 and a[1] not in ["-I","-s","-f"]
 		"hostnamectl": return a.size()>1 and a[1]!="status"
@@ -99,6 +100,7 @@ static func run(host: Node,a: Array) -> String:
 	var active := primary(host)
 	var lines := []
 	var cmd: String = a[0]
+	if cmd=="sysctl": return Linux.Routing.sysctl(data,a.slice(1))
 	if cmd=="netplan": return netplan(host,a)
 	if cmd in ["hostname","hostnamectl"]:
 		if a==["hostname","-I"]:

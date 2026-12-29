@@ -63,6 +63,7 @@ func directory(path: String) -> Array:
 	return entries
 
 func is_dir(path: String) -> bool:
+	if path=="/etc/sysctl.d": return true
 	return personal(path).get("kind")=="folder" or not directory(path).is_empty()
 
 func read(path: String,root: bool) -> Dictionary:
@@ -132,6 +133,10 @@ func write(path: String) -> String:
 			if not Files.writable(Files.local_info(host,item)): return "Odmowa zapisu."
 			item.text = text
 	else:
+		if path=="/proc/sys/net/ipv4/ip_forward" and privileged:
+			if text.strip_edges() not in ["0","1"]: return "Wpisz 0 lub 1."
+			preload("res://scripts/linux_routing.gd").set_forward(host.startup.disk.lunaris,text.strip_edges()=="1")
+			return ""
 		if not privileged or not (path.begins_with("/etc/") or path.begins_with("/var/www/")): return "Odmowa zapisu. Użyj sudo."
 		var files: Dictionary = host.startup.disk.lunaris.files
 		if not files.has(path) and files.size()>=128: return "Brak miejsca."

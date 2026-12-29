@@ -474,6 +474,43 @@ Gra obsługuje podzbiór Netplanu v2 z jednym adresem IPv4 na interfejs, DNS i t
 
 ![Konsola Lunaris po zastosowaniu dwóch adresów i trasy domyślnej](docs/pc/lunaris-netplan.jpg)
 
+#### Lunaris Server jako router
+
+Zacznij od przykładu Netplanu powyżej. Podłącz `eth0` do sieci z dostępem do internetu w grze, a `eth1` do osobnego switcha w hali. Ustaw na kliencie w hali adres `10.3.0.15/24`, bramę `10.3.0.8` oraz DNS `192.168.10.1`. Na czas testu odłącz inne łącza klienta, w tym Wi-Fi.
+
+| Urządzenie | Adres IPv4 | Brama domyślna |
+| --- | --- | --- |
+| Serwer, port WAN `eth0` | `192.168.10.8/24` | `192.168.10.1` |
+| Serwer, port LAN `eth1` | `10.3.0.8/24` | bez dodatkowej bramy |
+| Klient w hali | `10.3.0.15/24` | `10.3.0.8` |
+
+**Routing między podsieciami.** Na serwerze sprawdź `ip route` i wykonaj `sudo sysctl -w net.ipv4.ip_forward=1`. Stan przekazywania odczytasz przez `cat /proc/sys/net/ipv4/ip_forward`. Do testu bez NAT ustaw na komputerze z drugiej strony, np. `192.168.10.25/24`, bramę `192.168.10.8`. Oba komputery mają wtedy drogę powrotną. Zapory muszą dopuszczać testowany ruch. Wpisanie `sudo sysctl -w net.ipv4.ip_forward=0` wyłącza przekazywanie.
+
+**Udostępnianie internetu przez NAT.** Zostaw włączone przekazywanie i wykonaj na serwerze poniższe polecenia. Przykład zakłada pusty łańcuch FORWARD. Komputery z hali mogą inicjować połączenia, a z drugiej strony wracają odpowiedzi. MASQUERADE zastępuje źródłowy adres klienta adresem wyjścia WAN.
+
+```sh
+sudo apt install iptables
+sudo iptables -A FORWARD -i eth1 -o eth0 -j ACCEPT
+sudo iptables -A FORWARD -i eth0 -o eth1 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+sudo iptables -P FORWARD DROP
+sudo iptables -t nat -A POSTROUTING -s 10.3.0.0/24 -o eth0 -j MASQUERADE
+sudo iptables -S FORWARD
+sudo iptables -t nat -S
+sudo iptables-save > /etc/iptables/rules.v4
+```
+
+![Routing, filtrowanie i NAT w konsoli serwera](docs/pc/lunaris-router.jpg)
+
+**Po restarcie.** W `sudo nano /etc/sysctl.conf` odkomentuj `net.ipv4.ip_forward=1`, zapisz plik i wykonaj `sudo sysctl -p`. Możesz też zapisać ustawienie w `/etc/sysctl.d/90-router.conf` i użyć `sudo sysctl --system`. Przy starcie gra wczytuje pliki z `sysctl.d`, potem `sysctl.conf` i zapisane reguły `/etc/iptables/rules.v4`. Ręcznie przywrócisz je przez `sudo iptables-restore < /etc/iptables/rules.v4`.
+
+**Test klienta.** Wpisz kolejno `ip route`, `ping 10.3.0.8`, `ping 1.1.1.1` i `sudo apt update`. Jeśli odpowiada tylko brama, sprawdź WAN serwera, stan `ip_forward`, kolejność reguł FORWARD oraz port wyjściowy MASQUERADE.
+
+![Klient z wyłączonym Wi-Fi korzysta z internetu przez bramę 10.3.0.8](docs/pc/lunaris-router-client.jpg)
+
+**Automatyczna brama przez Kea.** W pliku `/etc/kea/kea-dhcp4.conf` w obiekcie podsieci `10.3.0.0/24` dodaj obok pola `pools` wpis `"option-data": [{"name": "routers", "data": "10.3.0.8"}]`. Rozdziel pola przecinkiem. Wykonaj `sudo systemctl restart kea-dhcp4` i odnów dzierżawę na kliencie przez `sudo dhclient eth0`.
+
+Symulacja obsługuje jeden serwer pośredniczący między bezpośrednio podłączonymi sieciami, reguły FORWARD według portów sieciowych, adresów i stanu połączenia oraz MASQUERADE w POSTROUTING. Wykrywanie urządzeń i rozgłoszenia DHCP pozostają w lokalnej sieci.
+
 #### Listy ACL w Lunaris
 
 Uprawnienia POSIX ACL działają na plikach i katalogach użytkownika oraz w `/srv/zespol`. Przykład wymaga istniejącego konta `ola`. W razie potrzeby utwórz je przez `sudo adduser ola`.

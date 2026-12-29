@@ -1,5 +1,6 @@
 extends RefCounted
 ## Simulated services only. Disk state survives a reboot, listeners do not.
+const Routing := preload("res://scripts/linux_routing.gd")
 const Config := preload("res://scripts/linux_config.gd")
 const Files := preload("res://scripts/virtual_files.gd")
 # Display label, protocol, port, editable field, default, description.
@@ -109,16 +110,15 @@ static func change(disk: Dictionary,name: String,action: String,now := false) ->
 
 static func reload_rules(disk: Dictionary,ufw_mode: bool) -> String:
 	var data := state(disk)
-	var key := "ufw" if ufw_mode else "iptables"
+	if not ufw_mode: return Routing.restore(data,data.files[Config.PATHS.iptables])
+	var key := "ufw"
 	var res := Config.read_rules(data.files[Config.PATHS[key]],ufw_mode)
 	if res.has("error"): return res.error
-	if ufw_mode:
-		data.rules.clear()
-		disk.config.smb_rule = false
-		for rule in res.rules:
-			if rule.key=="445/tcp": disk.config.smb_rule = rule.allow
-			else: data.rules[rule.key] = rule.allow
-	else: data.chains = res.rules
+	data.rules.clear()
+	disk.config.smb_rule = false
+	for rule in res.rules:
+		if rule.key=="445/tcp": disk.config.smb_rule = rule.allow
+		else: data.rules[rule.key] = rule.allow
 	return ""
 
 static func save_ufw(disk: Dictionary) -> void:
@@ -137,7 +137,7 @@ static func boot(disk: Dictionary) -> void:
 	if name_text and name_text.length()<=20 and ("a"+name_text.replace("-","")).is_valid_ascii_identifier(): disk.config.host = name_text
 	data.active.clear()
 	data.failures.clear()
-	data.chains.clear()
+	Routing.boot(disk)
 	for fw in ["ufw","iptables"]:
 		if fw not in data.installed: continue
 		var issue := reload_rules(disk,fw=="ufw")
@@ -193,19 +193,6 @@ static func ufw(disk: Dictionary,args: Array) -> String:
 	return ""
 
 static func iptables(disk: Dictionary,args: Array) -> String:
-	var rules: Array = state(disk).chains
-	if not args or args[0] in ["-L","-S"]:
-		var lines := ["iptables • INPUT / OUTPUT"]
-		for rule in rules: lines.append(("OUTPUT" if rule.outgoing else "INPUT")+"    "+rule.key+("    ACCEPT" if rule.allow else "    DROP"))
-		return "\n".join(lines)
-	if args==["-F"]:
-		rules.clear()
-		return ""
-	if args.size()!=8 or args[0] not in ["-A","-I","-D"] or args[1] not in ["INPUT","OUTPUT"] or args[2]!="-p" or args[3] not in ["tcp","udp"] or args[4]!="--dport" or not args[5].is_valid_int() or (int(args[5])<1 or int(args[5])>65535) or args[6]!="-j" or args[7] not in ["ACCEPT","DROP"]:
-		return "iptables -A INPUT -p tcp --dport 80 -j ACCEPT"
-	var rule := {"outgoing":args[1]=="OUTPUT","key":str(int(args[5]))+"/"+args[3],"allow":args[7]=="ACCEPT"}
-	if args[0]=="-D": rules.erase(rule)
-	elif rules.size()>=128: return "Limit 128 reguł."
-	elif args[0]=="-I": rules.push_front(rule)
-	else: rules.append(rule)
-	return ""
+	var data := state(disk)
+	if not data.has("forward_rules"): Routing.reset(data)
+	return Routing.command(data,args)

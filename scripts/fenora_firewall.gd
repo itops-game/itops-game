@@ -152,7 +152,7 @@ static func local_address(host: Node) -> String:
 		return cfg.ip
 	if cfg.get("lease","")!="":
 		return cfg.lease
-	if Media.uplink(host,cfg)=="":
+	if Media.physical_uplink(host,cfg)=="":
 		return ""
 	return "192.168.10.%d" % (30+host.get_instance_id()%210)
 

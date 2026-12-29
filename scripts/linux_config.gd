@@ -123,7 +123,17 @@ static func kea(disk: Dictionary,text: String) -> Dictionary:
 	for addr in pair:
 		if not ipv4(addr) or addr.get_basename()!=base or int(addr.get_extension()) not in range(2,255): return error("Adres poza zakresem podsieci.")
 	if int(pair[0].get_extension())>int(pair[1].get_extension()): return error("Odwrócony zakres pool.")
-	return {"network":base,"value":pair[0].get_extension()+"-"+pair[1].get_extension()}
+	var result := {"network":base,"value":pair[0].get_extension()+"-"+pair[1].get_extension()}
+	var options = node[0].get("option-data",json.data.Dhcp4.get("option-data",[]))
+	if not options is Array: return error("Sprawdź option-data.")
+	for opt in options:
+		if not opt is Dictionary: return error("Sprawdź option-data.")
+		if opt.get("name")!="routers" and opt.get("code")!=3: continue
+		var gateway := str(opt.get("data","")).strip_edges()
+		if not ipv4(gateway) or gateway.get_basename()!=base or int(gateway.get_extension()) not in range(1,255):
+			return error("Brama DHCP musi należeć do podsieci.")
+		result.gateway = gateway
+	return result
 
 static func web_title(disk: Dictionary,name: String) -> String:
 	var data: Dictionary = disk.lunaris

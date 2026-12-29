@@ -81,23 +81,24 @@ static func unpublish(disk: Dictionary,folder: Dictionary) -> void:
 func endpoint_error(machine: Node) -> String:
 	if not is_instance_valid(machine) or machine.startup.get("mode")!="system":
 		return "Komputer jest wyłączony lub został uruchomiony ponownie."
-	var id := machine.get_instance_id()
-	if not Discovery.scan(client,false).any(func(device):return device.get("id")==id):
+	var path := Discovery.path_to(client,machine)
+	if not path:
 		return "Utracono połączenie z komputerem w sieci lokalnej."
 	var config: Dictionary = machine.startup.disk.config
-	if not same_network(client,machine) and not Domain.Server.tunnel(client,machine):
+	if not same_network(client,machine,path) and not Domain.Server.tunnel(client,machine):
 		return "Sprawdź adresy IPv4 i maski podsieci obu komputerów."
 	if not config.files:
 		return "Na tym komputerze usługa udostępniania plików jest wyłączona."
-	if not Discovery.Firewall.permits(client,true,1,"TCP",445,Discovery.address(machine)):
+	if not Discovery.Firewall.permits(client,true,1,"TCP",445,path.to_ip):
 		return "Zapora klienta blokuje wychodzący ruch SMB (TCP 445)."
-	if not Discovery.Firewall.permits(machine,false,1,"TCP",445,Discovery.address(client)):
+	if not Discovery.Firewall.permits(machine,false,1,"TCP",445,path.get("translated",path.from_ip)):
 		return "Zapora komputera docelowego blokuje SMB (TCP 445)."
 	return ""
 
-static func same_network(a: Node,b: Node) -> bool:
-	# Active physical path is checked separately. No routing between subnets.
-	if Media.managed(a) or Media.managed(b): return Discovery.path_to(a,b).get("same",false)
+static func same_network(a: Node,b: Node,path := {}) -> bool:
+	if not path: path = Discovery.path_to(a,b)
+	if path.has("via"): return true
+	if Media.managed(a) or Media.managed(b): return path.get("same",false)
 	var first := Discovery.address(a)
 	var second := Discovery.address(b)
 	if first=="" or second=="":
