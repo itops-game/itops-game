@@ -126,7 +126,7 @@ func run():
 	send_password(client,"Test-481")
 	check(client.shell!=null,"Cached sign-in")
 	cfg.wifi = true
-	var panel = settings(client)
+	var panel = settings(client).accounts
 	panel.pick(6)
 	panel.fields = ["Test-481","New-481","New-481"]
 	panel.submit()
