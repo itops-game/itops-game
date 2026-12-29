@@ -337,7 +337,8 @@ func commit(key: String,action: String,item: Dictionary,values: Array,policy: Di
 						issue = "Wpisz nową nazwę pliku bez ścieżki."
 					else:
 						var script_file := AD.Files.text_file(path)
-						script_file.text = "@echo off\necho %DATE% %TIME% %COMPUTERNAME% %USERNAME% %EVENT% >> Wspólne\\sesje.log\n"
+						var dest := "Wspólne" if key in ["startup","shutdown"] else "Dokumenty"
+						script_file.text = "@echo off\necho %DATE% %TIME% %COMPUTERNAME% %USERNAME% %EVENT% >> "+dest+"\\sesje.log\n"
 						issue = AD.Files.put(ui.host,machine.netlogon,script_file)
 				elif not Storage.script(machine.netlogon,path):
 					issue = "Nie znaleziono pliku tekstowego w NETLOGON."

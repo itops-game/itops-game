@@ -21,13 +21,16 @@ func run():
 	pick(desk,w,"logon",1)
 	form(desk,w,["sesja.cmd"])
 	check(desk.note.get("name")=="sesja.cmd","Open new script in Notepad")
-	desk.editor.text = "@echo off\necho %EVENT% %USERNAME% >> Wspólne\\sesje.log"
+	desk.editor.text = "@echo off\necho %EVENT% %USERNAME% >> Dokumenty\\sesje.log"
 	desk._save_note()
+	var machine = Files.text_file("maszyna.cmd")
+	machine.text = "echo %EVENT% %USERNAME% >> Wspólne\\sesje.log"
+	check(Files.put(dc,server.netlogon,machine)=="","Create machine script")
 	desk.shell.open_msc("gpmc.msc")
 	w.select_tab(6)
 	for key in ["logoff","startup","shutdown"]:
 		pick(desk,w,key)
-		form(desk,w,["sesja.cmd"])
+		form(desk,w,["sesja.cmd" if key=="logoff" else "maszyna.cmd"])
 	var file = Files.named(server.netlogon,"sesja.cmd")
 	check(Rep.promote(other,"dc01","technik","test-34")=="","Add DC")
 	var copy = Files.named(replica.netlogon,"sesja.cmd")
@@ -42,7 +45,8 @@ func run():
 	var report = Files.named(disk.shared,"sesje.log")
 	check(report.get("text")=="startup SYSTEM\n","Startup once via second DC")
 	enter_user(pc,"anna")
-	check(report.get("text","").ends_with("logon anna\n"),"Interactive logon")
+	var personal = Files.named(Files.named(disk.root,"Dokumenty"),"sesje.log")
+	check(personal.get("text")=="logon anna\n","Interactive logon")
 	var smb = pc.desktop.shell.shares
 	check(smb.authenticate(other,"BIURO\\anna","Pass-123")=="","Connect to DC")
 	var names = smb.accessible().map(func(s):return s.name)
@@ -51,10 +55,12 @@ func run():
 	pc.desktop.system._execute("gpupdate /force")
 	pc.desktop.lock_screen()
 	send_password(pc.desktop,"Pass-123")
-	check(report.get("text","").count("logon anna")==1,"No rerun on refresh or unlock")
+	check(personal.get("text","").count("logon anna")==1,"No rerun on refresh or unlock")
 	Scripts.stop(pc)
 	Scripts.stop(pc)
-	check(report.get("text")=="startup SYSTEM\nlogon anna\nlogoff anna\nshutdown SYSTEM\n","Ordered logoff and shutdown")
+	check(report.get("text")=="startup SYSTEM\nshutdown SYSTEM\n" and personal.get("text")=="logon anna\nlogoff anna\n","Logoff and shutdown")
+	var events = disk.events.filter(func(row):return row.message.begins_with("Skrypt • ")).map(func(row):return row.message.get_slice(" • ",1))
+	check(events.slice(0,4)==["Zamykanie","Wylogowanie","Logowanie","Uruchamianie"],"Script order")
 	copy.text = "echo %EVENT%"
 	var added = Files.text_file("drugi.cmd")
 	check(Files.put(dc,server.netlogon,added)=="","Create while offline")

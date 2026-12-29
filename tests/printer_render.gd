@@ -247,7 +247,7 @@ func run():
 	var sample_files = preload("res://scripts/virtual_files.gd")
 	for pair in [["startup","start.cmd"],["logon","powitanie.cmd"],["logoff","koniec.cmd"],["shutdown","stop.cmd"]]:
 		var sample_file = sample_files.text_file(pair[1])
-		sample_file.text = "@echo off\necho %DATE% %TIME% %COMPUTERNAME% %USERNAME% %EVENT% >> Wspólne\\sesje.log\n"
+		sample_file.text = "@echo off\necho %DATE% %TIME% %COMPUTERNAME% %USERNAME% %EVENT% >> "+("Wspólne" if pair[0] in ["startup","shutdown"] else "Dokumenty")+"\\sesje.log\n"
 		sample_files.put(target,dc.netlogon,sample_file)
 		dc.ad.policies[1].rules[pair[0]] = [pair[1]]
 	directory.Replica.sync(target)
