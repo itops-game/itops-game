@@ -1,6 +1,7 @@
 extends RefCounted
 ## Simulated disk contents. Each dictionary travels with one physical item.
 const Accounts := preload("res://scripts/os_accounts.gd")
+const Linux := preload("res://scripts/linux_services.gd")
 const Files := preload("res://scripts/virtual_files.gd")
 const Post := preload("res://scripts/post_codes.gd")
 const Hardware := Post.Hardware
@@ -69,6 +70,9 @@ static func boot(unit: Node) -> Dictionary:
 		config.merge({"ftp":false,"vpn":false,"routing":false,"iscsi":false,"rds":false})
 		for key in config.get("service_modes",{}):
 			config[key] = config.service_modes[key]==0 and (key!="dhcp_service" or not config.dhcp)
+		if IMAGES[disk.edition].unix:
+			Linux.boot(disk)
+			unit.remove_meta("lunaris_vpn")
 		if config.get("deny_remote",false):
 			config.remote = false
 		return {"mode":"system","slot":slot,"disk":disk}
@@ -150,6 +154,7 @@ static func uplink(unit: Node, config: Dictionary) -> String:
 	return ""
 
 static func log_event(disk: Dictionary, message: String) -> void:
+	if disk.has("lunaris"): Linux.log_line(disk,message)
 	if not disk.has("events"):
 		disk.events = []
 	disk.events.push_front({"time":Time.get_datetime_string_from_system(false,true),"message":message})

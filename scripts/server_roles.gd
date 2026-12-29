@@ -168,7 +168,24 @@ static func resolve(host: Node,target: String) -> Node:
 			found = peer
 	return found
 
+# Peer trust and session identity are simulated, never OS VPN interfaces.
+static func tunnel(host: Node,peer: Node) -> String:
+	var disk: Dictionary = host.startup.disk
+	var remote: Dictionary = peer.startup.disk
+	if not Media.Accounts.is_unix(disk) or not Media.Accounts.is_unix(remote): return ""
+	var a := Net.address(host)
+	var b := Net.address(peer)
+	var vpn: Dictionary = host.get_meta("lunaris_vpn",{})
+	if vpn.get("id")==peer.get_instance_id() and is_same(vpn.boot,peer.startup) and Media.Linux.active(remote,"openvpn") and vpn.generation==remote.lunaris.generation.get("openvpn",0):
+		var user: Dictionary = remote.users.get(vpn.login,{})
+		if user.get("salt")==vpn.salt and not user.get("disabled",false) and not Media.Accounts.locked(remote,user) and FW.permits(host,true,13,"UDP",1194,b,false) and FW.permits(peer,false,13,"UDP",1194,a,false):
+			return "tun0"
+	if Media.Linux.active(disk,"wg-quick@wg0") and Media.Linux.active(remote,"wg-quick@wg0") and disk.lunaris.peers.has(remote.realm) and remote.lunaris.peers.has(disk.realm):
+		if FW.permits(host,true,13,"UDP",51820,b,false) and FW.permits(peer,false,13,"UDP",51820,a,false): return "wg0"
+	return ""
+
 static func routed(host: Node,peer: Node,nearby: Array) -> bool:
+	if tunnel(host,peer): return true
 	var a := Net.address(host)
 	var b := Net.address(peer)
 	if not a or not b:
@@ -200,6 +217,7 @@ static func available(host: Node,peer: Node,key: String) -> bool:
 	var nearby := peers(host)
 	if peer not in nearby:
 		return false
+	if key=="remote" and Media.Accounts.is_unix(peer.startup.disk): return false
 	var spec: Array = FW.SERVICES[key]
 	var vpn: bool = key!="vpn" and host.get_meta("vpn_peer",0)==peer.get_instance_id() and peer.startup.disk.config.get("vpn",false) and FW.service(peer,"vpn",Net.address(host))
 	if key!="vpn" and not vpn and not routed(host,peer,nearby):

@@ -44,6 +44,8 @@ var history: Array[String] = []
 var scroll := 0
 const DomainScripts := preload("res://scripts/domain_scripts.gd")
 var console: DomainScripts.Commands
+const LinuxTerminal := preload("res://scripts/linux_terminal.gd")
+var linux_cli: LinuxTerminal
 
 func _init(machine: Node, view := -1) -> void:
 	host = machine
@@ -112,10 +114,12 @@ func answering() -> bool:
 	return console!=null and not console.pending_ad.is_empty()
 
 func input_text() -> String:
+	if linux_cli and linux_cli.request: return "•".repeat(command.length())
 	if answering() and console.pending_ad.step!="confirm": return "•".repeat(command.length())
 	return command
 
 func prompt() -> String:
+	if linux_cli and linux_cli.prompt(): return linux_cli.prompt()
 	if answering(): return console.pending_ad.label+"> "
 	if image.unix: return config.admin+"@"+config.host+":~$ "
 	var user := Media.Accounts.current(disk)
@@ -240,6 +244,9 @@ func _set_mode(item: Dictionary,mode: int) -> void:
 
 func _execute(line: String) -> void:
 	scroll = 0
+	if image.unix:
+		if not linux_cli: linux_cli = LinuxTerminal.new(host)
+		if linux_cli.run(self,line): return
 	if not answering() and host.desktop and host.desktop.shell and not config.get("no_cmd",false):
 		var verb := line.strip_edges().to_lower()
 		if (not image.unix and verb in ["taskmgr","taskmgr.exe"]) or (image.unix and verb=="gnome-system-monitor"):
@@ -306,6 +313,7 @@ func _execute(line: String) -> void:
 			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig /renew   nslookup   mstsc   ping   gpupdate   gpresult /r   mmc   cls")
 			result += "\n"+("id   groups   getent group   chmod   sudo -l   net usershare help" if unix else "whoami /groups   net user   net localgroup Administratorzy")
 			result += "\n"+("passwd   sudo adduser LOGIN   sudo deluser LOGIN" if unix else "net user LOGIN /add   net user LOGIN /delete")
+			if unix: result += "\nlunactl    Usługi, zapora i połączenia    •    ss -lntu    journalctl"
 			if not unix:
 				result += "\ngpupdate /force    gpresult /r    gpresult /scope user /v    PgUp / PgDn"
 				if heading=="PowerShell":
@@ -612,7 +620,11 @@ func hint() -> String:
 
 func key(event: InputEventKey) -> void:
 	if terminal() and event.keycode!=KEY_TAB:
-		if answering() and event.keycode==KEY_ESCAPE:
+		if linux_cli and linux_cli.request and event.keycode==KEY_ESCAPE:
+			linux_cli.request.clear()
+			command = ""
+			history.append("Anulowano połączenie.")
+		elif answering() and event.keycode==KEY_ESCAPE:
 			console.pending_ad.clear()
 			command = ""
 			history.append("Anulowano.")
@@ -621,7 +633,7 @@ func key(event: InputEventKey) -> void:
 		elif event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 			var sensitive := command.to_lower().begins_with("net user ") and command.split(" ",false).size()>4
 			var private := command.to_lower()
-			var hide := answering() or "-oldpassword" in private or "-newpassword" in private or "-accountpassword" in private or "convertto-securestring" in private or ".csv" in private and "content" in private or private.begins_with("$") and "=" in private
+			var hide: bool = (linux_cli!=null and not linux_cli.request.is_empty()) or answering() or "-oldpassword" in private or "-newpassword" in private or "-accountpassword" in private or "convertto-securestring" in private or ".csv" in private and "content" in private or private.begins_with("$") and "=" in private
 			history.append(prompt()+("net user …" if sensitive else ("[ukryto dane]" if hide else command)))
 			_execute(command)
 			command = ""
@@ -747,6 +759,8 @@ func activate(index: int,approved := false) -> void:
 		if message=="":
 			for key in ["dhcp","ip","prefix","gateway","dns"]:
 				config[key] = draft[key]
+			if image.unix and (config.dhcp or config.prefix!="24") and config.dhcp_service:
+				Media.Linux.change(disk,"kea-dhcp4","stop")
 			if config.dhcp:
 				config.dhcp_service = false
 				draft.dhcp_service = false
@@ -755,6 +769,10 @@ func activate(index: int,approved := false) -> void:
 			message = "Zapisano ustawienia sieci."
 	elif action=="dhcp_service" and config.dhcp:
 		message = "Najpierw ustaw stały adres IPv4 w zakładce Sieć."
+	elif image.unix and action in ["remote","web","dhcp_service","dns_service"]:
+		var unit: String = Media.Linux.LEGACY[action]
+		if action=="web" and Media.Linux.active(disk,"nginx"): unit = "nginx"
+		message = LinuxTerminal.control(host,unit,"disable" if config[action] else "enable",true)
 	elif action!="" and action in config:
 		if not config[action] and config.get("service_modes",{}).get(action,-1)==2:
 			message = "Usługa wyłączona. Zmień typ uruchomienia w services.msc."

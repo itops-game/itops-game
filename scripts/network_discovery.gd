@@ -47,6 +47,13 @@ static func describe(unit: Node,peer := "") -> Dictionary:
 		for role in ["files","web","directory","dns_service","dhcp_service","remote","ftp","vpn","routing","iscsi","rds"]:
 			if config.get(role,false) and Firewall.service(unit,role,peer):
 				services.append({"files":"Pliki","web":"WWW","directory":"Katalog","dns_service":"DNS","dhcp_service":"DHCP","remote":"Pulpit zdalny","ftp":"FTP","vpn":"VPN","routing":"Routing","iscsi":"iSCSI","rds":"RDS"}[role])
+		if Media.Accounts.is_unix(disk):
+			services.erase("Pulpit zdalny")
+			services.erase("FTP")
+			for key in ["ssh","vsftpd","rsyslog","openvpn","wg-quick@wg0","chrony"]:
+				var spec: Array = Media.Linux.UNITS[key]
+				if Media.Linux.active(disk,key) and Firewall.permits(unit,false,0,spec[1],spec[2],peer,false):
+					services.append(Media.Linux.value(disk,key).to_upper().replace("BOTH","FTP / FTPS") if key=="vsftpd" else spec[0])
 		var status := ", ".join(services) if services else "Brak aktywnych usług"
 		if not services and Firewall.SERVICES.keys().any(func(k): return config.get(k,false)):
 			status = "Blokada zapory"

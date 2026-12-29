@@ -157,7 +157,7 @@ static func permits(host: Node,outbound: bool,app: int,protocol: String,port: in
 	var disk: Dictionary = host.startup.disk
 	var cfg: Dictionary = disk.config
 	if Media.IMAGES[disk.edition].unix:
-		return outbound or not cfg.firewall or app==5 or (app==1 and cfg.smb_rule)
+		return Media.Linux.permits(disk,outbound,protocol,port)
 	var data := policy(disk)
 	var index := active(host)
 	var profile: Dictionary = data.profiles[index]
@@ -198,6 +198,7 @@ static func permits(host: Node,outbound: bool,app: int,protocol: String,port: in
 	return allowed
 
 static func service(host: Node,key: String,peer: String) -> bool:
+	if key=="remote" and Media.Accounts.is_unix(host.startup.disk): return permits(host,false,2,"TCP",22,peer,false)
 	var spec: Array = SERVICES[key]
 	return permits(host,false,spec[0],"UDP" if key in ["dns_service","dhcp_service","routing"] else "TCP",spec[1],peer,false)
 

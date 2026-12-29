@@ -243,7 +243,7 @@ func title(id: int) -> String:
 		"Pliki": return "Pliki" if unix else "Eksplorator"
 		"Sprzęt": return "Komputer" if unix else "Ten komputer"
 		"Administracja": return "Ustawienia"
-		"Role serwera": return "Role serwera" if unix else "Menedżer serwera"
+		"Role serwera": return "Usługi systemowe" if unix else "Menedżer serwera"
 		"Sieć": return "Sieć i Internet"
 	return apps[id]
 
@@ -703,7 +703,7 @@ func launch(id: int,installer := false) -> void:
 		var w: Control
 		match apps[id]:
 			"Pulpit zdalny": w = preload("res://scripts/remote_window.gd").new()
-			"Role serwera": w = WindowView.new() if unix else preload("res://scripts/server_manager.gd").new()
+			"Role serwera": w = preload("res://scripts/linux_manager.gd").new() if unix else preload("res://scripts/server_manager.gd").new()
 			"Word","Excel","ONLYOFFICE": w = preload("res://scripts/office_window.gd").new()
 			"Czytnik PDF": w = preload("res://scripts/pdf_window.gd").new()
 			"Zadania": w = preload("res://scripts/task_window.gd").new()

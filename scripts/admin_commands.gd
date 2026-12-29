@@ -5,14 +5,14 @@ const Accounts := Shares.Accounts
 const Groups := Accounts.Groups
 const Files := Shares.Files
 
-static func words(line: String) -> Array:
+static func words(line: String,shell_quotes := false) -> Array:
 	var result := []
-	var quoted := false
+	var quoted := ""
 	var token := ""
 	var started := false
 	for c in line:
-		if c=='"':
-			quoted = not quoted
+		if c==quoted or (not quoted and (c=='"' or (shell_quotes and c=="'"))):
+			quoted = "" if quoted else c
 			started = true
 		elif c==" " and not quoted:
 			if started:
@@ -105,7 +105,7 @@ static func run(session: RefCounted,line: String) -> bool:
 			lines = ["sudo systemctl enable --now smbd","sudo ufw allow Samba",'sudo net usershare add Dane ~/Dokumenty "" @users:R guest_ok=n',"net usershare list   /   sudo net usershare delete Dane"]
 		report(session,"\n".join(lines) if lines else "Brak udziałów.")
 		return true
-	elif not (cmd in ["systemctl enable --now smbd","systemctl start smbd","systemctl stop smbd","ufw allow Samba","ufw delete allow Samba"] or cmd.begins_with("net usershare ") or args[0] in ["groupadd","usermod","gpasswd","chgrp"]):
+	elif not (cmd.begins_with("net usershare ") or args[0] in ["groupadd","usermod","gpasswd","chgrp"]):
 		return false
 	elif not sudo:
 		report(session,"Wymagane sudo. Pomoc: net usershare help")
@@ -141,10 +141,6 @@ static func modify(host: Node,args: Array) -> String:
 		if not item or args[1] not in all:
 			return "Nieznana ścieżka lub grupa."
 		item.file_group = args[1]
-	elif cmd in ["systemctl enable --now smbd","systemctl start smbd","systemctl stop smbd"]:
-		disk.config.files = not cmd.contains("stop")
-	elif cmd in ["ufw allow Samba","ufw delete allow Samba"]:
-		disk.config.smb_rule = not cmd.contains("delete")
 	elif cmd.begins_with("net usershare delete ") and args.size()==4:
 		for share in disk.shares:
 			if share.name==args[3]:

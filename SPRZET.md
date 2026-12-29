@@ -406,6 +406,68 @@ Fenora i Lunaris obsługują symulowane udziały SMB, również w edycjach serwe
 
 ![Zmiana uprawnień i zakończenie udostępniania](docs/pc/share-manage.jpg)
 
+### Usługi systemowe w Lunaris
+
+W **Lunaris Server** otwórz **Aplikacje → Usługi systemowe**. Wybierz usługę po lewej. Uruchomienie procesu, włączenie autostartu i otwarcie portu to trzy osobne czynności. Zielona kropka oznacza pracujący proces, pomarańczowa sygnalizuje błąd. Przyciski **Dziennik** i **Reguły UFW** otwierają terminal.
+
+![Panel usług Lunaris Server z uruchomionym Nginx](docs/pc/office-linux-services.jpg)
+
+W obu edycjach Lunaris wpisz w terminalu `lunactl`, aby wyświetlić pomoc. Pakiety są dostępne od początku, a rsyslog uruchamia się wraz z systemem. Możesz usunąć pakiet przez `sudo apt remove nginx` i przywrócić go przez `sudo apt install nginx`. Używaj kont i haseł z gry. Wszystkie polecenia dotyczą wyłącznie symulowanych maszyn.
+
+#### Intranet i adresacja
+
+Na serwerze ustaw nazwę strony oraz rekord DNS tego hosta. Apache i Nginx używają tego samego portu TCP 80, więc przed zmianą serwera WWW zatrzymaj poprzedni proces i wyłącz jego autostart.
+
+```sh
+sudo systemctl disable --now apache2
+sudo lunactl set nginx Portal pracowników
+sudo lunactl set dnsmasq intranet.example
+sudo systemctl enable --now nginx dnsmasq
+sudo ufw allow 80/tcp
+sudo ufw allow 53/udp
+systemctl status nginx
+ss -lntu
+journalctl -u nginx
+```
+
+Na drugim komputerze w tej samej sieci otwórz `http://intranet.example` w przeglądarce gry. W Lunaris możesz też użyć `dig intranet.example` i `curl http://intranet.example`.
+
+Dla **Kea DHCPv4** ustaw najpierw stały IPv4 z prefiksem 24 na serwerze. Wybierz wolny zakres końcówek adresów, np. `sudo lunactl set kea-dhcp4 120-160`. Wykonaj `sudo ufw allow 67/udp` i `sudo systemctl enable --now kea-dhcp4`. Klient z automatycznym IPv4 odnawia dzierżawę poleceniem `dhclient` lub w Fenorze przez `ipconfig /renew`. Na serwerze sprawdź `cat /var/lib/kea/kea-leases4.csv`.
+
+#### Dostęp zdalny i pliki
+
+Poniższy przykład zakłada serwer o nazwie `nas` z kontem `technik`. Na serwerze wykonaj kolejno
+
+```sh
+sudo systemctl enable --now ssh vsftpd
+sudo ufw allow OpenSSH
+sudo ufw allow 21/tcp
+sudo lunactl set vsftpd ftps
+```
+
+- **SSH** przez `ssh technik@nas` udostępnia m.in. `whoami`, `hostname`, `ls`, `cat PLIK`, `systemctl status nginx` i dla administratora `sudo systemctl restart nginx`. Sesję kończy `exit`.
+- **SFTP** korzysta z SSH na TCP 22. Po `sftp technik@nas` widzisz Dokumenty użytkownika na serwerze. Użyj `put plan.txt`, by wysłać dokument z lokalnego folderu Dokumenty. Polecenia `ls`, `get plan.txt` i `bye` służą do listowania, pobierania i rozłączania.
+- **FTP i FTPS** korzystają ze wspólnego katalogu serwera. Dostępne tryby vsftpd to `ftp`, `ftps` i `both`. W powyższej konfiguracji działa `ftps technik@nas`, a serwer odrzuca `ftp technik@nas`. Polecenia transferu są takie same jak w SFTP.
+- **Ansible** obsługuje pojedynczy host przez SSH oraz moduły `ping`, `service` i `systemd`. Zmiana usługi wymaga flagi `-b` i konta z uprawnieniami sudo na serwerze.
+
+```sh
+ansible nas -u technik -k -m ping
+ansible nas -u technik -k -b -m service -a "name=chrony state=started enabled=yes"
+```
+
+#### Zapora, dzienniki i czas
+
+- Sprawdź `ufw status` i `sudo iptables -L`. W symulacji pierwsza pasująca reguła iptables ma pierwszeństwo przed UFW. Przykład blokady to `sudo iptables -I INPUT -p tcp --dport 80 -j DROP`. Zamień `-I` na `-D`, żeby ją usunąć. Reguły iptables znikają po restarcie, ustawienia UFW pozostają.
+- Po otwarciu UDP 514 na serwerze z rsyslog wyślij z klienta `logger -n nas Próba z biura`. Na serwerze wpisz `tail /var/log/syslog`.
+- Po uruchomieniu Chrony i otwarciu UDP 123 sprawdź dostępne źródła czasu poleceniem `chronyc sources` na kliencie.
+
+#### Tunele VPN
+
+Tunele łączą w grze hosty Lunaris z różnych podsieci przez istniejącą sieć. Nadal obowiązują reguły zapory dla usług docelowych. Gra symuluje dostęp i sesje, bez rzeczywistego szyfrowania ani zmian w sieci gracza.
+
+- **OpenVPN** uruchom przez `sudo systemctl enable --now openvpn` i otwórz `sudo ufw allow 1194/udp`. Na kliencie użyj `openvpn --remote technik@nas --auth-user-pass`. Po zalogowaniu działa tunel `tun0`. Zakończ go przez `openvpn-down`.
+- **WireGuard** wymaga obu końców. Na każdym wykonaj `sudo wg-quick up wg0` i `sudo ufw allow 51820/udp`. Na kliencie wpisz `sudo wg set wg0 peer nas`, a na serwerze podaj w tym poleceniu nazwę klienta. Sprawdź `wg show`. Interfejs wyłączysz przez `sudo wg-quick down wg0`.
+
 ### Samba w Lunaris
 
 Udziały na komputerach i serwerach Lunaris tworzy się w terminalu. W tym przykładzie istnieje już lokalne konto `ola` z hasłem. Wykonaj polecenia jako użytkownik z uprawnieniami sudo.
@@ -526,7 +588,7 @@ Lista sieci wymaga sprawnej karty Wi-Fi PCIe albo adaptera Wi-Fi USB i włączon
 
 - **Sieć i Internet** pozwala włączyć lub wyłączyć Wi-Fi (klawisz **W**) i przełączyć DHCP na konfigurację ręczną. Ustaw IPv4, prefiks, bramę i DNS, a następnie wybierz **Zastosuj**. Sieć biurowa używa `192.168.10.0/24`, a brama i DNS mają adres `192.168.10.1`.
 - **Ustawienia → Administracja** pozwala zmienić nazwę komputera, przejść do kont, ustawić zaporę, zdalny dostęp, automatyczne aktualizacje i ponownie uruchomić maszynę.
-- **Role serwera** są dostępne w obu edycjach serwerowych. Możesz włączać WWW, usługi katalogowe, DNS i DHCP. Fenora pozwala też w tym miejscu włączyć udostępnianie plików. Rola DHCP wymaga stałego adresu IPv4. Panel pokazuje stan dostępu z sieci. W **Dzienniku** zobaczysz ostatnie zmiany.
+- **Menedżer serwera** w Fenora Server służy do zarządzania rolami. W Lunaris Server otwórz **Usługi systemowe**. Na obu platformach serwer DHCP wymaga stałego adresu IPv4.
 - W **Konsoli** lub **Terminalu** wpisz `help`. Sprawdź adres przez `ipconfig` lub `ip addr`, dyski przez `disklist` lub `lsblk` i włączone usługi przez `services` lub `systemctl`.
 - Do nawigacji bez myszy służą **Tab**, **Shift+Tab**, **↑ ↓** i **Enter**. Przy edycji pola wpisz nową wartość i zatwierdź ją przez **Enter**. **Tab** anuluje edycję.
 

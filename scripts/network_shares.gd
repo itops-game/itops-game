@@ -85,7 +85,7 @@ func endpoint_error(machine: Node) -> String:
 	if not Discovery.scan(client,false).any(func(device):return device.get("id")==id):
 		return "Utracono połączenie z komputerem w sieci lokalnej."
 	var config: Dictionary = machine.startup.disk.config
-	if not same_network(client,machine):
+	if not same_network(client,machine) and not Domain.Server.tunnel(client,machine):
 		return "Sprawdź adresy IPv4 i maski podsieci obu komputerów."
 	if not config.files:
 		return "Na tym komputerze usługa udostępniania plików jest wyłączona."
