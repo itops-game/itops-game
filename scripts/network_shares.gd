@@ -39,7 +39,7 @@ static func origin(machine: Node,folder: Dictionary) -> Dictionary:
 
 static func publish(machine: Node,folder: Dictionary,label: String,grants: Dictionary,enable: bool) -> String:
 	var info := Files.local_info(machine,folder)
-	if not info or not info.parent or folder.kind!="folder":
+	if not info or info.has("remote") or not info.parent or folder.kind!="folder":
 		return "Wybierz folder na podłączonym dysku."
 	if not Files.valid_name(label) or label.ends_with("$"):
 		return "Podaj poprawną nazwę udziału (1–64 znaki)."

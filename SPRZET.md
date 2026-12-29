@@ -685,7 +685,7 @@ FTP, VPN i iSCSI pozostają aktywne do rozłączenia lub zamknięcia klienta. Mi
 
 ### Logowanie domenowe i zarządzanie Active Directory
 
-1. Na **Fenora Server** zainstaluj w Menedżerze serwera **Active Directory DS** i **DNS**. Ustaw nazwę domeny, np. `biuro.example`. W tej symulacji domenę obsługuje jeden kontroler. Używaj wyłącznie fikcyjnych haseł.
+1. Na **Fenora Server** zainstaluj w Menedżerze serwera **Active Directory DS** i **DNS**. Ustaw nazwę domeny, np. `biuro.example`. To pierwszy kontroler. Dodatkowe kontrolery podłącz przez `dssite.msc`. Używaj wyłącznie fikcyjnych haseł.
 2. Wyszukaj `dsa.msc` w menu Start serwera. W zakładce **Jednostki** utwórz jednostkę organizacyjną (OU) Firma, a w niej Księgowość. W **Kontach** wybierz **Utwórz użytkownika → Nowe konto**, wpisz login `anna`, ustaw hasło i wybierz Księgowość. W **Grupach** utwórz Finanse, zaznacz grupę i dodaj Annę przez **Członkowie**. W formularzach użyj Tab do przechodzenia między polami i strzałek do zmiany wyboru.
 3. Na stacji Fenora otwórz **Pulpit zdalny → Domena**. Wpisz nazwę lub IP kontrolera i dane jego administratora, a następnie zatwierdź dołączenie na stacji. W `dsa.msc` na serwerze otwórz **Stacje** i przenieś komputer do odpowiedniej OU.
 4. Wyloguj się ze stacji. Na ekranie **Zaloguj do domeny** wpisz `BIURO\anna`, `anna@biuro.example` albo `anna`, naciśnij Enter, wpisz hasło i ponownie Enter. Aby zalogować się lokalnie, wybierz konto stacji strzałkami. Nawet przy takiej samej nazwie oba konta mają osobne profile i pliki.
@@ -695,6 +695,19 @@ FTP, VPN i iSCSI pozostają aktywne do rozłączenia lub zamknięcia klienta. Mi
 | ![Logowanie w domenie](docs/pc/office-ad-login.jpg) | ![Użytkownicy i komputery AD](docs/pc/office-ad-users.jpg) |
 
 Pierwsze logowanie wymaga łączności z kontrolerem. Później użytkownik może zalogować się na tej stacji także offline, jeśli pozwalają na to zasady komputera. Zmiana własnego hasła w **Ustawienia → Konta** wymaga połączenia z kontrolerem. Administrator w `dsa.msc` może zresetować hasło, odblokować konto, wyłączyć je lub przenieść do innej OU.
+
+#### Dodatkowe kontrolery i replikacja
+
+1. Przygotuj drugi serwer Fenora Server z unikatową nazwą, np. `DC02`. Połącz go z siecią pierwszego kontrolera. Pozostaw rolę AD DS do zainstalowania kreatorowi.
+2. Na **DC02** otwórz z menu Start `dssite.msc` (**Lokacje i usługi AD**). Wybierz **Dodatkowy kontroler → Dodaj kontroler**. Podaj nazwę lub adres IP działającego kontrolera, login administratora domeny i jego hasło. Zatwierdź operację na serwerze. Kreator instaluje AD DS, włącza DNS i pobiera katalog.
+3. Wyloguj się z lokalnego konta i zaloguj na DC02 jako administrator domeny, np. `BIURO\technik`. Otwórz `dsa.msc` lub `gpmc.msc`, aby edytować katalog. Trzeci serwer możesz dodać przez DC02.
+4. W `dssite.msc` sprawdź stan kontrolerów i czas ostatniego kontaktu. **Replikuj teraz** synchronizuje serwer ze wszystkimi dostępnymi partnerami. W trakcie pracy na pulpicie kontroler sprawdza zmiany co 10 sekund. Synchronizacja następuje też przy edycji katalogu i logowaniu do domeny.
+
+![Stan replikacji kontrolerów](docs/pc/office-ad-sites.jpg)
+
+**Ćwiczenie na wypadek awarii.** Odłącz DC01 od sieci, utwórz konto na DC02 i zaloguj się nim po raz pierwszy na stacji w domenie. Stacja wybierze dostępny kontroler. Po ponownym podłączeniu DC01 wybierz **Replikuj teraz** i odszukaj nowe konto na DC01.
+
+Każdy kontroler przechowuje oddzielną kopię użytkowników, danych logowania, grup i członkostw, OU, obiektów komputerów, łączy i zasad GPO. Podczas awarii serwery pracują na własnych kopiach. Po odzyskaniu łączności gra łączy zmiany różnych obiektów. Gdy oba serwery zmieniły ten sam obiekt, wygrywa nowsza zarejestrowana wersja całego obiektu. Profile, udziały SMB, pliki i kolejki wydruku pozostają lokalne. Replikacja AD nie zapewnia dostępności plików po awarii ich serwera.
 
 #### Zasady grupy
 
@@ -708,6 +721,20 @@ W `gpmc.msc` wybierz **Nowy GPO**, nazwij obiekt „Ochrona nośników”, poł�
 - **Osoba** obejmuje wiersz poleceń, okno Uruchom, personalizację, instalowanie aplikacji oraz odczyt, zapis i uruchamianie z USB. Wybierz wszystkich, grupę lub konkretne konto w filtrze zabezpieczeń.
 - **Komputer** obejmuje pulpit zdalny, NLA, ograniczenie dostępu zdalnego do administratorów, rejestrowanie logowań i zakaz logowania offline. Pozostaw filtr dla wszystkich i połącz GPO z OU zawierającą stację. Zasady komputera pozostają po wylogowaniu użytkownika.
 - Na stacji wymuś odświeżenie przez `gpupdate /force`. Polecenie `gpresult /r` i przystawka `rsop.msc` pokazują wynikowe ustawienia i źródłowe GPO. Po odłączeniu od domeny stacja przywraca zasady lokalne.
+
+#### Mapowanie dysków, drukarki i tapeta
+
+Na kontrolerze otwórz `gpmc.msc`, zaznacz GPO połączony z domeną lub jednostką użytkownika i przejdź do **Zasoby**. Ustawienia podlegają temu samemu dziedziczeniu i filtrowaniu co pozostałe zasady użytkownika.
+
+| Wybierz | Co ustawić | Co sprawdzić na stacji |
+| --- | --- | --- |
+| **Mapuj dysk** | Wybierz wolną literę, np. `Z:`, i podaj ścieżkę `\\DC01\Finanse`. Wcześniej udostępnij folder przez SMB i przyznaj prawa do udziału oraz plików. | Otwórz **Ten komputer**. Gra korzysta z tożsamości domenowej użytkownika. Przy braku uprawnień lub łączności dysk pozostaje niedostępny. Zajęte litery są pomijane. |
+| **Dodaj drukarkę** | Wybierz Vela Mono 410 lub Vela Color 820 i opcjonalnie **Ustaw jako domyślną**. | Zajrzyj do ustawień drukarek. Aby wydrukować dokument, zapewnij zasilanie, połączenie z siecią, papier i toner. |
+| **Ustaw tapetę** | Wybierz jedną z czterech tapet dostępnych w grze. | Po odświeżeniu zobaczysz nowe tło. Lokalna zmiana tapety pozostanie zablokowana do wycofania zasady. |
+
+![Preferencje użytkownika w GPO](docs/pc/office-ad-resources.jpg)
+
+Możesz dodać kilka dysków i drukarek. W zakładce **Osoba** ustaw też wielkość ikon, widoczność plików na pulpicie, otwieranie jednym kliknięciem i sekundy na zegarze. Na stacji uruchom `gpupdate /force` i sprawdź wynik w `rsop.msc`. Aby wycofać wpis, zaznacz go i kliknij **Nie konfiguruj**. Po odświeżeniu gra przywraca lokalne preferencje i zachowuje ręcznie dodane urządzenia oraz mapowania.
 
 #### Pozostałe przystawki Fenora Server
 

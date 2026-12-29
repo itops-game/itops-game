@@ -535,7 +535,7 @@ func tick(delta: float) -> void:
 		var console_id := apps.find("Urządzenia" if unix else "MMC")
 		if console_id in order and windows[console_id].visible:
 			windows[console_id].refresh_list()
-		if shares.sessions or shares.maps or home.disk.shares:
+		if shares.sessions or shares.maps or home.disk.shares or ui.enterprise.mounts:
 			shares.refresh()
 			refresh_access()
 			for id in order:

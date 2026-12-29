@@ -79,6 +79,8 @@ static func local_info(host: Node, item: Dictionary) -> Dictionary:
 			for volume in [media]+media.get("volumes",[]):
 				var chain := []
 				if volume.has("root") and _trace(volume.root,item,chain):
+					if chain.size()>1 and chain[1].has("redirected"):
+						return host.desktop.enterprise.locate(chain) if host.get("desktop") else {}
 					return {"disk":host.startup.get("disk",{}),"slot":slot,"media":volume,"chain":chain,"parent":chain[-2] if chain.size()>1 else {}}
 	return {}
 
@@ -120,7 +122,9 @@ static func available_bytes(volume: Dictionary) -> int:
 		for package_id in volume.get("config",{}).get("packages",[]):
 			available -= Software.PRODUCTS[package_id].bytes
 		for user in volume.users.values():
-			available -= byte_size(user.home,volume.shared)
+			for item in user.home.items:
+				if not item.has("redirected"):
+					available -= byte_size(item,volume.shared)
 		return available-byte_size(volume.shared)
 	return available-byte_size(volume.root)
 
@@ -254,7 +258,7 @@ static func paste(host: Node, parent: Dictionary, source: Dictionary, cut: bool)
 	parent.items.append(item)
 	return ""
 
-static func download(disk: Dictionary, id: String,format := "") -> Dictionary:
+static func download(disk: Dictionary, id: String,format := "",host: Node = null) -> Dictionary:
 	var path_name: String = disk.config.download_folder
 	var dest := named(disk.root,path_name)
 	var base := {"media":disk,"disk":disk,"chain":[disk.root]}
@@ -274,6 +278,8 @@ static func download(disk: Dictionary, id: String,format := "") -> Dictionary:
 		file = {"name":unique(dest,product.file+"."+format),"kind":"installer","package":id,"format":format}
 	else:
 		file = {"name":unique(dest,ISO_NAMES[id]+"-x64.iso"),"kind":"iso","image":id}
+	if dest.has("redirected"):
+		return file if host and put(host,dest,file)=="" else {}
 	if not fits(disk,file):
 		return {}
 	Rights.owner(file,Rights.current(disk))
