@@ -1,6 +1,6 @@
 extends RefCounted
-## Simulated directory. An AD DS controller owns its accounts. Member machines
-## keep separate profiles keyed by the controller realm and immutable identity.
+## Controllers share a domain identifier, distinct from the host identifier.
+## Each member keeps local profiles keyed by account identity.
 const Replica := preload("res://scripts/directory_replication.gd")
 const Server := preload("res://scripts/server_roles.gd")
 const Media := Server.Media
@@ -178,6 +178,7 @@ static func apply(host: Node,interactive := true) -> String:
 				profile.erase("cached_login")
 				profile.domain_groups = []
 				profile.admin = false
+				profile.domain_admin = false
 	restore(disk)
 	if disk.has("device_rules"):
 		overlay(disk,disk.device_rules)

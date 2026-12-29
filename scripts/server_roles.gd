@@ -6,7 +6,7 @@ const Media := Net.Media
 const MSC := preload("res://scripts/msc.gd")
 const Files := Media.Files
 const CATALOG := {
-	"directory":["Active Directory DS","ldap","Domena","biuro.example","Konta i grupy serwera tworzą katalog domenowy."],
+	"directory":["Active Directory DS","ldap","Domena","biuro.example","Nową domenę utwórz tutaj. Kolejny kontroler dodaj w dssite.msc."],
 	"dns_service":["Serwer DNS","dns","Rekord A","intranet.example","Nazwa kierująca na adres IPv4 tego serwera."],
 	"dhcp_service":["Serwer DHCP","dhcp","Zakres /24","100-199","Zakres ostatniego oktetu. Wymagany stały adres IPv4."],
 	"files":["Usługi plików • SMB","smb_rule","","","Publikuj foldery w Eksploratorze lub fsmgmt.msc."],
@@ -45,12 +45,14 @@ static func validate(key: String,value: String) -> String:
 		return "Rozmiar dysku od 1 do 1024 GB."
 	return ""
 
-static func configure(host: Node,key: String,value: String,operation: String) -> String:
+static func configure(host: Node,key: String,value: String,operation: String,replicating := false) -> String:
 	var disk: Dictionary = host.startup.disk
 	var cfg: Dictionary = disk.config
 	var installed := roles(disk)
 	if not Media.IMAGES[disk.edition].server or Media.Accounts.is_unix(disk):
 		return "Wymagany system Fenora Server."
+	if key=="directory" and cfg.has("domain_id") and not disk.has("replica") and operation=="install" and not replicating:
+		return "Na stacji domenowej użyj kreatora w dssite.msc."
 	if key=="directory" and disk.has("replica") and (operation=="remove" or (operation in ["install","save"] and value.to_lower()!=cfg.domain)):
 		return "Kontroler repliki należy do domeny "+cfg.domain+"."
 	if key=="directory" and disk.get("partners",{}).size()>1 and (operation=="remove" or (operation=="save" and value.to_lower()!=option(disk,key).to_lower())):

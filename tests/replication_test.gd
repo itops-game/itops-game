@@ -78,10 +78,33 @@ func run():
 		check(not smb.maps[0].online,"Share ACL still enforced")
 	client.shell.open_msc("rsop.msc")
 	check(client.shell.windows[client.shell.current].entries.size()==4,"Show non-boolean policies")
+	check(AD.Printers.install(local,"192.168.10.15")=="","Manual printer")
 	first.ad.policies[0].enabled = false
 	Rep.sync(a)
 	client.system._execute("gpupdate /force")
-	check(not smb.maps and not AD.Printers.installed(local) and local.config.get("wallpaper")!=3,"Clean up withdrawn GPO")
+	check(not smb.maps and AD.Printers.installed(local).size()==1 and AD.Printers.preferred(local).ip=="192.168.10.15" and local.config.get("wallpaper")!=3,"Clean up withdrawn GPO")
+	first.config.wifi = false
+	logout(b.desktop)
+	send_password(b.desktop,"BIURO\\technik")
+	send_password(b.desktop,"test-34")
+	check(b.desktop.shell and Accounts.current(second).get("domain_admin",false),"Domain admin on secondary")
+	if not b.desktop.shell:
+		quit(1)
+		return
+	b.desktop.shell.open_msc("dsa.msc")
+	var console = b.desktop.shell.windows[b.desktop.shell.current]
+	pick(b.desktop,console,"+")
+	form(b.desktop,console,["ola","Demo-04","Demo-04","Staff"])
+	check(not first.users.has("ola") and backup.users.has("ola"),"Write to detached DC")
+	var third = machine("fen_srv","DC03")
+	check(Rep.promote(third,"dc02","BIURO\\technik","test-34")=="","Third DC via second")
+	second.config.wifi = false
+	check(AD.controller(pc)==third and AD.authenticate(pc,"BIURO\\ola","Demo-04").error=="","Third DC handles sign-in")
+	second.config.wifi = true
+	first.config.wifi = true
+	Rep.sync(b)
+	check(first.partners.size()==3 and first.users.has("ola") and Rep.sync(a)==2,"Three-way convergence")
+	third.queue_free()
 	pc.queue_free()
 	b.queue_free()
 	a.queue_free()

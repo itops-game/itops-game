@@ -9,6 +9,7 @@ static func directory(disk: Dictionary) -> Dictionary:
 	if disk.has("replica"):
 		disk.replica.config.host = disk.config.host
 		disk.replica.config.admin = Accounts.current(disk).get("account","")
+		disk.replica.config.directory = disk.config.directory
 	return disk.get("replica",disk)
 
 static func domain_id(dc: Dictionary) -> String:
@@ -37,6 +38,8 @@ static func partners(host: Node) -> Array:
 	var dc := directory(local)
 	prepare(dc)
 	for peer in Roles.peers(host):
+		if not peer.startup.disk.config.directory:
+			continue
 		var other := directory(peer.startup.disk)
 		if other.realm in dc.partners and domain_id(other)==domain_id(dc) and Roles.option(other,"directory").to_lower()==Roles.option(dc,"directory").to_lower() and reachable(host,peer) and reachable(peer,host):
 			result.append(peer)
@@ -184,7 +187,7 @@ static func promote(host: Node,target: String,login: String,secret: String) -> S
 	if not cfg.dns_service:
 		var issue := Roles.configure(host,"dns_service",Roles.option(disk,"dns_service"),"install")
 		if issue: return issue
-	var error := Roles.configure(host,"directory",name,"install")
+	var error := Roles.configure(host,"directory",name,"install",true)
 	if error: return error
 	cfg.domain_id = domain_id(src)
 	cfg.domain = name
