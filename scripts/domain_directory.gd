@@ -134,6 +134,7 @@ static func resource(key: String) -> bool:
 	return key in PATHS or key=="wallpaper" or key.begins_with("drive_") or key.begins_with("printer_")
 
 static func title(key: String) -> String:
+	if key in Replica.Storage.EVENTS: return Replica.Storage.EVENTS[key]
 	if key in PATHS: return PATHS[key]
 	if key.begins_with("deploy_"): return "Instalacja • "+Files.Software.label(key.substr(7))
 	if key=="wallpaper": return "Tapeta pulpitu"
@@ -143,6 +144,7 @@ static func title(key: String) -> String:
 
 static func display(key: String,value: Variant) -> String:
 	if key=="wallpaper": return WALLPAPERS[value]
+	if key in Replica.Storage.EVENTS: return ", ".join(value)
 	if value is bool: return "Włączona" if value else "Wyłączona"
 	return str(value)
 
@@ -154,7 +156,11 @@ static func effective(dc: Dictionary,ou: String,user: Dictionary,keys: Dictionar
 			if not item.enabled or scope not in item.links or not match_filter(item,user):
 				continue
 			for key in item.rules:
-				if key in keys or (keys.has("no_cmd") and resource(key)) or (keys.has("no_cache") and key.begins_with("deploy_")):
+				if key in Replica.Storage.EVENTS and (key in ["logon","logoff"])==keys.has("no_cmd"):
+					if not values.has(key): values[key] = []
+					values[key].append_array(item.rules[key])
+					sources[key] = (sources[key]+", " if key in sources else "")+item.name
+				elif key in keys or (keys.has("no_cmd") and resource(key)) or (keys.has("no_cache") and key.begins_with("deploy_")):
 					values[key] = item.rules[key]
 					sources[key] = item.name
 	return {"values":values,"sources":sources}

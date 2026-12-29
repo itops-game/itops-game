@@ -31,6 +31,9 @@ func places() -> Array:
 		var folder := Files.named(session.disk.root,name_text)
 		if folder.get("kind")=="folder":
 			result.append({"name":name_text,"item":folder,"icon":"Pliki"})
+	if session.disk.config.directory and session.disk.has("sysvol"):
+		result.append({"name":"SYSVOL","item":session.disk.sysvol,"icon":"Pliki"})
+		result.append({"name":"NETLOGON","item":session.disk.netlogon,"icon":"Sieć"})
 	for port in Session.Media.sticks(ui.host):
 		result.append({"name":ui.host.target_label(port),"item":Files.root(ui.host.medium(port)),"icon":"Puls USB"})
 	if not picking:

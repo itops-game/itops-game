@@ -1,5 +1,6 @@
 extends "res://scripts/desktop_art.gd"
 ## Server snap-ins share the MMC tree, selection, context actions and elevation.
+const Storage := preload("res://scripts/domain_storage.gd")
 const AD := preload("res://scripts/domain_directory.gd")
 const Roles := AD.Server
 const Accounts := AD.Accounts
@@ -140,7 +141,19 @@ func fill_policies() -> void:
 			var filters := targets()
 			w.add_row(item.name,item.name,w._on(item.enabled),filters.get(item.filter,"Usunięte konto"),"Łącza • "+(", ".join(paths) if paths else "Brak"),["Edytuj","Filtrowanie","Wyłącz GPO" if item.enabled else "Włącz GPO"],item)
 		return
-	if w.filter_index==5:
+	if w.filter_index==6:
+		w.headers = ["Zdarzenie / skrypt","Dotyczy","Stan"]
+		for event in Storage.EVENTS:
+			var machine: bool = event in ["startup","shutdown"]
+			var list: Array = gpo.rules.get(event,[])
+			var detail: String = "GPO • "+gpo.name+"   /   NETLOGON   •   Kolejność od góry"
+			if machine and gpo.filter: detail = "Filtr użytkowników wyklucza komputery. Wybierz Wszyscy."
+			w.add_row(event,Storage.EVENTS[event],"Komputer" if machine else "Użytkownik",str(list.size())+" skryptów",detail,["Dodaj skrypt","Nowy skrypt","NETLOGON"])
+			for i in list.size():
+				var path: String = list[i]
+				var state := "Gotowy" if Storage.script(disk.netlogon,path) else "Brak pliku"
+				w.add_row(event+str(i),"      %d.  %s" % [i+1,path],Storage.EVENTS[event],state,gpo.name+"   /   "+path,["Edytuj plik","Odłącz skrypt"]+(["Przesuń wyżej"] if i else []),{"event":event,"path":path})
+	elif w.filter_index==5:
 		w.headers = ["Ustawienie","Dotyczy","Stan"]
 		for key in AD.PATHS:
 			var path: String = gpo.rules.get(key,"")
@@ -225,6 +238,16 @@ func perform(entry: Dictionary,action: String) -> void:
 		"Edytuj":
 			w.select_tab(1)
 			return
+		"NETLOGON":
+			w.shell.browse_folder(disk.netlogon)
+			return
+		"Edytuj plik":
+			var file := Storage.script(disk.netlogon,subject.path)
+			if not file: w.notice = "Brak pliku w NETLOGON."
+			else: w.shell.open_note(file)
+			return
+		"Dodaj skrypt","Nowy skrypt":
+			add_text("Plik w NETLOGON")
 		"Ustaw ścieżkę","Przypisz pakiet":
 			add_text("\\\\serwer\\udział" if action=="Ustaw ścieżkę" else "Udział lub plik EXE")
 			fields[0].value = gpo.rules.get(entry.key,"")
@@ -300,6 +323,36 @@ func commit(key: String,action: String,item: Dictionary,values: Array,policy: Di
 		issue = "Zaloguj się jako administrator domeny."
 	else:
 		match action:
+			"Dodaj skrypt","Nowy skrypt":
+				var path: String = values[0].strip_edges().replace("/","\\")
+				var list: Array = policy.rules.get(key,[])
+				if key in ["startup","shutdown"] and policy.filter:
+					issue = "Zmień filtr GPO na Wszyscy."
+				elif path.get_extension().to_lower() not in ["cmd","bat","txt"] or path.length()>128:
+					issue = "Wybierz plik CMD, BAT lub TXT."
+				elif list.any(func(p):return p.to_lower()==path.to_lower()):
+					issue = "Skrypt już przypisano."
+				elif action=="Nowy skrypt":
+					if not AD.Files.valid_name(path) or AD.Files.named(machine.netlogon,path):
+						issue = "Wpisz nową nazwę pliku bez ścieżki."
+					else:
+						var script_file := AD.Files.text_file(path)
+						script_file.text = "@echo off\necho %DATE% %TIME% %COMPUTERNAME% %USERNAME% %EVENT% >> Wspólne\\sesje.log\n"
+						issue = AD.Files.put(ui.host,machine.netlogon,script_file)
+				elif not Storage.script(machine.netlogon,path):
+					issue = "Nie znaleziono pliku tekstowego w NETLOGON."
+				if not issue:
+					list.append(path)
+					policy.rules[key] = list
+			"Odłącz skrypt","Przesuń wyżej":
+				var list: Array = policy.rules.get(item.event,[])
+				var index := list.find(item.path)
+				if index<0 or (index==0 and action=="Przesuń wyżej"):
+					issue = "Odśwież listę skryptów."
+				else:
+					list.remove_at(index)
+					if action=="Przesuń wyżej": list.insert(index-1,item.path)
+					if list.is_empty(): policy.rules.erase(item.event)
 			"Ustaw ścieżkę","Przypisz pakiet":
 				if not AD.parts(values[0]):
 					issue = "Wpisz ścieżkę UNC, np. \\\\SRV\\Dane."
@@ -384,6 +437,7 @@ func commit(key: String,action: String,item: Dictionary,values: Array,policy: Di
 		w.notice = "Zapisano • "+action
 		if w.section in ["dsa.msc","gpmc.msc"]:
 			AD.Replica.sync(ui.host)
+		if action=="Nowy skrypt": w.shell.open_note(Storage.script(machine.netlogon,values[0].strip_edges()))
 		AD.Media.log_event(machine,"Ochrona • "+w.section+" • "+machine.config.admin+" • "+action+" • "+key)
 	w.refresh_list()
 
@@ -424,7 +478,9 @@ func _draw() -> void:
 			var value: String = "•".repeat(field.value.length()) if field.secret else field.value
 			label(f.position.x+11,f.position.y+29,value.right(32)+("▏" if focus_index==i else ""),17,ink,f.size.x-22)
 	var hint := "Tab   Kolejne pole     •     ← →   Wybierz     •     Enter   Zapisz"
-	if operation=="Ustaw ścieżkę":
+	if operation in ["Nowy skrypt","Dodaj skrypt"]:
+		hint = "Np. sesja.cmd   •   "+("Nowy plik otworzy się w Notatniku." if operation=="Nowy skrypt" else "Podaj nazwę lub ścieżkę względem NETLOGON.")
+	elif operation=="Ustaw ścieżkę":
 		hint = "Np. \\\\SRV\\Dane   •   Gra doda folder użytkownika przy logowaniu."
 	elif operation=="Przypisz pakiet":
 		hint = "Np. \\\\SRV\\Programy   •   Odczyt dla grupy Komputery domeny"
@@ -468,5 +524,5 @@ func key(event: InputEventKey) -> void:
 	elif code==KEY_BACKSPACE:
 		field.value = field.value.left(-1)
 	elif event.unicode>=32 and event.unicode!=127 and not event.ctrl_pressed:
-		field.value = (field.value+String.chr(event.unicode)).left(132 if operation in ["Mapuj dysk","Ustaw ścieżkę","Przypisz pakiet","Właściwości"] else 48)
+		field.value = (field.value+String.chr(event.unicode)).left(132 if operation in ["Nowy skrypt","Dodaj skrypt","Mapuj dysk","Ustaw ścieżkę","Przypisz pakiet","Właściwości"] else 48)
 	queue_redraw()

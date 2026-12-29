@@ -5,6 +5,7 @@ const PcModel := preload("res://scripts/pc_model.gd")
 const PartScript := preload("res://scripts/server_part.gd")
 const ModelLib := preload("res://scripts/model_library.gd")
 const R2_CENTER_Y := -0.03
+const DomainScripts := preload("res://scripts/domain_scripts.gd")
 const Power := preload("res://scripts/device_power.gd")
 const POWER_BUTTON := Vector3(-0.216, R2_CENTER_Y+0.030, 0.323)
 const MachineAudio := preload("res://scripts/machine_audio.gd")
@@ -475,6 +476,7 @@ func medium(id: String) -> Dictionary:
 	return _slots[id].medium
 
 func finish_bios(reboot: bool) -> void:
+	if reboot: DomainScripts.stop(self)
 	_clear_bios()
 	if desktop:
 		desktop.queue_free()
@@ -484,6 +486,7 @@ func finish_bios(reboot: bool) -> void:
 		_audio.set_running(false)
 		phase = Phase.OFF
 	Power.refresh(_game().field.occupied)
+	if not reboot: DomainScripts.start(self)
 	boot_changed.emit()
 
 func sync_power() -> void:
@@ -588,6 +591,7 @@ func press_power() -> String:
 		return "Brak napięcia. Sprawdź zasilacz i przewód zasilający"
 	if not get_meta("running") and not Post.can_start(self):
 		return "Sprawdź płytę główną na stole serwisowym"
+	if get_meta("running"): DomainScripts.stop(self)
 	set_meta("running",not get_meta("running"))
 	Power.refresh(_game().field.occupied)
 	return ""

@@ -73,6 +73,11 @@ static func locate(host: Node, item: Dictionary) -> Dictionary:
 	return info
 
 static func local_info(host: Node, item: Dictionary) -> Dictionary:
+	var system: Dictionary = host.startup.get("disk",{})
+	if item and system.has("sysvol"):
+		var path_nodes := []
+		if _trace(system.sysvol,item,path_nodes):
+			return {"disk":system,"media":system,"slot":host.startup.slot,"chain":path_nodes,"parent":path_nodes[-2] if path_nodes.size()>1 else {}}
 	if item:
 		for slot in slots(host):
 			var media: Dictionary = host._slots[slot].get("medium",{})
@@ -93,7 +98,7 @@ static func path(host: Node, item: Dictionary) -> String:
 		for entry in info.chain.slice(info.boundary):
 			remote.append(entry.name)
 		return "  /  ".join(remote)
-	var parts := PackedStringArray([host.target_label(info.slot)])
+	var parts := PackedStringArray(["SYSVOL" if info.chain[0].has("sysvol") else host.target_label(info.slot)])
 	if info.media.has("partition"):
 		parts.append("P%d   •   %s" % [info.media.partition,info.media.fs])
 	for child in info.chain.slice(1):
@@ -124,6 +129,7 @@ static func available_bytes(volume: Dictionary) -> int:
 		for user in volume.users.values():
 			for item in user.home.items:
 				available -= int(item.local_bytes) if item.has("redirected") else byte_size(item,volume.shared)
+		if volume.has("sysvol"): available -= byte_size(volume.sysvol)
 		return available-byte_size(volume.shared)
 	return available-byte_size(volume.root)
 
@@ -152,7 +158,7 @@ static func desktop_folder(media: Dictionary) -> Dictionary:
 	return named(media.root,"Pulpit")
 
 static func fixed(media: Dictionary,item: Dictionary) -> bool:
-	return media.has("edition") and (is_same(desktop_folder(media),item) or is_same(media.shared,item))
+	return item.has("system_folder") or item.has("generated") or (media.has("edition") and (is_same(desktop_folder(media),item) or is_same(media.shared,item)))
 
 static func writable(info: Dictionary) -> bool:
 	return Rights.permits(info,Rights.WRITE)

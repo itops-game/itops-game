@@ -736,6 +736,37 @@ Na kontrolerze otwórz `gpmc.msc`, zaznacz GPO połączony z domeną lub jednost
 
 Możesz dodać kilka dysków i drukarek. W zakładce **Osoba** ustaw też wielkość ikon, widoczność plików na pulpicie, otwieranie jednym kliknięciem i sekundy na zegarze. Na stacji uruchom `gpupdate /force` i sprawdź wynik w `rsop.msc`. Aby wycofać wpis, zaznacz go i kliknij **Nie konfiguruj**. Po odświeżeniu gra przywraca lokalne preferencje i zachowuje ręcznie dodane urządzenia oraz mapowania.
 
+#### Wdrażanie programów, przekierowanie folderów i profile mobilne
+
+Na kontrolerze domeny otwórz **`gpmc.msc` → Obiekty**. Zaznacz GPO i przejdź do **Wdrożenia**. Kolumna **Dotyczy** wskazuje, czy zasada zależy od położenia komputera, czy konta użytkownika w drzewie OU.
+
+![Wdrażanie programów i ustawień użytkowników](docs/pc/office-ad-deploy.jpg)
+
+**Instalacja na komputerach**
+
+1. W przeglądarce gry pobierz instalatory EXE z `office.itops.com` lub `puls.com`. Dostępne są Word, Excel, ONLYOFFICE i Puls USB. Umieść instalatory w jednym folderze na kontrolerze lub serwerze należącym do domeny.
+2. Udostępnij folder przez SMB jako **Programy**. Grupie **Komputery domeny** przyznaj odczyt. Na plikach pozostaw odczyt i wykonywanie. Prawo zapisu w źródle pakietów przyznaj tylko administratorom.
+3. Połącz GPO z domeną lub jednostką zawierającą stacje i pozostaw filtr **Wszyscy**. Wybierz program, następnie **Przypisz pakiet**. Podaj udział `\\SRV-01\Programy` albo pełną ścieżkę, np. `\\SRV-01\Programy\Word-Setup-x64.exe`.
+4. Na stacji uruchom `gpupdate /force` albo zaloguj się ponownie. Instalacja odbywa się w imieniu komputera. Użytkownik może mieć zwykłe konto. Jeżeli serwer lub plik jest niedostępny, gra ponawia próbę przy odświeżeniu zasad. Przyczyny błędów znajdziesz w dzienniku i w szczegółach `rsop.msc`.
+
+Pakiet zostaje na danym komputerze po wylogowaniu i wycofaniu przypisania. Word i Excel wymagają osobnej aktywacji na każdej stacji.
+
+**Przekierowanie Pulpitu i Dokumentów**
+
+Utwórz udział, np. `\\SRV-01\Dane`. Nadaj wybranej grupie użytkowników prawo modyfikacji udziału i katalogu. Połącz GPO z jednostką użytkowników. W zakładce **Wdrożenia** zaznacz **Pulpit** lub **Dokumenty**, kliknij **Ustaw ścieżkę** i podaj udział. Każdy folder można skierować na inny serwer. Po zmianie wyloguj użytkownika i zaloguj ponownie.
+
+Gra dodaje nazwę użytkownika i folder docelowy. Dla Anny powstaną np. `\\SRV-01\Dane\anna\Pulpit` i `\\SRV-01\Dane\anna\Dokumenty`. Pierwsze podłączenie kopiuje istniejące pliki bez nadpisywania zawartości serwera. Podczas pracy zapis trafia bezpośrednio na serwer. Gdy połączenie zostanie przerwane, zapis do zamontowanego folderu jest blokowany do powrotu sieci. Po wycofaniu przekierowania i kolejnym logowaniu użytkownik wraca do folderu lokalnego, a pliki sieciowe pozostają na serwerze.
+
+**Profil mobilny**
+
+Wskaż zapisywalny udział, np. `\\SRV-01\Profile`, w **Wdrożenia → Profil mobilny** albo dla pojedynczej osoby w **`dsa.msc` → Konta → Właściwości**. Ścieżka z GPO ma pierwszeństwo. Gra zakłada podkatalog użytkownika i folder `Profil.V6`.
+
+![Ścieżka profilu mobilnego](docs/pc/office-ad-roaming.jpg)
+
+Przy wylogowaniu gra zapisuje ustawienia, skróty, przypięte aplikacje i pliki profilu. Przy logowaniu na innym komputerze pobiera je z serwera. Foldery przekierowane i lokalne **Wspólne** są pomijane. Skróty odnoszą się do aplikacji dostępnych na danej stacji. Instalacje i licencje są przypisane do komputera.
+
+Jeśli serwer jest niedostępny przy wylogowaniu, zmiany pozostają na stacji do następnej sesji z dostępem do serwera. Jeśli inna stacja zapisała w tym czasie nowszy profil, gra zachowuje drugą wersję w oddzielnym katalogu `Kopia-…`.
+
 #### Pozostałe przystawki Fenora Server
 
 W menu Start lub konsoli MMC otwórz `dnsmgmt.msc` (DNS), `dhcpmgmt.msc` (DHCP), `rrasmgmt.msc` (routing i VPN), `tsadmin.msc` (sesje pulpitu zdalnego) lub `iis.msc` (usługi WWW i FTP). Przystawki korzystają z ról skonfigurowanych w grze.

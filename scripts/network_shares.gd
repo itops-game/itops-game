@@ -19,8 +19,11 @@ var reason := ""
 func _init(machine: Node) -> void:
 	client = machine
 
+static func exports(disk: Dictionary) -> Array:
+	return disk.shares+disk.get("domain_shares",[]) if disk.config.directory else disk.shares
+
 static func published(disk: Dictionary,folder: Dictionary) -> Dictionary:
-	for share in disk.shares:
+	for share in exports(disk):
 		if is_same(share.folder,folder):
 			return share
 	return {}
@@ -46,8 +49,10 @@ static func publish(machine: Node,folder: Dictionary,label: String,grants: Dicti
 	var disk: Dictionary = info.disk
 	if enable and disk.config.get("service_modes",{}).get("files",-1)==2:
 		return "Usługa Serwer jest wyłączona. Zmień typ w services.msc."
+	if info.chain[0].has("sysvol") or (disk.has("sysvol") and label.to_upper() in ["SYSVOL","NETLOGON"]):
+		return "Udziałami domeny zarządza AD DS."
 	var share := published(disk,folder)
-	for other in disk.shares:
+	for other in exports(disk):
 		if not is_same(share,other) and other.name.to_lower()==label.to_lower() and origin(machine,other.folder):
 			return "Ta nazwa udziału jest już zajęta."
 	var access := {}
@@ -69,7 +74,7 @@ static func publish(machine: Node,folder: Dictionary,label: String,grants: Dicti
 
 static func unpublish(disk: Dictionary,folder: Dictionary) -> void:
 	var share := published(disk,folder)
-	if share:
+	if share and not share.has("system"):
 		disk.shares.erase(share)
 		Media.log_event(disk,"SMB • Zakończono udostępnianie "+share.name)
 
@@ -182,7 +187,7 @@ func _mount(share: Dictionary) -> Dictionary:
 func accessible() -> Array:
 	var result := []
 	if valid():
-		for share in boot.disk.shares:
+		for share in exports(boot.disk):
 			var info := _mount(share)
 			if info:
 				result.append({"name":share.name,"level":2 if Files.writable(info) else 1,"share":share})

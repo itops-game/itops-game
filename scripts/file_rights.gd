@@ -80,6 +80,11 @@ static func permits(info: Dictionary,bits: int) -> bool:
 		if (bits & EXECUTE) and policy.get("no_usb_exec",false) and info.chain.back().kind!="folder":
 			return false
 	var user := account(info)
+	if info.chain[0].has("sysvol") and (bits & (WRITE|DELETE)):
+		if info.chain.back().has("generated") or not user.admin:
+			return false
+		if info.disk.has("replica") and not user.get("domain_admin",false):
+			return false
 	if info.has("account") and in_share(info):
 		if info.disk.edition.begins_with("luna"):
 			if not user.team and info.disk.others==0:

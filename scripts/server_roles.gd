@@ -1,5 +1,6 @@
 extends RefCounted
 ## Simulated Fenora services. No host networking or physical disks.
+const Storage := preload("res://scripts/domain_storage.gd")
 const Net := preload("res://scripts/network_discovery.gd")
 const FW := Net.Firewall
 const Media := Net.Media
@@ -90,6 +91,17 @@ static func configure(host: Node,key: String,value: String,operation: String,rep
 			disk.ftp_site = {"root":Files.folder("FTP")}
 		if key=="dhcp_service":
 			disk.leases = {}
+	if key=="directory" and cfg.directory:
+		Storage.ensure(disk,option(disk,"directory").to_lower())
+		if operation=="install" and not cfg.files and cfg.service_modes.get("files",0)==0:
+			cfg.files = true
+			cfg.smb_rule = true
+			disk.directory_smb = true
+	if key=="files": disk.erase("directory_smb")
+	if key=="directory" and operation=="remove" and disk.has("directory_smb"):
+		cfg.files = false
+		cfg.smb_rule = false
+		disk.erase("directory_smb")
 	if key=="dhcp_service" and cfg.dhcp_service:
 		for client in peers(host):
 			if client.startup.disk.config.dhcp:

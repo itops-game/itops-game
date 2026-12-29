@@ -7,6 +7,8 @@ static func volumes(view: Control) -> Dictionary:
 	var disk: Dictionary = view.session.disk
 	var home: String = ("/home/" if view.unix else "C:/Users/")+disk.config.admin
 	var result := {home:disk.root}
+	if disk.config.directory and disk.has("sysvol"):
+		result["C:/Windows/SYSVOL/sysvol"] = disk.sysvol
 	if view.unix and Files.named(disk.root,"Wspólne"):
 		result["/srv/zespol"] = disk.shared
 	var index := 0
