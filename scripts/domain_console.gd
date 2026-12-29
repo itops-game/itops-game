@@ -47,7 +47,11 @@ func fill() -> void:
 		w.add_row("gpupdate","Odśwież zasady","Domena",disk.config.get("domain","—"),"Pobierz ustawienia użytkownika i komputera z kontrolera.",["Odśwież"])
 		for key in disk.get("gpo_sources",{}):
 			var value := AD.display(key,disk.config[key])
-			w.add_row(key,AD.title(key),value,disk.gpo_sources[key],disk.gpo_sources[key]+"   •   "+AD.title(key)+"   •   "+value)
+			var detail: String = disk.gpo_sources[key]+"   •   "+AD.title(key)+"   •   "+value
+			if key in AD.PATHS or key.begins_with("deploy_"):
+				var state: String = ui.enterprise.statuses.get(key,"Po ponownym zalogowaniu")
+				detail += "   •   "+state
+			w.add_row(key,AD.title(key),value,disk.gpo_sources[key],detail)
 		return
 	if w.section in SERVICES:
 		fill_services()
@@ -419,7 +423,12 @@ func _draw() -> void:
 		else:
 			var value: String = "•".repeat(field.value.length()) if field.secret else field.value
 			label(f.position.x+11,f.position.y+29,value.right(32)+("▏" if focus_index==i else ""),17,ink,f.size.x-22)
-	label(r.position.x+24,r.end.y-79,message if message else "Tab   Kolejne pole     •     ← →   Wybierz     •     Enter   Zapisz",15,Color("ea735e") if message else muted,r.size.x-46)
+	var hint := "Tab   Kolejne pole     •     ← →   Wybierz     •     Enter   Zapisz"
+	if operation=="Ustaw ścieżkę":
+		hint = "Np. \\\\SRV\\Dane   •   Gra doda folder użytkownika przy logowaniu."
+	elif operation=="Przypisz pakiet":
+		hint = "Np. \\\\SRV\\Programy   •   Odczyt dla grupy Komputery domeny"
+	label(r.position.x+24,r.end.y-79,message if message else hint,15,Color("ea735e") if message else muted,r.size.x-46)
 	chip(button(false),"Anuluj")
 	chip(button(true),"Zapisz",true)
 

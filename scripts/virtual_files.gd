@@ -123,8 +123,7 @@ static func available_bytes(volume: Dictionary) -> int:
 			available -= Software.PRODUCTS[package_id].bytes
 		for user in volume.users.values():
 			for item in user.home.items:
-				if not item.has("redirected"):
-					available -= byte_size(item,volume.shared)
+				available -= int(item.local_bytes) if item.has("redirected") else byte_size(item,volume.shared)
 		return available-byte_size(volume.shared)
 	return available-byte_size(volume.root)
 

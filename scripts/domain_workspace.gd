@@ -68,7 +68,10 @@ func deploy(machine: Node) -> void:
 	var changed := false
 	for id in Software.native(false):
 		var key: String = "deploy_"+id
-		if not cfg.has(key) or id in Software.installed(cfg): continue
+		if not cfg.has(key): continue
+		if id in Software.installed(cfg):
+			statuses[key] = "Zainstalowano"
+			continue
 		var info := source(cfg[key],true)
 		if not info:
 			report(key,"Sprawdź udział SMB i odczyt dla grupy Komputery domeny.")
@@ -130,18 +133,28 @@ func mount_folder(key: String) -> void:
 	var name: String = AD.PATHS[key]
 	var path: String = disk.config[key]
 	var local := Files.named(user.home,name)
-	if not local or local.kind!="folder": return
+	if not local:
+		local = Files.folder(name)
+		Rights.owner(local,user)
+		user.home.items.append(local)
+	if local.kind!="folder": return
 	var info := personal(path,name)
 	if not info:
+		if not user.has("offline_folders"): user.offline_folders = {}
+		if not user.offline_folders.has(name):
+			user.offline_folders[name] = local.duplicate(true)
 		report(key,"Udział niedostępny. Użyto folderu lokalnego.")
 		return
 	var target: Dictionary = info.chain.back()
 	if not user.has("migrated"): user.migrated = {}
 	# Seed a new destination once per workstation. Never overwrite another
 	# workstation's files or bring back a file deleted from the server.
-	if user.migrated.get(name)!=path:
+	var offline: Dictionary = user.get("offline_folders",{}).get(name,{})
+	var first_copy: bool = user.migrated.get(name)!=path
+	if first_copy or offline:
 		var staged := target.duplicate(true)
 		for item in local.items:
+			if not first_copy and item==Files.named(offline,item.name): continue
 			var prior := Files.named(staged,item.name)
 			if prior and (prior==item or (item.kind=="text" and item.text=="")): continue
 			var copy: Dictionary = item.duplicate(true)
@@ -153,9 +166,11 @@ func mount_folder(key: String) -> void:
 			return
 		target.items.append_array(staged.items.slice(target.items.size()))
 		user.migrated[name] = path
+		user.get("offline_folders",{}).erase(name)
 	var proxy := Files.folder(name)
 	proxy.items = target.items
 	proxy.redirected = true
+	proxy.local_bytes = Files.byte_size(local)
 	var index: int = user.home.items.find(local)
 	user.home.items[index] = proxy
 	mounts[name] = {"local":local,"proxy":proxy,"target":target,"path":path}
@@ -245,9 +260,13 @@ func load_profile(apps: Array) -> void:
 	for item in folder.items:
 		if item.name not in omitted:
 			incoming.items.append(item.duplicate(true))
-	var preserved: Array = user.home.items.filter(func(f):return f.name in omitted)
+	# Previously redirected folders may be absent from an older profile.
+	var keep := omitted.duplicate()
+	for name in ["Pulpit","Dokumenty"]:
+		if not Files.named(incoming,name) and name not in keep: keep.append(name)
+	var preserved: Array = user.home.items.filter(func(f):return f.name in keep)
 	var old := Files.folder("")
-	old.items = user.home.items.filter(func(f):return f.name not in omitted)
+	old.items = user.home.items.filter(func(f):return f.name not in keep)
 	if not room({"media":disk,"chain":[disk.root]},incoming,old):
 		version = -1
 		report("roaming","Za mało miejsca na lokalną kopię profilu.")
@@ -294,7 +313,7 @@ func save_profile(apps: Array) -> void:
 			data.items.append(item.duplicate(true))
 	for item in folder.items:
 		if item.name in omitted: data.items.append(item)
-	if not room(info,data,folder) or not Rights.tree_allowed(info):
+	if not room(info,data,folder) or not Rights.tree_allowed(info) or not Rights.tree_allowed(info,true):
 		report("roaming","Nie zapisano profilu. Sprawdź miejsce i uprawnienia.")
 		return
 	folder.items = data.items

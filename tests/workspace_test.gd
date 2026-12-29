@@ -47,6 +47,17 @@ func run():
 	enter_user(one,"anna")
 	check(not Accounts.current(local).admin and "Word" in one.desktop.shell.apps,"Install as computer, not interactive admin")
 	check(not Files.Software.activated(local.config,"word"),"No automatic activation")
+	var rules = server.ad.policies[0].rules
+	rules.deploy_excel = "\\\\DC01\\Apps\\Excel-Setup-x64.exe"
+	one.desktop.system._execute("gpupdate /force")
+	check(not "Excel" in one.desktop.shell.apps,"Missing package")
+	Files.download(server,"excel","exe")
+	server.shares[0].grants["@Komputery domeny"] = 0
+	one.desktop.system._execute("gpupdate /force")
+	check(not "Excel" in one.desktop.shell.apps,"Read permission required")
+	server.shares[0].grants["@Komputery domeny"] = 1
+	one.desktop.system._execute("gpupdate /force")
+	check("Excel" in one.desktop.shell.apps,"Retry after restoring share rights")
 	var docs = Files.named(local.root,"Dokumenty")
 	var desktop = Files.desktop_folder(local)
 	check(docs.has("redirected") and desktop.has("redirected"),"Both folders redirected")
@@ -71,12 +82,34 @@ func run():
 	check(Files.named(Files.desktop_folder(other),"start.txt").size()>0,"Desktop on second PC")
 	server.config.wifi = false
 	check(Files.put(two,Files.desktop_folder(other),Files.text_file("lost.txt"))!="","No writes across disconnected SMB")
-	server.config.wifi = true
+	other.config.editor_size = 27
 	logout(two.desktop)
+	check(Accounts.current(other).has("pending_profile"),"Offline logout kept a pending local profile")
+	server.config.wifi = true
+	enter_user(two,"anna")
+	check(other.config.editor_size==27,"Do not overwrite unsent edits")
+	logout(two.desktop)
+	check(profile.preferences.editor_size==27,"Recover after offline logout")
 	enter_user(one,"ola")
 	check(not Files.named(Files.desktop_folder(local),"start.txt") and not local.config.seconds,"Per-user isolation")
 	check(local.config.packages.count("word")==1,"Idempotent machine install")
+	var smb = one.desktop.shell.shares
+	check(smb.authenticate(dc,"BIURO\\ola","Pass-123")=="" and smb.enter(server.shares[1]),"Open profile share")
+	check(not Files.readable(smb.locate(file)),"Another user cannot read Anna's data")
 	logout(one.desktop)
+	rules.erase("roaming")
+	rules.erase("redirect_docs")
+	rules.erase("redirect_desktop")
+	desk.shell.open_msc("dsa.msc")
+	pick(desk,w,"ola")
+	form(desk,w,["","\\\\DC01\\Dane"])
+	enter_user(one,"ola")
+	check(not Files.desktop_folder(local).has("redirected"),"Withdraw redirection")
+	Files.put(one,Files.desktop_folder(local),Files.text_file("mobilny.txt"))
+	logout(one.desktop)
+	enter_user(two,"ola")
+	check(Files.named(Files.desktop_folder(other),"mobilny.txt").size()>0,"Per-account roaming without redirection")
+	logout(two.desktop)
 	for pc in [one,two,dc]: pc.queue_free()
 	await process_frame
 	print("Software, folder redirection and roaming failures = ",failures)
