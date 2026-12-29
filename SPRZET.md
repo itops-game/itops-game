@@ -414,15 +414,65 @@ W **Lunaris Server** otwórz **Aplikacje → Usługi systemowe**. Wybierz usług
 
 W obu edycjach Lunaris wpisz w terminalu `lunactl`, aby wyświetlić pomoc. Pakiety są dostępne od początku, a rsyslog uruchamia się wraz z systemem. Możesz usunąć pakiet przez `sudo apt remove nginx` i przywrócić go przez `sudo apt install nginx`. Używaj kont i haseł z gry. Wszystkie polecenia dotyczą wyłącznie symulowanych maszyn.
 
+#### Nano i Vim w terminalu
+
+W **Usługach systemowych** wybierz proces i naciśnij **nano** albo **vim**. Przyciski otwierają plik na dysku tej maszyny. Te same edytory działają w obu edycjach Lunaris. W terminalu wpisz `lunactl files`, aby wyświetlić ścieżki. Do przeglądania katalogów służą `pwd`, `cd`, `ls` i `cat`. Zapis do `/etc` i `/var/www` wymaga `sudo`. Zwykłe pliki tekstowe, np. `nano ~/Dokumenty/plan.txt`, zobaczysz też w aplikacji Pliki.
+
+| Edytor | Wpisywanie i wyszukiwanie | Zapis i wyjście |
+|---|---|---|
+| nano | Pisz od razu. Ctrl+W szuka tekstu, Ctrl+K wycina wiersz, Ctrl+U wkleja. | Ctrl+O i Enter zapisują plik. Ctrl+X zamyka edytor. |
+| vim lub vi | `i` włącza wpisywanie, Esc wraca do trybu normalnego. Działają m.in. `dd`, `yy`, `p`, `u`, `gg`, `G` i `/tekst`. | Po Esc wpisz `:w`, `:wq` lub `:q!` i zatwierdź Enterem. Ostatnie polecenie porzuca zmiany. |
+
+![Edycja witryny Nginx w nano](docs/pc/office-linux-nano.jpg)
+
+![Edycja konfiguracji Kea w Vimie](docs/pc/office-linux-vim.jpg)
+
+**Zapis i przeładowanie to osobne czynności.** Zmień plik, sprawdź jego składnię, a następnie wykonaj `sudo systemctl reload NAZWA`. Jeśli proces jest zatrzymany, użyj `sudo systemctl start NAZWA`. Po błędnym przeładowaniu usługa nadal korzysta z poprzedniej konfiguracji. Błąd przy `restart` pozostawia usługę zatrzymaną. Przyczynę sprawdzisz przez `systemctl status NAZWA` lub `journalctl -u NAZWA`. Po restarcie maszyny usługi z autostartem wczytują zapisane pliki.
+
+| Usługa lub narzędzie | Pliki w Lunaris | Przykładowe ustawienia |
+|---|---|---|
+| Samba | `/etc/samba/smb.conf` | `[global]`, sekcje udziałów, `path`, `valid users`, `read only`, `usershare max shares` |
+| SSH i SFTP | `/etc/ssh/sshd_config` | `Port`, `AllowUsers`, `PasswordAuthentication`, `Subsystem sftp internal-sftp` |
+| Nginx | `/etc/nginx/nginx.conf`, `/etc/nginx/sites-available/default` | `listen`, `root`, `index`, treść w `/var/www/nginx/index.html` |
+| Apache | `/etc/apache2/apache2.conf`, `/etc/apache2/sites-available/000-default.conf` | Port w `<VirtualHost *:80>`, `DocumentRoot`, treść w `/var/www/html/index.html` |
+| dnsmasq | `/etc/dnsmasq.conf` | Rekord tej maszyny lub `address=/portal.example/192.168.10.8` |
+| Kea DHCPv4 | `/etc/kea/kea-dhcp4.conf` | Obiekt JSON `Dhcp4`, jedna podsieć `subnet4` i jedna pula `pools` |
+| FTP i FTPS | `/etc/vsftpd.conf` | `listen_port`, `local_enable`, `write_enable`, `ssl_enable`, `force_local_logins_ssl` |
+| rsyslog | `/etc/rsyslog.conf` | Wejście `imudp`, port i zapis do `/var/log/syslog` |
+| OpenVPN | `/etc/openvpn/server/server.conf` | Port UDP, `dev tun`, `server` z maską /24 |
+| WireGuard | `/etc/wireguard/wg0.conf` | `[Interface]`, `ListenPort`, sekcje `[Peer]` i `Endpoint` |
+| Chrony | `/etc/chrony/chrony.conf` | `allow 192.168.10.0/24`, `port 123` |
+| Ansible | `/etc/ansible/ansible.cfg`, `/etc/ansible/hosts` | Ścieżka `inventory` i aliasy, np. `storage ansible_host=nas ansible_user=technik ansible_port=2222` |
+| UFW | `/etc/ufw/user.rules` | Łańcuch `ufw-user-input`. Po edycji użyj `sudo ufw reload`. |
+| iptables | `/etc/iptables/rules.v4` | `sudo iptables-restore < /etc/iptables/rules.v4` wczytuje reguły, `sudo iptables-save > /etc/iptables/rules.v4` zapisuje bieżące reguły. |
+
+Gra obsługuje podzbiór składni. Zacznij od szablonów dołączonych do pakietów. Apache i Nginx mają po jednej aktywnej witrynie. Pliki w `sites-enabled` wskazują na odpowiedniki w `sites-available`. W głównych plikach pozostaw dołączanie witryn. Dostępne kontrole to m.in. `nginx -t`, `apachectl configtest`, `sshd -t`, `testparm`, `dnsmasq --test`, `kea-dhcp4 -t /etc/kea/kea-dhcp4.conf` i `rsyslogd -N1`.
+
+**Przykład zmiany portu SSH**. Wpisz `sudo nano /etc/ssh/sshd_config` i zmień `Port 22` na `Port 2222`. Zapisz plik, zamknij edytor i wykonaj kolejno
+
+```sh
+sshd -t
+sudo ufw allow 2222/tcp
+sudo systemctl enable --now ssh
+sudo systemctl reload ssh
+ss -lntu
+```
+
+Na drugim komputerze użyj `ssh -p 2222 technik@nas` lub `sftp -P 2222 technik@nas`. Administrator może też otworzyć plik przez SSH, np. `sudo vim /etc/dnsmasq.conf`. Zapis dotyczy wtedy serwera. Utrata połączenia zamyka zdalny bufor.
+
+
 #### Intranet i adresacja
 
-Na serwerze ustaw nazwę strony oraz rekord DNS tego hosta. Apache i Nginx używają tego samego portu TCP 80, więc przed zmianą serwera WWW zatrzymaj poprzedni proces i wyłącz jego autostart.
+W pliku HTML wpisz `<title>Portal pracowników</title>`. W dnsmasq pozostaw `host-record=intranet.example` dla tego hosta. Apache i Nginx używają tego samego portu TCP 80, więc przed zmianą serwera WWW zatrzymaj poprzedni proces i wyłącz jego autostart.
 
 ```sh
 sudo systemctl disable --now apache2
-sudo lunactl set nginx Portal pracowników
-sudo lunactl set dnsmasq intranet.example
+sudo nano /var/www/nginx/index.html
+sudo nano /etc/dnsmasq.conf
+nginx -t
+dnsmasq --test
 sudo systemctl enable --now nginx dnsmasq
+sudo systemctl reload nginx dnsmasq
 sudo ufw allow 80/tcp
 sudo ufw allow 53/udp
 systemctl status nginx
@@ -432,7 +482,7 @@ journalctl -u nginx
 
 Na drugim komputerze w tej samej sieci otwórz `http://intranet.example` w przeglądarce gry. W Lunaris możesz też użyć `dig intranet.example` i `curl http://intranet.example`.
 
-Dla **Kea DHCPv4** ustaw najpierw stały IPv4 z prefiksem 24 na serwerze. Wybierz wolny zakres końcówek adresów, np. `sudo lunactl set kea-dhcp4 120-160`. Wykonaj `sudo ufw allow 67/udp` i `sudo systemctl enable --now kea-dhcp4`. Klient z automatycznym IPv4 odnawia dzierżawę poleceniem `dhclient` lub w Fenorze przez `ipconfig /renew`. Na serwerze sprawdź `cat /var/lib/kea/kea-leases4.csv`.
+Dla **Kea DHCPv4** ustaw najpierw stały IPv4 z prefiksem 24 na serwerze. Otwórz `sudo vim /etc/kea/kea-dhcp4.conf`. Dopasuj `subnet` do podsieci serwera i zmień `pool`, np. na `"192.168.10.120 - 192.168.10.160"`. Wykonaj `sudo ufw allow 67/udp` i `sudo systemctl enable --now kea-dhcp4`. Klient z automatycznym IPv4 odnawia dzierżawę poleceniem `dhclient` lub w Fenorze przez `ipconfig /renew`. Na serwerze sprawdź `cat /var/lib/kea/kea-leases4.csv`.
 
 #### Dostęp zdalny i pliki
 
@@ -442,12 +492,13 @@ Poniższy przykład zakłada serwer o nazwie `nas` z kontem `technik`. Na serwer
 sudo systemctl enable --now ssh vsftpd
 sudo ufw allow OpenSSH
 sudo ufw allow 21/tcp
-sudo lunactl set vsftpd ftps
+sudo nano /etc/vsftpd.conf
+sudo systemctl reload vsftpd
 ```
 
 - **SSH** przez `ssh technik@nas` udostępnia m.in. `whoami`, `hostname`, `ls`, `cat PLIK`, `systemctl status nginx` i dla administratora `sudo systemctl restart nginx`. Sesję kończy `exit`.
 - **SFTP** korzysta z SSH na TCP 22. Po `sftp technik@nas` widzisz Dokumenty użytkownika na serwerze. Użyj `put plan.txt`, by wysłać dokument z lokalnego folderu Dokumenty. Polecenia `ls`, `get plan.txt` i `bye` służą do listowania, pobierania i rozłączania.
-- **FTP i FTPS** korzystają ze wspólnego katalogu serwera. Dostępne tryby vsftpd to `ftp`, `ftps` i `both`. W powyższej konfiguracji działa `ftps technik@nas`, a serwer odrzuca `ftp technik@nas`. Polecenia transferu są takie same jak w SFTP.
+- **FTP i FTPS** korzystają ze wspólnego katalogu serwera. Przy `ssl_enable=NO` działa FTP. Przy `ssl_enable=YES` i `force_local_logins_ssl=NO` działają oba tryby. Zmień drugą opcję na `YES`, aby wymusić FTPS. Wtedy działa `ftps technik@nas`, a serwer odrzuca `ftp technik@nas`. Polecenia transferu są takie same jak w SFTP.
 - **Ansible** obsługuje pojedynczy host przez SSH oraz moduły `ping`, `service` i `systemd`. Zmiana usługi wymaga flagi `-b` i konta z uprawnieniami sudo na serwerze.
 
 ```sh
@@ -457,7 +508,7 @@ ansible nas -u technik -k -b -m service -a "name=chrony state=started enabled=ye
 
 #### Zapora, dzienniki i czas
 
-- Sprawdź `ufw status` i `sudo iptables -L`. W symulacji pierwsza pasująca reguła iptables ma pierwszeństwo przed UFW. Przykład blokady to `sudo iptables -I INPUT -p tcp --dport 80 -j DROP`. Zamień `-I` na `-D`, żeby ją usunąć. Reguły iptables znikają po restarcie, ustawienia UFW pozostają.
+- Sprawdź `ufw status` i `sudo iptables -L`. W symulacji pierwsza pasująca reguła iptables ma pierwszeństwo przed UFW. Przykład blokady to `sudo iptables -I INPUT -p tcp --dport 80 -j DROP`. Zamień `-I` na `-D`, żeby ją usunąć. Po restarcie obowiązują reguły zapisane w plikach obu zapór.
 - Po otwarciu UDP 514 na serwerze z rsyslog wyślij z klienta `logger -n nas Próba z biura`. Na serwerze wpisz `tail /var/log/syslog`.
 - Po uruchomieniu Chrony i otwarciu UDP 123 sprawdź dostępne źródła czasu poleceniem `chronyc sources` na kliencie.
 
@@ -466,7 +517,7 @@ ansible nas -u technik -k -b -m service -a "name=chrony state=started enabled=ye
 Tunele łączą w grze hosty Lunaris z różnych podsieci przez istniejącą sieć. Nadal obowiązują reguły zapory dla usług docelowych. Gra symuluje dostęp i sesje, bez rzeczywistego szyfrowania ani zmian w sieci gracza.
 
 - **OpenVPN** uruchom przez `sudo systemctl enable --now openvpn` i otwórz `sudo ufw allow 1194/udp`. Na kliencie użyj `openvpn --remote technik@nas --auth-user-pass`. Po zalogowaniu działa tunel `tun0`. Zakończ go przez `openvpn-down`.
-- **WireGuard** wymaga obu końców. Na każdym wykonaj `sudo wg-quick up wg0` i `sudo ufw allow 51820/udp`. Na kliencie wpisz `sudo wg set wg0 peer nas`, a na serwerze podaj w tym poleceniu nazwę klienta. Sprawdź `wg show`. Interfejs wyłączysz przez `sudo wg-quick down wg0`.
+- **WireGuard** wymaga obu końców. Na każdej maszynie otwórz `sudo nano /etc/wireguard/wg0.conf`. Odkomentuj `[Peer]` i `Endpoint`. Na kliencie wpisz `Endpoint = nas:51820`, a na serwerze użyj nazwy klienta i jego portu. Następnie na obu maszynach wykonaj `sudo wg-quick up wg0` i `sudo ufw allow 51820/udp`. Sprawdź `wg show`. Interfejs wyłączysz przez `sudo wg-quick down wg0`.
 
 ### Samba w Lunaris
 

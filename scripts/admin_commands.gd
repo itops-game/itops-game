@@ -148,6 +148,8 @@ static func modify(host: Node,args: Array) -> String:
 				return ""
 		return "Nie znaleziono udziału."
 	elif cmd.begins_with("net usershare add ") and args.size() in [7,8]:
+		var limit: int = disk.lunaris.live.get("smbd",{}).get("limit",100)
+		if disk.shares.filter(func(x):return not x.has("smb_conf")).size()>=limit: return "Osiągnięto usershare max shares w smb.conf."
 		if args.size()==8 and args[7]!="guest_ok=n":
 			return "Dostęp gościnny jest wyłączony."
 		var grants := {}

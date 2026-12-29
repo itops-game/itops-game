@@ -6,17 +6,21 @@ const Linux := Media.Linux
 const Net := Server.Net
 const Files := Media.Files
 const Admin := preload("res://scripts/admin_commands.gd")
+const Editor := preload("res://scripts/linux_editor.gd")
+const Config := Linux.Config
+var editor: Editor
+var local_editor: Editor
 const ACCESS := {"ssh":"ssh","ansible":"ssh","sftp":"ssh","ftp":"vsftpd","ftps":"vsftpd","openvpn":"openvpn"}
 const HELP := [
 	"systemctl list-unit-files    systemctl status nginx    ss -lntu",
 	"sudo systemctl enable --now nginx    sudo systemctl stop nginx",
 	"sudo ufw allow 80/tcp    ufw status    sudo iptables -L",
-	"sudo lunactl set nginx Intranet    curl http://HOST    dig NAZWA",
+	"sudo nano /etc/nginx/sites-available/default    nginx -t",
 	"ssh LOGIN@HOST    sftp LOGIN@HOST    ftp LOGIN@HOST    ftps LOGIN@HOST",
 	"ansible HOST -u LOGIN -k -m ping    journalctl -u ssh",
 	"logger -n HOST zdarzenie    tail /var/log/syslog    chronyc sources",
 	"openvpn --remote HOST --auth-user-pass    sudo wg-quick up wg0",
-	"sudo wg set wg0 peer HOST    wg show    dhclient    net usershare help"
+	"sudo vim /etc/wireguard/wg0.conf    wg show    lunactl files"
 ]
 var host: Node
 var request := {}
@@ -24,32 +28,32 @@ var link := {}
 
 func _init(machine: Node) -> void:
 	host = machine
+	editor = Editor.new(host)
 
 func prompt() -> String:
+	if editor.mode: return editor.mode
 	if request: return "Hasło do gry • "+request.login+"@"+request.name+"> "
 	if link: return link.login+"@"+link.name+":~$ " if link.kind=="ssh" else link.kind+"> "
 	return ""
+
+func editor_key(session: RefCounted,event: InputEventKey) -> void:
+	if local_editor:
+		var user: Dictionary = link.boot.disk.users.get(link.login,{})
+		if not endpoint(link) or user.get("salt")!=link.salt or not user.get("admin",false) or user.get("disabled",false) or Media.Accounts.locked(link.boot.disk,user):
+			editor = local_editor
+			local_editor = null
+			link = {}
+			result(session,"SSH • Sesja wygasła. Zdalny bufor zamknięty.")
+			return
+	editor.key(event)
+	if local_editor and not editor.mode:
+		editor = local_editor
+		local_editor = null
 
 static func result(session: RefCounted,message: String) -> void:
 	for line in message.split("\n"): session.history.append(line)
 	session.history = session.history.slice(-200)
 	if session.host.desktop and session.host.desktop.shell: session.host.desktop.shell.files_changed()
-
-static func configure(machine: Node,unit: String,value: String) -> String:
-	var disk: Dictionary = machine.startup.disk
-	if not unit in Linux.UNITS or not Linux.UNITS[unit][3]: return "Usługa nie ma edytowalnego pola."
-	if not value.strip_edges() or value.length()>64: return "Wpisz wartość do 64 znaków."
-	if unit in ["dnsmasq","kea-dhcp4"]:
-		var issue := Server.validate("dns_service" if unit=="dnsmasq" else "dhcp_service",value)
-		if issue: return issue
-	if unit=="vsftpd" and value not in ["ftp","ftps","both"]: return "Wybierz ftp, ftps lub both."
-	Linux.state(disk).values[unit] = value.strip_edges()
-	Linux.publish(disk)
-	if unit=="kea-dhcp4":
-		disk.leases = {}
-		renew_clients(machine)
-	Media.log_event(disk,unit+" • Zapisano konfigurację")
-	return ""
 
 static func renew_clients(machine: Node) -> void:
 	if machine.startup.disk.config.dhcp_service:
@@ -105,7 +109,7 @@ static func inspect(machine: Node,a: Array) -> String:
 			lines.append("Netid    Local Address:Port    Process")
 			for unit in data.active:
 				var spec: Array = Linux.UNITS[unit]
-				lines.append("%s       0.0.0.0:%d       %s" % [spec[1],spec[2],unit])
+				lines.append("%s       0.0.0.0:%d       %s" % [spec[1],Linux.number(disk,unit),unit])
 		"journalctl","tail":
 			if cmd=="tail":
 				if a.back()!="/var/log/syslog": return "tail /var/log/syslog"
@@ -126,6 +130,7 @@ static func inspect(machine: Node,a: Array) -> String:
 	return "\n".join(lines)
 
 func run(session: RefCounted,line: String) -> bool:
+	if editor.mode: return true
 	if request:
 		result(session,login(line))
 		return true
@@ -139,8 +144,21 @@ func run(session: RefCounted,line: String) -> bool:
 	if not a: return false
 	var cmd: String = a[0]
 	var disk: Dictionary = session.disk
-	if cmd=="lunactl" and a.size()==1:
-		result(session,"\n".join(HELP))
+	if cmd=="lunactl":
+		if a.size()==1: result(session,"\n".join(HELP))
+		elif a[1]=="files":
+			for name in Config.PATHS: session.history.append(name+"    "+Config.PATHS[name])
+		else: result(session,"Edytuj plik przez sudo nano lub sudo vim. Lista • lunactl files")
+		return true
+	var checks := {"nginx":"nginx","sshd":"ssh","apachectl":"apache2","apache2ctl":"apache2","testparm":"smbd","dnsmasq":"dnsmasq","kea-dhcp4":"kea-dhcp4","rsyslogd":"rsyslog"}
+	if cmd in checks:
+		var name: String = checks[cmd]
+		var parsed := Config.parse(disk,name,Linux.UNITS[name][2])
+		result(session,parsed.get("error","Składnia OK • "+Config.PATHS[name]))
+		return true
+	if cmd in ["nano","vim","vi","cd","pwd","ls","cat"] and a.back()!="/var/lib/kea/kea-leases4.csv":
+		if sudo: host.desktop.authorize("sudo • "+" ".join(a).left(80),edit.bind(session,a))
+		else: result(session,editor.command(a,false))
 		return true
 	if cmd in ["ansible","ufw","iptables"] and cmd not in Linux.state(disk).installed:
 		result(session,"Brak pakietu. Użyj sudo apt install "+cmd)
@@ -157,12 +175,15 @@ func run(session: RefCounted,line: String) -> bool:
 	if cmd=="dhclient" and not sudo:
 		result(session,Server.renew(host))
 		return true
-	if cmd not in ["systemctl","ufw","iptables","apt","apt-get","lunactl","wg","wg-quick","dhclient","service"]: return false
+	if cmd not in ["systemctl","ufw","iptables","apt","apt-get","iptables-save","iptables-restore","wg-quick","dhclient","service"]: return false
 	if not sudo:
 		result(session,"Wymagane sudo.")
 		return true
 	host.desktop.authorize("sudo • "+" ".join(a).left(80),apply.bind(session,a))
 	return true
+
+func edit(session: RefCounted,a: Array) -> void:
+	if is_same(host.startup,session.boot): result(session,editor.command(a,true))
 
 func apply(session: RefCounted,a: Array) -> void:
 	if not is_same(host.startup,session.boot): return
@@ -185,23 +206,19 @@ func apply(session: RefCounted,a: Array) -> void:
 				Media.log_event(disk,cmd+" • "+" ".join(a))
 				message = "Zapisano reguły."
 		"dhclient": message = Server.renew(host)
-		"lunactl":
-			if a.size()>=3 and a[0]=="set":
-				message = configure(host,Linux.unit(a[1])," ".join(a.slice(2)))
-				if not message: message = "Zapisano konfigurację."
+		"iptables-save":
+			var body := Config.rules_text(disk.lunaris.chains,false)
+			if not a: message = body
+			elif a==[">",Config.PATHS.iptables]:
+				disk.lunaris.files[Config.PATHS.iptables] = body
+				message = "Zapisano reguły."
+		"iptables-restore":
+			if a==["<",Config.PATHS.iptables] or a==[Config.PATHS.iptables]:
+				message = Linux.reload_rules(disk,false)
+				if not message: message = "Wczytano reguły."
 		"wg-quick":
 			if a.size()==2 and a[1]=="wg0" and a[0] in ["up","down"]:
 				message = control(host,"wg-quick@wg0","start" if a[0]=="up" else "stop")
-		"wg":
-			if a.size() in [4,5] and a.slice(0,3)==["set","wg0","peer"]:
-				var peer := Server.resolve(host,a[3])
-				if not peer or not Media.Accounts.is_unix(peer.startup.disk): message = "Brak partnera Lunaris w sieci."
-				elif a.size()==5 and a[4]=="remove":
-					disk.lunaris.peers.erase(peer.startup.disk.realm)
-					message = "Usunięto partnera wg0."
-				elif a.size()==4:
-					disk.lunaris.peers[peer.startup.disk.realm] = peer.startup.disk.config.host
-					message = "Zapisano partnera wg0 • "+a[3]
 	result(session,message)
 
 func available(peer: Node,unit: String) -> bool:
@@ -211,7 +228,9 @@ func available(peer: Node,unit: String) -> bool:
 	var spec: Array = Linux.UNITS[unit]
 	var nearby := Server.peers(host)
 	if peer not in nearby or (unit!="openvpn" and not Server.routed(host,peer,nearby)): return false
-	return Net.Firewall.permits(host,true,0,spec[1],spec[2],Net.address(peer)) and Net.Firewall.permits(peer,false,0,spec[1],spec[2],Net.address(host))
+	var number := Linux.number(disk,unit)
+	if unit=="chrony" and not Config.contains_ip(disk.lunaris.live.chrony.get("allow",""),Net.address(host)): return false
+	return Net.Firewall.permits(host,true,0,spec[1],number,Net.address(peer)) and Net.Firewall.permits(peer,false,0,spec[1],number,Net.address(host))
 
 func network(a: Array) -> String:
 	var disk: Dictionary = host.startup.disk
@@ -232,7 +251,12 @@ func network(a: Array) -> String:
 				if a.size()<4: return "logger -n HOST komunikat"
 				dest = Server.resolve(host,a[2])
 				if not available(dest,"rsyslog"): return "Syslog • Brak połączenia."
+				var port := 514
 				start = 3
+				if a.size()>=6 and a[3]=="-P":
+					port = int(a[4])
+					start = 5
+				if port!=Linux.number(dest.startup.disk,"rsyslog"): return "Syslog • Sprawdź port."
 			if not Linux.active(dest.startup.disk,"rsyslog"): return "rsyslog nie działa."
 			Media.log_event(dest.startup.disk,"logger • "+disk.config.host+" • "+" ".join(a.slice(start)))
 			return "Zapisano komunikat."
@@ -253,9 +277,14 @@ func begin(a: Array) -> String:
 	var account: String = host.startup.disk.config.admin
 	var target := ""
 	var options := {}
+	var port: int = Linux.UNITS[ACCESS[kind]][2]
 	if kind=="ansible":
 		if a.size()<2: return "ansible HOST -u LOGIN -k -m ping"
-		target = a[1]
+		var inv := Config.inventory(host.startup.disk.lunaris.files,a[1])
+		if inv.has("error"): return inv.error
+		target = inv.get("ansible_host",a[1])
+		account = inv.get("ansible_user",account)
+		port = int(inv.get("ansible_port",22))
 		var opts := a.slice(2)
 		while opts:
 			var flag: String = opts.pop_front()
@@ -268,12 +297,26 @@ func begin(a: Array) -> String:
 	elif kind=="openvpn":
 		if a.size()<3 or a[1]!="--remote": return "openvpn --remote HOST --auth-user-pass"
 		target = a[2]
+		if a.size()>3 and a[3].is_valid_int(): port = int(a[3])
+	elif a.size()==4 and kind in ["sftp","ssh"] and a[1] in ["-P","-p"]:
+		target = a[3]
+		port = int(a[2])
+	elif a.size()==3 and kind in ["ftp","ftps"]:
+		target = a[1]
+		port = int(a[2])
 	elif a.size()==2: target = a[1]
 	if "@" in target:
 		account = target.get_slice("@",0)
 		target = target.get_slice("@",1)
 	var peer := Server.resolve(host,target)
 	if not available(peer,ACCESS[kind]): return "Usługa niedostępna. Sprawdź sieć i zaporę."
+	var disk: Dictionary = peer.startup.disk
+	if port!=Linux.number(disk,ACCESS[kind]): return "Brak usługi na tym porcie."
+	var cfg: Dictionary = disk.lunaris.live[ACCESS[kind]]
+	if ACCESS[kind]=="ssh":
+		if not cfg.get("passwordauthentication",true) or cfg.has("allowusers") and account not in cfg.allowusers.split(" ",false): return "sshd • Odmowa dostępu."
+		if kind=="sftp" and not cfg.has("subsystem"): return "Podsystem SFTP jest wyłączony."
+	if ACCESS[kind]=="vsftpd" and not cfg.get("local_enable",false): return "Logowanie lokalne wyłączone."
 	if kind in ["ftp","ftps"] and Linux.value(peer.startup.disk,"vsftpd") not in [kind,"both"]:
 		return "Tryb odrzucony przez vsftpd."
 	request = {"id":peer.get_instance_id(),"boot":peer.startup,"name":peer.startup.disk.config.host,"login":account,"kind":kind,"args":options,"generation":Linux.state(peer.startup.disk).generation.get(ACCESS[kind],0)}
@@ -305,7 +348,7 @@ func login(secret: String) -> String:
 			host.set_meta("lunaris_vpn",pending)
 			return "tun0 • "+pending.name+" • Połączono"
 	link = pending
-	if link.kind=="ssh": return "SSH • hostname, whoami, ls, cat, systemctl status, sudo systemctl, exit"
+	if link.kind=="ssh": return "SSH • hostname, whoami, ls, cat, sudo nano, sudo vim, sudo systemctl, exit"
 	return ("Dokumenty" if link.kind=="sftp" else ("FTP • TLS" if link.kind=="ftps" else "FTP"))+" • ls, get PLIK, put PLIK, bye"
 
 func automate(peer: Node,user: Dictionary,args: Dictionary) -> String:
@@ -342,6 +385,17 @@ func remote(a: Array) -> String:
 	var ssh: bool = link.kind=="ssh"
 	if ssh:
 		if a[0]=="whoami": return user.login
+		if a.size()==3 and a[0]=="sudo" and a[1] in ["nano","vim","vi","cat","ls"]:
+			if not user.admin: return "Brak uprawnień sudo na tym komputerze."
+			var remote_editor := Editor.new(peer)
+			remote_editor.remote = link.name
+			var path := remote_editor.resolve(a[2])
+			if not (path=="/etc" or path.begins_with("/etc/") or path.begins_with("/var/www/")): return "Podaj ścieżkę w /etc lub /var/www."
+			var reply := remote_editor.command(a.slice(1),true)
+			if remote_editor.mode:
+				local_editor = editor
+				editor = remote_editor
+			return reply
 		if a.slice(0,2)==["sudo","systemctl"]:
 			if not user.admin: return "Brak uprawnień sudo na tym komputerze."
 			var now := a.has("--now")
@@ -375,6 +429,7 @@ func remote(a: Array) -> String:
 		var issue := Files.put(host,local,copy)
 		return issue if issue else "Pobrano • "+name
 	if a[0]=="put":
+		if ftp and not disk.lunaris.live.vsftpd.get("write_enable",false): return "vsftpd • Zapis wyłączony."
 		var source := Files.named(local,name)
 		if not source or source.kind=="folder" or not Files.readable(Files.locate(host,source)): return "Brak odczytu."
 		if file or not Files.writable(info): return "Plik istnieje lub brak zapisu."

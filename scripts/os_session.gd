@@ -110,6 +110,9 @@ func navigation() -> Array:
 func terminal() -> bool:
 	return heading in ["Terminal","Konsola","PowerShell"]
 
+func editing_terminal() -> bool:
+	return linux_cli!=null and not linux_cli.editor.mode.is_empty()
+
 func answering() -> bool:
 	return console!=null and not console.pending_ad.is_empty()
 
@@ -121,7 +124,10 @@ func input_text() -> String:
 func prompt() -> String:
 	if linux_cli and linux_cli.prompt(): return linux_cli.prompt()
 	if answering(): return console.pending_ad.label+"> "
-	if image.unix: return config.admin+"@"+config.host+":~$ "
+	if image.unix:
+		var dir := "~"
+		if linux_cli and linux_cli.editor.cwd!=linux_cli.editor.home: dir = linux_cli.editor.cwd
+		return config.admin+"@"+config.host+":"+dir+"$ "
 	var user := Media.Accounts.current(disk)
 	return ("PS " if heading=="PowerShell" else "")+"C:\\Users\\"+user.get("account",user.login)+"> "
 
@@ -619,6 +625,9 @@ func hint() -> String:
 	return "↑ ↓   Wybierz     •     Enter   Zmień     •     Tab   Następny widok"
 
 func key(event: InputEventKey) -> void:
+	if editing_terminal():
+		linux_cli.editor_key(self,event)
+		return
 	if terminal() and event.keycode!=KEY_TAB:
 		if linux_cli and linux_cli.request and event.keycode==KEY_ESCAPE:
 			linux_cli.request.clear()

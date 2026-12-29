@@ -25,6 +25,8 @@ static func roles(disk: Dictionary) -> Array:
 	return disk.installed_roles
 
 static func option(disk: Dictionary,key: String) -> String:
+	if key=="web" and Media.Accounts.is_unix(disk):
+		return Media.Linux.Config.web_title(disk,"nginx" if Media.Linux.active(disk,"nginx") else "apache2")
 	return disk.get("role_options",{}).get(key,CATALOG[key][3])
 
 static func validate(key: String,value: String) -> String:
@@ -162,6 +164,11 @@ static func resolve(host: Node,target: String) -> Node:
 			match_name = name==cfg.host.to_lower()+"."+cfg.domain
 		if not match_name and cfg.dns_service and FW.service(peer,"dns_service",Net.address(host)) and FW.permits(host,true,6,"UDP",53,Net.address(peer),false):
 			match_name = name==option(disk,"dns_service").to_lower() or (cfg.directory and name==cfg.host.to_lower()+"."+option(disk,"directory").to_lower())
+			if match_name and Media.Accounts.is_unix(disk):
+				var address: String = disk.lunaris.live.dnsmasq.get("address","")
+				if address:
+					var hits := nearby.filter(func(device):return Net.address(device)==address)
+					return hits[0] if hits.size()==1 else null
 		if match_name:
 			if found:
 				return null
@@ -178,10 +185,15 @@ static func tunnel(host: Node,peer: Node) -> String:
 	var vpn: Dictionary = host.get_meta("lunaris_vpn",{})
 	if vpn.get("id")==peer.get_instance_id() and is_same(vpn.boot,peer.startup) and Media.Linux.active(remote,"openvpn") and vpn.generation==remote.lunaris.generation.get("openvpn",0):
 		var user: Dictionary = remote.users.get(vpn.login,{})
-		if user.get("salt")==vpn.salt and not user.get("disabled",false) and not Media.Accounts.locked(remote,user) and FW.permits(host,true,13,"UDP",1194,b,false) and FW.permits(peer,false,13,"UDP",1194,a,false):
+		var port := Media.Linux.number(remote,"openvpn")
+		if user.get("salt")==vpn.salt and not user.get("disabled",false) and not Media.Accounts.locked(remote,user) and FW.permits(host,true,13,"UDP",port,b,false) and FW.permits(peer,false,13,"UDP",port,a,false):
 			return "tun0"
-	if Media.Linux.active(disk,"wg-quick@wg0") and Media.Linux.active(remote,"wg-quick@wg0") and disk.lunaris.peers.has(remote.realm) and remote.lunaris.peers.has(disk.realm):
-		if FW.permits(host,true,13,"UDP",51820,b,false) and FW.permits(peer,false,13,"UDP",51820,a,false): return "wg0"
+	if Media.Linux.active(disk,"wg-quick@wg0") and Media.Linux.active(remote,"wg-quick@wg0"):
+		var left: Dictionary = disk.lunaris.live["wg-quick@wg0"]
+		var right: Dictionary = remote.lunaris.live["wg-quick@wg0"]
+		if left.peers.get(remote.config.host.to_lower(),left.peers.get(b))!=right.port: return ""
+		if right.peers.get(disk.config.host.to_lower(),right.peers.get(a))!=left.port: return ""
+		if FW.permits(host,true,13,"UDP",right.port,b,false) and FW.permits(peer,false,13,"UDP",right.port,a,false): return "wg0"
 	return ""
 
 static func routed(host: Node,peer: Node,nearby: Array) -> bool:
@@ -226,10 +238,21 @@ static func available(host: Node,peer: Node,key: String) -> bool:
 
 static func site(host: Node,url: String) -> Dictionary:
 	var target := url.trim_prefix("http://").trim_suffix("/")
-	var disk: Dictionary = host.startup.disk
-	if target.to_lower() in ["localhost","127.0.0.1",disk.config.host.to_lower(),Net.address(host)] and disk.config.web:
-		return {"title":option(disk,"web"),"name":disk.config.host,"ip":"127.0.0.1"}
-	var peer := resolve(host,target)
-	if not available(host,peer,"web"):
-		return {}
-	return {"title":option(peer.startup.disk,"web"),"name":peer.startup.disk.config.host,"ip":Net.address(peer)}
+	var port := int(target.get_slice(":",1)) if ":" in target else 80
+	target = target.get_slice(":",0)
+	var local: Dictionary = host.startup.disk
+	var own := target.to_lower() in ["localhost","127.0.0.1",local.config.host.to_lower(),Net.address(host)]
+	var peer := host if own else resolve(host,target)
+	if not peer or not peer.startup.disk.config.web: return {}
+	var disk: Dictionary = peer.startup.disk
+	var title := option(disk,"web")
+	if Media.Accounts.is_unix(disk):
+		var matched := false
+		for unit in ["nginx","apache2"]:
+			if Media.Linux.active(disk,unit) and Media.Linux.number(disk,unit)==port:
+				matched = true
+				title = Media.Linux.Config.web_title(disk,unit)
+		if not matched: return {}
+		if not own and (not routed(host,peer,peers(host)) or not FW.permits(host,true,FW.SERVICES.web[0],"TCP",port,Net.address(peer),false) or not FW.permits(peer,false,FW.SERVICES.web[0],"TCP",port,Net.address(host),false)): return {}
+	elif port!=80 or not own and not available(host,peer,"web"): return {}
+	return {"title":title,"name":disk.config.host,"ip":"127.0.0.1" if own else Net.address(peer)}

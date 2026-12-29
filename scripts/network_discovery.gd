@@ -52,7 +52,7 @@ static func describe(unit: Node,peer := "") -> Dictionary:
 			services.erase("FTP")
 			for key in ["ssh","vsftpd","rsyslog","openvpn","wg-quick@wg0","chrony"]:
 				var spec: Array = Media.Linux.UNITS[key]
-				if Media.Linux.active(disk,key) and Firewall.permits(unit,false,0,spec[1],spec[2],peer,false):
+				if Media.Linux.active(disk,key) and Firewall.permits(unit,false,0,spec[1],Media.Linux.number(disk,key),peer,false):
 					services.append(Media.Linux.value(disk,key).to_upper().replace("BOTH","FTP / FTPS") if key=="vsftpd" else spec[0])
 		var status := ", ".join(services) if services else "Brak aktywnych usług"
 		if not services and Firewall.SERVICES.keys().any(func(k): return config.get(k,false)):

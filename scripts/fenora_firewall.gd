@@ -198,7 +198,14 @@ static func permits(host: Node,outbound: bool,app: int,protocol: String,port: in
 	return allowed
 
 static func service(host: Node,key: String,peer: String) -> bool:
-	if key=="remote" and Media.Accounts.is_unix(host.startup.disk): return permits(host,false,2,"TCP",22,peer,false)
+	if Media.Accounts.is_unix(host.startup.disk):
+		var disk: Dictionary = host.startup.disk
+		if key=="remote": return permits(host,false,2,"TCP",Media.Linux.number(disk,"ssh"),peer,false)
+		if key=="ftp" and Media.Linux.number(disk,"vsftpd")!=21: return false
+		if key=="web":
+			for unit in ["apache2","nginx"]:
+				if Media.Linux.active(disk,unit) and permits(host,false,SERVICES.web[0],"TCP",Media.Linux.number(disk,unit),peer,false): return true
+			return false
 	var spec: Array = SERVICES[key]
 	return permits(host,false,spec[0],"UDP" if key in ["dns_service","dhcp_service","routing"] else "TCP",spec[1],peer,false)
 

@@ -20,6 +20,14 @@ func connect_to(cli,cmd,password := "test-34"):
 	cli.key(key_event(KEY_ENTER))
 	check(password not in "\n".join(cli.history),"Keep history clean")
 
+func edit_config(cli,path,old,value):
+	sudo(cli,"nano "+path)
+	var ed = cli.linux_cli.editor
+	check(ed.mode=="nano" and old in ed.text,"Edit "+path)
+	ed.text = ed.text.replace(old,value)
+	ed.save(ed.filename,true)
+	check(not ed.mode,"Save "+path+" "+ed.notice)
+
 func run():
 	var server = machine("luna_srv","nas")
 	var pc = machine("luna","client")
@@ -44,7 +52,7 @@ func run():
 	sudo(admin,"apt install -y apache2")
 	check("apache2" in disk.lunaris.installed,"Reinstall HTTP package")
 	sudo(admin,"systemctl enable nginx")
-	sudo(admin,"lunactl set nginx Portal zespolu")
+	edit_config(admin,"/var/www/nginx/index.html","Nginx • Intranet","Portal zespolu")
 	sudo(admin,"systemctl start dnsmasq")
 	sudo(admin,"ufw allow 53/udp")
 	client._execute("curl http://intranet.example")
@@ -56,7 +64,7 @@ func run():
 	check("IPv4" in sudo(admin,"systemctl start kea-dhcp4"),"Require static address")
 	disk.config.dhcp = false
 	disk.config.ip = "192.168.10.8"
-	sudo(admin,"lunactl set kea-dhcp4 120-123")
+	edit_config(admin,Linux.Config.PATHS["kea-dhcp4"],".100 - 192.168.10.199",".120 - 192.168.10.123")
 	sudo(admin,"ufw allow 67/udp")
 	sudo(admin,"systemctl enable --now kea-dhcp4-server")
 	client._execute("dhclient")
@@ -86,7 +94,8 @@ func run():
 	client._execute("put plan.txt")
 	check(Files.named(disk.ftp_site.root,"plan.txt").get("text")=="Raport","Shared FTP site")
 	client._execute("exit")
-	sudo(admin,"lunactl set vsftpd ftps")
+	edit_config(admin,Linux.Config.PATHS.vsftpd,"force_local_logins_ssl=NO","force_local_logins_ssl=YES")
+	sudo(admin,"systemctl reload vsftpd")
 	client._execute("ftp technik@nas")
 	check(not client.linux_cli.request and not disk.config.ftp,"TLS-only mode rejects FTP")
 	connect_to(client,"ftps technik@nas")
@@ -124,9 +133,11 @@ func run():
 	for cli in [admin,client]:
 		sudo(cli,"wg-quick up wg0")
 		sudo(cli,"ufw allow 51820/udp")
-	sudo(client,"wg set wg0 peer nas")
+	edit_config(client,"/etc/wireguard/wg0.conf","# ","")
+	sudo(client,"systemctl restart wg0")
 	check(not Roles.site(pc,"nas"),"Require both WireGuard peers")
-	sudo(admin,"wg set wg0 peer client")
+	edit_config(admin,"/etc/wireguard/wg0.conf","# [Peer]\n# Endpoint = nas","[Peer]\nEndpoint = client")
+	sudo(admin,"systemctl restart wg0")
 	check(Roles.tunnel(pc,server)=="wg0" and Roles.site(pc,"nas"),"WireGuard route")
 	sudo(admin,"ufw deny 51820/udp")
 	check(not Roles.site(pc,"nas"),"Firewall breaks tunnel")

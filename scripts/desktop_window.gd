@@ -157,7 +157,17 @@ func _hardware() -> void:
 			label(x+30,y+22,Session.Hardware.label_of(host._slots[slot].comp),16,muted,size.x-x-64)
 	_footer(session.message if session.message!="" else "POST OK     •     "+str(devices.size())+" nośników     •     "+session.status+"     •     Kliknij nośnik, aby otworzyć pliki.")
 
+func can_close() -> bool:
+	if session.editing_terminal() and session.linux_cli.editor.dirty():
+		session.linux_cli.editor.notice = "Niezapisane zmiany • zamknij edytor przez Ctrl+X lub Esc i :q!"
+		queue_redraw()
+		return false
+	return true
+
 func _terminal() -> void:
+	if session.editing_terminal():
+		session.linux_cli.editor.draw(self)
+		return
 	box(Rect2(1,48,size.x-2,size.y-90),Color("201328") if unix else Color("012456" if app=="PowerShell" else "0d1421"))
 	var step := minf(32,(size.y-105)/11)
 	var end := maxi(0,session.history.size()-session.scroll)

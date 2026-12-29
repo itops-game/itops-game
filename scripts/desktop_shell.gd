@@ -1011,6 +1011,9 @@ func press(p: Vector2) -> bool:
 		_focus(-1)
 	return true
 
+func editing_terminal() -> bool:
+	return current>=0 and not menu and windows[current].session.editing_terminal()
+
 func firewall_modal() -> bool:
 	return current!=-1 and not menu and windows[current].has_method("firewall_modal") and windows[current].firewall_modal()
 
@@ -1032,7 +1035,9 @@ func key(event: InputEventKey) -> void:
 		context = Rect2()
 		redraw()
 	var code := event.keycode
-	if current>=0 and not menu and apps[current]=="Pulpit zdalny" and code==KEY_TAB:
+	if editing_terminal() and code not in [KEY_F4,KEY_F11]:
+		windows[current].key(event)
+	elif current>=0 and not menu and apps[current]=="Pulpit zdalny" and code==KEY_TAB:
 		windows[current].key(event)
 	elif items.prompt:
 		items.key(event)
