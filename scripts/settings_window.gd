@@ -85,10 +85,10 @@ func _personalize() -> void:
 	box(Rect2(22,y,size.x-44,60),panel,8,tint if choice==4 else rule)
 	label(40,y+37,"Tryb ciemny",19,ink,300,true)
 	_switch(Vector2(size.x-79,y+30),dark)
-	_footer("Personalizacja jest zablokowana przez zasady grupy." if session.config.get("no_theme",false) else "Wygląd jest zapisywany na dysku tej maszyny.")
+	_footer("Personalizacja jest zablokowana przez zasady grupy." if session.config.get("no_theme",false) else ("Tapetą zarządza administrator domeny." if session.disk.get("gpo_sources",{}).has("wallpaper") else "Wygląd jest zapisywany na dysku tej maszyny."))
 
 func _theme_action(i: int) -> void:
-	if session.config.get("no_theme",false):
+	if session.config.get("no_theme",false) or (i!=4 and session.disk.get("gpo_sources",{}).has("wallpaper")):
 		return
 	choice = i
 	if i==4:
@@ -148,7 +148,7 @@ func _preferences() -> void:
 			box(r,panel,7)
 		if active:
 			box(Rect2(19,y-14,4,28),tint,2)
-		label(38,y+7,field[0],19,ink,size.x-290,active)
+		label(38,y+7,field[0]+("   • GPO" if session.disk.get("gpo_sources",{}).has(field[1]) else ""),19,ink,size.x-290,active)
 		if field[1]=="reset":
 			chip(Rect2(size.x-214,y-19,175,38),"Przywróć")
 		elif field.size()==2:
@@ -160,6 +160,8 @@ func _preferences() -> void:
 func _preference(i: int) -> void:
 	var field: Array = (DESKTOP if tab==3 else INPUTS)[i]
 	var k: String = field[1]
+	if session.disk.get("gpo_sources",{}).has(k):
+		return
 	var config := session.config
 	if k=="reset":
 		config.merge({"mouse_speed":1.0,"pointer_size":1.0,"scroll_rows":2,"double_ms":500,"invert_scroll":false},true)

@@ -511,12 +511,15 @@ func appearance() -> void:
 	redraw()
 
 func tick(delta: float) -> void:
-	if home.config.has("domain_id"):
+	if home.config.has("domain_id") or home.config.directory:
 		policy_clock += delta
 		if policy_clock>=10.0:
 			policy_clock = 0.0
-			Session.Domain.apply(ui.host)
-			files_changed()
+			if home.config.directory:
+				Session.Domain.Replica.sync(ui.host)
+			if home.config.has("domain_id"):
+				Session.Domain.apply(ui.host)
+				files_changed()
 	network.update()
 	Printers.tick(ui.host,delta)
 	if not unix:

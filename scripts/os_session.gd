@@ -243,7 +243,7 @@ func _execute(line: String) -> void:
 				var sources: Dictionary = disk.get("gpo_sources",{})
 				history.append("Zasady • "+config.host+" / "+config.admin)
 				for key in sources:
-					history.append(sources[key]+" • "+key+" = "+str(config[key]))
+					history.append(sources[key]+" • "+Domain.title(key)+" = "+Domain.display(key,config[key]))
 				if not sources:
 					history.append("Brak zastosowanych ustawień domenowych.")
 			history = history.slice(-10)

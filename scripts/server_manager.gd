@@ -94,8 +94,10 @@ func _draw() -> void:
 		match role:
 			"dhcp_service": detail += "   •   Dzierżawy: "+str(disk.get("leases",{}).size())
 			"directory":
-				var members := Roles.peers(ui.host).filter(func(n): return n.startup.disk.config.get("domain_id")==disk.realm)
-				detail += "   •   Konta: %d    Komputery online: %d" % [disk.users.size(),members.size()]
+				var dc: Dictionary = disk.get("replica",disk)
+				var domain: String = dc.get("forest",dc.realm)
+				var members := Roles.peers(ui.host).filter(func(n): return n.startup.disk.config.get("domain_id")==domain)
+				detail += "   •   Konta %d    Stacje online %d    DC %d" % [dc.users.size(),members.size(),maxi(1,dc.get("partners",{}).size())]
 			"rds": detail += "   •   "+("Sesja: "+cfg.admin if ui.controller_id else "Brak sesji")
 			"iscsi": detail += "   •   "+("Podłączony" if disk.has("lun") and is_instance_id_valid(disk.lun.get("initiator",0)) else "Wolny")
 	label(x,431,detail,16,muted,width)
