@@ -123,7 +123,7 @@ func fill_policies() -> void:
 		w.headers = ["Ustawienie","Stan","GPO"]
 		var options := AD.USER_RULES if w.filter_index==2 else AD.DEVICE_RULES
 		for key in options:
-			var state := w._on(gpo.rules[key]) if gpo.rules.has(key) else "Nie ustawiono"
+			var state: String = w._on(gpo.rules[key]) if gpo.rules.has(key) else "Nie ustawiono"
 			var description: String = gpo.name+"   /   "+options[key]
 			if w.filter_index==3 and gpo.filter:
 				description = "Filtr kont lub grup użytkowników wyklucza komputery. Wybierz wszystkich dla tego łącza."

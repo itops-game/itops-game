@@ -96,7 +96,7 @@ func _submit() -> void:
 		_close()
 		return
 	var user := selected()
-	var online := users[index]==OTHER or user.has("domain_id")
+	var online: bool = users[index]==OTHER or user.has("domain_id")
 	if online:
 		if typing_login:
 			typing_login = false
@@ -240,7 +240,7 @@ func _login_view() -> void:
 	draw_circle(Vector2(640,201),20,Color.WHITE,true,-1,true)
 	draw_arc(Vector2(640,253),29,PI,TAU,48,Color.WHITE,12,true)
 	_identity(336,Color.WHITE)
-	var initial := users[index]!=OTHER and not selected().has("digest")
+	var initial: bool = users[index]!=OTHER and not selected().has("digest")
 	if users[index]==OTHER:
 		label(280,124,"Zaloguj do domeny   •   "+disk.config.domain,22,Color.WHITE,720,true,HORIZONTAL_ALIGNMENT_CENTER)
 	var hint := "Powtórz hasło" if first!="" else "Nowe hasło do gry" if initial else "Hasło"
