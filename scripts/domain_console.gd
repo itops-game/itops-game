@@ -45,9 +45,9 @@ func fill() -> void:
 	if w.section=="rsop.msc":
 		w.headers = ["Ustawienie","Wynik","Obiekt GPO"]
 		w.add_row("gpupdate","Odśwież zasady","Domena",disk.config.get("domain","—"),"Pobierz ustawienia użytkownika i komputera z kontrolera.",["Odśwież"])
-		var labels := AD.USER_RULES.merged(AD.DEVICE_RULES)
 		for key in disk.get("gpo_sources",{}):
-			w.add_row(key,labels[key],w._on(disk.config[key]),disk.gpo_sources[key],disk.gpo_sources[key]+"   •   "+labels[key])
+			var value := AD.display(key,disk.config[key])
+			w.add_row(key,AD.title(key),value,disk.gpo_sources[key],disk.gpo_sources[key]+"   •   "+AD.title(key)+"   •   "+value)
 		return
 	if w.section in SERVICES:
 		fill_services()
@@ -136,7 +136,20 @@ func fill_policies() -> void:
 			var filters := targets()
 			w.add_row(item.name,item.name,w._on(item.enabled),filters.get(item.filter,"Usunięte konto"),"Łącza • "+(", ".join(paths) if paths else "Brak"),["Edytuj","Filtrowanie","Wyłącz GPO" if item.enabled else "Włącz GPO"],item)
 		return
-	if w.filter_index==1:
+	if w.filter_index==4:
+		w.headers = ["Preferencje użytkownika","Wartość","GPO"]
+		var bg: String = AD.display("wallpaper",gpo.rules.wallpaper) if gpo.rules.has("wallpaper") else "Nie ustawiono"
+		w.add_row("wallpaper","Tapeta pulpitu",bg,gpo.name,"Wybierz tło pulpitu dla kont objętych obiektem "+gpo.name+".",["Ustaw tapetę","Nie konfiguruj"])
+		w.add_row("drive","Mapowanie dysku","Nowy","SMB","Wpisz ścieżkę UNC, np. \\\\DC01\\Finanse. Nadal obowiązują uprawnienia do udziału i plików.",["Mapuj dysk"])
+		w.add_row("printer","Drukarka sieciowa","Nowa","IPP","Wybierz drukarkę i zdecyduj, czy będzie domyślna dla użytkownika.",["Dodaj drukarkę"])
+		for key in gpo.rules:
+			if key.begins_with("drive_"):
+				var unc: String = gpo.rules[key]
+				w.add_row(key,AD.title(key),unc,gpo.name,AD.title(key)+"   →   "+unc,["Mapuj dysk","Nie konfiguruj"])
+			elif key.begins_with("printer_"):
+				var model: String = AD.Printers.OFFICE[key.substr(8)]
+				w.add_row(key,AD.title(key),gpo.rules[key],gpo.name,model+"   •   "+key.substr(8),["Dodaj drukarkę","Nie konfiguruj"])
+	elif w.filter_index==1:
 		w.headers = ["Lokalizacja","Łącze","GPO"]
 		for ou in ad.ous:
 			var linked: bool = ou in gpo.links
@@ -197,6 +210,24 @@ func perform(entry: Dictionary,action: String) -> void:
 		"Edytuj":
 			w.select_tab(1)
 			return
+		"Ustaw tapetę":
+			var choices := {}
+			for i in AD.WALLPAPERS.size():
+				choices[str(i)] = AD.WALLPAPERS[i]
+			select_field("Tapeta pulpitu",choices,str(gpo.rules.get("wallpaper",0)))
+		"Mapuj dysk":
+			var letters := {}
+			for i in range(90,67,-1):
+				letters[String.chr(i)] = String.chr(i)+":"
+			select_field("Litera dysku",letters,entry.key.substr(6) if entry.key.begins_with("drive_") else "Z")
+			add_text("\\\\serwer\\udział")
+			fields[1].value = gpo.rules.get(entry.key,"")
+		"Dodaj drukarkę":
+			var printers := {}
+			for ip in AD.Printers.OFFICE:
+				printers[ip] = AD.Printers.OFFICE[ip]+" • "+ip
+			select_field("Drukarka IPP",printers,entry.key.substr(8) if entry.key.begins_with("printer_") else "")
+			select_field("Ustawienie",{"Dodaj":"Dodaj","Domyślna":"Ustaw jako domyślną"},gpo.rules.get(entry.key,"Dodaj"))
 		"Dodaj kontroler":
 			add_text("Kontroler • IP / nazwa")
 			add_text("Admin domeny")
@@ -248,6 +279,22 @@ func commit(key: String,action: String,item: Dictionary,values: Array,policy: Di
 		issue = "Zaloguj się jako administrator domeny."
 	else:
 		match action:
+			"Ustaw tapetę": policy.rules.wallpaper = int(values[0])
+			"Mapuj dysk":
+				var path: String = values[1].strip_edges().replace("/","\\")
+				var parts := path.trim_prefix("\\\\").split("\\")
+				if not path.begins_with("\\\\") or parts.size()!=2 or not parts[0].is_valid_filename() or not parts[1].is_valid_filename():
+					issue = "Wymagana ścieżka \\\\serwer\\udział."
+				else:
+					policy.rules.erase(key)
+					policy.rules["drive_"+values[0]] = path
+			"Dodaj drukarkę":
+				if values[1]=="Domyślna":
+					for name_key in policy.rules:
+						if name_key.begins_with("printer_"):
+							policy.rules[name_key] = "Dodaj"
+				policy.rules.erase(key)
+				policy.rules["printer_"+values[0]] = values[1]
 			"Dodaj kontroler":
 				issue = AD.Replica.promote(ui.host,values[0],values[1],values[2])
 			"Replikuj teraz":
@@ -382,5 +429,5 @@ func key(event: InputEventKey) -> void:
 	elif code==KEY_BACKSPACE:
 		field.value = field.value.left(-1)
 	elif event.unicode>=32 and event.unicode!=127 and not event.ctrl_pressed:
-		field.value = (field.value+String.chr(event.unicode)).left(48)
+		field.value = (field.value+String.chr(event.unicode)).left(132 if operation=="Mapuj dysk" else 48)
 	queue_redraw()

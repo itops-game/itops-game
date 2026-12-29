@@ -16,7 +16,25 @@ static func find(disk: Dictionary,ip: String) -> Dictionary:
 			return printer
 	return {}
 
+static func apply_policy(disk: Dictionary) -> void:
+	disk.erase("gpo_default")
+	for printer in installed(disk).duplicate():
+		if printer.get("managed",false) and not disk.config.has("printer_"+printer.ip) and not printer.queue:
+			disk.printers.erase(printer)
+	for key in disk.gpo_sources:
+		if not key.begins_with("printer_"):
+			continue
+		var ip: String = key.substr(8)
+		if not find(disk,ip):
+			if install(disk,ip):
+				continue
+			find(disk,ip).managed = true
+		if disk.config[key]=="Domyślna":
+			disk.gpo_default = ip
+
 static func preferred(disk: Dictionary) -> Dictionary:
+	if disk.has("gpo_default") and find(disk,disk.gpo_default):
+		return find(disk,disk.gpo_default)
 	var printer := find(disk,Media.Accounts.current(disk).get("printer",""))
 	return printer if printer or not installed(disk) else disk.printers[0]
 
@@ -69,6 +87,8 @@ static func remove(disk: Dictionary,ip: String) -> String:
 	var printer := find(disk,ip)
 	if not printer:
 		return "Nie znaleziono drukarki."
+	if disk.config.has("printer_"+ip):
+		return "Drukarka przypisana przez zasady grupy."
 	if printer.queue:
 		return "Przed usunięciem opróżnij kolejkę."
 	disk.printers.erase(printer)

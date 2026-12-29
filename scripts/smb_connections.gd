@@ -51,7 +51,7 @@ func authenticate(machine: Node,name: String,password: String) -> String:
 		sessions[boot.disk.realm] = link
 		paused.erase(boot.disk.realm)
 		for drive in maps:
-			if drive.realm==boot.disk.realm and drive.account==current.identity:
+			if not drive.has("managed") and drive.realm==boot.disk.realm and drive.account==current.identity:
 				_remember(drive)
 	return error
 
@@ -98,14 +98,58 @@ func _restore(drive: Dictionary,devices: Array) -> void:
 		sessions[drive.realm] = link
 		return
 
+func _policy_maps() -> void:
+	var disk: Dictionary = client.startup.disk
+	var user := Link.Accounts.current(disk)
+	if not user.has("domain_id"):
+		return
+	for drive in maps.duplicate():
+		if drive.has("managed") and disk.config.get(drive.managed)!=drive.unc:
+			maps.erase(drive)
+	for key in disk.get("gpo_sources",{}):
+		if not key.begins_with("drive_"):
+			continue
+		var letter: String = key.substr(6)+":"
+		if maps.any(func(d):return d.name==letter):
+			continue
+		var last := 67
+		for slot in Link.Files.slots(client):
+			var volume: Dictionary = client.medium(slot)
+			last += int(not is_same(volume,disk))+volume.get("volumes",[]).size()
+		if letter.unicode_at(0)<=last:
+			continue
+		var unc: String = disk.config[key]
+		var parts := unc.trim_prefix("\\\\").split("\\")
+		if parts.size()!=2: continue
+		maps.append({"kind":"network","name":letter,"realm":"","share":parts[1],"login":user.login,"account":user.identity,"host":parts[0],"online":false,"managed":key,"unc":unc,"target":parts[0]})
+
+func _connect_policy(drive: Dictionary) -> void:
+	if sessions.has(drive.realm) or paused.has(drive.realm):
+		return
+	var machine := Link.Domain.Server.resolve(client,drive.target)
+	if not machine or endpoint_error(machine):
+		return
+	drive.realm = machine.startup.disk.realm
+	if sessions.has(drive.realm) or paused.has(drive.realm):
+		return
+	var user := Link.Domain.share_account(client,machine)
+	if not user or user.identity!=drive.account:
+		return
+	var link := Link.new(client)
+	link.start(machine,user)
+	sessions[drive.realm] = link
+
 func refresh() -> void:
+	_policy_maps()
 	for realm in sessions.keys():
 		if not sessions[realm].valid():
 			sessions.erase(realm)
 	var devices := []
 	var scanned := false
 	for drive in maps:
-		if not sessions.has(drive.realm) and not paused.has(drive.realm):
+		if drive.has("managed"):
+			_connect_policy(drive)
+		elif not sessions.has(drive.realm) and not paused.has(drive.realm):
 			if not scanned:
 				devices = Link.Discovery.scan(client,false)
 				scanned = true
@@ -156,6 +200,8 @@ func mount() -> String:
 	return "Brak wolnych miejsc na dyski sieciowe."
 
 func unmount(drive: Dictionary) -> void:
+	if drive.has("managed"):
+		return
 	var link: Link = sessions.get(drive.realm)
 	if link and link.valid() and link.identity==drive.account:
 		link.boot.disk.users[link.login].tickets.erase(drive.ticket)

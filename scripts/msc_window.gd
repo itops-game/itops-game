@@ -67,7 +67,7 @@ func add_row(key: String,title: String,state: String,extra: String,detail: Strin
 func tabs() -> Array:
 	match section:
 		"dsa.msc": return ["Konta","Grupy","Jednostki","Stacje"]
-		"gpmc.msc": return ["Obiekty","Łącza","Osoba","Komputer"]
+		"gpmc.msc": return ["Obiekty","Łącza","Osoba","Komputer","Zasoby"]
 		"secpol.msc": return ["Konta","Logowanie"]
 		"gpedit.msc": return ["System","USB","Sieć"]
 		"fsmgmt.msc": return ["Udziały","Sesje"]

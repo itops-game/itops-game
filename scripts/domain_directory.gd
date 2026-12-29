@@ -6,7 +6,13 @@ const Server := preload("res://scripts/server_roles.gd")
 const Media := Server.Media
 const Accounts := Media.Accounts
 const Files := Media.Files
+const Printers := preload("res://scripts/printers.gd")
+const WALLPAPERS := ["Fala","Zmierzch","Ocean","Północ"]
 const USER_RULES := {
+	"small_icons":"Małe ikony pulpitu",
+	"show_files":"Pokaż pliki na pulpicie",
+	"seconds":"Sekundy na zegarze",
+	"single_click":"Otwieraj jednym kliknięciem",
 	"no_cmd":"Zablokuj wiersz poleceń",
 	"no_run":"Ukryj okno Uruchom",
 	"no_theme":"Zablokuj personalizację",
@@ -108,6 +114,20 @@ static func match_filter(item: Dictionary,user: Dictionary) -> bool:
 		return true
 	return user.identity==item.filter or (item.filter.begins_with("@") and item.filter.substr(1) in user.groups)
 
+static func resource(key: String) -> bool:
+	return key=="wallpaper" or key.begins_with("drive_") or key.begins_with("printer_")
+
+static func title(key: String) -> String:
+	if key=="wallpaper": return "Tapeta pulpitu"
+	if key.begins_with("drive_"): return "Dysk "+key.substr(6)+":"
+	if key.begins_with("printer_"): return "Drukarka "+key.substr(8)
+	return USER_RULES.get(key,DEVICE_RULES.get(key,key))
+
+static func display(key: String,value: Variant) -> String:
+	if key=="wallpaper": return WALLPAPERS[value]
+	if value is bool: return "Włączona" if value else "Wyłączona"
+	return str(value)
+
 static func effective(dc: Dictionary,ou: String,user: Dictionary,keys: Dictionary) -> Dictionary:
 	var values := {}
 	var sources := {}
@@ -116,7 +136,7 @@ static func effective(dc: Dictionary,ou: String,user: Dictionary,keys: Dictionar
 			if not item.enabled or scope not in item.links or not match_filter(item,user):
 				continue
 			for key in item.rules:
-				if key in keys:
+				if key in keys or (keys.has("no_cmd") and resource(key)):
 					values[key] = item.rules[key]
 					sources[key] = item.name
 	return {"values":values,"sources":sources}
@@ -154,7 +174,7 @@ static func apply(host: Node,interactive := true) -> String:
 			if account.get("identity")==profile.identity and not account.get("disabled",false):
 				sync_profile(dc,profile,account)
 			else:
-				profile.applied = {}
+				profile.erase("applied")
 				profile.erase("cached_login")
 				profile.domain_groups = []
 				profile.admin = false
@@ -163,6 +183,9 @@ static func apply(host: Node,interactive := true) -> String:
 		overlay(disk,disk.device_rules)
 	if interactive and profile.has("applied") and profile.domain_id==disk.config.domain_id:
 		overlay(disk,profile.applied)
+	Printers.apply_policy(disk)
+	if host.desktop and host.desktop.shell and host.desktop.shell.shares:
+		host.desktop.shell.shares.refresh()
 	if disk.config.get("deny_remote",false):
 		disk.config.remote = false
 	if disk.config.get("no_cache",false):
@@ -177,6 +200,10 @@ static func leave(host: Node) -> void:
 		Replica.directory(peer.startup.disk).ad.computers.erase(disk.realm)
 		Replica.sync(peer)
 	restore(disk)
+	Printers.apply_policy(disk)
+	for account in disk.users.values():
+		if account.has("maps"):
+			account.maps.assign(account.maps.filter(func(d):return not d.has("managed")))
 	disk.erase("device_rules")
 	disk.erase("domain_group_names")
 	disk.config.erase("domain")
@@ -266,6 +293,26 @@ static func authenticate(host: Node,address: String,password: String,offline := 
 			Accounts.set_password(profile.cached_login,password)
 		return {"error":"","user":profile}
 	return {"error":"","user":user}
+
+# Issue a simulated SMB session only if both endpoints trust the same directory.
+static func share_account(client: Node,server: Node) -> Dictionary:
+	var profile := Accounts.current(client.startup.disk)
+	if not profile.has("domain_id") or not valid_session(client,profile):
+		return {}
+	var disk: Dictionary = server.startup.disk
+	var dc := disk
+	if disk.config.has("domain_id"):
+		var peer := controller(server)
+		if not peer: return {}
+		dc = Replica.directory(peer.startup.disk)
+	elif not disk.config.directory:
+		return {}
+	if Replica.domain_id(dc)!=profile.domain_id:
+		return {}
+	var user: Dictionary = dc.users.get(profile.account,{})
+	if user.get("identity")!=profile.identity or user.get("salt")!=profile.salt or user.get("disabled",false) or Accounts.locked(dc,user):
+		return {}
+	return user if is_same(dc,disk) else local_profile(disk,dc,user)
 
 static func valid_session(host: Node,user: Dictionary) -> bool:
 	if not user or user.get("disabled",false):

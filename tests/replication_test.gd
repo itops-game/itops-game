@@ -55,6 +55,33 @@ func run():
 	second.config.wifi = false
 	check(AD.authenticate(pc,"BIURO\\anna","Demo-02").error=="" and AD.authenticate(pc,"BIURO\\anna","Demo-01").error!="","Password replicated back")
 	second.config.wifi = true
+	var folder = Files.named(first.root,"Dokumenty")
+	check(Shares.publish(a,folder,"Finanse",{"@Finanse":1},true)=="","Publish group share")
+	a.desktop.shell.open_msc("gpmc.msc")
+	var g = a.desktop.shell.windows[a.desktop.shell.current]
+	g.select_tab(4)
+	pick(a.desktop,g,"wallpaper")
+	form(a.desktop,g,["3"])
+	pick(a.desktop,g,"drive")
+	form(a.desktop,g,["Z","\\\\dc01\\Finanse"])
+	pick(a.desktop,g,"printer")
+	form(a.desktop,g,["192.168.10.16","Domyślna"])
+	check(backup.ad.policies[0].rules.get("wallpaper")==3,"Replicate edited GPO")
+	client.system._execute("gpupdate /force")
+	check(local.config.get("wallpaper")==3 and AD.Printers.preferred(local).get("ip")=="192.168.10.16","Apply wallpaper and default printer")
+	var smb = client.shell.shares
+	check(smb.maps.size()==1 and smb.maps[0].name=="Z:" and smb.maps[0].online,"Domain sign-on to mapped share")
+	if smb.maps:
+		check(is_same(smb.export_for(smb.maps[0]).get("folder"),folder),"Open real share")
+		first.shares[0].grants["@Finanse"] = 0
+		smb.refresh()
+		check(not smb.maps[0].online,"Share ACL still enforced")
+	client.shell.open_msc("rsop.msc")
+	check(client.shell.windows[client.shell.current].entries.size()==4,"Show non-boolean policies")
+	first.ad.policies[0].enabled = false
+	Rep.sync(a)
+	client.system._execute("gpupdate /force")
+	check(not smb.maps and not AD.Printers.installed(local) and local.config.get("wallpaper")!=3,"Clean up withdrawn GPO")
 	pc.queue_free()
 	b.queue_free()
 	a.queue_free()
