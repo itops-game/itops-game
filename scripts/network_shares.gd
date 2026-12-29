@@ -4,6 +4,7 @@ const Discovery := preload("res://scripts/network_discovery.gd")
 const Media := Discovery.Media
 const Files := Media.Files
 const Accounts := Media.Accounts
+const Domain := preload("res://scripts/domain_directory.gd")
 const LEVELS := ["Brak dostępu","Odczyt","Modyfikacja"]
 var client: Node
 var peer: Node
@@ -126,7 +127,14 @@ func authenticate(machine: Node,account: String,password: String) -> String:
 				name = key
 				break
 	var user: Dictionary = disk.users.get(name,{})
-	if not user or Accounts.login_error(disk,user,password)!="":
+	var issue := ""
+	if not Accounts.is_unix(disk):
+		var auth := Domain.authenticate(machine,name,password)
+		user = auth.get("user",{})
+		issue = auth.error
+	elif user:
+		issue = Accounts.login_error(disk,user,password)
+	if not user or issue:
 		Media.log_event(disk,"SMB • Nieudane logowanie z "+client.startup.disk.config.host)
 		return "Nieprawidłowy użytkownik lub hasło."
 	start(machine,user)
@@ -147,7 +155,7 @@ func valid() -> bool:
 	var error := endpoint_error(peer) if is_instance_valid(peer) else "Komputer jest niedostępny."
 	if error=="":
 		var user: Dictionary = boot.disk.users.get(login,{})
-		if not is_same(peer.startup,boot) or user.get("identity")!=identity or user.get("salt")!=revision:
+		if not is_same(peer.startup,boot) or not Domain.valid_session(peer,user) or user.get("identity")!=identity or user.get("salt")!=revision:
 			error = "Sesja wygasła. Zaloguj się ponownie."
 	if error!="":
 		end_session(error)

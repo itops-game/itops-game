@@ -426,7 +426,7 @@ W symulacji `R` oznacza odczyt, `F` pozwala również zmieniać zawartość, a `
 ### Sieć w Eksploratorze
 
 1. Na drugim komputerze otwórz **Eksplorator → Sieć** lub **Pliki → Sieć**. Lista odświeża się automatycznie. Przycisk **Odśwież** ponawia wyszukiwanie od razu. Strzałkami możesz wybrać urządzenie i odczytać szczegóły w dolnym pasku.
-2. Kliknij nazwę komputera lub serwera. Wpisz **login i hasło konta z komputera udostępniającego**. W przykładzie będzie to konto ola z BIURO-04. **Tab** zmienia pole, a **Enter** w polu hasła zatwierdza logowanie. Używaj wyłącznie fikcyjnych danych z gry.
+2. Kliknij nazwę komputera lub serwera. Wpisz **login i hasło konta z komputera udostępniającego**. W przykładzie będzie to konto ola z BIURO-04. Jeśli komputer docelowy działa w domenie, możesz też podać konto domenowe, np. `BIURO\anna` lub `anna@biuro.example`. Dostęp przez SMB i pulpit zdalny wymaga wtedy łączności z kontrolerem i odpowiednich uprawnień. **Tab** zmienia pole, a **Enter** w polu hasła zatwierdza logowanie. Używaj wyłącznie fikcyjnych danych z gry.
 3. Otwórz jeden z dostępnych udziałów. Do kopiowania użyj **Ctrl+C** i **Ctrl+V**. Plik TXT otwiera się w Notatniku, który zapisuje zmiany w oryginale. Instalatory i obrazy ISO skopiuj przed użyciem na dysk lokalny.
 4. **Backspace** lub strzałka w górę przy ścieżce przenosi do folderu nadrzędnego. Z głównego folderu udziału wrócisz do listy dostępnych udziałów. Użyj **Rozłącz SMB**, żeby zakończyć sesję lub podać inne konto.
 
@@ -670,7 +670,7 @@ Otwórz **Menedżer serwera** z menu Start albo wpisz `servermanager` w konsoli 
 
 | Rola | Co można zrobić w grze |
 | --- | --- |
-| Active Directory DS | Podaj domenę, np. `biuro.example`. Konta i grupy kontrolera tworzą katalog. Przy logowaniu do jego usług użyj `BIURO\technik` lub `technik@biuro.example`. Włącz DNS. Na stacji w aplikacji **Pulpit zdalny → Domena** podaj kontroler i jego administratora. Zatwierdź dołączenie lokalnie. Członkostwo rejestruje nazwę stacji w domenie. Logowanie lokalne nadal używa kont tej stacji. |
+| Active Directory DS | Podaj domenę, np. `biuro.example`, i włącz DNS. Konta kontrolera stają się kontami domeny. Zarządzaj katalogiem przez `dsa.msc` i zasadami przez `gpmc.msc`. Instrukcja dołączenia stacji znajduje się poniżej. |
 | DNS | Ustaw alias wskazujący adres serwera i sprawdź go na kliencie przez `nslookup intranet.example`. Kontroler z DNS rozpoznaje też nazwy komputerów w domenie. |
 | DHCP | Ustaw na serwerze stały IPv4. Przykładowy zakres `100-199` dla `192.168.10.13` przydziela adresy od `192.168.10.100` do `192.168.10.199`. Na stacji wybierz DHCP albo wykonaj `ipconfig /renew`. |
 | SMB | Zarządzaj udziałami i sesjami w `fsmgmt.msc`. |
@@ -682,6 +682,36 @@ Otwórz **Menedżer serwera** z menu Start albo wpisz `servermanager` w konsoli 
 | iSCSI | Utwórz dysk o pojemności 1–1024 GB. Wybierz **Pulpit zdalny → iSCSI** przy użyciu kont administratorów. Jeden inicjator może korzystać z dysku w danej chwili. |
 
 FTP, VPN i iSCSI pozostają aktywne do rozłączenia lub zamknięcia klienta. Minimalizuj okno, jeśli chcesz pracować w Eksploratorze. To uproszczone modele usług działające wyłącznie w grze.
+
+### Logowanie domenowe i zarządzanie Active Directory
+
+1. Na **Fenora Server** zainstaluj w Menedżerze serwera **Active Directory DS** i **DNS**. Ustaw nazwę domeny, np. `biuro.example`. W tej symulacji domenę obsługuje jeden kontroler. Używaj wyłącznie fikcyjnych haseł.
+2. Wyszukaj `dsa.msc` w menu Start serwera. W zakładce **Jednostki** utwórz jednostkę organizacyjną (OU) Firma, a w niej Księgowość. W **Kontach** wybierz **Utwórz użytkownika → Nowe konto**, wpisz login `anna`, ustaw hasło i wybierz Księgowość. W **Grupach** utwórz Finanse, zaznacz grupę i dodaj Annę przez **Członkowie**. W formularzach użyj Tab do przechodzenia między polami i strzałek do zmiany wyboru.
+3. Na stacji Fenora otwórz **Pulpit zdalny → Domena**. Wpisz nazwę lub IP kontrolera i dane jego administratora, a następnie zatwierdź dołączenie na stacji. W `dsa.msc` na serwerze otwórz **Stacje** i przenieś komputer do odpowiedniej OU.
+4. Wyloguj się ze stacji. Na ekranie **Zaloguj do domeny** wpisz `BIURO\anna`, `anna@biuro.example` albo `anna`, naciśnij Enter, wpisz hasło i ponownie Enter. Aby zalogować się lokalnie, wybierz konto stacji strzałkami. Nawet przy takiej samej nazwie oba konta mają osobne profile i pliki.
+
+| Logowanie na stacji | Konta w katalogu |
+| --- | --- |
+| ![Logowanie w domenie](docs/pc/office-ad-login.jpg) | ![Użytkownicy i komputery AD](docs/pc/office-ad-users.jpg) |
+
+Pierwsze logowanie wymaga łączności z kontrolerem. Później użytkownik może zalogować się na tej stacji także offline, jeśli pozwalają na to zasady komputera. Zmiana własnego hasła w **Ustawienia → Konta** wymaga połączenia z kontrolerem. Administrator w `dsa.msc` może zresetować hasło, odblokować konto, wyłączyć je lub przenieść do innej OU.
+
+#### Zasady grupy
+
+W `gpmc.msc` wybierz **Nowy GPO**, nazwij obiekt „Ochrona nośników”, połącz go z jednostką Firma i ustaw filtr na grupę Finanse. Zaznacz obiekt, wybierz **Edytuj**, a następnie **Osoba → Odmów zapisu na USB → Włącz zasadę**. Anna w podrzędnej jednostce Księgowość odziedziczy ograniczenie. Użytkownik spoza grupy zachowa swoje ustawienia. Samo przeniesienie grupy do jednostki nie przenosi jej członków.
+
+| Nowy użytkownik | Zasady użytkownika |
+| --- | --- |
+| ![Zakładanie konta](docs/pc/office-ad-form.jpg) | ![Edycja GPO](docs/pc/office-ad-gpo.jpg) |
+
+- **Łącza** pozwalają przypisać obiekt do domeny i kilku OU. Najpierw działają zasady domeny, następnie kolejnych OU od nadrzędnej do podrzędnej. Na tym samym poziomie pierwszeństwo ma później utworzony obiekt. **Wyłącz zasadę** ustawia wyjątek, a **Nie konfiguruj** pozostawia decyzję wcześniejszym zasadom.
+- **Osoba** obejmuje wiersz poleceń, okno Uruchom, personalizację, instalowanie aplikacji oraz odczyt, zapis i uruchamianie z USB. Wybierz wszystkich, grupę lub konkretne konto w filtrze zabezpieczeń.
+- **Komputer** obejmuje pulpit zdalny, NLA, ograniczenie dostępu zdalnego do administratorów, rejestrowanie logowań i zakaz logowania offline. Pozostaw filtr dla wszystkich i połącz GPO z OU zawierającą stację. Zasady komputera pozostają po wylogowaniu użytkownika.
+- Na stacji wymuś odświeżenie przez `gpupdate /force`. Polecenie `gpresult /r` i przystawka `rsop.msc` pokazują wynikowe ustawienia i źródłowe GPO. Po odłączeniu od domeny stacja przywraca zasady lokalne.
+
+#### Pozostałe przystawki Fenora Server
+
+W menu Start lub konsoli MMC otwórz `dnsmgmt.msc` (DNS), `dhcpmgmt.msc` (DHCP), `rrasmgmt.msc` (routing i VPN), `tsadmin.msc` (sesje pulpitu zdalnego) lub `iis.msc` (usługi WWW i FTP). Przystawki korzystają z ról skonfigurowanych w grze.
 
 ### Zasady lokalne
 

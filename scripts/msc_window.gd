@@ -17,13 +17,18 @@ var selected_id := ""
 var disk: Dictionary
 var cfg: Dictionary
 var firewall := preload("res://scripts/firewall_console.gd").new()
+var directory_console := preload("res://scripts/domain_console.gd").new()
+var tools := {}
 var wizard := preload("res://scripts/volume_dialog.gd").new()
 
 func pages() -> Array:
-	return ["devmgmt.msc","diskmgmt.msc"] if unix else Tools.Snap.keys()
+	return ["devmgmt.msc","diskmgmt.msc"] if unix else tools.keys()
 
 func setup(manager: Control,index: int,client: Session) -> void:
 	super.setup(manager,index,client)
+	tools = Tools.snapins(ui.server)
+	add_child(directory_console)
+	directory_console.setup(self)
 	disk = session.disk
 	cfg = disk.config
 	minimum = Vector2(940,556)
@@ -42,6 +47,7 @@ func open_page(file: String) -> void:
 	if file not in pages():
 		return
 	wizard.hide()
+	directory_console.cancel()
 	firewall.hide()
 	firewall.editor.hide()
 	section = file
@@ -60,6 +66,8 @@ func add_row(key: String,title: String,state: String,extra: String,detail: Strin
 
 func tabs() -> Array:
 	match section:
+		"dsa.msc": return ["Konta","Grupy","Jednostki","Stacje"]
+		"gpmc.msc": return ["Obiekty","Łącza","Osoba","Komputer"]
 		"secpol.msc": return ["Konta","Logowanie"]
 		"gpedit.msc": return ["System","USB","Sieć"]
 		"fsmgmt.msc": return ["Udziały","Sesje"]
@@ -113,9 +121,9 @@ func refresh_list() -> void:
 	match section:
 		"compmgmt.msc":
 			headers = ["Narzędzie","Zakres","Polecenie"]
-			for file in Tools.Snap:
+			for file in tools:
 				if file!=section:
-					add_row(file,Tools.Snap[file][1],"Lokalny",file,Tools.Snap[file][0]+"   •   "+cfg.host,["Otwórz"])
+					add_row(file,tools[file][1],"Lokalny",file,tools[file][0]+"   •   "+cfg.host,["Otwórz"])
 		"services.msc":
 			headers = ["Nazwa wyświetlana","Stan","Typ uruchomienia"]
 			for key in Tools.SERVICES:
@@ -139,6 +147,8 @@ func refresh_list() -> void:
 			for key in Tools.JOBS:
 				var job := Tools.schedule(disk,key)
 				add_row(key,Tools.JOBS[key],Tools.TRIGGERS[job.mode],"Sukces" if job.has("ran") else "Brak",job.last,["Uruchom teraz","Zmień wyzwalacz","Dziennik"])
+	if section in Tools.ServerSnap or section=="rsop.msc":
+		directory_console.fill()
 	var idx := entries.find_custom(func(row): return row.key==selected_id)
 	_select(idx if idx>=0 else choice)
 	queue_redraw()
@@ -272,7 +282,7 @@ func capacity() -> int:
 	return maxi(1,int((size.y-344)/35))
 
 func nav_rect(i: int) -> Rect2:
-	var h := minf(38,(size.y-179)/pages().size())
+	var h := minf(38,(size.y-173)/pages().size())
 	return Rect2(11,127+i*h,LEFT-21,h-2)
 
 func tab_rect(i: int) -> Rect2:
@@ -293,6 +303,10 @@ func share_rect() -> Rect2:
 
 func _draw() -> void:
 	_chrome()
+	if directory_console.visible:
+		directory_console.palette()
+		directory_console.size = size
+		directory_console.queue_redraw()
 	if firewall.visible:
 		firewall.palette()
 		firewall.queue_redraw()
@@ -312,10 +326,10 @@ func _draw() -> void:
 		var active := file==section
 		if active or nav.has_point(ui.pointer.position-position):
 			box(nav,accent if active else rule,5)
-		icon(Tools.Snap[file][2],Vector2(nav.position.x+20,nav.get_center().y),22)
-		label(nav.position.x+39,nav.get_center().y+6,Tools.Snap[file][1],16,Color.WHITE if active else ink,nav.size.x-44,active)
+		icon(tools[file][2],Vector2(nav.position.x+20,nav.get_center().y),minf(22,nav.size.y-2))
+		label(nav.position.x+39,nav.get_center().y+6,tools[file][1],15 if ui.server else 16,Color.WHITE if active else ink,nav.size.x-44,active)
 	var available := size.x-LEFT-40-tabs().size()*(121 if section=="lusrmgr.msc" else 101)
-	label(LEFT+18,127,Tools.Snap[section][0],21,ink,210 if section=="fsmgmt.msc" else available,true)
+	label(LEFT+18,127,tools[section][0],21,ink,210 if section=="fsmgmt.msc" else available,true)
 	for i in tabs().size():
 		chip(tab_rect(i),tabs()[i],filter_index==i)
 	if section=="fsmgmt.msc" and filter_index==0:
@@ -359,6 +373,9 @@ func _draw() -> void:
 	_footer(notice if notice else "%d / %d     •     %s" % [choice+1 if entries else 0,entries.size(),hint])
 
 func scroll(amount: int) -> void:
+	if directory_console.visible:
+		directory_console.cycle(amount)
+		return
 	if firewall.visible:
 		firewall.scroll(amount)
 		return
@@ -368,6 +385,8 @@ func scroll(amount: int) -> void:
 	queue_redraw()
 
 func select_tab(index: int) -> void:
+	if section=="gpmc.msc" and filter_index==0 and entries and entries[choice].data.has("rules"):
+		directory_console.gpo = entries[choice].data
 	filter_index = index
 	selected_id = ""
 	choice = 0
@@ -377,6 +396,9 @@ func select_tab(index: int) -> void:
 	refresh_list()
 
 func activate(p: Vector2) -> void:
+	if directory_console.visible:
+		directory_console.press(p)
+		return
 	if firewall.visible:
 		firewall.press(p)
 		return
@@ -418,6 +440,9 @@ func activate(p: Vector2) -> void:
 			return
 
 func key(event: InputEventKey) -> void:
+	if directory_console.visible:
+		directory_console.key(event)
+		return
 	if firewall.visible:
 		firewall.key(event)
 		return
@@ -446,6 +471,13 @@ func perform(index: int) -> void:
 	var action: String = entry.actions[index]
 	notice = ""
 	last_click = 0
+	if section in Tools.ServerSnap or section=="rsop.msc":
+		directory_console.perform(entry,action)
+		return
+	if section in ["gpedit.msc","secpol.msc"] and entry.key in disk.get("gpo_sources",{}):
+		notice = "Ustawienie narzucone przez obiekt GPO • "+disk.gpo_sources[entry.key]
+		queue_redraw()
+		return
 	match section:
 		"compmgmt.msc":
 			open_page(entry.key)

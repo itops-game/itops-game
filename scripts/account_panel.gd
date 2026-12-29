@@ -1,5 +1,5 @@
 extends "res://scripts/desktop_art.gd"
-## Account management is local to this virtual disk.
+## Local account tools and a signed-in domain user's password change.
 const Accounts := preload("res://scripts/os_accounts.gd")
 const Media := preload("res://scripts/os_media.gd")
 const RIGHTS := ["Brak dostępu","Odczyt","Modyfikacja"]
@@ -165,6 +165,14 @@ func _apply(operation: String) -> void:
 func submit() -> void:
 	if not form:
 		return
+	if form=="password" and disk.users[login].has("domain_id"):
+		if fields[1]!=fields[2]:
+			message = "Hasła muszą być jednakowe."
+			queue_redraw()
+			return
+		var issue := preload("res://scripts/domain_directory.gd").change_password(ui.host,fields[0],fields[1])
+		_report(issue,"Zmieniono hasło domenowe • "+login)
+		return
 	if form!="delete":
 		message = Accounts.password_problem(disk,fields[0] if form=="add" else login,fields[1])
 		if fields[1]!=fields[2]:
@@ -183,6 +191,10 @@ func submit() -> void:
 	ui.authorize(title+"   /   "+(fields[0] if form=="add" else login),_apply.bind(form))
 
 func pick(i: int) -> void:
+	if (i==7 or (i==6 and login!=disk.config.admin)) and disk.users[login].has("domain_id"):
+		message = "Kontem zarządza administrator domeny."
+		queue_redraw()
+		return
 	match i:
 		0,1: select_user(-1 if i==0 else 1)
 		2: _edit("add")
