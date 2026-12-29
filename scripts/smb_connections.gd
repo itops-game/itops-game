@@ -26,6 +26,7 @@ func _init(machine: Node) -> void:
 	if not user.has("maps"):
 		user.maps = []
 	maps = user.maps
+	maps.assign(maps.filter(func(d):return not d.get("temporary",false)))
 	refresh()
 
 func endpoint_error(machine: Node) -> String:
@@ -51,7 +52,7 @@ func authenticate(machine: Node,name: String,password: String) -> String:
 		sessions[boot.disk.realm] = link
 		paused.erase(boot.disk.realm)
 		for drive in maps:
-			if not drive.has("managed") and drive.realm==boot.disk.realm and drive.account==current.identity:
+			if not drive.has("managed") and not drive.get("temporary",false) and drive.realm==boot.disk.realm and drive.account==current.identity:
 				_remember(drive)
 	return error
 
@@ -74,9 +75,9 @@ func locate(item: Dictionary) -> Dictionary:
 			return info
 	return {}
 
-func _remember(drive: Dictionary) -> void:
+func _remember(drive: Dictionary,link: Link = current) -> void:
 	# The remote account revokes all persistent logins on password change.
-	var user: Dictionary = boot.disk.users[login]
+	var user: Dictionary = link.boot.disk.users[link.login]
 	if not user.has("tickets"):
 		user.tickets = {}
 	if not user.tickets.has(drive.get("ticket","")):
@@ -149,7 +150,7 @@ func refresh() -> void:
 	for drive in maps:
 		if drive.has("managed"):
 			_connect_policy(drive)
-		elif not sessions.has(drive.realm) and not paused.has(drive.realm):
+		elif not drive.get("temporary",false) and not sessions.has(drive.realm) and not paused.has(drive.realm):
 			if not scanned:
 				devices = Link.Discovery.scan(client,false)
 				scanned = true
@@ -171,6 +172,49 @@ func mapped() -> Dictionary:
 			if drive.realm==boot.disk.realm and drive.share==current.active.name:
 				return drive
 	return {}
+
+# Reuse a signed-in SMB account or request domain SSO. Preserve the active
+# Explorer location while a script visits another share.
+func connect_unc(machine: Node,share_name: String) -> Dictionary:
+	if endpoint_error(machine): return {}
+	var realm: String = machine.startup.disk.realm
+	var link: Link = sessions.get(realm)
+	if not link or not link.valid():
+		var user := Link.Domain.share_account(client,machine)
+		if not user: return {}
+		link = Link.new(client)
+		link.start(machine,user)
+		sessions[realm] = link
+		paused.erase(realm)
+	for entry in link.accessible():
+		if entry.name.to_lower()==share_name.to_lower():
+			return {"link":link,"share":entry.share}
+	return {}
+
+func map_letter(letter: String,machine: Node,label: String,persistent: bool) -> String:
+	var last := 67
+	for slot in Link.Files.slots(client):
+		var volume: Dictionary = client.medium(slot)
+		last += int(not is_same(volume,client.startup.disk))+volume.get("volumes",[]).size()
+	if letter.length()!=2 or letter[1]!=":" or letter.unicode_at(0)<=last or letter.unicode_at(0)>90:
+		return "Niedostępna litera dysku."
+	var remote := connect_unc(machine,label)
+	if not remote: return "Brak dostępu do udziału SMB."
+	var link: Link = remote.link
+	var realm: String = link.boot.disk.realm
+	for existing in maps:
+		if existing.name!=letter: continue
+		if existing.realm!=realm or existing.share.to_lower()!=label.to_lower() or existing.account!=link.identity:
+			return "Litera dysku jest zajęta."
+		existing.online = true
+		if persistent and existing.erase("temporary"): _remember(existing,link)
+		return ""
+	var drive := {"kind":"network","name":letter,"realm":realm,"share":remote.share.name,
+		"login":link.login,"account":link.identity,"host":link.boot.disk.config.host,"online":true}
+	if persistent: _remember(drive,link)
+	else: drive.temporary = true
+	maps.append(drive)
+	return ""
 
 func mount() -> String:
 	if not valid() or not current.active or not current._mount(current.active):
@@ -203,6 +247,6 @@ func unmount(drive: Dictionary) -> void:
 	if drive.has("managed"):
 		return
 	var link: Link = sessions.get(drive.realm)
-	if link and link.valid() and link.identity==drive.account:
-		link.boot.disk.users[link.login].tickets.erase(drive.ticket)
+	if drive.has("ticket") and link and link.valid() and link.identity==drive.account:
+		link.boot.disk.users[link.login].get("tickets",{}).erase(drive.ticket)
 	maps.erase(drive)

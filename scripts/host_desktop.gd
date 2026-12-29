@@ -107,7 +107,6 @@ func start_session(login: String) -> void:
 	Session.Media.Accounts.switch_profile(disk,login)
 	Session.Domain.apply(host)
 	enterprise.begin(system)
-	DomainScripts.run(host,"logon")
 	Session.Media.log_event(disk,"Zalogowano • "+login)
 	system = Session.new(host,0)
 	style_editor(system.config.get("dark",server or unix))
@@ -115,6 +114,8 @@ func start_session(login: String) -> void:
 	set_note(Session.Files.named(docs,"Notatki.txt"))
 	shell = Shell.new()
 	shell.setup(self)
+	DomainScripts.run(host,"logon")
+	shell.files_changed()
 	pointer.move_to_front()
 	_sync_view()
 

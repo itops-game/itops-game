@@ -38,7 +38,7 @@ func source(path: String,machine := false) -> Dictionary:
 	else:
 		account = AD.share_account(host,server)
 		if not account: return {}
-	for share in remote.shares:
+	for share in Link.exports(remote):
 		if share.name.to_lower()!=parts[1].to_lower(): continue
 		var rights := Accounts.Groups.effective(remote,account,share.grants)
 		if not rights: return {}

@@ -328,8 +328,8 @@ func commit(key: String,action: String,item: Dictionary,values: Array,policy: Di
 				var list: Array = policy.rules.get(key,[])
 				if key in ["startup","shutdown"] and policy.filter:
 					issue = "Zmień filtr GPO na Wszyscy."
-				elif path.get_extension().to_lower() not in ["cmd","bat","txt"] or path.length()>128:
-					issue = "Wybierz plik CMD, BAT lub TXT."
+				elif path.get_extension().to_lower() not in ["cmd","bat","ps1","txt"] or path.length()>128:
+					issue = "Wybierz plik PS1, CMD, BAT lub TXT."
 				elif list.any(func(p):return p.to_lower()==path.to_lower()):
 					issue = "Skrypt już przypisano."
 				elif action=="Nowy skrypt":
@@ -339,6 +339,8 @@ func commit(key: String,action: String,item: Dictionary,values: Array,policy: Di
 						var script_file := AD.Files.text_file(path)
 						var dest := "Wspólne" if key in ["startup","shutdown"] else "Dokumenty"
 						script_file.text = "@echo off\necho %DATE% %TIME% %COMPUTERNAME% %USERNAME% %EVENT% >> "+dest+"\\sesje.log\n"
+						if path.get_extension().to_lower()=="ps1":
+							script_file.text = 'Add-Content -Path "'+dest+'\\sesje.log" -Value "$env:DATE $env:TIME $env:COMPUTERNAME $env:USERNAME $env:EVENT"\n'
 						issue = AD.Files.put(ui.host,machine.netlogon,script_file)
 				elif not Storage.script(machine.netlogon,path):
 					issue = "Nie znaleziono pliku tekstowego w NETLOGON."
@@ -480,7 +482,7 @@ func _draw() -> void:
 			label(f.position.x+11,f.position.y+29,value.right(32)+("▏" if focus_index==i else ""),17,ink,f.size.x-22)
 	var hint := "Tab   Kolejne pole     •     ← →   Wybierz     •     Enter   Zapisz"
 	if operation in ["Nowy skrypt","Dodaj skrypt"]:
-		hint = "Np. sesja.cmd   •   "+("Nowy plik otworzy się w Notatniku." if operation=="Nowy skrypt" else "Podaj nazwę lub ścieżkę względem NETLOGON.")
+		hint = "Np. sesja.ps1 lub sesja.cmd   •   "+("Nowy plik otworzy się w Notatniku." if operation=="Nowy skrypt" else "Podaj nazwę lub ścieżkę względem NETLOGON.")
 	elif operation=="Ustaw ścieżkę":
 		hint = "Np. \\\\SRV\\Dane   •   Gra doda folder użytkownika przy logowaniu."
 	elif operation=="Przypisz pakiet":

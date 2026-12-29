@@ -285,7 +285,7 @@ func _browser() -> void:
 		var text: String = item.name
 		var symbol: String = {"folder":"Pliki","docx":"Word","xlsx":"Excel","pdf":"Czytnik PDF","iso":"ISO","installer":"Instalator"}.get(kind,"Notatnik")
 		var description: String = {"installer":"Instalator","folder":"Folder","iso":"Obraz ISO","text":"Dokument tekstowy","docx":"Dokument DOCX","xlsx":"Arkusz XLSX","pdf":"Dokument PDF","loader":"EFI","payload":"Obraz instalacji"}.get(kind,"Plik")
-		if kind=="text" and item.name.get_extension().to_lower() in ["cmd","bat"]:
+		if kind=="text" and item.name.get_extension().to_lower() in ["cmd","bat","ps1"]:
 			description = "Skrypt "+item.name.get_extension().to_upper()
 		var length := ""
 		if kind=="network":
@@ -461,7 +461,7 @@ func commit() -> void:
 				prompt = ""
 		"Zmień nazwę": notice = Files.rename_item(ui.host,selected,filename)
 		"Nowy folder","Nowy TXT":
-			if prompt=="Nowy TXT" and filename!="" and not filename.to_lower().ends_with(".txt") and not (filename.get_extension().to_lower() in ["bat","cmd"] and Files.locate(ui.host,directory).get("chain",[{}])[0].has("sysvol")):
+			if prompt=="Nowy TXT" and filename!="" and not filename.to_lower().ends_with(".txt") and not (filename.get_extension().to_lower() in ["bat","cmd","ps1"] and not unix):
 				filename += ".txt"
 			var item := Files.folder(filename) if prompt=="Nowy folder" else Files.text_file(filename)
 			notice = Files.put(ui.host,directory,item)

@@ -348,7 +348,7 @@ func results() -> Array:
 		return [4]
 	if "partyc" in term or term in ["dyski","dysk"]:
 		return [apps.find("Urządzenia" if unix else "MMC")]
-	var aliases := {"Zadania":"monitor systemu" if unix else "taskmgr.exe menedzer zadan", "Urządzenia":"menedżer urządzeń zarządzanie dyskami", "Pliki":"eksplorator plików explorer foldery", "Konsola":"cmd terminal", "Terminal":"konsola bash", "Sprzęt":"ten komputer sprzęt", "Sieć":"wifi wi-fi lan ethernet", "Przeglądarka":"internet www", "Notatnik":"edytor tekstu","Word":"winword.exe dokument docx edytor tekstu","Excel":"excel.exe exel arkusz kalkulacyjny xlsx","ONLYOFFICE":"word excel dokument docx arkusz kalkulacyjny xlsx"}
+	var aliases := {"Zadania":"monitor systemu" if unix else "taskmgr.exe menedzer zadan", "Urządzenia":"menedżer urządzeń zarządzanie dyskami", "Pliki":"eksplorator plików explorer foldery", "PowerShell":"powershell.exe pwsh terminal ps1", "Konsola":"cmd.exe terminal", "Terminal":"konsola bash", "Sprzęt":"ten komputer sprzęt", "Sieć":"wifi wi-fi lan ethernet", "Przeglądarka":"internet www", "Notatnik":"edytor tekstu","Word":"winword.exe dokument docx edytor tekstu","Excel":"excel.exe exel arkusz kalkulacyjny xlsx","ONLYOFFICE":"word excel dokument docx arkusz kalkulacyjny xlsx"}
 	for id in app_count():
 		var keywords: String = title(id)+" "+apps[id]+" "+aliases.get(apps[id],"")
 		if term=="" or term in keywords.to_lower() or (apps[id]=="MMC" and snap!=""):
@@ -511,6 +511,7 @@ func appearance() -> void:
 	redraw()
 
 func tick(delta: float) -> void:
+	if not is_same(home.boot,ui.host.startup) or not ui.host.startup.has("disk"): return
 	if home.config.has("domain_id") or home.config.directory:
 		policy_clock += delta
 		if policy_clock>=10.0:

@@ -41,6 +41,9 @@ var installer := {"host":"pc-01","admin":"admin"}
 var last_state := ""
 var command := ""
 var history: Array[String] = []
+var scroll := 0
+const DomainScripts := preload("res://scripts/domain_scripts.gd")
+var console: DomainScripts.Commands
 
 func _init(machine: Node, view := -1) -> void:
 	host = machine
@@ -50,9 +53,10 @@ func _init(machine: Node, view := -1) -> void:
 		disk = boot.disk
 		config = disk.config
 		image = Media.IMAGES[disk.edition]
-		if not image.unix and not config.has("desktop_client"):
-			# Keep saved package shortcuts when adding the built-in RDP client.
-			var first := 12 if image.server else 11
+		if not image.unix and not config.has("powershell"):
+			# Preserve package shortcuts saved before RDP and PowerShell existed.
+			var shift := 1 if config.has("desktop_client") else 2
+			var first := navigation().find("PowerShell")+1-shift
 			var shifted := []
 			var profiles := [config,disk.defaults]
 			for user in disk.users.values():
@@ -65,8 +69,9 @@ func _init(machine: Node, view := -1) -> void:
 					shifted.append(ids)
 					for i in ids.size():
 						if ids[i]>=first:
-							ids[i] += 1
+							ids[i] += shift
 			config.desktop_client = true
+			config.powershell = true
 		if not config.has("shortcuts"):
 			config.shortcuts = [1,navigation().find("Pliki"),2,0,5 if image.server else 4]
 		page = maxi(view,0)
@@ -74,6 +79,7 @@ func _init(machine: Node, view := -1) -> void:
 			Media.log_event(disk,"Rozruch • "+config.host)
 		draft = config.duplicate()
 		history.append(image.name+"    /    "+config.host)
+		heading = navigation()[page]
 		_execute("help")
 	elif mode=="install":
 		image = Media.IMAGES[boot.iso]
@@ -93,17 +99,19 @@ func navigation() -> Array:
 	tabs.append("Urządzenia" if image.unix else "MMC")
 	tabs.append_array(["Zadania","Czytnik PDF"])
 	if not image.unix:
-		tabs.append("Pulpit zdalny")
+		tabs.append_array(["Pulpit zdalny","PowerShell"])
 	for package_id in Software.installed(config):
 		tabs.append(Software.PRODUCTS[package_id].name)
 	tabs.append("Instalator")
 	return tabs
 
 func terminal() -> bool:
-	return heading in ["Terminal","Konsola"]
+	return heading in ["Terminal","Konsola","PowerShell"]
 
 func prompt() -> String:
-	return config.admin+"@"+config.host+":~$ " if image.unix else "C:\\Users\\"+config.admin+"> "
+	if image.unix: return config.admin+"@"+config.host+":~$ "
+	var user := Media.Accounts.current(disk)
+	return ("PS " if heading=="PowerShell" else "")+"C:\\Users\\"+user.get("account",user.login)+"> "
 
 func address() -> String:
 	if not config.dhcp:
@@ -223,6 +231,7 @@ func _set_mode(item: Dictionary,mode: int) -> void:
 	host.desktop.shell.files_changed()
 
 func _execute(line: String) -> void:
+	scroll = 0
 	if host.desktop and host.desktop.shell and not config.get("no_cmd",false):
 		var verb := line.strip_edges().to_lower()
 		if (not image.unix and verb in ["taskmgr","taskmgr.exe"]) or (image.unix and verb=="gnome-system-monitor"):
@@ -231,22 +240,24 @@ func _execute(line: String) -> void:
 	if not image.unix:
 		if config.get("no_cmd",false):
 			history.append("Wiersz poleceń został wyłączony przez administratora.")
-			history = history.slice(-10)
+			history = history.slice(-200)
 			return
 		var verb := line.strip_edges().to_lower()
-		if verb in ["gpupdate","gpupdate /force","gpresult /r","gpresult"]:
-			if verb.begins_with("gpupdate"):
-				history.append(Domain.apply(host))
-				if host.desktop and host.desktop.shell:
-					host.desktop.shell.files_changed()
-			else:
-				var sources: Dictionary = disk.get("gpo_sources",{})
-				history.append("Zasady • "+config.host+" / "+config.admin)
-				for key in sources:
-					history.append(sources[key]+" • "+Domain.title(key)+" = "+Domain.display(key,config[key]))
-				if not sources:
-					history.append("Brak zastosowanych ustawień domenowych.")
-			history = history.slice(-10)
+		if verb in ["powershell","powershell.exe","pwsh","cmd","cmd.exe"] and host.desktop and host.desktop.shell:
+			host.desktop.shell.launch(navigation().find("Konsola" if verb.begins_with("cmd") else "PowerShell"))
+			return
+		var ps := heading=="PowerShell"
+		var name := verb.get_slice(" ",0).trim_suffix(".exe")
+		if name in ["gpupdate","gpresult","rundll32","copy","mkdir","md","type","echo","set","if","cmd","call","powershell","pwsh","&"] or verb.split(" ",false).slice(0,2)==PackedStringArray(["net","use"]) or verb.begins_with(".\\") or verb.begins_with("\\\\") or (ps and (verb.begins_with("if(") or verb.begins_with("$") or "-" in name) and name!="get-help"):
+			if not console or console.ps!=ps:
+				console = DomainScripts.Commands.new(host,DomainScripts.server(host),false,ps,true)
+			var error := console.terminal(line)
+			for message_text in console.output:
+				for part in message_text.split("\n"):
+					history.append(part)
+			if error: history.append(error)
+			history = history.slice(-200)
+			if host.desktop and host.desktop.shell: host.desktop.shell.files_changed()
 			return
 		if verb in ["mstsc","mstsc.exe"] or verb.begins_with("mstsc /v:"):
 			host.desktop.shell.open_connection(verb.trim_prefix("mstsc /v:") if "/v:" in verb else "")
@@ -261,31 +272,43 @@ func _execute(line: String) -> void:
 			else:
 				var peer := Server.resolve(host,verb.trim_prefix("nslookup "))
 				history.append(Discovery.address(peer) if peer else "Nie znaleziono hosta.")
-			history = history.slice(-10)
+			history = history.slice(-200)
 			return
 		if line.strip_edges().to_lower().begins_with("ping "):
 			var target_name := line.strip_edges().substr(5).strip_edges().to_lower()
 			var resolved := Server.resolve(host,target_name)
 			history.append(Discovery.ping(host,Discovery.address(resolved) if resolved else target_name))
-			history = history.slice(-10)
+			history = history.slice(-200)
 			return
 		var msc := MSC.command(line,image.server)
 		if msc!="" and host.desktop and host.desktop.shell:
 			host.desktop.shell.open_msc(msc)
-			history = history.slice(-10)
+			history = history.slice(-200)
 			return
 	if preload("res://scripts/admin_commands.gd").run(self,line) or _chmod(line.strip_edges()) or _account_command(line):
-		history = history.slice(-10)
+		history = history.slice(-200)
 		return
 	var unix: bool = image.unix
 	var result := ""
 	var user := Media.Accounts.current(disk)
 	var groups: String = " ".join(Media.Accounts.Groups.memberships(disk,user))
 	match line.strip_edges().to_lower():
-		"help","?":
+		"help","?","get-help":
 			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig /renew   nslookup   mstsc   ping   gpupdate   gpresult /r   mmc   cls")
 			result += "\n"+("id   groups   getent group   chmod   sudo -l   net usershare help" if unix else "whoami /groups   net user   net localgroup Administratorzy")
 			result += "\n"+("passwd   sudo adduser LOGIN   sudo deluser LOGIN" if unix else "net user LOGIN /add   net user LOGIN /delete")
+			if not unix:
+				result += "\ngpupdate /force    gpresult /r    gpresult /scope user /v    PgUp / PgDn"
+				if heading=="PowerShell":
+					result += "\nNew-PSDrive -Name Z -PSProvider FileSystem -Root \\\\DC01\\Dane -Persist"
+					result += '\nAdd-Printer -ConnectionName "\\\\DC01\\Vela Mono 410"'
+					result += '\nCopy-Item Z:\\plan.txt "$env:USERPROFILE\\Desktop" -Force'
+					result += "\nGet-PSDrive   Get-Printer   Get-Content   .\\Documents\\start.ps1"
+				else:
+					result += "\nnet use Z: \\\\DC01\\Dane /persistent:yes    net use Z: /delete"
+					result += '\ncopy /Y Z:\\plan.txt "%USERPROFILE%\\Desktop"'
+					result += '\nrundll32 printui.dll,PrintUIEntry /in /n "\\\\DC01\\Vela Mono 410"'
+					result += "\npowershell -File Documents\\start.ps1    cmd /c Documents\\start.cmd"
 		"hostname": result = config.host
 		"whoami": result = config.admin
 		"id","groups","sudo -l","sudo whoami":
@@ -343,7 +366,7 @@ func _execute(line: String) -> void:
 		_: result = "Nieznane polecenie. Wpisz help."
 	for part in result.split("\n"):
 		history.append(part)
-	while history.size()>10:
+	while history.size()>200:
 		history.pop_front()
 
 func change_page(index: int) -> void:
@@ -558,7 +581,7 @@ func hint() -> String:
 	if confirm:
 		return "↑ ↓    Wybierz opcję    •    Enter    Zatwierdź"
 	if terminal():
-		return "help    Lista poleceń    •    Enter    Wykonaj    •    Tab    Zmień widok"
+		return "help   Pomoc     •     Enter   Wykonaj     •     PgUp / PgDn   Historia"
 	if editing=="size" and message=="":
 		return "Wpisz rozmiar w GB   •   Enter tworzy partycję   •   Tab anuluje"
 	if mode=="install" and plan.page=="password" and message=="":
@@ -579,7 +602,9 @@ func hint() -> String:
 
 func key(event: InputEventKey) -> void:
 	if terminal() and event.keycode!=KEY_TAB:
-		if event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
+		if event.keycode in [KEY_PAGEUP,KEY_PAGEDOWN]:
+			scroll = clampi(scroll+(9 if event.keycode==KEY_PAGEUP else -9),0,maxi(0,history.size()-10))
+		elif event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 			var sensitive := command.to_lower().begins_with("net user ") and command.split(" ",false).size()>4
 			history.append(prompt()+("net user …" if sensitive else command))
 			_execute(command)

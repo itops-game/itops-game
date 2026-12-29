@@ -770,9 +770,56 @@ mkdir Dokumenty\Raporty
 echo %DATE% %TIME% %USERNAME% %COMPUTERNAME% >> Dokumenty\Raporty\sesje.log
 ```
 
-Skrypty działają w symulacji gry. Obsługują pliki tekstowe CMD, BAT i TXT oraz polecenia `echo`, `mkdir` lub `md`, komentarze `rem` i `::`. Operator `>` zastępuje treść, a `>>` dopisuje wiersz do pliku TXT lub LOG. Samo `echo` dodaje wpis w dzienniku. Dostępne są też zmienne `%USERDOMAIN%`, `%LOGONSERVER%` i `%EVENT%`.
+#### PowerShell i CMD w zasadach grupy
 
-Konto użytkownika może pisać w **Dokumentach**, na **Pulpicie** i we **Wspólne**, jeśli ma uprawnienia. Skrypty komputera korzystają z konta SYSTEM i folderu **Wspólne**. Plik skryptu może mieć do 100 wierszy i 16 384 znaków. Gra nie uruchamia powłoki ani programów na urządzeniu gracza.
+W Fenorze i Fenorze Server wyszukaj w menu Start **PowerShell** lub **cmd**. Wpisz `help`, żeby zobaczyć przykłady. Klawisze **PgUp** i **PgDn** przewijają historię.
+
+![PowerShell na stacji roboczej z podłączonymi dyskami, drukarką i wynikiem gpresult](docs/pc/office-ad-powershell.jpg)
+
+**Ćwiczenie z logowaniem użytkownika**
+
+1. Na DC01 udostępnij folder jako `Dane`. Daj użytkownikowi odczyt udziału i pliku `Plan dnia.txt`. Na serwerze dodaj drukarkę Vela Mono 410 pod adresem `192.168.10.15`. W grze nazwa zainstalowanej kolejki pełni funkcję nazwy udziału drukarki. Serwer musi być dostępny przez SMB. Do wydruku potrzebujesz działającej drukarki w sieci.
+2. W `gpmc.msc` wybierz GPO połączone z domeną lub jednostką użytkownika. Wybierz **Skrypty → Logowanie → Nowy skrypt**. Użyj jednego z poniższych wariantów. Dostosuj nazwę serwera, udział, literę dysku i kolejkę.
+3. Zapisz plik w Notatniku. Na komputerze użytkownika możesz go sprawdzić w PowerShell poleceniem `& "\\DC01\NETLOGON\sesja.ps1"` lub w CMD poleceniem `cmd /c "\\DC01\NETLOGON\sesja.cmd"`. Ręczne uruchomienie wykonuje operacje w bieżącej sesji.
+4. Odśwież zasady poleceniem `gpupdate /force`, a potem wyloguj się i zaloguj. Sprawdź dysk Z w **Ten komputer**, kopię na pulpicie i kolejkę w **Ustawienia → Drukarki**.
+
+**PowerShell — sesja.ps1**
+
+~~~powershell
+$share = '\\DC01\Dane'
+New-PSDrive -Name Z -PSProvider FileSystem -Root $share -Persist
+Add-Printer -ConnectionName "\\DC01\Vela Mono 410"
+if (Test-Path "Z:\Plan dnia.txt") { Copy-Item "Z:\Plan dnia.txt" "$env:USERPROFILE\Desktop" -Force }
+Add-Content -Path "Documents\sesje.log" -Value "$env:USERNAME $env:COMPUTERNAME"
+~~~
+
+**CMD — sesja.cmd**
+
+~~~bat
+@echo off
+set "DANE=\\DC01\Dane"
+net use Z: "%DANE%" /persistent:yes
+rundll32 printui.dll,PrintUIEntry /in /n "\\DC01\Vela Mono 410"
+if exist "Z:\Plan dnia.txt" copy /Y "Z:\Plan dnia.txt" "%USERPROFILE%\Desktop"
+echo %USERNAME% %COMPUTERNAME% >> Dokumenty\sesje.log
+~~~
+
+**Sprawdzanie stanu**
+
+| Polecenie | Wynik |
+| --- | --- |
+| `gpupdate /force` | Ponowne zastosowanie zasad komputera i użytkownika. Skrypty zdarzeń czekają na właściwe zdarzenie. |
+| `gpresult` lub `gpresult /r` | Obowiązujące ustawienia, źródłowe GPO i przypisane skrypty |
+| `gpresult /scope computer /v` | Sekcja komputera i informacja o kontrolerze |
+| `gpresult /scope user /v > Documents\wynik.txt` | Raport użytkownika z grupami w Dokumentach |
+| `Get-PSDrive` lub `net use` | Mapowania bieżącego użytkownika |
+| `Remove-PSDrive -Name Z` lub `net use Z: /delete` | Odłączenie własnego dysku. Dyski narzucone przez preferencje GPO zmienia administrator. |
+| `Get-Printer` | Zainstalowane kolejki |
+| `Add-Printer -Name Biuro -PortName IP_192.168.10.16` | Dodanie drukarki po adresie IP |
+
+Bez `-Persist` lub z `/persistent:no` dysk znika po wylogowaniu. Ponowne podłączenie tej samej kolejki lub tego samego udziału pod tą samą literą nie tworzy duplikatu. Przy konflikcie litery skrypt zgłasza błąd. Kopiowanie pojedynczego pliku z nadpisaniem wymaga `-Force` lub `/Y`. Obowiązują uprawnienia do udziału oraz plików. Skrypty komputera korzystają z konta SYSTEM. Mogą odczytać udział dostępny dla grupy **Komputery domeny** i kopiować do `%PUBLIC%` lub `$env:PUBLIC` (folder **Wspólne**). Dyski mapuj w sesji użytkownika.
+
+Gra interpretuje wybrane polecenia w wirtualnym systemie. Obsługuje PS1, CMD, BAT i starsze skrypty TXT. Używaj jednego polecenia lub prostego warunku na wiersz. Działają też `mkdir`, `type`, `Get-Content`, `Set-Content`, `Write-Output`, przekierowania `>` i `>>` do TXT lub LOG, komentarze `#` w PS1 oraz `rem` i `::` w CMD. Dostępne są zmienne USERDOMAIN, LOGONSERVER, DATE, TIME i EVENT. Limit wynosi 100 wierszy i 16 384 znaki. Pierwszy błąd skryptu GPO wraz z numerem wiersza trafia do dziennika. Polecenia nie uruchamiają programów na urządzeniu gracza.
 
 #### Wdrażanie programów, przekierowanie folderów i profile mobilne
 

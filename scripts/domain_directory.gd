@@ -183,14 +183,15 @@ static func overlay(disk: Dictionary,data: Dictionary) -> void:
 
 static func apply(host: Node,interactive := true) -> String:
 	var disk: Dictionary = host.startup.disk
-	if not disk.config.has("domain_id"):
+	var primary: bool = disk.config.directory and not disk.has("replica")
+	if not primary and not disk.config.has("domain_id"):
 		return "Komputer poza domeną."
 	var profile := Accounts.current(disk)
-	var peer := controller(host)
+	var peer := host if primary else controller(host)
 	if peer:
 		Replica.sync(peer)
 		var dc := Replica.directory(peer.startup.disk)
-		var computer: Dictionary = dc.ad.computers[disk.realm]
+		var computer: Dictionary = dc.ad.computers.get(disk.realm,{"ou":""})
 		disk.device_rules = effective(dc,computer.ou,{"identity":disk.realm,"groups":[]},DEVICE_RULES)
 		disk.domain_group_names = dc.custom_groups.duplicate()
 		if interactive and profile.get("domain_id")==Replica.domain_id(dc):
@@ -206,7 +207,9 @@ static func apply(host: Node,interactive := true) -> String:
 	restore(disk)
 	if disk.has("device_rules"):
 		overlay(disk,disk.device_rules)
-	if interactive and profile.has("applied") and profile.domain_id==disk.config.domain_id:
+	if interactive and primary:
+		overlay(disk,effective(disk,profile.get("ou",""),profile,USER_RULES))
+	elif interactive and profile.has("applied") and profile.domain_id==disk.config.domain_id:
 		overlay(disk,profile.applied)
 	Printers.apply_policy(disk)
 	if peer and host.desktop:

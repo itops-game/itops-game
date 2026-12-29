@@ -174,8 +174,8 @@ func icon(id: String,pos: Vector2,s: float) -> void:
 			draw_circle(Vector2.ZERO,18,Color("bed1e4"),true,-1,true)
 			draw_circle(Vector2.ZERO,12,Color("506682"),true,-1,true)
 			draw_circle(Vector2.ZERO,7,Color("63cbff"),true,-1,true)
-		"Terminal","Konsola":
-			box(Rect2(-23,-19,46,38),Color("16223b"),6,Color("d4e5ff"))
+		"Terminal","Konsola","PowerShell":
+			box(Rect2(-23,-19,46,38),Color("155bbe" if id=="PowerShell" else "16223b"),6,Color("d4e5ff"))
 			line(Vector2(-14,-7),Vector2(-6,0),Color("68f1ce"),3.6)
 			line(Vector2(-6,0),Vector2(-14,7),Color("68f1ce"),3.6)
 			line(Vector2(0,8),Vector2(13,8),white,3)

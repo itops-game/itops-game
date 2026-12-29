@@ -158,11 +158,13 @@ func _hardware() -> void:
 	_footer(session.message if session.message!="" else "POST OK     •     "+str(devices.size())+" nośników     •     "+session.status+"     •     Kliknij nośnik, aby otworzyć pliki.")
 
 func _terminal() -> void:
-	box(Rect2(1,48,size.x-2,size.y-90),Color("201328") if unix else Color("0d1421"))
+	box(Rect2(1,48,size.x-2,size.y-90),Color("201328") if unix else Color("012456" if app=="PowerShell" else "0d1421"))
 	var step := minf(32,(size.y-105)/11)
-	for i in session.history.size():
-		label(21,72+i*step,session.history[i],19,Color("dce5f7"),size.x-42)
-	label(21,72+session.history.size()*step,(session.prompt()+session.command+"▌").right(maxi(25,int((size.x-52)/11))),19,Color("8cf0bd") if unix else Color("90cdff"),size.x-42,true)
+	var end := maxi(0,session.history.size()-session.scroll)
+	var visible_lines := session.history.slice(maxi(0,end-10),end)
+	for i in visible_lines.size():
+		label(21,72+i*step,visible_lines[i],18,Color("dce5f7"),size.x-42)
+	label(21,72+visible_lines.size()*step,(session.prompt()+session.command+"▌").right(maxi(25,int((size.x-52)/11))),19,Color("8cf0bd") if unix else Color("90cdff"),size.x-42,true)
 	_footer(session.hint())
 
 func row_rect(i: int) -> Rect2:
