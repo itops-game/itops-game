@@ -104,7 +104,7 @@ static func output(host: Node,path: String,body: String,machine: bool,append: bo
 	var root: String = {"desktop":"Pulpit","documents":"Dokumenty","public":"Wspólne"}.get(parts[0].to_lower(),parts[0])
 	if root not in ["Wspólne","Pulpit","Dokumenty"] or (machine and root!="Wspólne"):
 		return "Niedostępny katalog"
-	var parent := Files.named(disk.root,root) if not machine else disk.shared
+	var parent: Dictionary = disk.shared if machine else Files.named(disk.root,root)
 	if not parent: return "Brak folderu"
 	for i in range(1,parts.size()):
 		var folder := directory or i<parts.size()-1

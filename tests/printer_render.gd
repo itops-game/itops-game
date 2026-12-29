@@ -243,6 +243,20 @@ func run():
 	mmc.perform(0)
 	await desktop_shot(target.desktop,"ad-roaming")
 	mmc.directory_console.cancel()
+	directory.Replica.sync(target)
+	var sample_files = preload("res://scripts/virtual_files.gd")
+	for pair in [["startup","start.cmd"],["logon","powitanie.cmd"],["logoff","koniec.cmd"],["shutdown","stop.cmd"]]:
+		var sample_file = sample_files.text_file(pair[1])
+		sample_file.text = "@echo off\necho %DATE% %TIME% %COMPUTERNAME% %USERNAME% %EVENT% >> Wspólne\\sesje.log\n"
+		sample_files.put(target,dc.netlogon,sample_file)
+		dc.ad.policies[1].rules[pair[0]] = [pair[1]]
+	directory.Replica.sync(target)
+	mmc.select_tab(6)
+	mmc._select(1)
+	await desktop_shot(target.desktop,"ad-scripts")
+	remote_shell.browse_folder(dc.netlogon)
+	await desktop_shot(target.desktop,"ad-netlogon")
+	remote_shell.open_msc("dssite.msc")
 	var extra = preload("res://scripts/device_factory.gd").make("pc_dt4")
 	root.add_child(extra)
 	peers.append(extra)
