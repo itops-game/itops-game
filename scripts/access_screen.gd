@@ -1,5 +1,9 @@
 extends "res://scripts/desktop_art.gd"
 ## Login, lock and one-operation elevation inside the virtual display.
+const Domain := preload("res://scripts/domain_directory.gd")
+const OTHER := "Inny użytkownik"
+var domain_login := ""
+var typing_login := false
 const Accounts := preload("res://scripts/os_accounts.gd")
 const Wallpaper := preload("res://scripts/desktop_wallpaper.gd")
 var disk: Dictionary
@@ -19,9 +23,13 @@ func setup(view: SubViewport) -> void:
 	login()
 
 func login(locked := false) -> void:
+	if not locked:
+		Domain.apply(ui.host,false)
 	mode = "lock" if locked else "login"
-	users = [disk.config.admin] if locked else disk.users.keys()
-	index = users.find(disk.config.admin)
+	users = [disk.config.admin] if locked else disk.users.keys().filter(func(k):return not disk.users[k].has("domain_id"))
+	if not locked and disk.config.has("domain_id"):
+		users.push_front(OTHER)
+	index = 0 if OTHER in users else maxi(0,users.find(disk.config.admin))
 	_reset()
 
 func request(action: String,run: Callable) -> void:
@@ -35,11 +43,15 @@ func request(action: String,run: Callable) -> void:
 		mode = "denied"
 	users = [current.login]
 	if not unix and not current.admin:
-		users = disk.users.keys().filter(func(key):return disk.users[key].admin)
+		users = disk.users.keys().filter(func(key):return disk.users[key].admin and not disk.users[key].has("domain_id"))
+		if disk.config.has("domain_id"):
+			users.append(OTHER)
 	index = 0
 	_reset()
 
 func _reset() -> void:
+	domain_login = ""
+	typing_login = users[index]==OTHER
 	password = ""
 	first = ""
 	error = ""
@@ -59,7 +71,7 @@ func _close() -> void:
 	ui.update_focus()
 
 func selected() -> Dictionary:
-	return disk.users[users[index]]
+	return disk.users.get(users[index],{})
 
 func needs_password() -> bool:
 	return mode!="denied" and (mode!="uac" or not Accounts.current(disk).admin)
@@ -84,7 +96,29 @@ func _submit() -> void:
 		_close()
 		return
 	var user := selected()
-	if not user.has("digest") and mode=="login":
+	var online := users[index]==OTHER or user.has("domain_id")
+	if online:
+		if typing_login:
+			typing_login = false
+			return
+		var address: String = domain_login if users[index]==OTHER else user.login
+		if mode=="uac" and not ("@" in address or "\\" in address):
+			address += "@"+disk.config.domain
+		var result := Domain.authenticate(ui.host,address,password,mode!="uac")
+		error = result.error
+		password = ""
+		if error:
+			return
+		if mode=="lock" and result.user.identity!=user.identity:
+			error = "Nieprawidłowe konto."
+			return
+		user = result.user
+		if mode=="uac" and not user.admin:
+			error = "Wymagany administrator."
+			return
+		if result.get("cached",false):
+			Domain.Media.log_event(disk,"Ochrona • Logowanie offline • "+user.login)
+	if not online and not user.has("digest") and mode=="login":
 		if password.length()<4:
 			error = "Wpisz co najmniej 4 znaki."
 			return
@@ -99,7 +133,7 @@ func _submit() -> void:
 			error = "Hasła różnią się. Ustaw hasło ponownie."
 			return
 		Accounts.set_password(user,password)
-	if needs_password():
+	if not online and needs_password():
 		error = Accounts.login_error(disk,user,password)
 		if disk.config.get("audit_login",false):
 			var result := "Sukces" if not error else "Odmowa"
@@ -121,7 +155,11 @@ func _submit() -> void:
 func input_event(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 		var p: Vector2 = ui.pointer.position
-		if confirm_rect().has_point(p):
+		if users[index]==OTHER and Rect2(473,302,334,50).has_point(p):
+			typing_login = true
+		elif users[index]==OTHER and Rect2(463,362,354,60).has_point(p):
+			typing_login = false
+		elif confirm_rect().has_point(p):
 			_submit()
 		elif mode in ["sudo","uac"] and cancel_rect().has_point(p):
 			_close()
@@ -132,10 +170,18 @@ func input_event(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed:
 		if event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 			_submit()
+		elif users[index]==OTHER and event.keycode==KEY_TAB:
+			typing_login = not typing_login
 		elif event.keycode==KEY_TAB and mode in ["sudo","uac","denied"]:
 			_close()
 		elif event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_TAB,KEY_UP,KEY_DOWN]:
 			_switch_user(-1 if event.keycode in [KEY_LEFT,KEY_UP] else 1)
+		elif typing_login:
+			if event.keycode==KEY_BACKSPACE:
+				domain_login = domain_login.left(-1)
+			elif event.unicode>32 and event.unicode!=127 and domain_login.length()<72:
+				domain_login += String.chr(event.unicode)
+			error = ""
 		elif event.keycode==KEY_BACKSPACE:
 			password = password.left(-1)
 			error = ""
@@ -148,10 +194,15 @@ func _identity(y: float,color: Color) -> void:
 	if users.size()>1:
 		chip(arrow(0),"‹")
 		chip(arrow(1),"›")
-	label(473,y,users[index],26,color,334,true,HORIZONTAL_ALIGNMENT_CENTER)
+	if users[index]==OTHER:
+		box(Rect2(473,304,334,46),paper,8,tint if typing_login else rule)
+		var hint := "DOMENA\\login lub login@domena"
+		label(485,334,hint if not domain_login else domain_login.right(28)+("▏" if typing_login else ""),16,muted if not domain_login else ink,311)
+	else:
+		label(473,y,users[index],22,color,334,true,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _password(y: int,hint: String) -> void:
-	box(Rect2(463,y,354,48),paper,8,tint)
+	box(Rect2(463,y,354,48),paper,8,rule if typing_login else tint)
 	label(478,y+31,hint if password=="" else "•".repeat(mini(28,password.length()))+"▏",18,muted if password=="" else ink,324)
 
 func _draw() -> void:
@@ -189,10 +240,14 @@ func _login_view() -> void:
 	draw_circle(Vector2(640,201),20,Color.WHITE,true,-1,true)
 	draw_arc(Vector2(640,253),29,PI,TAU,48,Color.WHITE,12,true)
 	_identity(336,Color.WHITE)
-	var initial := not selected().has("digest")
+	var initial := users[index]!=OTHER and not selected().has("digest")
+	if users[index]==OTHER:
+		label(280,124,"Zaloguj do domeny   •   "+disk.config.domain,22,Color.WHITE,720,true,HORIZONTAL_ALIGNMENT_CENTER)
 	var hint := "Powtórz hasło" if first!="" else "Nowe hasło do gry" if initial else "Hasło"
 	_password(373,hint)
 	label(405,450,error if error!="" else ("Użyj fikcyjnego hasła do gry • 4–48 znaków" if initial else ""),16,Color("ffb498") if error!="" else Color.WHITE,470,true,HORIZONTAL_ALIGNMENT_CENTER)
 	chip(confirm_rect(),("Dalej" if first=="" else "Ustaw hasło i zaloguj") if initial else ("Odblokuj" if mode=="lock" else "Zaloguj się"),true)
 	var help := "←  →    Zmień konto     •     Enter    Zatwierdź" if users.size()>1 else "Enter    Zatwierdź"
+	if users[index]==OTHER:
+		help = "Tab   Zmień pole     •     ← →   Konto lokalne"
 	label(405,567,help,16,Color("eef4ff"),470,false,HORIZONTAL_ALIGNMENT_CENTER)

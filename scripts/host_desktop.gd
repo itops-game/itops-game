@@ -102,6 +102,7 @@ func _ready() -> void:
 func start_session(login: String) -> void:
 	var disk := system.disk
 	Session.Media.Accounts.switch_profile(disk,login)
+	Session.Domain.apply(host)
 	Session.Media.log_event(disk,"Zalogowano • "+login)
 	system = Session.new(host,0)
 	style_editor(system.config.get("dark",server or unix))
@@ -115,6 +116,7 @@ func start_session(login: String) -> void:
 func sign_out() -> void:
 	var disk := system.disk
 	Session.Media.log_event(disk,"Wylogowano • "+disk.config.admin)
+	Session.Domain.apply(host,false)
 	pressed = false
 	editor_drag = false
 	editor.hide()

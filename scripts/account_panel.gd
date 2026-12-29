@@ -183,6 +183,10 @@ func submit() -> void:
 	ui.authorize(title+"   /   "+(fields[0] if form=="add" else login),_apply.bind(form))
 
 func pick(i: int) -> void:
+	if i in [6,7] and disk.users[login].has("domain_id"):
+		message = "Kontem zarządza administrator domeny."
+		queue_redraw()
+		return
 	match i:
 		0,1: select_user(-1 if i==0 else 1)
 		2: _edit("add")

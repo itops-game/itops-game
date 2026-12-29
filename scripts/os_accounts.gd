@@ -81,7 +81,7 @@ static func set_password(user: Dictionary,password: String,history := 0) -> void
 	user.digest = (user.salt+password).sha256_text()
 
 static func verify(user: Dictionary,password: String) -> bool:
-	return user.has("digest") and (user.salt+password).sha256_text()==user.digest
+	return not user.has("domain_id") and not user.get("disabled",false) and user.has("digest") and (user.salt+password).sha256_text()==user.digest
 
 static func clear_lock(user: Dictionary) -> void:
 	user.erase("failed_logins")
@@ -92,6 +92,8 @@ static func locked(disk: Dictionary,user: Dictionary) -> bool:
 	return disk.config.get("lock_limit",0)>0 and user.get("locked_until",0)>Time.get_ticks_msec()
 
 static func login_error(disk: Dictionary,user: Dictionary,password: String) -> String:
+	if user.get("disabled",false):
+		return "Konto jest wyłączone."
 	var limit: int = disk.config.get("lock_limit",0)
 	var now := Time.get_ticks_msec()
 	if locked(disk,user):
@@ -114,6 +116,8 @@ const REMOTE_GROUP := "Użytkownicy pulpitu zdalnego"
 static func remote_denial(disk: Dictionary,user: Dictionary) -> String:
 	if not user or not is_same(disk.users.get(user.login),user):
 		return "Nieznane konto"
+	if user.get("disabled",false):
+		return "Konto wyłączone"
 	if locked(disk,user):
 		return "Konto zablokowane"
 	if disk.config.get("deny_guests",false) and "Goście" in user.groups:
@@ -150,7 +154,11 @@ static func add(disk: Dictionary,login: String,password: String,admin: bool) -> 
 	return ""
 
 static func set_role(disk: Dictionary,user: Dictionary,admin: bool) -> String:
-	if not admin and user.admin and disk.users.values().filter(func(u):return u.admin).size()<=1:
+	if user.has("domain_id"):
+		if user.get("domain_admin",false) and not admin:
+			return "Uprawnienia nadane w domenie."
+		user.local_admin = admin
+	if not admin and user.admin and not user.has("domain_id") and disk.users.values().filter(func(u):return u.admin and not u.has("domain_id") and not u.get("disabled",false)).size()<=1:
 		return "Wymagany jest co najmniej jeden administrator."
 	user.admin = admin
 	return ""
@@ -158,7 +166,7 @@ static func set_role(disk: Dictionary,user: Dictionary,admin: bool) -> String:
 static func remove(disk: Dictionary,user: Dictionary) -> String:
 	if is_same(user,current(disk)):
 		return "Nie można usunąć bieżącego konta."
-	if user.admin and disk.users.values().filter(func(u):return u.admin).size()<=1:
+	if user.admin and not user.has("domain_id") and disk.users.values().filter(func(u):return u.admin and not u.has("domain_id") and not u.get("disabled",false)).size()<=1:
 		return "Nie można usunąć ostatniego administratora."
 	for share in disk.shares:
 		share.grants.erase(user.identity)
@@ -198,6 +206,8 @@ static func membership(disk: Dictionary,user: Dictionary,group: String,enable: b
 	if not user or group not in Groups.names(disk):
 		return "Nieznane konto lub grupa."
 	var unix := is_unix(disk)
+	if "\\" in group:
+		return "Grupą zarządza kontroler domeny."
 	if group in Groups.AUTO or (unix and group==user.login):
 		return "Członkostwo automatyczne."
 	if group==("sudo" if unix else "Administratorzy"):

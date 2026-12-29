@@ -3,6 +3,7 @@ extends RefCounted
 const Discovery := preload("res://scripts/network_discovery.gd")
 const Firewall := Discovery.Firewall
 const MSC := preload("res://scripts/msc.gd")
+const Domain := preload("res://scripts/domain_directory.gd")
 const Server := preload("res://scripts/server_roles.gd")
 const Media := preload("res://scripts/os_media.gd")
 const Hardware := Media.Hardware
@@ -233,6 +234,20 @@ func _execute(line: String) -> void:
 			history = history.slice(-10)
 			return
 		var verb := line.strip_edges().to_lower()
+		if verb in ["gpupdate","gpupdate /force","gpresult /r","gpresult"]:
+			if verb.begins_with("gpupdate"):
+				history.append(Domain.apply(host))
+				if host.desktop and host.desktop.shell:
+					host.desktop.shell.files_changed()
+			else:
+				var sources: Dictionary = disk.get("gpo_sources",{})
+				history.append("Zasady • "+config.host+" / "+config.admin)
+				for key in sources:
+					history.append(sources[key]+" • "+key+" = "+str(config[key]))
+				if not sources:
+					history.append("Brak zastosowanych ustawień domenowych.")
+			history = history.slice(-10)
+			return
 		if verb in ["mstsc","mstsc.exe"] or verb.begins_with("mstsc /v:"):
 			host.desktop.shell.open_connection(verb.trim_prefix("mstsc /v:") if "/v:" in verb else "")
 			return
@@ -254,7 +269,7 @@ func _execute(line: String) -> void:
 			history.append(Discovery.ping(host,Discovery.address(resolved) if resolved else target_name))
 			history = history.slice(-10)
 			return
-		var msc := MSC.command(line)
+		var msc := MSC.command(line,image.server)
 		if msc!="" and host.desktop and host.desktop.shell:
 			host.desktop.shell.open_msc(msc)
 			history = history.slice(-10)
@@ -268,7 +283,7 @@ func _execute(line: String) -> void:
 	var groups: String = " ".join(Media.Accounts.Groups.memberships(disk,user))
 	match line.strip_edges().to_lower():
 		"help","?":
-			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig /renew   nslookup   mstsc   ping   disklist   systeminfo   services   mmc   cls")
+			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig /renew   nslookup   mstsc   ping   gpupdate   gpresult /r   mmc   cls")
 			result += "\n"+("id   groups   getent group   chmod   sudo -l   net usershare help" if unix else "whoami /groups   net user   net localgroup Administratorzy")
 			result += "\n"+("passwd   sudo adduser LOGIN   sudo deluser LOGIN" if unix else "net user LOGIN /add   net user LOGIN /delete")
 		"hostname": result = config.host

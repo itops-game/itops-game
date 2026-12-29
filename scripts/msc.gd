@@ -15,6 +15,21 @@ const Snap := {
 	"secpol.msc":["Zasady zabezpieczeń lokalnych","Zabezpieczenia lokalne","Ochrona"],
 	"gpedit.msc":["Edytor lokalnych zasad grupy","Zasady grupy","MMC"]
 }
+const Resultant := {"rsop.msc":["Wynikowy zestaw zasad","Wynikowe zasady","Ochrona"]}
+const ServerSnap := {
+	"dsa.msc":["Active Directory","Użytkownicy i komputery AD","Konta"],
+	"gpmc.msc":["Zarządzanie GPO","Zarządzanie zasadami grupy","MMC"],
+	"dnsmgmt.msc":["Menedżer DNS","Menedżer DNS","Sieć"],
+	"dhcpmgmt.msc":["Menedżer DHCP","Menedżer DHCP","Sieć"],
+	"rrasmgmt.msc":["Routing i dostęp zdalny","Routing i dostęp zdalny","Sieć"],
+	"tsadmin.msc":["Usługi pulpitu zdalnego","Sesje pulpitu zdalnego","Pulpit zdalny"],
+	"iis.msc":["Menedżer internetowych usług informacyjnych","Menedżer IIS","Przeglądarka"]
+}
+
+static func snapins(server: bool) -> Dictionary:
+	var all := Snap.merged(Resultant)
+	return all.merged(ServerSnap) if server else all
+
 const SERVICES := {
 	"files":["Serwer","LanmanServer","Udostępnianie plików przez SMB w sieci lokalnej."],
 	"remote":["Usługi pulpitu zdalnego","TermService","Obsługa połączeń pulpitu zdalnego."],
@@ -33,22 +48,25 @@ const START := ["Automatyczny","Ręczny","Wyłączony"]
 const JOBS := {"storage":"Sprawdzenie wolnego miejsca","network":"Diagnostyka połączenia","shares":"Kontrola udziałów SMB"}
 const TRIGGERS := ["Wyłączone","Przy logowaniu","Co 5 minut","Co 15 minut"]
 
-static func command(value: String) -> String:
+static func command(value: String,server := false) -> String:
 	var name := value.strip_edges().to_lower()
 	if name in ["firewall.cpl","control firewall.cpl","firewall","zapora"]:
 		return "wf.msc"
 	if name in ["mmc","mmc.exe"]:
 		return "compmgmt.msc"
 	name = name.trim_prefix("mmc.exe ").trim_prefix("mmc ").strip_edges()
-	return name if name in Snap else ""
+	if server and name in ["inetmgr","inetmgr.exe"]:
+		return "iis.msc"
+	return name if name in snapins(server) else ""
 
-static func search(value: String) -> String:
-	var key := command(value)
+static func search(value: String,server := false) -> String:
+	var key := command(value,server)
 	if key!="":
 		return key
 	if value.length()>=3:
-		for file in Snap:
-			if file.begins_with(value) or value in Snap[file][0].to_lower() or value in Snap[file][1].to_lower():
+		var tools := snapins(server)
+		for file in tools:
+			if file.begins_with(value) or value in tools[file][0].to_lower() or value in tools[file][1].to_lower():
 				return file
 	return ""
 

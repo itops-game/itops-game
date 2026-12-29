@@ -109,15 +109,13 @@ func _draw() -> void:
 func perform(i: int) -> void:
 	if i==3:
 		match role:
-			"directory": shell.open_msc("lusrmgr.msc")
+			"directory": shell.open_msc("dsa.msc")
 			"files": shell.open_msc("fsmgmt.msc")
-			"vpn","rds":
-				shell.launch(4)
-				shell.windows[4].select_tab(7)
-			"web":
-				shell.launch(2)
-				shell.windows[2]._visit(session.config.host)
-			"dhcp_service","dns_service","routing": shell.launch(3)
+			"vpn","routing": shell.open_msc("rrasmgmt.msc")
+			"rds": shell.open_msc("tsadmin.msc")
+			"web","ftp": shell.open_msc("iis.msc")
+			"dhcp_service": shell.open_msc("dhcpmgmt.msc")
+			"dns_service": shell.open_msc("dnsmgmt.msc")
 			_: shell.open_msc("services.msc")
 		return
 	if i==1 and (not installed() or not Roles.CATALOG[role][2]) or i==2 and not installed():

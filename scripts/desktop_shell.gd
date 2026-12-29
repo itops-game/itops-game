@@ -13,6 +13,7 @@ var run_box := false
 var context := Rect2()
 var menu_index := 0
 var query := ""
+var policy_clock := 0.0
 var drag := ""
 var anchor := Vector2.ZERO
 var work: Rect2
@@ -292,7 +293,7 @@ func show_queue(ip: String,message: String) -> void:
 	panel_view.queue_redraw()
 
 func open_msc(file: String) -> void:
-	if unix or file not in Session.MSC.Snap:
+	if unix or file not in Session.MSC.snapins(ui.server):
 		return
 	launch(apps.find("MMC"))
 	windows[current].open_page(file)
@@ -326,7 +327,7 @@ func open_result(id: int) -> void:
 	elif unix and apps[id]=="Urządzenia":
 		open_devices("diskmgmt.msc" if "dysk" in term or "partyc" in term else "devmgmt.msc")
 	elif apps[id]=="MMC":
-		var file := Session.MSC.search(query.strip_edges().to_lower())
+		var file := Session.MSC.search(query.strip_edges().to_lower(),ui.server)
 		if term in ["dysk","dyski"] or "partyc" in term:
 			file = "diskmgmt.msc"
 		open_msc(file if file else "compmgmt.msc")
@@ -340,8 +341,8 @@ func results() -> Array:
 		return [apps.find("Pulpit zdalny")]
 	if ui.server and not unix and ("serwer" in term or term=="servermanager"):
 		return [apps.find("Role serwera")]
-	var snap := "" if unix else Session.MSC.search(term)
-	if snap!="" and (run_box or Session.MSC.command(term)!=""):
+	var snap := "" if unix else Session.MSC.search(term,ui.server)
+	if snap!="" and (run_box or Session.MSC.command(term,ui.server)!=""):
 		return [apps.find("MMC")]
 	if term.begins_with("druk") or remote_query(term):
 		return [4]
@@ -470,7 +471,7 @@ func _draw() -> void:
 		if menu_index==i:
 			box(r,paper,10,rule)
 		var term := query.strip_edges().to_lower()
-		var snap := Session.MSC.search(term) if apps[id]=="MMC" else ""
+		var snap := Session.MSC.search(term,ui.server) if apps[id]=="MMC" else ""
 		if id==4 and remote_query(term):
 			snap = "Pulpit zdalny"
 		elif id==4 and term.begins_with("druk"):
@@ -510,6 +511,12 @@ func appearance() -> void:
 	redraw()
 
 func tick(delta: float) -> void:
+	if home.config.has("domain_id"):
+		policy_clock += delta
+		if policy_clock>=10.0:
+			policy_clock = 0.0
+			Session.Domain.apply(ui.host)
+			files_changed()
 	network.update()
 	Printers.tick(ui.host,delta)
 	if not unix:
@@ -1059,7 +1066,7 @@ func key(event: InputEventKey) -> void:
 		show_desktop()
 	elif office_active() and (code==KEY_TAB or windows[current].prompt!=""):
 		windows[current].key(event)
-	elif firewall_modal():
+	elif firewall_modal() or (current>=0 and not menu and windows[current].get("directory_console") and windows[current].directory_console.visible):
 		windows[current].key(event)
 	elif code==KEY_TAB and current>=0 and windows[current].get("wizard") and windows[current].wizard.visible:
 		windows[current].key(event)

@@ -6,7 +6,7 @@ const POSIX := ["sudo","users","zespol","adm","audio","video","plugdev","netdev"
 
 static func names(disk: Dictionary) -> Array:
 	var result: Array = POSIX+disk.users.keys() if disk.edition.begins_with("luna") else AUTO+WINDOWS
-	return result+disk.get("custom_groups",[])
+	return result+disk.get("custom_groups",[])+disk.get("domain_group_names",[]).map(func(g):return disk.config.get("domain","")+"\\"+g)
 
 static func memberships(disk: Dictionary,user: Dictionary) -> Array:
 	var unix: bool = disk.edition.begins_with("luna")
@@ -15,6 +15,9 @@ static func memberships(disk: Dictionary,user: Dictionary) -> Array:
 		result.append("sudo" if unix else "Administratorzy")
 	if unix and user.team:
 		result.append("zespol")
+	if user.has("domain_id") and disk.config.get("domain_id")==user.domain_id:
+		for group in user.get("domain_groups",[]):
+			result.append(disk.config.domain+"\\"+group)
 	return result+user.get("groups",[])
 
 static func principals(disk: Dictionary) -> Array:

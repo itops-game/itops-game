@@ -91,7 +91,7 @@ func _restore(drive: Dictionary,devices: Array) -> void:
 		if machine.startup.disk.realm!=drive.realm or endpoint_error(machine)!="":
 			continue
 		var user: Dictionary = machine.startup.disk.users.get(drive.login,{})
-		if user.get("identity")!=drive.account or not user.get("tickets",{}).has(drive.ticket):
+		if user.get("disabled",false) or user.get("identity")!=drive.account or not user.get("tickets",{}).has(drive.ticket):
 			return
 		var link := Link.new(client)
 		link.start(machine,user)

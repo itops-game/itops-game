@@ -111,6 +111,10 @@ func key(event: InputEventKey) -> void:
 func submit() -> void:
 	var kind: String = TYPES[mode]
 	if kind=="directory" and session.config.has("domain"):
+		if Accounts.current(session.disk).has("domain_id"):
+			notice = "Przed opuszczeniem domeny zaloguj się lokalnie."
+			queue_redraw()
+			return
 		fields[2] = ""
 		ui.authorize("Opuść domenę "+session.config.domain,leave_domain)
 		return
@@ -132,26 +136,11 @@ func enter(kind: String,secret: String) -> String:
 	if not Roles.available(ui.host,peer,kind):
 		return "Usługa niedostępna. Sprawdź adresację, usługę i zaporę."
 	var disk: Dictionary = peer.startup.disk
-	var login: String = fields[1].strip_edges().to_lower()
-	var realm := ""
-	if "\\" in login:
-		realm = login.get_slice("\\",0)
-		login = login.get_slice("\\",1)
-	elif "@" in login:
-		realm = login.get_slice("@",1)
-		login = login.get_slice("@",0)
-	if realm not in ["",".",disk.config.host.to_lower()]:
-		var domain := Roles.option(disk,"directory").to_lower()
-		if not disk.config.directory or realm not in [domain,domain.get_slice(".",0)]:
-			return "Nieznana domena lub nazwa komputera."
-	var user := {}
-	for candidate in disk.users.values():
-		if candidate.login.to_lower()==login:
-			user = candidate
-			break
-	if not user or Accounts.login_error(disk,user,secret):
+	var auth := Session.Domain.authenticate(peer,fields[1],secret)
+	if auth.error:
 		Session.Media.log_event(disk,"Ochrona • Odmowa logowania • "+kind)
-		return "Konto zablokowane." if user and Accounts.locked(disk,user) else "Nieprawidłowa nazwa użytkownika lub hasło."
+		return auth.error
+	var user: Dictionary = auth.user
 	if kind=="directory":
 		if not user.admin:
 			return "Wymagany administrator domeny."
@@ -215,14 +204,15 @@ func join_domain(peer: Node,realm: String,identity: String) -> void:
 		return
 	session.config.domain = Roles.option(dc,"directory").to_lower()
 	session.config.domain_id = realm
+	Session.Domain.register(dc,session.disk)
+	Session.Domain.apply(ui.host)
 	notice = "Dołączono do domeny • "+session.config.domain
 	Session.Media.log_event(dc,"Ochrona • Dołączenie komputera • "+session.config.host)
 	Session.Media.log_event(session.disk,notice)
 	queue_redraw()
 
 func leave_domain() -> void:
-	session.config.erase("domain")
-	session.config.erase("domain_id")
+	Session.Domain.leave(ui.host)
 	notice = "Komputer wrócił do grupy roboczej."
 	Session.Media.log_event(session.disk,notice)
 	queue_redraw()
@@ -239,7 +229,7 @@ func alive(kind: String) -> bool:
 		return false
 	var disk: Dictionary = link.boot.disk
 	var user: Dictionary = link.user
-	if not is_same(disk.users.get(user.login),user) or user.digest!=link.digest or Accounts.locked(disk,user):
+	if user.get("disabled",false) or not is_same(disk.users.get(user.login),user) or user.digest!=link.digest or Accounts.locked(disk,user):
 		return false
 	if kind=="remote":
 		return peer.desktop and peer.desktop.controller_id==get_instance_id() and peer.desktop.shell and disk.config.admin==user.login and not Session.MSC.remote_error(peer,user,Roles.Net.address(ui.host),true)

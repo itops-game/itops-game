@@ -26,7 +26,7 @@ jobs:
       - name: Import project in a clean workspace
         id: import
         run: |
-          for script in scripts/server_manager.gd scripts/remote_window.gd scripts/host_desktop.gd tests/remote_test.gd; do
+          for script in scripts/domain_console.gd scripts/domain_directory.gd scripts/server_manager.gd scripts/remote_window.gd scripts/host_desktop.gd tests/remote_test.gd; do
             godot --headless --path . --check-only --script "res://$script" >> "$RUNNER_TEMP/parse.log" 2>&1 || true
           done
           head -120 "$RUNNER_TEMP/parse.log"

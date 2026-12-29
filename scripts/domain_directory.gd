@@ -1,0 +1,258 @@
+extends RefCounted
+## Simulated directory. An AD DS controller owns its accounts. Member machines
+## keep separate profiles keyed by the controller realm and immutable identity.
+const Server := preload("res://scripts/server_roles.gd")
+const Media := Server.Media
+const Accounts := Media.Accounts
+const Files := Media.Files
+const USER_RULES := {
+	"no_cmd":"Zablokuj wiersz poleceń",
+	"no_run":"Ukryj okno Uruchom",
+	"no_theme":"Zablokuj personalizację",
+	"no_install":"Zabroń instalacji aplikacji",
+	"no_usb_read":"Odmów odczytu z USB",
+	"no_usb_write":"Odmów zapisu na USB",
+	"no_usb_exec":"Zabroń uruchamiania z USB"
+}
+const DEVICE_RULES := {
+	"deny_remote":"Zabroń pulpitu zdalnego",
+	"force_nla":"Wymagaj uwierzytelniania NLA",
+	"admins_only":"Pulpit tylko dla administratorów",
+	"audit_login":"Rejestruj logowania",
+	"no_cache":"Zabroń logowania offline"
+}
+
+static func catalog(dc: Dictionary) -> Dictionary:
+	if not dc.has("ad"):
+		dc.ad = {"ous":{"":""},"computers":{},"policies":[],"group_ou":{}}
+	if not dc.has("custom_groups"):
+		dc.custom_groups = []
+	return dc.ad
+
+static func register(dc: Dictionary,disk: Dictionary) -> void:
+	var devices: Dictionary = catalog(dc).computers
+	if not devices.has(disk.realm):
+		devices[disk.realm] = {"ou":"","name":disk.config.host}
+	devices[disk.realm].name = disk.config.host
+
+static func controller(host: Node) -> Node:
+	var disk: Dictionary = host.startup.disk
+	var cfg: Dictionary = disk.config
+	if not cfg.has("domain_id"):
+		return null
+	for peer in Server.peers(host):
+		var dc: Dictionary = peer.startup.disk
+		if dc.realm!=cfg.domain_id or Server.option(dc,"directory").to_lower()!=cfg.domain:
+			continue
+		if not Server.available(host,peer,"directory") or not dc.config.dns_service:
+			return null
+		if not Server.FW.service(peer,"dns_service",Server.Net.address(host)) or not Server.FW.permits(host,true,6,"UDP",53,Server.Net.address(peer),false):
+			return null
+		register(dc,disk)
+		return peer
+	return null
+
+static func scopes(dc: Dictionary,ou: String) -> Array:
+	var result := []
+	var units: Dictionary = catalog(dc).ous
+	while ou and units.has(ou) and ou not in result:
+		result.push_front(ou)
+		ou = units[ou]
+	result.push_front("")
+	return result
+
+static func scope_name(dc: Dictionary,ou: String) -> String:
+	return " / ".join(scopes(dc,ou).slice(1)) if ou else Server.option(dc,"directory")
+
+static func set_ou(dc: Dictionary,name: String,parent: String,move := false) -> String:
+	var units: Dictionary = catalog(dc).ous
+	if not name or not name.is_valid_filename() or name.length()>32 or not units.has(parent):
+		return "Niepoprawna nazwa lub nadrzędna jednostka."
+	if not move and units.keys().any(func(k):return k.to_lower()==name.to_lower()):
+		return "Jednostka już istnieje."
+	if name in scopes(dc,parent):
+		return "Nie można utworzyć pętli w drzewie jednostek."
+	units[name] = parent
+	return ""
+
+static func create_group(dc: Dictionary,name: String,ou: String) -> String:
+	if not name or not name.is_valid_filename() or name.length()>32 or not catalog(dc).ous.has(ou):
+		return "Nieprawidłowa grupa."
+	for key in Accounts.Groups.names(dc)+dc.users.keys():
+		if key.to_lower()==name.to_lower():
+			return "Nazwa jest już zajęta."
+	dc.custom_groups.append(name)
+	dc.ad.group_ou[name] = ou
+	return ""
+
+static func create_user(dc: Dictionary,login: String,secret: String,ou: String) -> String:
+	if not catalog(dc).ous.has(ou) or secret.length()>48:
+		return "Sprawdź jednostkę i długość hasła."
+	var error := Accounts.add(dc,login,secret,false)
+	if not error:
+		dc.users[login].ou = ou
+	return error
+
+static func policy(dc: Dictionary,name: String,ou: String,filter: String) -> String:
+	var ad := catalog(dc)
+	if not name or name.length()>40 or not ad.ous.has(ou):
+		return "Wpisz nazwę i wybierz lokalizację."
+	if ad.policies.any(func(item):return item.name.to_lower()==name.to_lower()):
+		return "Obiekt zasad o tej nazwie już istnieje."
+	ad.policies.append({"name":name,"links":[ou],"filter":filter,"rules":{},"enabled":true})
+	return ""
+
+static func match_filter(item: Dictionary,user: Dictionary) -> bool:
+	if not item.filter:
+		return true
+	return user.identity==item.filter or (item.filter.begins_with("@") and item.filter.substr(1) in user.groups)
+
+static func effective(dc: Dictionary,ou: String,user: Dictionary,keys: Dictionary) -> Dictionary:
+	var values := {}
+	var sources := {}
+	for scope in scopes(dc,ou):
+		for item in dc.ad.policies:
+			if not item.enabled or scope not in item.links or not match_filter(item,user):
+				continue
+			for key in item.rules:
+				if key in keys:
+					values[key] = item.rules[key]
+					sources[key] = item.name
+	return {"values":values,"sources":sources}
+
+static func restore(disk: Dictionary) -> void:
+	for key in disk.get("local_rules",{}):
+		var value = disk.local_rules[key]
+		if value==null:
+			disk.config.erase(key)
+		else:
+			disk.config[key] = value
+	disk.local_rules = {}
+	disk.gpo_sources = {}
+
+static func overlay(disk: Dictionary,data: Dictionary) -> void:
+	for key in data.values:
+		disk.local_rules[key] = disk.config.get(key)
+		disk.config[key] = data.values[key]
+		disk.gpo_sources[key] = data.sources[key]
+
+static func apply(host: Node,interactive := true) -> String:
+	var disk: Dictionary = host.startup.disk
+	if not disk.config.has("domain_id"):
+		return "Komputer poza domeną."
+	var profile := Accounts.current(disk)
+	var peer := controller(host)
+	if peer:
+		var dc: Dictionary = peer.startup.disk
+		var computer: Dictionary = dc.ad.computers[disk.realm]
+		disk.device_rules = effective(dc,computer.ou,{"identity":disk.realm,"groups":[]},DEVICE_RULES)
+		disk.domain_group_names = dc.custom_groups.duplicate()
+		if interactive and profile.get("domain_id")==dc.realm:
+			var account: Dictionary = dc.users.get(profile.account,{})
+			if account.get("identity")==profile.identity and not account.get("disabled",false):
+				sync_profile(dc,profile,account)
+			else:
+				profile.applied = {}
+	restore(disk)
+	if disk.has("device_rules"):
+		overlay(disk,disk.device_rules)
+	if interactive and profile.has("applied") and profile.domain_id==disk.config.domain_id:
+		overlay(disk,profile.applied)
+	if disk.config.get("deny_remote",false):
+		disk.config.remote = false
+	if disk.config.get("no_cache",false):
+		for entry in disk.users.values():
+			entry.erase("cached_login")
+	return "Odświeżono zasady domeny." if peer else "Brak łączności z kontrolerem. Zachowano ostatnie zasady."
+
+static func leave(host: Node) -> void:
+	var disk: Dictionary = host.startup.disk
+	var peer := controller(host)
+	if peer:
+		peer.startup.disk.ad.computers.erase(disk.realm)
+	restore(disk)
+	disk.erase("device_rules")
+	disk.erase("domain_group_names")
+	disk.config.erase("domain")
+	disk.config.erase("domain_id")
+	for profile in disk.users.values():
+		profile.erase("cached_login")
+
+static func sync_profile(dc: Dictionary,profile: Dictionary,user: Dictionary) -> void:
+	profile.domain_groups = user.groups.filter(func(group): return group in dc.custom_groups)
+	profile.admin = user.admin or profile.get("local_admin",false)
+	profile.domain_admin = user.admin
+	profile.applied = effective(dc,user.get("ou",""),user,USER_RULES)
+	if profile.get("salt","")!=user.salt:
+		profile.tickets = {}
+		profile.erase("cached_login")
+	profile.salt = user.salt
+	# Session version only. The DC remains responsible for checking credentials.
+	profile.digest = user.salt
+
+static func local_profile(disk: Dictionary,dc: Dictionary,user: Dictionary) -> Dictionary:
+	var key: String = disk.config.domain.get_slice(".",0).to_upper()+"\\"+user.login
+	if disk.users.has(key) and disk.users[key].identity!=user.identity:
+		var old: Dictionary = disk.users[key]
+		var archived: String = key+" #"+str(old.uid)
+		if disk.config.admin==key:
+			disk.config.admin = archived
+		old.login = archived
+		disk.users[archived] = old
+		disk.users.erase(key)
+	if not disk.users.has(key):
+		var data := {}
+		Files.initialize(data)
+		var fresh := {"login":key,"uid":disk.next_uid,"identity":user.identity,"groups":["Użytkownicy"],"home":data.root,"prefs":disk.defaults.duplicate(true),"access":1,"team":false,"admin":false,"domain_id":dc.realm,"account":user.login}
+		Files.Rights.owner(fresh.home,fresh)
+		disk.next_uid += 1
+		disk.users[key] = fresh
+	var profile: Dictionary = disk.users[key]
+	sync_profile(dc,profile,user)
+	return profile
+
+static func lookup(disk: Dictionary,name: String) -> Dictionary:
+	for key in disk.users:
+		if name.to_lower()==key.to_lower():
+			return disk.users[key]
+	return {}
+
+static func authenticate(host: Node,address: String,password: String,offline := false) -> Dictionary:
+	var disk: Dictionary = host.startup.disk
+	var cfg: Dictionary = disk.config
+	var login := address.strip_edges().to_lower()
+	var realm := ""
+	if "\\" in login:
+		realm = login.get_slice("\\",0)
+		login = login.get_slice("\\",1)
+	elif "@" in login:
+		realm = login.get_slice("@",1)
+		login = login.get_slice("@",0)
+	var domain: String = cfg.get("domain",Server.option(disk,"directory").to_lower() if cfg.directory else "")
+	var local: bool = realm in [".",cfg.host.to_lower()] or (not realm and not offline)
+	if not local and (not domain or realm not in ["",domain,domain.get_slice(".",0)]):
+		return {"error":"Nieznana domena."}
+	var dc := disk
+	if not local and cfg.has("domain_id"):
+		var peer := controller(host)
+		if not peer:
+			var saved := lookup(disk,domain.get_slice(".",0)+"\\"+login)
+			if offline and not cfg.get("no_cache",false) and saved.get("domain_id")==cfg.domain_id and saved.has("cached_login") and Accounts.verify(saved.cached_login,password):
+				return {"error":"","user":saved,"cached":true}
+			return {"error":"Kontroler domeny niedostępny."}
+		dc = peer.startup.disk
+	var user := lookup(dc,login)
+	if not user or user.has("domain_id") or not user.has("digest"):
+		return {"error":"Nieprawidłowy użytkownik lub hasło."}
+	var error := Accounts.login_error(dc,user,password)
+	if not local:
+		Media.log_event(dc,"Ochrona • "+("Odmowa" if error else "Logowanie")+" • "+cfg.host+" • "+user.login)
+	if error:
+		return {"error":error}
+	if not is_same(dc,disk):
+		var profile := local_profile(disk,dc,user)
+		if offline and not cfg.get("no_cache",false):
+			profile.cached_login = {}
+			Accounts.set_password(profile.cached_login,password)
+		return {"error":"","user":profile}
+	return {"error":"","user":user}
