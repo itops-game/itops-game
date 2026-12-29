@@ -459,7 +459,7 @@ func commit() -> void:
 				prompt = ""
 		"Zmień nazwę": notice = Files.rename_item(ui.host,selected,filename)
 		"Nowy folder","Nowy TXT":
-			if prompt=="Nowy TXT" and filename!="" and not filename.to_lower().ends_with(".txt"):
+			if prompt=="Nowy TXT" and filename!="" and not filename.to_lower().ends_with(".txt") and not (filename.get_extension().to_lower() in ["bat","cmd"] and Files.locate(ui.host,directory).get("chain",[{}])[0].has("sysvol")):
 				filename += ".txt"
 			var item := Files.folder(filename) if prompt=="Nowy folder" else Files.text_file(filename)
 			notice = Files.put(ui.host,directory,item)

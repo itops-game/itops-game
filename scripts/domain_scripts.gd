@@ -10,7 +10,19 @@ const Media := Share.Media
 static func start(host: Node) -> void:
 	if host.startup.get("mode")!="system" or host.startup.has("gpo_started"): return
 	host.startup.gpo_started = true
+	if host.startup.disk.edition=="fen_srv" and not host.has_node("DirectoryRefresh"):
+		var timer := Timer.new()
+		timer.name = "DirectoryRefresh"
+		timer.wait_time = 10.0
+		timer.timeout.connect(background_sync.bind(host))
+		host.add_child(timer)
+		timer.start()
 	run(host,"startup")
+
+static func background_sync(host: Node) -> void:
+	if host.startup.get("mode")!="system" or not host.startup.disk.config.directory: return
+	if not host.desktop or not host.desktop.shell:
+		AD.Replica.sync(host)
 
 static func stop(host: Node) -> void:
 	if host.startup.get("mode")!="system" or host.startup.has("gpo_stopped"): return

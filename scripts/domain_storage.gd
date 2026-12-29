@@ -14,6 +14,10 @@ static func branch(parent: Dictionary,label: String,protected := false) -> Dicti
 
 static func ensure(disk: Dictionary,name: String) -> void:
 	if not disk.has("sysvol"):
+		if disk.config.directory and not disk.config.files and not disk.config.get("service_modes",{}).has("files"):
+			disk.config.files = true
+			disk.config.smb_rule = true
+			disk.directory_smb = true
 		var root := Files.folder("SYSVOL")
 		root.system_folder = true
 		root.sysvol = true

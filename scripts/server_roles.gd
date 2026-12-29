@@ -93,10 +93,6 @@ static func configure(host: Node,key: String,value: String,operation: String,rep
 			disk.leases = {}
 	if key=="directory" and cfg.directory:
 		Storage.ensure(disk,option(disk,"directory").to_lower())
-		if operation=="install" and not cfg.files and cfg.service_modes.get("files",0)==0:
-			cfg.files = true
-			cfg.smb_rule = true
-			disk.directory_smb = true
 	if key=="files": disk.erase("directory_smb")
 	if key=="directory" and operation=="remove" and disk.has("directory_smb"):
 		cfg.files = false

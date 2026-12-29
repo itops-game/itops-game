@@ -35,7 +35,7 @@ func controllers() -> void:
 	for id in dc.partners:
 		var here: bool = id==dc.realm
 		var state := "Ten serwer" if here else ("Dostępny" if id in online else "Brak łączności")
-		var detail := Roles.option(disk,"directory")+"   •   "+("Nowy kontroler dodaj w dssite.msc na kolejnym serwerze." if here else "Replikacja dwukierunkowa • AD DS i DNS")
+		var detail := Roles.option(disk,"directory")+"   •   "+("Nowy kontroler dodaj w dssite.msc na kolejnym serwerze." if here else "Replikacja dwukierunkowa • AD DS i SYSVOL")
 		w.add_row(id,dc.partners[id],state,dc.last_contact.get(id,"—"),detail,["Replikuj teraz"])
 
 func fill() -> void:
