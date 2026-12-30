@@ -110,6 +110,22 @@ static func has_poe(id: String) -> bool:
 	return id in ["switch_office", "switch", "p16", "p24", "p48", "s12"]
 
 
+# Nominal rates of the copper interfaces in the guest network, in Mb/s.
+const COPPER_MBPS := [1000,1000,2500,10000]
+const CABLE_MBPS := {"patch5e":1000,"patch6a":10000,"patch7":10000,"patch8":40000}
+
+static func network_mbps(id: String) -> int:
+	if id in ACCESS_POINTS: return speed_mbps(ACCESS_POINTS[id].speed)
+	if id in NETWORK: return COPPER_MBPS[NETWORK[id].tier]
+	return 1000
+
+static func speed_mbps(speed: String) -> int:
+	return roundi(speed.replace(",",".").to_float()*1000)
+
+static func link_label(mbps: int) -> String:
+	if mbps<1000: return str(mbps)+" Mb/s"
+	return String.num(mbps/1000.0,2).trim_suffix(".0").replace(".",",")+" Gb/s"
+
 static func network_specs(id: String) -> String:
 	var spec: Dictionary = NETWORK[id]
 	if spec.kind == "kvm":
@@ -119,6 +135,7 @@ static func network_specs(id: String) -> String:
 	if spec.kind == "pdu":
 		return "%d× %s · 230 V" % [spec.outlets, spec.socket]
 	var suffix := "%d VA" % spec.va if spec.va else "%d×RJ45" % spec.ports
+	if spec.kind in ["switch","router","firewall"]: suffix += " "+link_label(network_mbps(id))
 	if spec.sfp:
 		suffix += " + %d×SFP%s" % [spec.sfp, "+" if spec.tier >= 2 else ""]
 	if has_poe(id):

@@ -63,12 +63,73 @@ static func change_bin(host: Node,items: Array,restore: bool) -> String:
 			record.dest.items.append(item)
 	return ""
 
+# Guest sequential read/write rates in decimal MB/s.
+const Net := preload("res://scripts/network_discovery.gd")
+const Hardware := Net.Hardware
+const DRIVES := {"HDD":[170,140],"SSD":[550,480],"NVMe":[3000,2200],"USB":[320,250]}
+
+static func endpoint(host: Node,info: Dictionary) -> Dictionary:
+	var machine := host
+	var slot: String = info.slot
+	var link := {}
+	if info.has("remote"):
+		var id: int = info.get("peer_id",0)
+		if not is_instance_id_valid(id): return {}
+		machine = instance_from_id(id)
+		link = Net.path_to(host,machine)
+		if not link: return {}
+		# The simulated FTP site and iSCSI file are backed by the server's boot drive.
+		if info.get("protocol","") in ["ftp","iscsi"]: slot = machine.startup.slot
+	if slot not in machine._slots: return {}
+	var kind := Hardware.kind(machine._slots[slot].comp)
+	var name: String = {"hdd":"HDD","sata":"SSD","ssd":"SSD","nvme":"NVMe","usb":"USB"}.get(kind,"")
+	if not name: return {}
+	return {"name":name,"id":machine.get_instance_id(),"slot":slot,"link":link}
+
+static func speeds(src: Dictionary,dst: Dictionary) -> Dictionary:
+	var read: float = DRIVES[src.name][0]
+	var write: float = DRIVES[dst.name][1]
+	var rate := minf(read,write)
+	# Two partitions on a single device share the same read/write budget.
+	if src.id==dst.id and src.slot==dst.slot: rate = 1.0/(1.0/read+1.0/write)
+	var route := [src.name]
+	for end in [src,dst]:
+		if not end.link: continue
+		var wireless: bool = end.link.wireless
+		# Mb/s to MB/s with a simulated allowance for framing and protocol overhead.
+		rate = minf(rate,end.link.mbps/8.0*(0.6 if wireless else 0.94))
+		route.append(("Wi-Fi " if wireless else "LAN ")+Hardware.link_label(end.link.mbps))
+	route.append(dst.name)
+	return {"rate":roundi(rate*1e6),"route":" → ".join(route)}
+
+static func rate_text(rate: int) -> String:
+	return ("%.1f MB/s" % (rate/1e6)).replace(".",",")
+
+static func advance(host: Node,job: Dictionary,delta: float) -> String:
+	job.elapsed += delta
+	if job.network and job.elapsed>=job.check_at:
+		job.check_at = job.elapsed+0.5
+		var source := Files.locate(host,job.files[0])
+		var target := Files.locate(host,job.dest)
+		if not source or not target or not Files.readable(source) or not Files.writable(target):
+			return "Utracono dostęp do plików. Kopiowanie przerwane."
+		var src := endpoint(host,source)
+		var dst := endpoint(host,target)
+		if not src or not dst: return "Przerwano połączenie z dyskiem sieciowym."
+		var speed := speeds(src,dst)
+		job.rate = speed.rate
+		job.route = speed.route
+	job.done = minf(job.bytes,job.done+delta*job.rate)
+	job.duration = job.elapsed+(job.bytes-job.done)/job.rate
+	return ""
+
 static func prepare(host: Node,dest: Dictionary,sources: Array,cut: bool) -> Dictionary:
 	var target := Files.locate(host,dest)
 	if not target or not sources: return {"error":"Brak źródła lub folderu docelowego."}
 	var bytes := 0
 	var count := 0
-	var rate := 900000000
+	var speed := {}
+	var network := false
 	var sizes := []
 	var origins := []
 	for file in sources:
@@ -81,12 +142,18 @@ static func prepare(host: Node,dest: Dictionary,sources: Array,cut: bool) -> Dic
 		if cut and is_same(src.media,target.media): continue
 		bytes += length
 		count += Files._count(file)
-		if src.has("remote") or target.has("remote"): rate = mini(rate,180000000)
-		elif src.slot.begins_with("usb") or target.slot.begins_with("usb"): rate = mini(rate,250000000)
+		# Explorer selections always belong to one directory.
+		if not speed:
+			network = src.has("remote") or target.has("remote")
+			var from := endpoint(host,src)
+			var to := endpoint(host,target)
+			if not from or not to: return {"error":"Brak dostępu do dysku lub trasy sieciowej."}
+			speed = speeds(from,to)
 	if target.media.has("gb") and bytes>Files.available_bytes(target.media): return {"error":"Brak miejsca na partycji docelowej. Potrzeba "+Files.size_text(bytes)+"."}
 	if Files._count(target.media.root)+count>Files.MAX_ENTRIES: return {"error":"Za dużo elementów na nośniku."}
-	var duration := 0.0 if bytes<8000000 else 0.65+float(bytes)/rate
-	return {"files":sources.duplicate(),"dest":dest,"cut":cut,"bytes":bytes,"rate":rate,"duration":duration,"elapsed":0.0,"sizes":sizes,"origins":origins}
+	var rate: int = speed.get("rate",0)
+	var duration := 0.0 if bytes<8000000 else float(bytes)/rate
+	return {"files":sources.duplicate(),"dest":dest,"cut":cut,"bytes":bytes,"rate":rate,"duration":duration,"elapsed":0.0,"done":0.0,"network":network,"check_at":0.5,"route":speed.get("route",""),"sizes":sizes,"origins":origins}
 
 static func finish(host: Node,job: Dictionary) -> String:
 	var now := prepare(host,job.dest,job.files,job.cut)

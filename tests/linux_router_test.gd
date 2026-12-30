@@ -43,6 +43,7 @@ func run():
 	check(not Roles.resolve(inside,a.ip),"Isolated before routing")
 	check("= 1" in sudo(admin,"sysctl -w net.ipv4.ip_forward=1"),"Enable routing")
 	check("Odpowiedź" in enter(inside,"ping "+a.ip) and Roles.site(inside,a.ip).get("ip")==a.ip,"Route ICMP and HTTP")
+	check(Roles.Net.path_to(inside,outside).get("mbps")==1000,"Carry bandwidth across forwarding interfaces")
 	check(Roles.Net.source_ip(inside,outside)==b.ip,"Routed traffic keeps source IP")
 	check(not Roles.Net.scan(inside).any(func(item):return item.name=="biuro"),"Keep discovery local")
 	check(not online(inside) and "internetu" in enter(inside,"sudo apt update"),"No Internet without NAT")

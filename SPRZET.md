@@ -336,9 +336,30 @@ Kliknij **Drugie okno** obok paska adresu albo użyj **Ctrl+E**. W każdym oknie
 
 ![Zaznaczanie trzech plików przy dwóch otwartych oknach](docs/pc/storage-selection.jpg)
 
-Przy kopiowaniu od 8 MB zobaczysz pasek postępu, liczbę skopiowanych bajtów i szacowany czas. Symulacja uwzględnia rozmiar całej grupy, wolniejsze USB i kopiowanie sieciowe. **Anuluj** przerywa operację bez zapisywania niepełnych kopii. Przenoszenie w obrębie jednej partycji jest natychmiastowe.
+#### Prędkość kopiowania
 
-![Postęp kopiowania grupy z obrazem ISO](docs/pc/storage-transfer.jpg)
+Przy kopiowaniu co najmniej 8 MB Eksplorator pokazuje bieżącą prędkość w **MB/s**, skopiowaną ilość danych, pozostały czas i trasę pliku. Przenoszenie w obrębie jednej partycji jest natychmiastowe.
+
+Tempo zależy od tego, jak szybko dysk źródłowy odczytuje dane i jak szybko docelowy je zapisuje. Przykładowo przy kopiowaniu z NVMe na SSD ograniczeniem jest zapis na SSD, czyli 480 MB/s. Jeśli obie lokalizacje są na jednym fizycznym dysku, dzieli on czas między odczyt i zapis, nawet przy dwóch różnych partycjach.
+
+| Nośnik | Odczyt w grze | Zapis w grze |
+| --- | ---: | ---: |
+| HDD | 170 MB/s | 140 MB/s |
+| SSD SATA | 550 MB/s | 480 MB/s |
+| NVMe | 3000 MB/s | 2200 MB/s |
+| Pendrive USB | 320 MB/s | 250 MB/s |
+
+![Kopiowanie obrazu ISO z NVMe na SSD z prędkością 480 MB/s](docs/pc/speed-ssd.jpg)
+
+**W sieci** liczy się też najwolniejszy odcinek trasy. Sprawdź używane porty kart sieciowych obu komputerów, każdy switch i wszystkie kable między urządzeniami.
+
+- Porty RJ45 switchy domowych i dla małych firm obsługują w grze 1 Gb/s, średnich 2,5 Gb/s (Lunera S24), a dużych 10 Gb/s (Straton X48).
+- W symulacji kabel 5e obsługuje do 1 Gb/s, 6A i 7 do 10 Gb/s, a 8 do 40 Gb/s. Podłączenie kabla 8 do portu 1 Gb/s nadal daje 1 Gb/s.
+- Przepustowość łącza podaje się w bitach, a prędkość kopiowania w bajtach. Gra przyjmuje, że na dane pliku przypada 94% przepustowości LAN i 60% przy połączeniu przez Wi-Fi. Przy odpowiednio szybkich dyskach 1 Gb/s w LAN daje 117,5 MB/s, a 10 Gb/s daje 1175 MB/s.
+
+Podczas kopiowania sieciowego gra sprawdza trasę co pół sekundy. Po zmianie prędkości przelicza pozostały czas. Utrata połączenia lub wybranie **Anuluj** przerywa operację bez zapisywania niepełnych kopii.
+
+![Kopiowanie między dyskami NVMe przez LAN 10 Gb/s](docs/pc/speed-network.jpg)
 
 #### Kosz i wolne miejsce
 

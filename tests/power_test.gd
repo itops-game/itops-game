@@ -93,6 +93,7 @@ func run():
 	check(not Power.live(sw) and sw.get_meta("links").is_empty() and pdu.get_meta("feeds").size()==1,"Switch cuts outputs only")
 	Power.toggle(pdu,field.occupied)
 	check(sw.get_meta("links").has(a.id),"Restore link with rocker")
+	check(sw.get_meta("lan_paths")[0].cable=="patch6a" and peer.get_meta("lan_paths")[0].cable=="patch6a","Keep patch category in both directions")
 	check(a.led==24 and b.led==6,"Two lenses per RJ45")
 	pair("cord_pc",aux,jack(sw,"C14",1))
 	check(sw.get_meta("feeds").size()==2,"Independent power inlets")

@@ -455,7 +455,7 @@ func _draw() -> void:
 		label(pos.x+48,pos.y+29,("Przenieś" if mouse_shift else "Kopiuj")+"   •   "+str(windows[current].drag_files.size()),16,ink,185,true)
 		return
 	if copying:
-		var progress: float = clampf(copying.elapsed/copying.duration,0,1)
+		var progress: float = copying.done/copying.bytes
 		var total := Session.Files.size_text(copying.bytes)
 		var name: String = copying.files[0].name if copying.files.size()==1 else "Elementów • "+str(copying.files.size())
 		box(Rect2(0,0,1280,720),Color("09122b47"))
@@ -463,12 +463,14 @@ func _draw() -> void:
 		icon("Pliki",Vector2(415,274),36)
 		label(445,282,"Przenoszenie" if copying.cut else "Kopiowanie",23,ink,308,true)
 		label(755,282,"%d%%" % int(progress*100),22,tint,127,true,HORIZONTAL_ALIGNMENT_RIGHT)
-		label(398,324,name,17,ink,480)
+		label(398,324,name,17,ink,320)
+		label(722,324,Operations.rate_text(copying.rate),19,tint,160,true,HORIZONTAL_ALIGNMENT_RIGHT)
 		box(Rect2(399,343,482,12),rule,6)
 		if progress>0: box(Rect2(399,343,482*progress,12),accent,6)
-		label(398,390,Session.Files.size_text(int(progress*copying.bytes))+" z "+total+"   •   około %d s" % ceili(copying.duration-copying.elapsed),17,muted,485)
+		label(398,390,Session.Files.size_text(int(copying.done))+" z "+total+"   •   około %d s" % ceili(copying.duration-copying.elapsed),17,muted,485)
 		chip(copy_cancel(),"Anuluj")
-		label(398,448,"Do   "+Session.Files.path(ui.host,copying.dest).right(32),16,muted,321)
+		label(398,429,copying.route,16,ink,334,true)
+		label(398,457,"Do   "+Session.Files.path(ui.host,copying.dest).right(32),15,muted,334)
 		return
 	if context.has_area():
 		box(context,paper,9,rule,10)
@@ -584,8 +586,11 @@ func complete_copy(plan: Dictionary) -> void:
 func tick(delta: float) -> void:
 	if not is_same(home.boot,ui.host.startup) or not ui.host.startup.has("disk"): return
 	if copying:
-		copying.elapsed += delta
-		if copying.elapsed>=copying.duration:
+		var error := Operations.advance(ui.host,copying,delta)
+		if error:
+			copying = {}
+			permissions.alert(error)
+		elif copying.done>=copying.bytes and copying.elapsed>=0.65:
 			var plan := copying
 			copying = {}
 			complete_copy(plan)

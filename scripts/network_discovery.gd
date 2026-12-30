@@ -76,6 +76,30 @@ static func describe(unit: Node,peer := "") -> Dictionary:
 		return {"name":spec.model,"type":Hardware.NET_NAMES[spec.kind],"info":"Ethernet","detail":Hardware.label_of(id)}
 	return {}
 
+static func port_mbps(unit: Node,dev: String) -> int:
+	if not unit.is_in_group("system_hosts"):
+		var id: String = unit.get_meta("network_id","")
+		if unit.is_in_group("ap_mounts"): id = unit.device_type
+		return Hardware.network_mbps(id)
+	if dev=="wlan0":
+		for key in unit._slots:
+			if unit._slots[key].comp=="wifi_pcie" and unit.bios_settings.get(key,true) and not unit._slots[key].get("faulty",false): return 1200
+		return 600
+	if dev=="eth0": return 1000
+	# Match PortMap's numbering, including all jacks on each expansion card.
+	var index := int(dev.trim_prefix("eth"))-1
+	for key in unit._slots:
+		if key not in ["nic","pcie"]: continue
+		var part := Hardware.part(unit._slots[key].comp)
+		if part.get("connector")!="RJ45": continue
+		if index<part.ports: return Hardware.speed_mbps(part.speed)
+		index -= part.ports
+	return 1000
+
+static func hop_mbps(a: Node,b: Node,dev: String,other: String,cable: String) -> int:
+	var limit: int = Hardware.CABLE_MBPS.get(cable,1200 if cable=="radio" else 1000)
+	return mini(limit,mini(port_mbps(a,dev),port_mbps(b,other)))
+
 static func scan(host: Node,discovery := true,forward := true) -> Array:
 	var result := []
 	if not host.is_inside_tree():
@@ -100,7 +124,7 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 					wifi[name] = []
 				wifi[name].append(device)
 	# Walk each originating interface separately. A computer terminates the path.
-	var queue := [[host,"",""]]
+	var queue := [[host,"","",40000,false]]
 	var seen := {}
 	var indexed := {}
 	while queue:
@@ -108,6 +132,8 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 		var device: Node = step[0]
 		var src: String = step[1]
 		var dst: String = step[2]
+		var mbps: int = step[3]
+		var wireless: bool = step[4]
 		if not is_instance_valid(device): continue
 		var token := str(device.get_instance_id())+"/"+src+("/"+dst if device.is_in_group("system_hosts") else "")
 		if seen.has(token): continue
@@ -118,6 +144,8 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 			if not info: continue
 			if info.has("id"):
 				var pair := pair_info(host,device,src,dst)
+				pair.mbps = mbps
+				pair.wireless = wireless
 				info.info = pair.to_ip if pair.to_ip else "Brak DHCP"
 				info.pair = pair
 				if discovery and not Firewall.permits(device,false,5,"UDP",3702,pair.from_ip,false): continue
@@ -129,21 +157,26 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 			elif info.has("id"):
 				var existing: Dictionary = indexed[device]
 				existing.paths.append(info.pair)
-				if info.pair.same and not existing.pair.same:
+				if info.pair.same and (not existing.pair.same or (existing.pair.wireless and not wireless)):
 					existing.info = info.info
 					existing.pair = info.pair
 			if device.is_in_group("system_hosts") or device.is_in_group("office_printers"): continue
 		var radio: String = ssid if device==host else info.get("name","")
 		for neighbor in wifi.get(radio,[]):
-			if neighbor!=host: queue.append([neighbor,"wlan0" if device==host else src,"wlan0"])
+			if neighbor!=host and neighbor!=device:
+				var speed := hop_mbps(device,neighbor,"wlan0","wlan0","radio")
+				queue.append([neighbor,"wlan0" if device==host else src,"wlan0",mini(mbps,speed),true])
 		if device!=host or Media.lan_up(device):
 			var paths: Array = device.get_meta("lan_paths",[])
 			if paths:
 				for link in paths:
-					if Media.path_up(device,link): queue.append([instance_from_id(link.id),link.dev if device==host else src,link.other])
+					if not Media.path_up(device,link): continue
+					var peer: Node = instance_from_id(link.id)
+					var speed := hop_mbps(device,peer,link.dev,link.other,link.get("cable",""))
+					queue.append([peer,link.dev if device==host else src,link.other,mini(mbps,speed),wireless])
 				continue
 			for id in device.get_meta("lan_neighbors",[]):
-				if is_instance_id_valid(id): queue.append([instance_from_id(id),"eth0" if device==host else src,"eth0"])
+				if is_instance_id_valid(id): queue.append([instance_from_id(id),"eth0" if device==host else src,"eth0",mini(mbps,1000),wireless])
 	if forward and not discovery: append_routes(host,result,indexed)
 	result.sort_custom(func(a,b):return a.name.naturalnocasecmp_to(b.name)<0)
 	return result
@@ -220,6 +253,8 @@ static func append_routes(host: Node,result: Array,indexed: Dictionary) -> void:
 				var nat := Routing.masquerade(data,outgoing.src,incoming.from_ip,outgoing.to_ip)
 				if not nat and Media.adapter(peer,outgoing.dst).gateway!=outgoing.from_ip: continue
 				var path := {"src":incoming.src,"dst":outgoing.dst,"from_ip":incoming.from_ip,"to_ip":outgoing.to_ip,"same":false,"via":incoming.to_ip}
+				path.mbps = mini(incoming.mbps,outgoing.mbps)
+				path.wireless = incoming.wireless or outgoing.wireless
 				if nat: path.translated = outgoing.from_ip
 				entry.pair = path
 				entry.paths = [path]

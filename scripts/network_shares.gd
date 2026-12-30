@@ -35,10 +35,12 @@ static func origin(machine: Node,folder: Dictionary) -> Dictionary:
 	var chain := []
 	for user in disk.users.values():
 		if Files._trace(user.home,folder,chain):
-			return {"disk":disk,"media":disk,"chain":chain,"slot":machine.startup.slot}
+			return {"disk":disk,"media":disk,"chain":chain,"slot":machine.startup.slot,"peer_id":machine.get_instance_id()}
 	if Files._trace(disk.shared,folder,chain):
-		return {"disk":disk,"media":disk,"chain":[disk.root]+chain,"slot":machine.startup.slot}
-	return Files.local_info(machine,folder)
+		return {"disk":disk,"media":disk,"chain":[disk.root]+chain,"slot":machine.startup.slot,"peer_id":machine.get_instance_id()}
+	var info := Files.local_info(machine,folder)
+	if info: info.peer_id = machine.get_instance_id()
+	return info
 
 static func publish(machine: Node,folder: Dictionary,label: String,grants: Dictionary,enable: bool) -> String:
 	var info := Files.local_info(machine,folder)

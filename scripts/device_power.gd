@@ -117,8 +117,9 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 					peers[unit] = []
 				peers[unit].append(ends[1-i].unit)
 				var peer: Dictionary = ends[1-i]
+				var cable: String = occupied[ends[i].id].cable
 				unit.get_meta("lan_neighbors").append(peer.unit.get_instance_id())
-				unit.get_meta("lan_paths").append({"dev":ends[i].get("interface_name","eth0"),"other":peer.get("interface_name","eth0"),"id":peer.unit.get_instance_id()})
+				unit.get_meta("lan_paths").append({"cable":cable,"dev":ends[i].get("interface_name","eth0"),"other":peer.get("interface_name","eth0"),"id":peer.unit.get_instance_id()})
 	_internet(peers)
 	for device in devices:
 		_update_lights(device)
