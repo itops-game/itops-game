@@ -65,7 +65,15 @@ const BLUE := Color("1388cc")
 const MINT := Color("1edeb6")
 const T568B := [WHITE, ORANGE, WHITE, BLUE, WHITE, Color("25883f"), WHITE, Color("703b1a")]
 
-static func model(id: String, folded := false, cut_end := -1) -> Node3D:
+const FULL_REEL_CM := 10000
+
+static func metres_text(cm: int) -> String:
+	return ("%.2f" % (cm/100.0)).trim_suffix("0").trim_suffix("0").trim_suffix(".").replace(".",",")
+
+static func distance_text(cm: int) -> String:
+	return "%d cm" % cm if cm<100 else metres_text(cm)+" m"
+
+static func model(id: String, folded := false, cut_end := -1, reel_cm := FULL_REEL_CM) -> Node3D:
 	var root := Node3D.new()
 	root.name = id
 	if id=="paper_a4" or id in YIELD_PAGES:
@@ -84,7 +92,7 @@ static func model(id: String, folded := false, cut_end := -1) -> Node3D:
 	elif id in ["hdmi", "vga"]:
 		_video_cable(root, id == "vga")
 	elif id.begins_with("reel"):
-		_reel(root, id.trim_prefix("reel"))
+		_reel(root, id.trim_prefix("reel"),reel_cm)
 	elif id.begins_with("patch") or id.begins_with("cord_") or id=="usb_ab":
 		_cable(root, id, cut_end)
 	elif id in DUCTS:
@@ -98,9 +106,9 @@ static func model(id: String, folded := false, cut_end := -1) -> Node3D:
 	return root
 
 # Centre the model for preview, carrying or dropping. Installed parts keep their real pivots.
-static func display(id: String, extent: float, cut_end := -1) -> Node3D:
+static func display(id: String, extent: float, cut_end := -1, reel_cm := FULL_REEL_CM) -> Node3D:
 	var holder := Node3D.new()
-	var item := model(id, true, cut_end)
+	var item := model(id, true, cut_end,reel_cm)
 	holder.add_child(item)
 	if id in ["wifi_usb", "flash", "receiver"]:
 		item.rotation.x = -PI/2
@@ -136,11 +144,12 @@ static func _loop(p: Node3D, x: float, y: float, z: float, r: float, gauge: floa
 	ring.ring_segments = 8
 	_mesh(p, ring, Vector3(x,y,z), c).rotation.x = PI/2
 
-static func _reel(p: Node3D, cat: String) -> void:
+static func _reel(p: Node3D, cat: String, cm: int) -> void:
 	var color: Color = COLORS[cat]
-	_round(p,0,0,0,119,164,color.darkened(0.4))
-	for i in 21:
-		_loop(p,0,0,-80+i*8,119,4,color)
+	var radius := sqrt(lerpf(44.0*44.0,119.0*119.0,float(cm)/FULL_REEL_CM))
+	_round(p,0,0,0,radius,164,color.darkened(0.4) if cm>0 else INK)
+	for i in mini(21,ceili(cm/(TAU*radius*0.1))):
+		_loop(p,0,0,-80+i*8,radius,4,color)
 	for side in [-1,1]:
 		var z: int = side*90
 		_round(p,0,0,z,147,12,INK)
@@ -154,7 +163,7 @@ static func _reel(p: Node3D, cat: String) -> void:
 		_round(p,cos(angle)*134,sin(angle)*134,97,5,3,METAL)
 	_tag(p,"CAT " + ("5e" if cat=="5e" else cat.to_upper()),0,68,104,31,WHITE,true)
 	_tag(p,ITEMS["reel"+cat].get_slice(" · ",1),0,-60,104,20,color,true)
-	_tag(p,"100 m",0,-83,104,14,WHITE,true)
+	_tag(p,distance_text(cm),0,-83,104,14,WHITE,true)
 
 static func _plug(parent: Node3D, x: float, y: float, color: Color, bare := false) -> void:
 	var p := Node3D.new()

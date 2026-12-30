@@ -211,8 +211,7 @@ func choose(p: Dictionary,remove: bool) -> String:
 	var length := 0.6
 	for i in range(1,points.size()): length += points[i-1].distance_to(points[i])
 	var metres := ceili(length)
-	if metres>90 or metres>game.reel_metres.get(held,100): return "Za długi tor lub za mało kabla na szpuli"
-	game.reel_metres[held] = game.reel_metres.get(held,100)-metres
+	if metres>90 or not game.use_cable(held,metres*100): return "Za długi tor lub za mało kabla na szpuli"
 	wire = Lead.new()
 	add_child(wire)
 	wire.cable = held.replace("reel","patch")

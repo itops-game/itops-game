@@ -23,7 +23,7 @@ func run():
 	var point: Vector3 = shelf._item_nodes[i].global_position
 	aim(point+shelf.global_basis.z*1.35,point)
 	var bad := [0,1,2,3,4,5,6,-1]
-	check(shelf.complete_patch(game,shelf.items.find("reel5e"),[Wire.STRAIGHT,bad]),"Make damaged patch")
+	check(shelf.complete_patch(game,shelf.items.find("reel5e"),[Wire.STRAIGHT,bad],100),"Make damaged patch")
 	var a = Socket.new()
 	var b = Socket.new()
 	game.add_child(a)
@@ -56,7 +56,7 @@ func run():
 	press(KEY_ENTER)
 	press(KEY_ENTER)
 	check(not field.cabling.board and shelf.plug_count()==initial-3,"One fresh plug")
-	check(shelf.patch_cm(i)==97 and game.reel_metres.reel5e==99,"No second cut or reel consumption")
+	check(shelf.patch_cm(i)==97 and game.reel_remaining("reel5e")==9900,"No second cut or reel consumption")
 	game.held_device = "tester"
 	shelf.interact(player)
 	check(field.cabling.board.report.speed>=1000,"Repaired cable passes tester")

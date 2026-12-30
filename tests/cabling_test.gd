@@ -69,7 +69,7 @@ func run():
 	tools.via(hole)
 	check(tools.choose(q,false)=="" and tools.runs.size()==1,"Cross partition via bore")
 	var line = tools.runs[0]
-	check(line.mesh and not line.valid_link() and game.reel_metres.reel5e<100,"Unterminated line uses stock")
+	check(line.mesh and not line.valid_link() and game.reel_remaining("reel5e")<10000,"Unterminated line uses stock")
 	punch(p,0)
 	punch(q,1)
 	check(line.valid_link() and line.pin_map(0)==2,"Tester detects mixed A and B")

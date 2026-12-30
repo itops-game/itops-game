@@ -20,13 +20,24 @@ var stage := 0
 var warning := ""
 var old_mouse: int
 var end := 0
+const Kit := preload("res://scripts/installation_kit.gd")
+const MEASURE := -2
+const PRESETS := [50,100,150,200,300,500,1000]
+var length_input := ""
+var in_cm := false
+var replace_input := true
+var length_cm := 0
 
 func begin(controller: Node,operation: String,device: Node,side: int) -> void:
 	tools = controller
 	mode = operation
 	target = device
 	index = side
-	if mode=="repair":
+	if mode=="plug":
+		stage = MEASURE
+		var patch: String = target.items[index].replace("reel","patch")
+		set_length(mini(target.Ports.length_cm(patch,{}),target.remaining_cm(index)))
+	elif mode=="repair":
 		end = target.top_media(index).get("cut_end",-1)
 		if end<0: stage = -1
 	elif mode=="test":
@@ -62,6 +73,96 @@ func stripe(x: float,y: float,id: int,h: float) -> void:
 	if id%2==0:
 		for i in range(0,int(h)-5,10): draw_rect(Rect2(x-8,y+i,16,5),WHITE)
 
+func set_length(cm: int) -> void:
+	length_input = str(cm) if in_cm else Kit.metres_text(cm)
+	replace_input = true
+
+func input_cm() -> int:
+	if in_cm: return length_input.to_int()
+	if not length_input.contains(","): return length_input.to_int()*100
+	var fraction := (length_input.get_slice(",",1)+"00").left(2)
+	return length_input.get_slice(",",0).to_int()*100+fraction.to_int()
+
+func _draw_measure() -> void:
+	var stock: int = target.remaining_cm(index)
+	var cm := input_cm()
+	var ok := cm>0 and cm<=stock
+	var accent := MINT if ok else Color("ffac73")
+	caption(36,105,Kit.ITEMS[target.items[index]],19,MUTED)
+	caption(655,105,"Na szpuli   "+Kit.distance_text(stock),19)
+	draw_rect(Rect2(36,135,868,98),Color("1a3045"))
+	caption(62,173,"Długość przewodu",17,MUTED)
+	caption(62,213,length_input+("" if replace_input else "│"),30,accent)
+	tile(392,163,76,"m",not in_cm)
+	tile(478,163,76,"cm",in_cm)
+	tile(600,163,122,"− 10 cm")
+	tile(736,163,142,"+ 10 cm")
+	caption(36,272,"Wpisz długość lub wybierz gotowy odcinek",17,MUTED)
+	for i in PRESETS.size():
+		tile(36+125*i,293,115,Kit.distance_text(PRESETS[i]),cm==PRESETS[i])
+	caption(36,389,"Po wykonaniu kabla",18,MUTED)
+	caption(653,389,Kit.distance_text(stock-cm) if ok else "—",22,accent)
+	draw_rect(Rect2(36,411,868,10),Color("344a60"))
+	if ok: draw_rect(Rect2(36,411,868.0*(stock-cm)/stock,10),MINT)
+	var note := "Zużyjesz dwa wtyki RJ45 i wybrany odcinek dopiero po zaciśnięciu obu końców."
+	if cm<=0: note = "Podaj długość większą od zera."
+	elif cm>stock: note = "Brakuje "+Kit.distance_text(cm-stock)+" kabla na szpuli. Wybierz krótszy odcinek."
+	caption(36,459,note,17,MUTED if ok else accent)
+	tile(36,493,206,"Cała szpula")
+	tile(580,493,324,"Enter   •   Zarób wtyki",ok)
+
+func _measure_event(event: InputEvent) -> void:
+	var unit := -1
+	var step := 0
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key: int = event.keycode
+		if key==KEY_ESCAPE:
+			close()
+			return
+		if key in [KEY_ENTER,KEY_KP_ENTER]: advance()
+		elif key==KEY_BACKSPACE:
+			length_input = length_input.left(-1)
+			replace_input = false
+		elif key==KEY_DELETE:
+			length_input = ""
+			replace_input = false
+		elif key==KEY_TAB: unit = 0 if in_cm else 1
+		elif key==KEY_LEFT: step = -10
+		elif key==KEY_RIGHT: step = 10
+		else:
+			var digit := ""
+			if key>=KEY_0 and key<=KEY_9: digit = str(key-KEY_0)
+			elif key>=KEY_KP_0 and key<=KEY_KP_9: digit = str(key-KEY_KP_0)
+			elif not in_cm and key in [KEY_COMMA,KEY_PERIOD,KEY_KP_PERIOD]: digit = ","
+			if digit:
+				var entry := "" if replace_input else length_input
+				if digit=="," and entry=="": entry = "0"
+				entry += digit
+				if entry.count(",")<=1 and (not entry.contains(",") or entry.get_slice(",",1).length()<=2) and entry.length()<=7:
+					length_input = entry
+					replace_input = false
+	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		var point: Vector2 = (event.position-size/2)/scale_ui()+Vector2(470,285)
+		if Rect2(806,24,100,42).has_point(point):
+			close()
+			return
+		if Rect2(36,135,340,98).has_point(point): replace_input = true
+		if Rect2(392,163,76,42).has_point(point): unit = 0
+		if Rect2(478,163,76,42).has_point(point): unit = 1
+		if Rect2(600,163,122,42).has_point(point): step = -10
+		if Rect2(736,163,142,42).has_point(point): step = 10
+		for i in PRESETS.size():
+			if Rect2(36+125*i,293,115,42).has_point(point): set_length(PRESETS[i])
+		if Rect2(36,493,206,42).has_point(point): set_length(target.remaining_cm(index))
+		if Rect2(580,493,324,42).has_point(point): advance()
+	else: return
+	if unit>=0:
+		var cm := input_cm()
+		in_cm = unit==1
+		set_length(cm)
+	if step: set_length(maxi(0,input_cm()+step))
+	queue_redraw()
+
 func _draw_cut() -> void:
 	var cm: int = target.patch_cm(index)
 	caption(36,101,"Wybierz wtyk do odcięcia. Oba widoki pokazują styki od góry.",18,MUTED)
@@ -94,11 +195,15 @@ func _draw() -> void:
 	var title := "Tester • mapa połączeń"
 	if mode=="repair":
 		title = "Zaciskarka • wymiana wtyku RJ45" if stage<0 else "Zaciskarka • wtyk %d   /   %d cm" % [end+1,target.patch_cm(index)]
-	elif mode=="plug": title = "Zaciskarka • wtyk RJ45   %d / 2" % (end+1)
+	elif mode=="plug":
+		title = "Zaciskarka • długość patchcordu" if stage==MEASURE else "Zaciskarka • wtyk RJ45   %d / 2   •   %s" % [end+1,Kit.distance_text(length_cm)]
 	elif mode=="lsa": title = "Nóż Krone • listwa LSA   /   "+target.ends[index].label
 	elif mode=="patch_test": title += "   /   %d cm" % target.patch_cm(index)
 	caption(36,52,title,26)
 	tile(806,24,100,"Esc • wyjdź")
+	if stage==MEASURE:
+		_draw_measure()
+		return
 	if stage<0:
 		_draw_cut()
 		return
@@ -149,7 +254,11 @@ func _draw() -> void:
 	tile(580,493,324,"Enter   •   "+action,true)
 
 func advance() -> void:
-	if stage<0:
+	if stage==MEASURE:
+		if input_cm()<=0 or input_cm()>target.remaining_cm(index): return
+		length_cm = input_cm()
+		stage = 0
+	elif stage<0:
 		if end<0: return
 		warning = target.cut_plug(index,end)
 		if not warning: stage = 0
@@ -180,11 +289,14 @@ func secure() -> void:
 		end = 1
 		pins = []
 		stage = 0
-	elif target.complete_patch(tools.game,index,[first_end,pins.duplicate()]):
+	elif target.complete_patch(tools.game,index,[first_end,pins.duplicate()],length_cm):
 		close()
-	else: warning = "Sprawdź zapas wtyków i miejsce na półce."
+	else: warning = "Sprawdź zapas kabla, wtyków i miejsce na półce."
 
 func handle(event: InputEvent) -> void:
+	if stage==MEASURE:
+		_measure_event(event)
+		return
 	var pick := -1
 	var skip := false
 	var undo := false

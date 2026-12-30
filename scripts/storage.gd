@@ -40,7 +40,7 @@ var row_step := 0.39
 var counts: Array[int] = []
 const Ports := preload("res://scripts/port_map.gd")
 const CUT_CM := 3
-const PATCH_LENGTH := {"reel5e":1, "reel6a":2, "reel7":3, "reel8":1}
+const REELS := ["reel5e","reel6a","reel7","reel8"]
 
 var _tags: Array[Label3D] = []
 var _stored_servers := {}
@@ -279,7 +279,8 @@ func _refresh_cell(i: int, highlight := false) -> void:
 		var extent := 0.355 if type in ["monitor","keyboard"] else (0.12 if type in ["receiver","flash","wifi_usb","rj45","mouse"] else 0.22)
 		if type in Hardware.Kit.DUCTS:
 			extent = 0.17 + Hardware.Kit.DUCTS[type].z * 0.000127
-		node = Hardware.Kit.display(type, extent,top_media(i).get("cut_end",-1))
+		var cm := remaining_cm(i) if type in REELS else Hardware.Kit.FULL_REEL_CM
+		node = Hardware.Kit.display(type,extent,top_media(i).get("cut_end",-1),cm)
 		var size: Vector3 = node.get_meta("size")
 		node.position = pos + Vector3(0, 0.105, 0.08)
 		Hardware.Kit._box(node, 0, -67.5 - size.y * 250, 0, maxf(150, size.x * 1000), 135 - size.y * 500, 198, Hardware.Kit.INK)
@@ -430,8 +431,8 @@ func get_prompt() -> String:
 			var unit = _stored_servers[idx]
 			info += " · %d GB RAM · %d W" % [unit.installed_total("gb"),unit.installed_total("watts")]
 		return "[E] Weź %s · %s" % [pc.label,info]
-	if items[idx] in PATCH_LENGTH:
-		return "[E] Weź %s · pozostało %d m" % [_label(items[idx]),g.reel_metres.get(items[idx],100)]
+	if items[idx] in REELS:
+		return "[E] Weź %s · pozostało %s" % [_label(items[idx]),Hardware.Kit.distance_text(remaining_cm(idx))]
 	if items[idx] in Hardware.ACCESS_POINTS:
 		return "[E] Weź %s · %s" % [_label(items[idx]), Hardware.SEGMENTS[Hardware.ACCESS_POINTS[items[idx]].tier]]
 	if items[idx] in Hardware.NETWORK:
@@ -515,10 +516,9 @@ func _crimp_prompt(g: Node) -> String:
 	if i>=0 and items[i] in Hardware.CABLE_MBPS:
 		var action := "Dokończ zarabianie" if top_media(i).has("cut_end") else "Wymień wtyk RJ45"
 		return "[E] %s · %s · zapas wtyków %d" % [action,stock_label(i),plug_count()]
-	if i < 0 or items[i] not in PATCH_LENGTH:
+	if i < 0 or items[i] not in REELS:
 		return "Zaciskarka · wyceluj w patchcord lub szpulę na regale A"
-	var reel := items[i]
-	return "[E] Zarób oba wtyki RJ45 · %d m · na szpuli %d m" % [PATCH_LENGTH[reel], g.reel_metres.get(reel,100)]
+	return "[E] Wybierz długość patchcordu · na szpuli %s" % Hardware.Kit.distance_text(remaining_cm(i))
 
 func _crimp(g: Node) -> void:
 	var i := _aimed_index()
@@ -528,7 +528,7 @@ func _crimp(g: Node) -> void:
 			return
 		g.field.cabling.show_board("repair",self,i)
 		return
-	if i < 0 or items[i] not in PATCH_LENGTH:
+	if i < 0 or items[i] not in REELS:
 		g._message(_crimp_prompt(g))
 		return
 	var reel := items[i]
@@ -543,16 +543,20 @@ func _crimp(g: Node) -> void:
 	if plugs < 0 or counts[plugs] < 2:
 		g._message("Potrzebne dwa wtyki RJ45 na regale A")
 		return
-	var remaining: int = g.reel_metres.get(reel,100)
-	if remaining < PATCH_LENGTH[reel]:
+	if remaining_cm(i)<=0:
 		g._message("Za mało przewodu na szpuli")
 		return
 	g.field.cabling.show_board("plug",self,i)
+
+func remaining_cm(i: int) -> int:
+	var game := get_tree().get_first_node_in_group("game")
+	return game.reel_remaining(items[i]) if game else Hardware.Kit.FULL_REEL_CM
 
 func top_media(i: int) -> Dictionary:
 	return _media_stack.get(Vector2i(i,counts[i]),{})
 
 func stock_label(i: int) -> String:
+	if items[i] in REELS: return _label(items[i])+" · "+Hardware.Kit.distance_text(remaining_cm(i))
 	return Ports.patch_label(items[i],top_media(i)) if items[i] in Hardware.CABLE_MBPS else _label(items[i])
 
 func plug_count() -> int:
@@ -591,23 +595,23 @@ func replace_plug(i: int,side: int,pins: Array) -> bool:
 func patch_layout(i: int) -> Array:
 	return top_media(i).get("pinout",preload("res://scripts/wire_map.gd").FACTORY)
 
-func complete_patch(g: Node,i: int,layout: Array) -> bool:
+func complete_patch(g: Node,i: int,layout: Array,cm: int) -> bool:
 	var reel := items[i]
-	if reel not in PATCH_LENGTH: return false
+	if reel not in REELS: return false
 	var patch := reel.replace("reel","patch")
 	var plugs := items.find("rj45")
 	var target := items.find(patch)
 	if target<0: target = items.find("")
-	var remaining: int = g.reel_metres.get(reel,100)
-	if remaining<PATCH_LENGTH[reel] or target<0 or plugs<0 or counts[plugs]<2: return false
-	g.reel_metres[reel] = remaining - PATCH_LENGTH[reel]
+	if target<0 or plugs<0 or counts[plugs]<2: return false
+	if not g.use_cable(reel,cm): return false
 	counts[plugs] -= 2
 	if counts[plugs] == 0:
 		items[plugs] = ""
 	items[target] = patch
 	counts[target] += 1
-	_media_stack[Vector2i(target,counts[target])] = {"pinout":layout}
+	_media_stack[Vector2i(target,counts[target])] = {"pinout":layout,"length_cm":cm}
+	_refresh_cell(i)
 	_refresh_cell(plugs)
 	_refresh_cell(target,true)
-	g._message("Gotowe · " + _label(patch) + " · " + _address(target))
+	g._message("Gotowe · %s · na szpuli zostało %s" % [stock_label(target),Hardware.Kit.distance_text(remaining_cm(i))])
 	return true

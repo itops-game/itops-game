@@ -83,7 +83,7 @@ var _svc_orbit_pitch := 1.0
 var _svc_orbit_dist := 0.95
 var _svc_front := false
 var _svc_rear := false
-var reel_metres := {}
+var reel_cm := {}
 var _svc_interior_rot := 0.0
 var _svc_rmb_active := false
 var _svc_rmb_moved := 0.0
@@ -2133,7 +2133,20 @@ func _spawn_player() -> void:
 	player.prompt_changed.connect(_on_prompt_changed)
 
 # ---------------------------------------------------------------- gameplay
+func reel_remaining(id: String) -> int:
+	return reel_cm.get(id,Hardware.Kit.FULL_REEL_CM)
+
+func use_cable(id: String,cm: int) -> bool:
+	if not id.begins_with("reel") or cm<=0 or cm>reel_remaining(id): return false
+	reel_cm[id] = reel_remaining(id)-cm
+	if held_device==id:
+		_clear_held_visual()
+		_update_held()
+	return true
+
 func device_label(t: String) -> String:
+	if t.begins_with("reel"):
+		return Hardware.label_of(t)+" · "+Hardware.Kit.distance_text(reel_remaining(t))
 	if t in Hardware.CABLE_MBPS and t==held_device:
 		return preload("res://scripts/port_map.gd").patch_label(t,held_media)
 	if t=="printed_a4":
@@ -3067,7 +3080,7 @@ func _spawn_held_visual(type: String) -> void:
 		edge = 0.105
 		root.add_child(grip)
 	elif type in Hardware.Kit.ITEMS:
-		var item := Hardware.Kit.display(type, 0.245 if type not in ["rj45", "flash", "wifi_usb", "receiver"] else 0.115,held_media.get("cut_end",-1))
+		var item := Hardware.Kit.display(type, 0.245 if type not in ["rj45", "flash", "wifi_usb", "receiver"] else 0.115,held_media.get("cut_end",-1),reel_remaining(type))
 		root.add_child(item)
 		item.rotation.x = -0.32
 		item.position.y = 0.056

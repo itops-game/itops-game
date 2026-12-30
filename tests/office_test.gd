@@ -146,7 +146,7 @@ func key_event(code: int) -> InputEventKey:
 func _check_crimper(game: Node, shelf: Node) -> void:
 	var player = game.player
 	game.held_device = "crimper"
-	for id in shelf.PATCH_LENGTH:
+	for id in shelf.REELS:
 		var reel_idx: int = shelf.items.find(id)
 		var cord_idx: int = shelf.items.find(id.replace("reel","patch"))
 		var plug_idx: int = shelf.items.find("rj45")
@@ -158,16 +158,18 @@ func _check_crimper(game: Node, shelf: Node) -> void:
 		var cords: int = shelf.counts[cord_idx]
 		shelf.interact(player)
 		var board = game.field.cabling.board
+		board.advance()
 		for side in 2:
 			board.advance()
 			for key in [1,2,3,6,5,4,7,8]: board.handle(key_event(KEY_1+key-1))
 			board.advance()
 			board.advance()
 		check(shelf.counts[plug_idx] == plugs-2 and shelf.counts[cord_idx] == cords+1, "Patchcord "+id)
-		check(game.reel_metres.get(id) == 100-shelf.PATCH_LENGTH[id],"Wire length "+id)
+		check(game.reel_remaining(id) == 10000-shelf.Ports.length_cm(id.replace("reel","patch"),{}),"Wire length "+id)
 		check(board.Mapping.test(shelf.patch_layout(cord_idx)).speed>=1000,"Factory pinout saved")
 		shelf.interact(player)
 		board = game.field.cabling.board
+		board.advance()
 		for side in 2:
 			board.advance()
 			for key in [1,2,3,6,5,4,7,8]:

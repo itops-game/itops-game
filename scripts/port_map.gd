@@ -15,7 +15,7 @@ static func patch_label(id: String,media: Dictionary) -> String:
 	var name: String = Hardware.Kit.ITEMS[id]
 	if not media.has("length_cm"): return name
 	var suffix := " · bez wtyku %d" % (media.cut_end+1) if media.has("cut_end") else ""
-	return "%s · %d cm%s" % [name.get_slice(" · ",0),length_cm(id,media),suffix]
+	return "%s · %s%s" % [name.get_slice(" · ",0),Hardware.Kit.distance_text(length_cm(id,media)),suffix]
 
 static func _add(ports: Array, kind: String, pos: Vector3, normal := Vector3.FORWARD, channel := -1) -> void:
 	ports.append({"kind":kind,"pos":pos,"normal":normal,"channel":channel})

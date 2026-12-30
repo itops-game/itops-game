@@ -1492,9 +1492,16 @@ Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z
 
 #### Wtyki RJ45
 
-Weź zaciskarkę 3 w 1 i naciśnij **E** na szpuli na regale A. Wybierz standard dla prostego patchcordu. Na obu końcach zdejmij płaszcz, ułóż żyły, przytnij, wsuń do wtyku i zaciśnij. Klikaj kolory albo używaj cyfr **1–8** z dolnego rzędu. **Enter** wykonuje wskazaną czynność.
+Weź zaciskarkę 3 w 1 i naciśnij **E** na wybranej szpuli na regale A. Każda kategoria skrętki ma własną szpulę o początkowej długości 100 m.
 
-Gotowy patchcord trafia na regał. Dopiero po zaciśnięciu obu wtyków gra odejmuje dwa wtyki i odpowiednią długość ze szpuli. Dla kategorii 5e i 8 to 1 m, dla 6A to 2 m, a dla 7 to 3 m.
+1. Wybierz gotową długość od 50 cm do 10 m albo wpisz własną z dokładnością do 1 cm. W metrach możesz użyć przecinka lub kropki. Wartości **1,5 m**, **1.5 m** i **150 cm** oznaczają ten sam odcinek.
+2. Kliknij **m** lub **cm**, żeby zmienić jednostkę, albo użyj **Tab**. Strzałki w lewo i w prawo zmieniają długość o 10 cm. **Cała szpula** wybiera cały pozostały zapas.
+3. Sprawdź, ile kabla zostanie na szpuli. Jeśli wybrany odcinek jest zbyt długi, gra pokaże, ile brakuje. Zatwierdź długość klawiszem **Enter**.
+4. Na każdym końcu zdejmij płaszcz, ułóż żyły, przytnij je, wsuń do wtyku i zaciśnij. Klikaj kolory albo używaj cyfr **1–8** z dolnego rzędu. **Enter** wykonuje wskazaną czynność.
+
+![Wybór odcinka 1,5 m ze szpuli, na której jest 99,5 m skrętki](docs/pc/reel-length.jpg)
+
+Po zaciśnięciu obu końców gra pobiera dwa wtyki RJ45 i dokładnie wybraną długość skrętki. Wcześniejsze wyjście przez **Esc** zachowuje materiały. Po wykonaniu odcinków 50 cm, 1,5 m i 5 m z pełnej szpuli zostaną 93 m. Gotowe przewody trafiają na regał. Każdy zachowuje własną długość, nawet gdy na jednym stosie leżą różne odcinki.
 
 #### Wymiana wtyku RJ45
 
