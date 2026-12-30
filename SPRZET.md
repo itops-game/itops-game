@@ -1496,6 +1496,21 @@ Weź zaciskarkę 3 w 1 i naciśnij **E** na szpuli na regale A. Wybierz standard
 
 Gotowy patchcord trafia na regał. Dopiero po zaciśnięciu obu wtyków gra odejmuje dwa wtyki i odpowiednią długość ze szpuli. Dla kategorii 5e i 8 to 1 m, dla 6A to 2 m, a dla 7 to 3 m.
 
+#### Wymiana wtyku RJ45
+
+1. Wypnij patchcord i odłóż go na **regał A**. Upewnij się, że na regale jest co najmniej jeden nowy wtyk RJ45. Tester i zaciskarka obsługują przewód na wierzchu stosu.
+2. Po pomiarze odłóż tester. Weź zaciskarkę znad stołu, wyceluj w patchcord i naciśnij **E**.
+3. Kliknij wtyk lub wybierz go klawiszem **1** (nadajnik) albo **2** (moduł zdalny). Porównaj kolory żył z mapą testera. Sprawdź długość po cięciu i zatwierdź klawiszem **Enter**.
+
+![Wybór drugiego wtyku i podgląd długości po odcięciu](docs/pc/crimp-cut.jpg)
+
+Każde cięcie skraca ten przewód o **3 cm**. Odcięty wtyk przepada. Drugi koniec zachowuje układ żył. Jeśli wyjdziesz klawiszem **Esc** po cięciu, użyj ponownie zaciskarki na tym samym przewodzie. Wrócisz do zarabiania bez kolejnego cięcia.
+
+4. Zdejmij płaszcz, ułóż żyły, przytnij je i wsuń do nowego wtyku. Przy zaciśnięciu gra pobiera **jeden wtyk RJ45** z regału. Zapas skrętki na szpuli pozostaje bez zmian.
+5. Sprawdź przewód testerem. Po dwóch wymianach kabel o początkowej długości 1 m ma 94 cm. Gra uwzględnia tę długość przy podłączaniu przewodu i przesuwaniu szafy.
+
+![Układanie żył w nowym wtyku na skróconym przewodzie](docs/pc/crimp-again.jpg)
+
 #### Tester i negocjacja prędkości
 
 Możesz zamienić kolejność żył albo pominąć styk klawiszem **0**. Jeśli zakończysz układanie wcześniej, pozostałe styki będą puste. Dotyczy to wtyków RJ45, gniazd i paneli krosowych. Gra przyjmie takie zakończenie bez podpowiedzi o błędzie. Wypięcie przewodu zachowuje jego rzeczywisty układ żył.

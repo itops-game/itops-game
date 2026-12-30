@@ -2134,6 +2134,8 @@ func _spawn_player() -> void:
 
 # ---------------------------------------------------------------- gameplay
 func device_label(t: String) -> String:
+	if t in Hardware.CABLE_MBPS and t==held_device:
+		return preload("res://scripts/port_map.gd").patch_label(t,held_media)
 	if t=="printed_a4":
 		return "Wydruk A4 · "+str(held_media.get("title",""))
 	match t:
@@ -3065,7 +3067,7 @@ func _spawn_held_visual(type: String) -> void:
 		edge = 0.105
 		root.add_child(grip)
 	elif type in Hardware.Kit.ITEMS:
-		var item := Hardware.Kit.display(type, 0.245 if type not in ["rj45", "flash", "wifi_usb", "receiver"] else 0.115)
+		var item := Hardware.Kit.display(type, 0.245 if type not in ["rj45", "flash", "wifi_usb", "receiver"] else 0.115,held_media.get("cut_end",-1))
 		root.add_child(item)
 		item.rotation.x = -0.32
 		item.position.y = 0.056
@@ -3269,10 +3271,11 @@ func _drop_held() -> void:
 		panel.drop_loose(drop,angle)
 		_message("%s odłożony  |  [E] weź, a przy szafie [E] zamontuj" % panel.title())
 		return
+	var drop_label := device_label(type)
 	_spawn_pickup(type, p)
 	held_device = ""
 	_update_held()
-	_message("Upuszczono: %s  |  [C] kucnij, [E] podnies" % device_label(type))
+	_message("Upuszczono: %s  |  [C] kucnij, [E] podnies" % drop_label)
 
 func _spawn_pickup(type: String, pos: Vector3) -> void:
 	var p = PickupScript.new()

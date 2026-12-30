@@ -55,7 +55,7 @@ func _build() -> void:
 		_label = "Szyny montażowe"
 	elif device_type in DeviceFactory.Hardware.Kit.ITEMS and bench_area == Vector2.ZERO:
 		var extent: float = {"monitor":0.615, "keyboard":0.31, "mouse":0.115}.get(device_type,0.38 if device_type in DeviceFactory.Hardware.Kit.DUCTS else 0.20)
-		var model := DeviceFactory.Hardware.Kit.display(device_type, extent)
+		var model := DeviceFactory.Hardware.Kit.display(device_type, extent,get_meta("medium",{}).get("cut_end",-1))
 		var size: Vector3 = model.get_meta("size")
 		if device_type != "monitor":
 			model.rotation.x = -PI/2
@@ -121,6 +121,8 @@ func _build_marker() -> void:
 	add_child(ring)
 
 func _device_label(t: String) -> String:
+	if t in DeviceFactory.Hardware.CABLE_MBPS:
+		return preload("res://scripts/port_map.gd").patch_label(t,get_meta("medium",{}))
 	return DeviceFactory.ServerUnitScript.label_of(t)
 
 func get_prompt() -> String:

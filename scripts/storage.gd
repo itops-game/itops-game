@@ -38,6 +38,8 @@ const STOCK := {
 	"sata": 3, "hdd_sled": 12, "ssd_adapter": 12, "hdd": 4, "ssd": 4, "gpu": 6, "psu": 4, "cooler": 2, "paste": 12, "lan_socket": 2}
 var row_step := 0.39
 var counts: Array[int] = []
+const Ports := preload("res://scripts/port_map.gd")
+const CUT_CM := 3
 const PATCH_LENGTH := {"reel5e":1, "reel6a":2, "reel7":3, "reel8":1}
 
 var _tags: Array[Label3D] = []
@@ -277,7 +279,7 @@ func _refresh_cell(i: int, highlight := false) -> void:
 		var extent := 0.355 if type in ["monitor","keyboard"] else (0.12 if type in ["receiver","flash","wifi_usb","rj45","mouse"] else 0.22)
 		if type in Hardware.Kit.DUCTS:
 			extent = 0.17 + Hardware.Kit.DUCTS[type].z * 0.000127
-		node = Hardware.Kit.display(type, extent)
+		node = Hardware.Kit.display(type, extent,top_media(i).get("cut_end",-1))
 		var size: Vector3 = node.get_meta("size")
 		node.position = pos + Vector3(0, 0.105, 0.08)
 		Hardware.Kit._box(node, 0, -67.5 - size.y * 250, 0, maxf(150, size.x * 1000), 135 - size.y * 500, 198, Hardware.Kit.INK)
@@ -307,7 +309,7 @@ func _refresh_cell(i: int, highlight := false) -> void:
 		node = d
 	_item_nodes[i] = node
 	var tag := Label3D.new()
-	tag.text = _label(type) + (" ×%d" % counts[i] if counts[i] > 1 else "")
+	tag.text = stock_label(i) + (" ×%d" % counts[i] if counts[i] > 1 else "")
 	if type in Hardware.NETWORK:
 		var spec: Dictionary = Hardware.NETWORK[type]
 		tag.text = "%s %s" % [Hardware.NET_NAMES[spec.kind], spec.model]
@@ -436,7 +438,7 @@ func get_prompt() -> String:
 		var spec: Dictionary = Hardware.NETWORK[items[idx]]
 		var mount: String = "półka S300" if Hardware.needs_tray(items[idx]) else ("uszy 19″" if Hardware.needs_ears(items[idx]) else Hardware.SEGMENTS[spec.tier])
 		return "[E] Weź %s · %s · %dU" % [_label(items[idx]), mount, Hardware.units(items[idx])]
-	return "[E] Weź z półki: %s   ·   %d szt." % [_label(items[idx]), counts[idx]]
+	return "[E] Weź z półki: %s   ·   %d szt." % [stock_label(idx), counts[idx]]
 
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")
@@ -447,7 +449,9 @@ func interact(_actor: Node) -> void:
 		return
 	if g.held_device=="tester":
 		var idx := _aimed_index()
-		if idx>=0 and items[idx] in Hardware.CABLE_MBPS: g.field.cabling.show_board("patch_test",self,idx)
+		if idx>=0 and items[idx] in Hardware.CABLE_MBPS:
+			if top_media(idx).has("cut_end"): g._message("Przed pomiarem zaciśnij brakujący wtyk RJ45")
+			else: g.field.cabling.show_board("patch_test",self,idx)
 		else: g._message("Wyceluj w patchcord na półce")
 		return
 	if g.held_device == "crimper" and shelf_id == "A":
@@ -474,7 +478,7 @@ func interact(_actor: Node) -> void:
 		_refresh_cell(free_idx, true)
 		g.held_device = ""
 		g._update_held()
-		g._message("Odłożono %s  ·  %s" % [_label(t), _address(free_idx)])
+		g._message("Odłożono %s  ·  %s" % [stock_label(free_idx), _address(free_idx)])
 		return
 	if not _any_items():
 		g._message("Półki są puste")
@@ -498,7 +502,7 @@ func interact(_actor: Node) -> void:
 	g.held_media = _media_stack.get(key,{})
 	_media_stack.erase(key)
 	g._update_held()
-	g._message("Wziąłeś z magazynu: %s" % _label(type))
+	g._message("Wziąłeś z magazynu: %s" % g.device_label(type))
 	_refresh_cell(idx)
 
 
@@ -508,13 +512,22 @@ func _address(index: int) -> String:
 # Reserve materials only at the last step. Taking a spool away cancels the job.
 func _crimp_prompt(g: Node) -> String:
 	var i := _aimed_index()
+	if i>=0 and items[i] in Hardware.CABLE_MBPS:
+		var action := "Dokończ zarabianie" if top_media(i).has("cut_end") else "Wymień wtyk RJ45"
+		return "[E] %s · %s · zapas wtyków %d" % [action,stock_label(i),plug_count()]
 	if i < 0 or items[i] not in PATCH_LENGTH:
-		return "Zaciskarka · wyceluj w szpulę skrętki na regale A"
+		return "Zaciskarka · wyceluj w patchcord lub szpulę na regale A"
 	var reel := items[i]
 	return "[E] Zarób oba wtyki RJ45 · %d m · na szpuli %d m" % [PATCH_LENGTH[reel], g.reel_metres.get(reel,100)]
 
 func _crimp(g: Node) -> void:
 	var i := _aimed_index()
+	if i>=0 and items[i] in Hardware.CABLE_MBPS:
+		if plug_count()==0:
+			g._message("Potrzebny nowy wtyk RJ45 na regale A")
+			return
+		g.field.cabling.show_board("repair",self,i)
+		return
 	if i < 0 or items[i] not in PATCH_LENGTH:
 		g._message(_crimp_prompt(g))
 		return
@@ -536,8 +549,47 @@ func _crimp(g: Node) -> void:
 		return
 	g.field.cabling.show_board("plug",self,i)
 
+func top_media(i: int) -> Dictionary:
+	return _media_stack.get(Vector2i(i,counts[i]),{})
+
+func stock_label(i: int) -> String:
+	return Ports.patch_label(items[i],top_media(i)) if items[i] in Hardware.CABLE_MBPS else _label(items[i])
+
+func plug_count() -> int:
+	var plugs := items.find("rj45")
+	return counts[plugs] if plugs>=0 else 0
+
+func patch_cm(i: int) -> int:
+	return Ports.length_cm(items[i],top_media(i))
+
+# A cut is permanent, even when the player leaves before crimping the replacement.
+func cut_plug(i: int,side: int) -> String:
+	if items[i] not in Hardware.CABLE_MBPS or side not in [0,1] or top_media(i).has("cut_end"):
+		return "Wybierz przewód z dwoma wtykami"
+	if not plug_count(): return "Potrzebny nowy wtyk RJ45"
+	if patch_cm(i)<=CUT_CM: return "Za mało przewodu na kolejne cięcie"
+	var layout := patch_layout(i).duplicate(true)
+	layout[side] = []
+	_media_stack[Vector2i(i,counts[i])] = {"pinout":layout,"length_cm":patch_cm(i)-CUT_CM,"cut_end":side}
+	_refresh_cell(i)
+	return ""
+
+func replace_plug(i: int,side: int,pins: Array) -> bool:
+	var media := top_media(i)
+	if items[i] not in Hardware.CABLE_MBPS or side not in [0,1] or media.get("cut_end",-1)!=side: return false
+	if pins.size()!=8 or not plug_count(): return false
+	var plugs := items.find("rj45")
+	media.pinout[side] = pins.duplicate()
+	media.erase("cut_end")
+	_media_stack.erase(Vector2i(plugs,counts[plugs]))
+	counts[plugs] -= 1
+	if not counts[plugs]: items[plugs] = ""
+	_refresh_cell(plugs)
+	_refresh_cell(i,true)
+	return true
+
 func patch_layout(i: int) -> Array:
-	return _media_stack.get(Vector2i(i,counts[i]),{}).get("pinout",preload("res://scripts/wire_map.gd").FACTORY)
+	return top_media(i).get("pinout",preload("res://scripts/wire_map.gd").FACTORY)
 
 func complete_patch(g: Node,i: int,layout: Array) -> bool:
 	var reel := items[i]

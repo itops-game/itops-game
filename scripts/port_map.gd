@@ -8,6 +8,15 @@ const ENDS := {
 }
 const LENGTH := {"patch5e":1.0,"patch6a":2.0,"patch7":3.0,"patch8":1.0,"vga":1.8,"hdmi":2.0,"usb_ab":2.0}
 
+static func length_cm(id: String,media: Dictionary) -> int:
+	return media.get("length_cm",roundi(LENGTH.get(id,3.0)*100))
+
+static func patch_label(id: String,media: Dictionary) -> String:
+	var name: String = Hardware.Kit.ITEMS[id]
+	if not media.has("length_cm"): return name
+	var suffix := " · bez wtyku %d" % (media.cut_end+1) if media.has("cut_end") else ""
+	return "%s · %d cm%s" % [name.get_slice(" · ",0),length_cm(id,media),suffix]
+
 static func _add(ports: Array, kind: String, pos: Vector3, normal := Vector3.FORWARD, channel := -1) -> void:
 	ports.append({"kind":kind,"pos":pos,"normal":normal,"channel":channel})
 

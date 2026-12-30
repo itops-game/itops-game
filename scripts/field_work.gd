@@ -286,6 +286,8 @@ func attach(port: Dictionary) -> String:
 			for end in wire.ends:
 				if end.unit==port.unit and end.kind.ends_with(" IN"):
 					return "Odłącz poprzednie źródło obrazu monitora"
+	if id in Hardware.CABLE_MBPS and game.held_media.has("cut_end"):
+		return "Brak wtyku RJ45. Odłóż przewód na regał A i użyj zaciskarki"
 	if not Ports.accepts(id,pending,port):
 		return "Niezgodne złącze. Wybierz odpowiednie wejście lub wyjście"
 	if Hardware.kind(id)=="usb":
@@ -300,19 +302,20 @@ func attach(port: Dictionary) -> String:
 		pending.plug = Lead.plug(port,id)
 		game._message("Pierwszy koniec wpięty   |   [E] drugie urządzenie   [Q] anuluj")
 	else:
-		var length: float = Ports.LENGTH.get(id,3.0)
+		var length: float = Ports.length_cm(id,game.held_media)/100.0
 		if Ports.world(port).distance_to(Ports.world(pending))>length:
-			return "Za krótki przewód (%.1f m)" % length
+			return "Za krótki przewód (%.2f m)" % length
 		if id.begins_with("patch") and not cabling.reachable(Ports.world(port),Ports.world(pending),length):
 			return "Nie można prowadzić patchcordu przez ścianę. Użyj gniazda i przepustu"
 		var error := _channel_error(port,pending.unit)+_channel_error(pending,port.unit)
 		if error!="":
 			return error
-		_connect_lead(id,pending,port)
+		var label: String = game.device_label(id)
+		_connect_lead(id,pending,port,game.held_media)
 		pending = {}
 		game.held_device = ""
 		game._update_held()
-		game._message("Połączono • "+Hardware.label_of(id))
+		game._message("Połączono • "+label)
 	return ""
 
 # Initial desk connections have the same plugs, routing and ownership as hand-wired leads.
@@ -330,10 +333,11 @@ func install_lead(id: String, source: Node3D, destination: Node3D) -> void:
 	ends[0].plug = Lead.plug(ends[0],id)
 	_connect_lead(id,ends[0],ends[1])
 
-func _connect_lead(id: String, first: Dictionary, port: Dictionary) -> void:
+func _connect_lead(id: String, first: Dictionary, port: Dictionary,media := {}) -> void:
 	var wire := Lead.new()
 	add_child(wire)
-	wire.build(id,first,port,game.held_media.get("pinout",Lead.Mapping.FACTORY))
+	wire.length_cm = Ports.length_cm(id,media)
+	wire.build(id,first,port,media.get("pinout",Lead.Mapping.FACTORY))
 	for p in [first,port]:
 		occupied[p.id] = wire
 		p.unit.set_meta("wired",p.unit.get_meta("wired",0)+1)
@@ -373,7 +377,7 @@ func unplug(p: Dictionary) -> String:
 	Power.refresh(occupied,wire.ends)
 	set_process(not occupied.is_empty())
 	game.held_device = wire.cable
-	if wire.cable.begins_with("patch"): game.held_media = {"pinout":wire.terminations.duplicate(true)}
+	if wire.cable.begins_with("patch"): game.held_media = {"pinout":wire.terminations.duplicate(true),"length_cm":wire.length_cm}
 	wire.queue_free()
 	game._update_held()
 	game._message("Przewód wrócił do ręki")
@@ -391,6 +395,6 @@ func can_move(rack: Node, motion: Vector3) -> bool:
 		if moves_a==moves_b:
 			continue
 		var delta := Ports.world(a)-Ports.world(b)+(motion if moves_a else -motion)
-		if delta.length()>Ports.LENGTH.get(wire.cable,3.0):
+		if delta.length()>wire.length_cm/100.0:
 			return false
 	return true

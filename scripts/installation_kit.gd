@@ -65,7 +65,7 @@ const BLUE := Color("1388cc")
 const MINT := Color("1edeb6")
 const T568B := [WHITE, ORANGE, WHITE, BLUE, WHITE, Color("25883f"), WHITE, Color("703b1a")]
 
-static func model(id: String, folded := false) -> Node3D:
+static func model(id: String, folded := false, cut_end := -1) -> Node3D:
 	var root := Node3D.new()
 	root.name = id
 	if id=="paper_a4" or id in YIELD_PAGES:
@@ -86,7 +86,7 @@ static func model(id: String, folded := false) -> Node3D:
 	elif id.begins_with("reel"):
 		_reel(root, id.trim_prefix("reel"))
 	elif id.begins_with("patch") or id.begins_with("cord_") or id=="usb_ab":
-		_cable(root, id)
+		_cable(root, id, cut_end)
 	elif id in DUCTS:
 		_duct(root, DUCTS[id])
 	elif id in TOOLS:
@@ -98,9 +98,9 @@ static func model(id: String, folded := false) -> Node3D:
 	return root
 
 # Centre the model for preview, carrying or dropping. Installed parts keep their real pivots.
-static func display(id: String, extent: float) -> Node3D:
+static func display(id: String, extent: float, cut_end := -1) -> Node3D:
 	var holder := Node3D.new()
-	var item := model(id, true)
+	var item := model(id, true, cut_end)
 	holder.add_child(item)
 	if id in ["wifi_usb", "flash", "receiver"]:
 		item.rotation.x = -PI/2
@@ -173,7 +173,7 @@ static func _plug(parent: Node3D, x: float, y: float, color: Color, bare := fals
 		for j in 4:
 			_box(p,0,-20-j*2,0,10-j,1.6,9-j,color)
 
-static func _cable(p: Node3D, id: String) -> void:
+static func _cable(p: Node3D, id: String, cut_end: int) -> void:
 	var data := id.begins_with("patch")
 	var color: Color = COLORS[id.trim_prefix("patch")] if data else (Color("ce493b") if id=="cord_ups" else SLATE)
 	var gauge := 3.0 if data else 4.5
@@ -198,7 +198,11 @@ static func _cable(p: Node3D, id: String) -> void:
 			_box(p,x,78,3,13 if side<0 else 10,13,5 if side<0 else 10,METAL)
 			_tag(p,"A" if side<0 else "B",x,60,10,9,WHITE,true)
 		elif data:
-			_plug(p,x,71,color)
+			if cut_end == (0 if side<0 else 1):
+				for k in 4:
+					_disc(p,x-1.8+1.2*k,49,3,0.55,2,[ORANGE,MINT,WHITE,INK][k])
+			else:
+				_plug(p,x,71,color)
 		else:
 			var end := id.get_slice("_",1)
 			var label: String = {"pc":"E/F","heavy":"E/F","rack":"C14","ups":"C20"}[end] if side<0 else ("C19" if end in ["ups","heavy"] else "C13")

@@ -3,6 +3,7 @@ const Ports := preload("res://scripts/port_map.gd")
 const Kit := Ports.Hardware.Kit
 var ends: Array
 var cable: String
+var length_cm: int
 var previous: Array
 var waypoints := []
 var sections := []

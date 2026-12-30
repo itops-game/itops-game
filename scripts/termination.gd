@@ -26,7 +26,10 @@ func begin(controller: Node,operation: String,device: Node,side: int) -> void:
 	mode = operation
 	target = device
 	index = side
-	if mode=="test":
+	if mode=="repair":
+		end = target.top_media(index).get("cut_end",-1)
+		if end<0: stage = -1
+	elif mode=="test":
 		report = Mapping.test(target.terminations,side)
 	elif mode=="patch_test":
 		report = Mapping.test(target.patch_layout(index))
@@ -59,6 +62,28 @@ func stripe(x: float,y: float,id: int,h: float) -> void:
 	if id%2==0:
 		for i in range(0,int(h)-5,10): draw_rect(Rect2(x-8,y+i,16,5),WHITE)
 
+func _draw_cut() -> void:
+	var cm: int = target.patch_cm(index)
+	caption(36,101,"Wybierz wtyk do odcięcia. Oba widoki pokazują styki od góry.",18,MUTED)
+	var layout: Array = target.patch_layout(index)
+	for side in 2:
+		var x := 36+side*449
+		var tint := MINT if end==side else MUTED
+		draw_rect(Rect2(x,130,418,238),Color("1a3045"))
+		draw_rect(Rect2(x,130,418,238),tint,false,2)
+		caption(x+24,168,"[%d]  Wtyk %d" % [side+1,side+1],20,tint)
+		caption(x+230,167,["Nadajnik","Moduł zdalny"][side],16,MUTED)
+		draw_rect(Rect2(x+42,189,334,155),Color("304d68"))
+		for i in 8:
+			var cx := x+69+40*i
+			caption(cx-5,215,str(i+1),16)
+			draw_rect(Rect2(cx-9,226,18,42),Color("dfbb6d"))
+			var wire: int = layout[side][i]
+			if wire>=0: stripe(cx,268,wire,67)
+	caption(36,413,"Długość po cięciu   %d cm   →   %d cm" % [cm,maxi(0,cm-target.CUT_CM)],21)
+	caption(36,455,warning if warning else "Cięcie jest trwałe. Zaciśnięcie zużyje 1 nowy wtyk RJ45. W zapasie %d szt." % target.plug_count(),17,Color("ffb475") if warning else MUTED)
+	tile(580,493,324,"Enter   •   Odetnij wtyk %d" % (end+1) if end>=0 else "Wybierz wtyk 1 lub 2",end>=0)
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("040b17cc"))
 	var z := scale_ui()
@@ -66,9 +91,17 @@ func _draw() -> void:
 	draw_rect(Rect2(0,0,940,570),Color("102032"))
 	draw_rect(Rect2(0,0,940,4),MINT)
 	var testing := not report.is_empty()
-	var title: String = "Tester • mapa połączeń" if testing else ("Zaciskarka • wtyk RJ45   %d / 2" % (end+1) if mode=="plug" else "Nóż Krone • listwa LSA   /   "+target.ends[index].label)
+	var title := "Tester • mapa połączeń"
+	if mode=="repair":
+		title = "Zaciskarka • wymiana wtyku RJ45" if stage<0 else "Zaciskarka • wtyk %d   /   %d cm" % [end+1,target.patch_cm(index)]
+	elif mode=="plug": title = "Zaciskarka • wtyk RJ45   %d / 2" % (end+1)
+	elif mode=="lsa": title = "Nóż Krone • listwa LSA   /   "+target.ends[index].label
+	elif mode=="patch_test": title += "   /   %d cm" % target.patch_cm(index)
 	caption(36,52,title,26)
 	tile(806,24,100,"Esc • wyjdź")
+	if stage<0:
+		_draw_cut()
+		return
 	if testing:
 		var ok: bool = report.speed>100
 		var status := "PASS   •   4 pary   •   1 Gb/s lub więcej" if ok else ("FAIL   •   tylko 100 Mb/s" if report.speed==100 else "FAIL   •   brak połączenia")
@@ -86,7 +119,7 @@ func _draw() -> void:
 		caption(36,532,"Górny rząd • nadajnik     /     dolny rząd • moduł zdalny     /     OL • przerwa",17,MUTED)
 		return
 	for i in 2: tile(36+i*144,78,132,["T568A","T568B"][i],standard==i)
-	caption(346,105,"Styki do góry, zatrzask od spodu" if mode=="plug" else "Ułóż żyły według numerów i oznaczeń IDC",17,MUTED)
+	caption(346,105,"Styki do góry, zatrzask od spodu" if mode!="lsa" else "Ułóż żyły według numerów i oznaczeń IDC",17,MUTED)
 	draw_rect(Rect2(72,144,796,147),Color("334962"))
 	for i in 8:
 		var x := 126+i*98
@@ -116,7 +149,11 @@ func _draw() -> void:
 	tile(580,493,324,"Enter   •   "+action,true)
 
 func advance() -> void:
-	if stage==0:
+	if stage<0:
+		if end<0: return
+		warning = target.cut_plug(index,end)
+		if not warning: stage = 0
+	elif stage==0:
 		stage = 1
 	elif not pins:
 		warning = "Wybierz żyłę lub pomiń styk klawiszem 0."
@@ -133,6 +170,11 @@ func secure() -> void:
 		close()
 	elif stage==1:
 		stage = 2
+	elif mode=="repair":
+		if target.replace_plug(index,end,pins):
+			tools.game._message("Nowy wtyk %d • %d cm • sprawdź przewód testerem" % [end+1,target.patch_cm(index)])
+			close()
+		else: warning = "Potrzebny nowy wtyk RJ45 na regale A."
 	elif end==0:
 		first_end = pins.duplicate()
 		end = 1
@@ -160,10 +202,13 @@ func handle(event: InputEvent) -> void:
 		if Rect2(806,24,100,42).has_point(point):
 			close()
 			return
+		if stage<0:
+			for side in 2:
+				if Rect2(36+449*side,130,418,238).has_point(point): pick = side
 		for i in 8:
-			if Rect2(86+i*98,342,80,86).has_point(point): pick = i
+			if stage>=0 and Rect2(86+i*98,342,80,86).has_point(point): pick = i
 		for i in 2:
-			if Rect2(36+i*144,78,132,42).has_point(point):
+			if stage>=0 and Rect2(36+i*144,78,132,42).has_point(point):
 				standard = i
 				pins = []
 				stage = mini(stage,1)
@@ -173,6 +218,7 @@ func handle(event: InputEvent) -> void:
 	else: return
 	if report: return
 	warning = ""
+	if stage<0 and pick in [0,1]: end = pick
 	if undo and pins:
 		pins.pop_back()
 		stage = 1
