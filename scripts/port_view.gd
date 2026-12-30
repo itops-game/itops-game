@@ -12,6 +12,9 @@ const JACK_HALF_SIZE := {
 const MINT := Color("58f3cf")
 const AMBER := Color("ffc269")
 const TEXT := Color("e2eeff")
+const Appliance := preload("res://scripts/appliance.gd")
+const FirmwarePanel := preload("res://scripts/appliance_panel.gd")
+var panel: FirmwarePanel
 var field: Node
 var game: Node
 var unit: Node3D
@@ -230,7 +233,25 @@ func _apply(remove: bool) -> void:
 	else:
 		queue_redraw()
 
+func _manage() -> void:
+	if Appliance.kind(unit) not in Appliance.SYSTEMS: return
+	if Power.online(unit):
+		panel = FirmwarePanel.new()
+		panel.begin(self)
+	else:
+		notice = "Podłącz zasilanie, aby uruchomić system urządzenia"
+		queue_redraw()
+
+func _arrange() -> void:
+	var wire: Node = field.occupied.get(ports[selected].get("id",""))
+	if not wire or not wire.rack_node(): return
+	notice = wire.next_route()
+	queue_redraw()
+
 func handle(event: InputEvent) -> void:
+	if panel:
+		panel.handle(event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_ESCAPE,KEY_Q,KEY_T: close()
@@ -239,6 +260,8 @@ func handle(event: InputEvent) -> void:
 			KEY_E,KEY_ENTER: _apply(false)
 			KEY_R: _apply(true)
 			KEY_F: _flip()
+			KEY_M: _manage()
+			KEY_O: _arrange()
 			KEY_PAGEUP: field.change_device(1)
 			KEY_PAGEDOWN: field.change_device(-1)
 	elif event is InputEventMouseMotion:
@@ -256,6 +279,12 @@ func handle(event: InputEvent) -> void:
 			zoom = clampf(zoom*(1.3 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.0/1.3),1.0,5.0)
 			_focus()
 		elif event.button_index==MOUSE_BUTTON_LEFT:
+			if Rect2(22,90,195,34).has_point(event.position) and Appliance.kind(unit) in Appliance.SYSTEMS:
+				_manage()
+				return
+			if Rect2(size.x-219,90,197,34).has_point(event.position):
+				_arrange()
+				return
 			if faces.size()>1 and face_button.has_point(event.position):
 				_flip()
 				return
@@ -276,7 +305,14 @@ func close() -> void:
 func _line(text: String, y: float, font_size: int, color: Color) -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(24,y),text,HORIZONTAL_ALIGNMENT_CENTER,size.x-48,font_size,color)
 
+func shortcut(x: float,text: String) -> void:
+	draw_rect(Rect2(x,90,195,34),Color("19364b"))
+	draw_string(ThemeDB.fallback_font,Vector2(x,113),text,HORIZONTAL_ALIGNMENT_CENTER,195,16,MINT)
+
 func _draw() -> void:
+	if panel:
+		panel.draw()
+		return
 	if not cam:
 		return
 	draw_texture_rect(preview.get_texture(),Rect2(Vector2.ZERO,size),false)
@@ -322,7 +358,7 @@ func _draw() -> void:
 	elif jack.kind=="I/O":
 		status = "WŁĄCZONA" if unit.get_meta("switch_on") else "WYŁĄCZONA"
 	elif jack.kind in ["230 V","C13","C19"]:
-		status += " • " + ("230 V" if powered else "bez napięcia")
+		status += " • " + ("230 V" if powered and Appliance.output_on(unit,jack.label) else "bez napięcia")
 	elif jack.kind=="RJ45" and field.occupied.has(jack.id):
 		status = "LINK" if unit.get_meta("links",{}).has(jack.id) else "wpięte • brak sygnału"
 		if unit.get_meta("link_limits",{}).get(jack.id)==100: status += " • 100 Mb/s"
@@ -366,6 +402,11 @@ func _draw() -> void:
 			hint = "Aby podłączyć LAN, VGA, HDMI lub USB, zamontuj płytę główną na stole."
 		elif not ports.any(func(p): return p.kind=="C14"):
 			hint = "Aby podłączyć zasilanie C14, zamontuj zasilacz na stole."
+	if Appliance.kind(unit) in Appliance.SYSTEMS: shortcut(22,"[M]  "+Appliance.SYSTEMS[Appliance.kind(unit)])
+	var wire: Node = field.occupied.get(jack.get("id",""))
+	if wire and wire.rack_node():
+		shortcut(size.x-219,"[O]  Ułóż przewód")
+		hint = "%s   •   %s   •   [O] zmień trasę" % [Ports.Hardware.Kit.distance_text(wire.length_cm),wire.routing_label()]
 	_line(notice if notice!="" else hint,size.y-48,17,AMBER if notice!="" else TEXT)
 	var browse := "[PgUp / PgDn] Urządzenie      " if unit.get_parent().has_method("aimed_slot") else ""
 	var controls := "[E] Przełącz listwę" if jack.kind=="I/O" else "[E] Wepnij      [R] Odłącz"

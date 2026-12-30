@@ -40,7 +40,7 @@ func build(id: String, mounted: bool) -> Node3D:
 		var capacity := maxf(120.0,float(spec.va)/10.0)
 		root.set_meta("capacity",capacity)
 		root.set_meta("charge",capacity)
-	root.set_meta("electrical",spec.kind not in ["shelf","patch"])
+	root.set_meta("electrical",spec.kind not in ["shelf","patch","guide"])
 	root.set_meta("poe",Hardware.has_poe(id))
 	root.add_child(body)
 	body.name = "Chassis"
@@ -83,6 +83,7 @@ func build(id: String, mounted: bool) -> Node3D:
 				_text("32  /  MATRIX",147,64,1,11,ICE)
 			preload("res://scripts/kvm_drawer.gd").build(body,spec)
 			preload("res://scripts/kvm_switch.gd").new().build(self,body.get_node("Drawer"))
+		"guide1","guide2": _guide()
 		"rack_shelf": _shelf()
 		"pdu_eu", "pdu_iec": _pdu()
 		"mesh": _mesh_router()
@@ -618,3 +619,34 @@ func _shelf() -> void:
 	_text("KEYSTONE   /   S300",0,7,1,7)
 	for side in [-1,1]:
 		_box(side*195,7,0,26,3,1,ICE)
+
+# Cable reserve sits in the tray behind the front fingers.
+func _guide() -> void:
+	var open: bool = spec.lanes==5
+	var accent := ICE if open else ORANGE
+	_box(0,1,-d/2,w,2,d,BLACK)
+	_box(0,h/2,-d+1,w,h,2,STEEL,0,"metal")
+	for side in [-1,1]:
+		_box(side*217,h/2,-d/2,4,h,d,BLACK)
+		_box(side*210,h/2,0,14,h,4,STEEL,0,"metal")
+	for i in 23:
+		_box((i-11)*17,2,-d/2,9,0.6,d-35,INK)
+	var pitch: float = 396.0/spec.lanes
+	for i in spec.lanes+1:
+		var x: float = i*pitch-198
+		_box(x,h/2,-4,5,h,10,BLACK)
+		_box(x,4,17,5,6,40,STEEL,0,"metal")
+		_box(x,h/2,36,5,h-7,6,BLACK)
+		_box(x,h-5,28,5,5,18,STEEL,0,"metal")
+		if i<spec.lanes:
+			_box(x+pitch/2,5,1,pitch-4,9,4,INK)
+			_text("%02d"%(i+1),x+pitch/2,5,3.2,6,accent)
+	if not open:
+		_box(0,h/2,40,410,40,4,BLACK)
+		_box(0,h/2-17,42,408,2,1,accent)
+		_text("KEYSTONE    /    DUCT  12",0,h/2,43,10,WHITE)
+		for side in [-1,1]:
+			for i in 8: _box(side*(111+i*11),h/2,42,5,18,2,INK)
+	else:
+		_box(0,21,-45,430,10,2,BLACK)
+		_text("RING  5",0,21,-43,7,accent)

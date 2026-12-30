@@ -1,4 +1,5 @@
 extends StaticBody3D
+const Appliance := preload("res://scripts/appliance.gd")
 
 signal interacted(rack)
 
@@ -708,10 +709,12 @@ func remove_item(_actor: Node = null, target_slot := -2) -> bool:
 		target_slot = aimed_slot()
 	var i := shelf_at(target_slot)
 	if game and game.held_device == "" and is_door_open() and not _at_rear() and shelf_loads.has(i):
+		var state := Appliance.snapshot(shelf_loads[i])
 		game.held_device = take_load(i)
 		if game.held_device == "":
 			game._message("Najpierw odepnij przewody [T]")
 			return false
+		game.held_media = state
 		game._update_held()
 		return true
 	if _at_rear():
@@ -935,6 +938,8 @@ func get_prompt() -> String:
 			var kind: String = device.get_meta("device_type")
 			if Hardware.on_rails(kind):
 				return server_prompt(device)
+			if kind in ["guide1","guide2"]:
+				return "Organizer · %d/%d torów   |   [T] na urządzeniu → [O] ułóż kabel   [R] odkręć" % [device.get_meta("wired",0),Hardware.NETWORK[kind].lanes]
 			return "[R] Odkręć %s · U%d  |  [T] Złącza" % [_type_label(kind),slots.find(device)+1]
 		if has_rails(u):
 			return "[R] Odkręć szyny · U%d" % (u+1)

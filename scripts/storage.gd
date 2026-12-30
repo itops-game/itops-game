@@ -21,7 +21,7 @@ const SERVER_SHELF := [
 	"hdd4", "hdd", "hdd22", "ssd1", "ssd", "ssd8", "nvme", "nvme4",
 	"nic", "nic25", "nic10", "nic_sfp", "nic_sfp10", "nic_sfp25", "toner820_c", "toner820_m",
 	"gpu_v50", "gpu_v60", "gpu", "gpu_v80", "gpu_x", "gpu_v100", "toner820_y", "toner820_k",
-	"gpu_i20", "gpu_p", "gpu_i60", "gpu_px", "gpu_i100", "gpu_i120", "", "",
+	"gpu_i20", "gpu_p", "gpu_i60", "gpu_px", "gpu_i100", "gpu_i120", "guide1", "guide2",
 ]
 
 var columns := 8
@@ -32,6 +32,7 @@ const Hardware := DeviceFactory.Hardware
 var shelf_id := "A"
 var items: Array[String] = []
 const STOCK := {
+	"guide1": 4, "guide2": 3,
 	"paper_a4": 48, "toner410": 12, "toner820_c": 12, "toner820_m": 12, "toner820_y": 12, "toner820_k": 12,
 	"cord_pc": 16, "cord_rack": 16, "cord_ups": 4, "cord_heavy": 4, "cord_dc": 8,
 	"usb_ab": 8, "kvm": 2, "kvm16": 2, "kvm32": 2, "rack_shelf": 4, "vga": 4, "hdmi": 4, "monitor": 2, "keyboard": 2, "mouse": 2, "anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,

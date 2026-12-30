@@ -1,4 +1,5 @@
 extends RefCounted
+const Appliance := preload("res://scripts/appliance.gd")
 ## Rebuild from wall outlets after a completed connection changes. A disconnected
 ## loop of power strips cannot act as a source, even if it used to be energized.
 const Mapping := preload("res://scripts/wire_map.gd")
@@ -26,6 +27,7 @@ static func ready(unit: Node) -> bool:
 
 static func _lan_ready(port: Dictionary) -> bool:
 	var unit: Node = port.unit
+	if not Appliance.value(unit,port.get("interface_name","")): return false
 	if not ready(unit) or (port.has("part_slot") and unit._slots[port.part_slot].get("faulty",false)):
 		return false
 	if not unit.has_method("post_passed"):
@@ -43,7 +45,7 @@ static func electrical(unit: Node) -> bool:
 	return unit.get_meta("electrical",false) or unit.has_method("set_loose_context") or unit.get("device_type") in ["monitor","power_socket"] or unit.is_in_group("ap_mounts")
 
 static func _poe(source: Dictionary, receiver: Dictionary) -> bool:
-	return source.unit.get_meta("poe",false) and receiver.unit.is_in_group("ap_mounts")
+	return source.unit.get_meta("poe",false) and receiver.unit.is_in_group("ap_mounts") and Appliance.value(source.unit,"poe_"+source.get("interface_name",""))
 
 # A passive port is a single circuit. Never switch traffic between adjacent sockets.
 static func circuit(occupied: Dictionary,a: Dictionary,b: Dictionary) -> Dictionary:
@@ -66,7 +68,7 @@ static func circuit(occupied: Dictionary,a: Dictionary,b: Dictionary) -> Diction
 			if rates.get(part,1000)<rates.get(cable,1000): cable = part
 		b = lead.ends[1] if lead.ends[0].id==remote.id else lead.ends[0]
 	if a.unit==b.unit or (jacks and a.id>b.id): return {}
-	var limit := Mapping.limit(pins)
+	var limit := mini(Mapping.limit(pins),mini(Appliance.port_limit(a),Appliance.port_limit(b)))
 	if not limit: return {}
 	return {"ends":[a,b],"cable":cable,"jacks":jacks,"limit":limit}
 
@@ -108,13 +110,17 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 			dst = a
 		elif b.kind not in INLETS:
 			continue
+		if src.unit.has_meta("capacity") and not Appliance.output_on(src.unit,src.get("label","")): continue
 		if dst.has("part_slot") and dst.unit._slots[dst.part_slot].get("faulty",false): continue
 		if not outputs.has(src.unit):
 			outputs[src.unit] = []
 		outputs[src.unit].append(dst)
 
 	var queue: Array[Node] = []
+	var monitor := {}
 	for device in devices:
+		if Appliance.kind(device) in Appliance.SYSTEMS:
+			monitor[device] = [live(device),device.get_meta("links",{}).size(),device.get_meta("grid",false)]
 		device.set_meta("powered",false)
 		device.set_meta("feeds",{})
 		device.set_meta("live_psus",{})
@@ -133,7 +139,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 			continue
 		var grid := live(unit)
 		unit.set_meta("grid",grid)
-		if not grid and outputs.has(unit) and unit.get_meta("charge")>0:
+		if not grid and unit.get_meta("charge")>0 and (outputs.has(unit) or unit.has_meta("firmware") and unit.get_meta("wired",0)>0):
 			unit.set_meta("powered",true)
 			queue.append(unit)
 	_propagate(queue,outputs)
@@ -164,6 +170,14 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 	_internet(peers)
 	for device in devices:
 		_update_lights(device)
+		if not monitor.has(device): continue
+		var prev: Array = monitor[device]
+		if prev[0]!=live(device):
+			Appliance.record(device,"Start systemu" if live(device) else "Utrata zasilania")
+		elif live(device) and prev[2]!=device.get_meta("grid",false):
+			Appliance.record(device,"Zasilanie sieciowe" if device.get_meta("grid") else "Praca na baterii")
+		if live(device) and prev[1]!=device.get_meta("links").size():
+			Appliance.record(device,"Aktywne łącza • %d" % device.get_meta("links").size())
 
 # In-game routers provide the simulated ISP. Endpoints never forward traffic.
 static func _internet(peers: Dictionary) -> void:
@@ -171,7 +185,7 @@ static func _internet(peers: Dictionary) -> void:
 	var queue := []
 	for unit in peers:
 		var model: String = unit.get_meta("network_id","")
-		if models.get(model,{}).get("kind")=="router":
+		if models.get(model,{}).get("kind")=="router" and Appliance.value(unit,"wan"):
 			unit.set_meta("internet",true)
 			queue.append(unit)
 	while queue:
@@ -181,7 +195,7 @@ static func _internet(peers: Dictionary) -> void:
 				continue
 			neighbor.set_meta("internet",true)
 			var model: String = neighbor.get_meta("network_id","")
-			if models.get(model,{}).get("kind") in ["switch","firewall"]:
+			if models.get(model,{}).get("kind") in ["switch","firewall"] and Appliance.value(neighbor,"wan"):
 				queue.append(neighbor)
 
 static func _propagate(queue: Array[Node], outputs: Dictionary) -> void:
@@ -245,6 +259,7 @@ static func _update_lights(unit: Node) -> void:
 	if panel:
 		panel.text = (("AC " if mains else "BAT ")+str(percent(unit))+"%") if powered else ""
 		panel.modulate = GREEN if mains else AMBER
+		if powered and not mains and percent(unit)<=Appliance.value(unit,"alarm",20): panel.modulate = Color("ff544c")
 	var power := chassis.get_node_or_null("lights") as MultiMeshInstance3D
 	if power:
 		var colors: Array = power.get_meta("on_colors")

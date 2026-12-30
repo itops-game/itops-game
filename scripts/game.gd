@@ -1,4 +1,5 @@
 extends Node3D
+const Appliance := preload("res://scripts/appliance.gd")
 
 var field := preload("res://scripts/field_work.gd").new()
 var player_pc: Node3D
@@ -3338,7 +3339,7 @@ func request_remove(rack: Node, slot := -2) -> bool:
 			_message("Zdejmij urządzenie z półki [R]")
 			return false
 		if target.get_meta("wired",0)>0:
-			_message("Odepnij przewody [T]")
+			_message("Zwolnij tory organizera przy złączach [T] → [O]" if type in ["guide1","guide2"] else "Odepnij przewody [T]")
 			return false
 		if Hardware.on_rails(type):
 			if rack.extended_server!=target or not rack.sliding:
@@ -3421,6 +3422,7 @@ func _finish_remove() -> void:
 	mount_ghost = null
 	_hide_mount_hud()
 	var removed := false
+	var state := Appliance.snapshot(target) if is_instance_valid(target) else {}
 	if is_instance_valid(rack) and is_instance_valid(target):
 		if kind=="rails":
 			removed = rack.rail_slots.get(slot)==target and rack.remove_rails(slot)
@@ -3431,6 +3433,7 @@ func _finish_remove() -> void:
 		_message("Nie udało się zdjąć wybranego urządzenia")
 		return
 	held_device = type
+	held_media = state
 	_update_held()
 	_restore_player_view(0.5)
 	_message("Odkręcono i zdjęto: %s" % device_label(type))
@@ -3467,7 +3470,9 @@ func _start_mount_mode(rack: Node) -> void:
 		if error != "":
 			_message(error)
 			return
-		if rack.place_on_shelf(held_device,shelf):
+		var load_unit: Node = rack.place_on_shelf(held_device,shelf)
+		if load_unit:
+			Appliance.restore(load_unit,held_media)
 			held_device = ""
 			_update_held()
 			_message("Ustawiono urządzenie na półce U%d" % (shelf+1))
@@ -3813,11 +3818,13 @@ func _finish_ears() -> void:
 	if is_instance_valid(mount_ghost):
 		mount_ghost.queue_free()
 	mount_ghost = null
+	var state := held_media
 	held_device = ""
 	_update_held()
 	_hide_mount_hud()
 	if is_instance_valid(rack):
-		rack.install_device(type, slot)
+		var installed: Node = rack.install_device(type, slot)
+		if installed: Appliance.restore(installed,state)
 	if is_instance_valid(preview):
 		preview.queue_free()
 	_restore_player_view(0.5)

@@ -1,4 +1,5 @@
 extends RefCounted
+const Appliance := preload("res://scripts/appliance.gd")
 ## Simulated disk contents. Each dictionary travels with one physical item.
 const Accounts := preload("res://scripts/os_accounts.gd")
 const Plan := preload("res://scripts/netplan.gd")
@@ -163,11 +164,12 @@ static func networks(unit: Node) -> Dictionary:
 	var available := {"Office":true}
 	if unit.is_inside_tree():
 		for router in unit.get_tree().get_nodes_in_group("wireless_routers"):
-			if router.get_meta("powered",false):
-				available[Hardware.NETWORK[router.get_meta("network_id")].model] = true
+			if Appliance.radio(router):
+				var name := Appliance.ssid(router)
+				available[name] = available.get(name,false) or Appliance.value(router,"wan")
 		for ap in unit.get_tree().get_nodes_in_group("ap_mounts"):
-			if ap.get_meta("powered",false) and ap.device_type in Hardware.ACCESS_POINTS:
-				var ssid: String = Hardware.ACCESS_POINTS[ap.device_type].model
+			if Appliance.radio(ap) and ap.device_type in Hardware.ACCESS_POINTS:
+				var ssid := Appliance.ssid(ap)
 				available[ssid] = available.get(ssid,false) or ap.get_meta("internet",false)
 	return available
 

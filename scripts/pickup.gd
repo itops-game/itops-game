@@ -1,4 +1,5 @@
 extends StaticBody3D
+const Appliance := preload("res://scripts/appliance.gd")
 
 const DeviceFactory := preload("res://scripts/device_factory.gd")
 const RailsFactory := preload("res://scripts/rails_factory.gd")
@@ -82,6 +83,7 @@ func _build() -> void:
 			d.rotation.x = -PI / 2
 			d.position.y = 0.016
 		elif device_type in DeviceFactory.Hardware.NETWORK:
+			Appliance.restore(d,get_meta("medium",{}))
 			d.position.y = DeviceFactory.Hardware.NETWORK[device_type].mm.y * 0.0005
 		else:
 			d.position.y = 0.105
@@ -144,7 +146,7 @@ func interact(_actor: Node) -> void:
 		g._message("Najpierw odłóż trzymane urządzenie (Q)")
 		return
 	g.held_device = device_type
-	g.held_media = get_meta("medium",{})
+	g.held_media = Appliance.snapshot(get_child(0)) if device_type in DeviceFactory.Hardware.NETWORK else get_meta("medium",{})
 	g._update_held()
 	g._message("Podniesiono: %s" % _label)
 	print("[ITOps] pickup: ", device_type)

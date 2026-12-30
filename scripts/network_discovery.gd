@@ -1,4 +1,5 @@
 extends RefCounted
+const Appliance := preload("res://scripts/appliance.gd")
 ## Only the simulated cable graph and in-game wireless associations are visible.
 const Media := preload("res://scripts/os_media.gd")
 const Firewall := preload("res://scripts/fenora_firewall.gd")
@@ -117,8 +118,8 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 				wifi[name] = []
 			wifi[name].append(device)
 	for device in tree.get_nodes_in_group("wireless_routers")+tree.get_nodes_in_group("ap_mounts"):
-		if device.get_meta("powered",false):
-			var name: String = describe(device).get("name","")
+		if Appliance.radio(device) and Appliance.kind(device) in ["ap","router"]:
+			var name := Appliance.ssid(device)
 			if name!="":
 				if not wifi.has(name):
 					wifi[name] = []
@@ -161,7 +162,10 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 					existing.info = info.info
 					existing.pair = info.pair
 			if device.is_in_group("system_hosts") or device.is_in_group("office_printers"): continue
-		var radio: String = ssid if device==host else info.get("name","")
+		if device!=host and (not Appliance.value(device,"lan") or (discovery and not Appliance.value(device,"discovery"))): continue
+		var radio: String = ssid if device==host else ""
+		if (device.is_in_group("ap_mounts") or device.is_in_group("wireless_routers")) and Appliance.radio(device):
+			radio = Appliance.ssid(device)
 		for neighbor in wifi.get(radio,[]):
 			if neighbor!=host and neighbor!=device:
 				var speed := hop_mbps(device,neighbor,"wlan0","wlan0","radio")
@@ -253,8 +257,9 @@ static func wired_internet(start: Node,dev: String,limit: int,wireless: bool) ->
 		if unit in seen: continue
 		seen[unit] = true
 		var spec: Dictionary = Hardware.NETWORK.get(unit.get_meta("network_id",""),{})
+		if not Appliance.value(unit,"wan"): continue
 		if spec.get("kind")=="router":
-			return {"isp":unit.get_instance_id(),"wan":Hardware.WAN_MBPS[spec.tier],"mbps":step[1],"wireless":wireless}
+			return {"isp":unit.get_instance_id(),"wan":Appliance.wan(unit),"mbps":step[1],"wireless":wireless}
 		if unit!=start and spec.get("kind") not in ["switch","firewall"]: continue
 		for link in unit.get_meta("lan_paths",[]):
 			if unit==start and dev and link.dev!=dev: continue
@@ -276,7 +281,7 @@ static func direct_internet(host: Node,uplink: String) -> Dictionary:
 	if ssid=="Office": return {"isp":0,"wan":Hardware.OFFICE_MBPS,"mbps":radio,"wireless":true}
 	for group in ["wireless_routers","ap_mounts"]:
 		for device in host.get_tree().get_nodes_in_group(group):
-			if not device.get_meta("powered",false) or describe(device).get("name")!=ssid: continue
+			if not Appliance.radio(device) or Appliance.kind(device) not in ["ap","router"] or Appliance.ssid(device)!=ssid: continue
 			var route := wired_internet(device,"",mini(radio,port_mbps(device,"wlan0")),true)
 			if route: return route
 	return {}

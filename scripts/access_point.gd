@@ -1,4 +1,5 @@
 extends StaticBody3D
+const Appliance := preload("res://scripts/appliance.gd")
 ## A snap-in wall or ceiling plate. The same AP model is used loose and installed.
 const Hardware := preload("res://scripts/hardware.gd")
 const WHITE := Color("dae4e9")
@@ -123,6 +124,7 @@ func interact(_actor: Node) -> void:
 	if device_type != "" or g.held_device not in Hardware.ACCESS_POINTS:
 		return
 	device_type = g.held_device
+	Appliance.restore(self,g.held_media)
 	_device = make(device_type)
 	_device.position.z = 0.036
 	add_child(_device)
@@ -139,6 +141,9 @@ func remove_item(_actor: Node) -> void:
 	if device_type == "" or g.held_device != "":
 		return
 	g.held_device = device_type
+	g.held_media = Appliance.snapshot(self)
+	for key in ["firmware","events"]:
+		if has_meta(key): remove_meta(key)
 	device_type = ""
 	_device.queue_free()
 	_sign.show()

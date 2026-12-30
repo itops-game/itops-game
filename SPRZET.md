@@ -1658,7 +1658,38 @@ Na etykiecie w magazynie sprawdzisz, czy urządzenie wymaga półki S300, czy mo
 
 Większość urządzeń zajmuje 1U. Patch panel K48, switch P48 i UPS-y V15 oraz V30 zajmują 2U. Router Mesh i UPS V60 wymagają 3U. Anteny routera Nuvio Air i pionowa obudowa UPS-a V700 wymagają po 4U. W szafach 4U i 6U mieszczą się urządzenia z regału C poza głębokimi V30 i V60. Konsola KVM wymaga głębszej szafy.
 
-Wszystkie firewalle i modele sieciowe dla dużych firm, w tym AP Straton AX7, mają niebieskie złącze **CONSOLE**. W zależności od modelu jest to port szeregowy RJ45 lub USB-C. Port konsolowy nie zwiększa liczby portów LAN. Gra pokazuje złącza i oznaczenia na modelach 3D. Nie symuluje terminala, przepływu danych ani zasięgu Wi-Fi.
+Wszystkie firewalle i modele sieciowe dla dużych firm, w tym AP Straton AX7, mają niebieskie złącze **CONSOLE**. W zależności od modelu jest to port szeregowy RJ45 lub USB-C. Port konsolowy nie zwiększa liczby portów LAN. Do lokalnego panelu zarządzania wejdziesz przez widok złączy. Gra nie wymaga kabla konsolowego i nie symuluje transmisji szeregowej ani zasięgu Wi-Fi.
+
+## Systemy urządzeń sieciowych i UPS
+
+Wyceluj w zasilane urządzenie, naciśnij **T**, a potem **M** lub kliknij nazwę systemu w lewym górnym rogu. **Esc** wraca do złączy. Kolejne **Esc** zamyka podgląd. Każdy model korzysta z lokalnej symulacji oprogramowania wbudowanego. Zmiany wpływają na sieć i zasilanie w grze.
+
+| Urządzenie | System i podgląd | Co można zmienić |
+|---|---|---|
+| Switch | [FabricOS](docs/pc/fabric-ports.jpg) | Włączanie portów RJ45, limit prędkości, zasilanie PoE w obsługiwanych modelach, komunikacja między hostami i wykrywanie urządzeń |
+| Router | [RouteOS](docs/pc/route-os.jpg) | Dostęp do internetu, wspólny limit pobierania i ruch lokalny. Modele Nuvio Air i Mesh mają też radio Wi-Fi i nazwę sieci |
+| Firewall | [GuardOS](docs/pc/guard-os.jpg) | Osobne reguły dla dostępu do internetu, komunikacji lokalnej oraz wykrywania komputerów i drukarek |
+| UPS | [ReserveOS](docs/pc/reserve-os.jpg) | Zasilanie wszystkich wyjść lub pojedynczych gniazd, próg alarmu baterii, podgląd źródła zasilania i szacowanego czasu podtrzymania |
+| Punkt dostępowy | [AirOS](docs/pc/air-os.jpg) | Nazwa sieci bezprzewodowej, radio i komunikacja lokalna. Do pracy potrzebuje zasilania PoE |
+
+**Klawisze 1–5** przełączają przegląd, interfejsy, ustawienia urządzenia, dziennik i system. W przeglądzie kliknij numer portu, aby otworzyć odpowiednią stronę listy. Strzałki w lewo i w prawo przełączają strony. Kliknij stan, by włączyć lub wyłączyć port. Kolejne kliknięcia limitu zmieniają prędkość. Tryb **Auto** uwzględnia urządzenia po obu stronach, kategorię przewodu i stan żył.
+
+![Interfejsy switcha z limitem 100 Mb/s na pierwszym porcie](docs/pc/fabric-ports.jpg)
+
+Ustawienia działają od razu. W ramach sesji pozostają z urządzeniem także po odłączeniu zasilania i przeniesieniu. W zakładce **System** można zmienić nazwę urządzenia i przywrócić ustawienia fabryczne. Przywracanie wymaga drugiego kliknięcia. Wyłączenie portu, PoE albo wyjścia UPS może przerwać pracę podłączonych urządzeń.
+
+## Układanie przewodów w szafie rack
+
+Zapas luźnego przewodu tworzy zwis zależny od długości kabla i położenia złączy. Przy dużym zapasie przewód układa się w pętle. Na końcu górnej półki regału **B** znajdziesz dwa organizery 19″. Otwarty **Keystone Ring 5** zajmuje 1U i mieści pięć przewodów. **Keystone Duct 12** zajmuje 2U i ma dwanaście torów z osłoną.
+
+1. Przykręć organizer w wolnym miejscu blisko urządzeń. Podłącz przewód.
+2. Naciśnij **T** na urządzeniu, wskaż zajęty port i naciśnij **O**. Możesz też wybrać port strzałkami i kliknąć **Ułóż przewód**.
+3. Kolejne naciśnięcia **O** przełączają dostępne organizery, lewy bok, prawy bok i swobodny zwis. Gra pomija pełne organizery i trasy dłuższe od kabla. Zmiana trasy nie przerywa połączenia i nie skraca przewodu.
+4. Przed odkręceniem organizera przenieś wszystkie przewody na inne trasy albo wypnij je klawiszem **R** w widoku złączy.
+
+| Swobodny zwis | Te same przewody w organizerze |
+|---|---|
+| ![Pięć przewodów zwisających między switchem i panelem](docs/pc/rack-loose.jpg) | ![Przewody ułożone w pięciu torach Ring 5](docs/pc/rack-guides.jpg) |
 
 ## Szafy rack 19″ w serwerowni
 

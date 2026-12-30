@@ -208,7 +208,7 @@ func open(unit: Node3D, side := Vector3.ZERO) -> void:
 	var ports := Ports.ports_for(unit,cabling.specialty(game.held_device))
 	var rack: Node = unit.get_parent()
 	if ports.is_empty():
-		game._message("Brak dostępnych złączy. Sprawdź osłonę i wyposażenie urządzenia")
+		game._message("Wybierz wpięty przewód na urządzeniu [T] i ułóż go [O]" if unit.get_meta("network_id","") in ["guide1","guide2"] else "Brak dostępnych złączy. Sprawdź osłonę i wyposażenie urządzenia")
 		return
 	if side == Vector3.ZERO:
 		var rear: bool = unit.get("case_id") in Hardware.CASES or (rack.has_method("aimed_slot") and rack._at_rear())
@@ -365,6 +365,7 @@ func unplug(p: Dictionary) -> String:
 	if not occupied.has(p.id):
 		return "To gniazdo jest wolne"
 	var wire: Node = occupied[p.id]
+	wire.release_guide()
 	for port in wire.ends:
 		occupied.erase(port.id)
 		port.unit.set_meta("wired",port.unit.get_meta("wired")-1)
@@ -395,6 +396,13 @@ func can_move(rack: Node, motion: Vector3) -> bool:
 		if moves_a==moves_b:
 			continue
 		var delta := Ports.world(a)-Ports.world(b)+(motion if moves_a else -motion)
-		if delta.length()>wire.length_cm/100.0:
-			return false
+		if delta.length()>wire.length_cm/100.0: return false
+		if wire.guide or wire.side:
+			var predicted: Array = wire.previous.duplicate()
+			var frame: Node3D = wire.rack_node()
+			for i in 4:
+				if (moves_a if i<2 else moves_b): predicted[i] += motion
+				if frame==rack: predicted[i] -= motion
+			if wire.span(wire.routed_points(predicted,frame,wire.guide,wire.side,wire.lane))>wire.budget():
+				return false
 	return true

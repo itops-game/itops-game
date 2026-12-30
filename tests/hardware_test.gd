@@ -304,7 +304,9 @@ func _network_devices() -> void:
 			for pair in ports.get_children():
 				_check(pair.has_node("VGA") and pair.has_node("USB_B"),"Pair "+str(pair.name))
 			drawer.free()
-		if spec.kind in ["pdu","shelf","kvm"]:
+		if spec.kind=="guide":
+			_check(id in Storage.SERVER_SHELF and spec.lanes>0,"Cable organizer on shelf B")
+		elif spec.kind in ["pdu","shelf","kvm"]:
 			_check(extras.items.count(id) == 1 and Hardware.units(id) == (2 if id == "kvm32" else 1), "Rack accessory on shelf A: " + id)
 			_check(not Hardware.network_specs(id).contains("RJ45"), "Unexpected rack accessory network ports")
 		else:
@@ -318,7 +320,7 @@ func _network_devices() -> void:
 		tiers[spec.kind] = tiers.get(spec.kind, 0) | (1 << spec.tier)
 		var loose := Factory.make(id)
 		var jacks: Array = loose.get_meta("jacks")
-		var active: bool = spec.kind not in ["shelf","patch"]
+		var active: bool = spec.kind not in ["shelf","patch","guide"]
 		_check(loose.has_node("Chassis/pilots")==active,"Power inlet indicator: "+id)
 		_check(jacks.filter(func(p): return p.kind=="RJ45").size()==spec.get("ports",0),"LAN jacks: "+id)
 		_check(jacks.filter(func(p): return p.kind.begins_with("SFP")).size()==spec.get("sfp",0),"Fiber jacks: "+id)
@@ -362,7 +364,7 @@ func _network_devices() -> void:
 		_check(rack.detach_device() == device and rack.free_slots() == rack.units, "Unmount: " + id)
 		device.free()
 	for kind in Hardware.NET_NAMES:
-		_check(tiers.get(kind, 0) == {"shelf": 2, "pdu": 6, "kvm": 4}.get(kind, 15), "Missing segment: " + kind)
+		_check(tiers.get(kind, 0) == {"guide":6, "shelf": 2, "pdu": 6, "kvm": 4}.get(kind, 15), "Missing segment: " + kind)
 	_check(Hardware.units("ups_core") == 3 and Hardware.units("patch_core") == 2, "Multi-U chassis")
 	_check(Hardware.units("router_home") == 4, "Antenna clearance")
 	_check(rack.install_rails(7) and rack.first_free_no_rails("ups_core") == 4, "Skip obstructed range")
