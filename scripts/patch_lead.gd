@@ -8,12 +8,16 @@ var waypoints := []
 var sections := []
 var terminations := [[],[]]
 
+const Mapping := preload("res://scripts/wire_map.gd")
+
 func pin_map(pin: int) -> int:
-	if terminations[0].size()!=8: return -1
-	return terminations[1].find(terminations[0][pin])
+	return Mapping.trace(terminations)[pin]
 
 func valid_link() -> bool:
-	return terminations[0].size()==8 and terminations[0]==terminations[1]
+	return Mapping.test(terminations).speed>0
+
+func transmit(pins: Array,source: Dictionary) -> Array:
+	return Mapping.through(pins,terminations,0 if source.id==ends[0].id else 1)
 
 static func color(id: String) -> Color:
 	return Kit.COLORS.get(id.trim_prefix("patch"),Color("314258") if id!="vga" else Color("235fc4"))
@@ -39,7 +43,8 @@ static func plug(p: Dictionary,id: String) -> Node3D:
 		Kit._disc(root,0,0,21+i*3,4.0-i*0.36,2.6,color(id).darkened(0.13 if i%2 else 0.0)).rotation.x = PI/2
 	return root
 
-func build(id: String, first: Dictionary, second: Dictionary) -> void:
+func build(id: String, first: Dictionary, second: Dictionary,layout := Mapping.FACTORY) -> void:
+	terminations = layout.duplicate(true)
 	cable = id
 	ends = [first,second.duplicate()]
 	ends[1].plug = plug(second,id)

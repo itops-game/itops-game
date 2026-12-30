@@ -99,6 +99,7 @@ func place_socket(wall: Node3D) -> void:
 
 func place_pc(surface: Node3D) -> void:
 	var yaw := player.global_rotation.y
+	var rack_pc: bool = game.held_device in Hardware.PC.RACK
 	var p := player.global_position - player.global_basis.z*0.85
 	p.y = 0.0
 	if surface:
@@ -110,7 +111,8 @@ func place_pc(surface: Node3D) -> void:
 			var desk: Node3D = surface.get_parent()
 			var half: Vector3 = desk.get_meta("top_size")/2
 			var point := desk.to_local(p)
-			point.x = clampf(point.x,-half.x+0.106,half.x-0.106)
+			var margin := 0.245 if rack_pc else 0.106
+			point.x = clampf(point.x,-half.x+margin,half.x-margin)
 			point.z = clampf(point.z,-half.z+0.216,half.z-0.216)
 			point.y = desk.get_meta("top_y")
 			p = desk.to_global(point)
@@ -119,7 +121,8 @@ func place_pc(surface: Node3D) -> void:
 				yaw += PI
 	if p.x<-3.4 and p.z<-2.6:
 		p.y = maxf(p.y,0.035)
-	if not _clear(p+Vector3.UP*0.21,Vector3(0.20,0.401,0.417),yaw):
+	var bounds := Vector3(0.49,0.22,0.46) if rack_pc else Vector3(0.20,0.401,0.417)
+	if not _clear(p+Vector3.UP*(bounds.y/2+0.01),bounds,yaw):
 		game._message("Za mało miejsca na obudowę. Wybierz wolne miejsce")
 		return
 	var pc: Node3D = game._held_server_node
@@ -129,7 +132,7 @@ func place_pc(surface: Node3D) -> void:
 	game._held_server_node = null
 	game.held_device = ""
 	game._update_held()
-	pc.drop_loose_server(p-Basis(Vector3.UP,yaw).x*0.065,yaw)
+	pc.drop_loose_server(p if rack_pc else p-Basis(Vector3.UP,yaw).x*0.065,yaw)
 	if not pc.has_meta("host_label"):
 		pc.set_meta("host_label", Hardware.label_of(pc.case_id))
 	game._message("Postawiono komputer   |   [T] złącza   [E] zabierz")
@@ -330,7 +333,7 @@ func install_lead(id: String, source: Node3D, destination: Node3D) -> void:
 func _connect_lead(id: String, first: Dictionary, port: Dictionary) -> void:
 	var wire := Lead.new()
 	add_child(wire)
-	wire.build(id,first,port)
+	wire.build(id,first,port,game.held_media.get("pinout",Lead.Mapping.FACTORY))
 	for p in [first,port]:
 		occupied[p.id] = wire
 		p.unit.set_meta("wired",p.unit.get_meta("wired",0)+1)
@@ -370,6 +373,7 @@ func unplug(p: Dictionary) -> String:
 	Power.refresh(occupied,wire.ends)
 	set_process(not occupied.is_empty())
 	game.held_device = wire.cable
+	if wire.cable.begins_with("patch"): game.held_media = {"pinout":wire.terminations.duplicate(true)}
 	wire.queue_free()
 	game._update_held()
 	game._message("Przewód wrócił do ręki")

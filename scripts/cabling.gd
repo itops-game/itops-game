@@ -178,7 +178,7 @@ func choose(p: Dictionary,remove: bool) -> String:
 	if held=="tester":
 		if wire and wire.ends.any(func(end): return field.occupied.has(end.id)): return "Wypnij patchcordy przed podłączeniem testera"
 		if not wire: return "Brak kabla pod zaciskami"
-		show_board("test",wire,0)
+		show_board("test",wire,0 if wire.ends[0].id==p.id else 1)
 		return ""
 	if field.occupied.has(p.id): return "Najpierw wypnij patchcord"
 	if p.unit.get("device_type")=="lan_socket" and not p.unit.faceplate_off: return "Zdejmij osłonę gniazda pustą ręką [E]"

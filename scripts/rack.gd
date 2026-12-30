@@ -33,7 +33,8 @@ var accent: Color:
 
 
 func device_z(type: String) -> float:
-	return front_z - (0.294 if type in Hardware.CASES else Hardware.NETWORK[type].mm.z * 0.0005)
+	if type in Hardware.PC.RACK: return front_z-0.195
+	return front_z - (0.294 if Hardware.on_rails(type) else Hardware.NETWORK[type].mm.z * 0.0005)
 
 
 var slots: Array = []
@@ -439,7 +440,7 @@ func first_free_no_rails(type := "switch") -> int:
 func too_deep(type: String) -> bool:
 	if type in Hardware.NETWORK:
 		return Hardware.NETWORK[type].mm.z + 40 > depth * 1000
-	return network_only and (type in Hardware.CASES or type == "rails")
+	return network_only and (Hardware.on_rails(type) or type == "rails")
 
 func _type_label(t: String) -> String:
 	return Hardware.label_of(t)
@@ -455,23 +456,23 @@ func last_kvm_u() -> int:
 func fits(type: String, slot: int) -> bool:
 	if Hardware.is_kvm(type) and slot + 1 > last_kvm_u():
 		return false
-	if (type not in Hardware.CASES and type not in Hardware.NETWORK) or too_deep(type):
+	if (not Hardware.on_rails(type) and type not in Hardware.NETWORK) or too_deep(type):
 		return false
 	var span := Hardware.units(type)
 	for i in range(slot, slot + span):
-		if not is_slot_free(i) or (rail_slots.has(i) and (i != slot or type not in Hardware.CASES)):
+		if not is_slot_free(i) or (rail_slots.has(i) and (i != slot or not Hardware.on_rails(type))):
 			return false
 	return true
 
 func device_y(type: String, slot: int) -> float:
 	# The server origin sits 30 mm above its base. Rails mark the bottom U.
-	return slot_base + SLOT_H * slot + 0.030 if type in Hardware.CASES else slot_y(slot)
+	return slot_base + SLOT_H * slot + 0.030 if Hardware.on_rails(type) else slot_y(slot)
 
 func first_install_slot() -> int:
 	if network_only:
 		return -1
 	# Suggest a position with headroom for the largest available chassis.
-	for span in [4, 3, 2, 1]:
+	for span in [5, 4, 3, 2, 1]:
 		for i in range(units - span, -1, -1):
 			var clear := true
 			for j in range(i, i + span):
@@ -612,7 +613,7 @@ func register_device(dev: Node3D, type: String, slot: int) -> void:
 	if dev.get_parent() != self:
 		dev.reparent(self)
 	dev.position = Vector3(0, device_y(type, slot), device_z(type))
-	if type not in Hardware.CASES:
+	if not Hardware.on_rails(type):
 		RailsFactory.add_screws(dev)
 	dev.set_meta("device_type", type)
 	if dev.has_method("set_interactive"):
@@ -625,7 +626,7 @@ func register_device(dev: Node3D, type: String, slot: int) -> void:
 	last_device = dev
 	last_slot = slot
 	last_type = type
-	if type in Hardware.CASES:
+	if Hardware.on_rails(type):
 		_attach_slide_rails(dev)
 	print("[ITOps] rack ", rack_name, ": ", type, " w U", slot + 1)
 
@@ -637,7 +638,7 @@ func _attach_slide_rails(dev: Node3D) -> void:
 	rails.position.y = SLOT_H * 0.5 - 0.030
 	dev.add_child(rails)
 	# Keep the moving rails behind the front ears and against the case sides.
-	var length := 0.58
+	var length := 0.39 if dev.case_id in Hardware.PC.RACK else 0.58
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color(0.62, 0.64, 0.68)
 	metal.metallic = 0.85
@@ -676,10 +677,10 @@ func install_device(type: String, slot: int) -> Node3D:
 		return null
 	if not fits(type, slot):
 		return null
-	if type not in Hardware.CASES and rail_slots.has(slot):
+	if not Hardware.on_rails(type) and rail_slots.has(slot):
 		# slot jest zajety przez szyny serwera - router/switch/patch tam nie wejdzie
 		return null
-	if type in Hardware.CASES and not rail_slots.has(slot):
+	if Hardware.on_rails(type) and not rail_slots.has(slot):
 		install_rails(slot)
 	var dev: Node3D = DeviceFactory.make(type, true)
 	add_child(dev)
@@ -688,7 +689,7 @@ func install_device(type: String, slot: int) -> Node3D:
 
 func mount(type: String) -> bool:
 	var slot := -1
-	if type in Hardware.CASES:
+	if Hardware.on_rails(type):
 		slot = best_rail_slot(type)
 		if slot < 0:
 			for i in range(units - Hardware.units(type), -1, -1):
@@ -734,7 +735,7 @@ func detach_device(dev: Node3D = last_device) -> Node3D:
 			_slide_tween.kill()
 		extended_server = null
 		sliding = false
-	if dev.get_meta("device_type") in Hardware.CASES:
+	if Hardware.on_rails(dev.get_meta("device_type")):
 		for unit in slots:
 			if is_instance_valid(unit) and Hardware.is_kvm(unit.get_meta("device_type")):
 				unit.get_node("Chassis/Ports").disconnect_host(dev)
@@ -814,7 +815,7 @@ func toggle_kvm() -> void:
 			refresh_door_block())
 
 func toggle_slide(dev: Node3D = last_device) -> String:
-	if not dev or dev.get_meta("device_type","") not in Hardware.CASES or not has_rails(slots.find(dev)):
+	if not dev or not Hardware.on_rails(dev.get_meta("device_type","")) or not has_rails(slots.find(dev)):
 		return ""
 	if is_instance_valid(open_kvm) or (extended_server and extended_server!=dev):
 		return ""
@@ -841,7 +842,7 @@ func _over_power(dev: Node3D) -> bool:
 	if not game or not game.player:
 		return false
 	var ray: RayCast3D = game.player.ray
-	var center: Vector3 = dev.POWER_BUTTON
+	var center: Vector3 = dev.PC_BUTTON if dev.case_id in Hardware.PC.RACK else dev.POWER_BUTTON
 	var hit = Plane(Vector3.BACK,center.z).intersects_segment(dev.to_local(ray.global_position),dev.to_local(ray.to_global(ray.target_position)))
 	return hit!=null and hit.distance_to(center)<0.009
 
@@ -850,7 +851,7 @@ func server_prompt(dev: Node3D) -> String:
 	if game and game.held_device!="":
 		return get_prompt()
 	if _over_power(dev):
-		return "[E] Zasilanie serwera  |  "+dev.power_status()
+		return "[E] Zasilanie  |  "+dev.power_status()
 	if open_kvm:
 		return "Najpierw wsuń konsolę KVM [E]"
 	if extended_server and dev!=extended_server:
@@ -901,7 +902,7 @@ func get_prompt() -> String:
 		return "Zamocuj AP w uchwycie na ścianie lub suficie"
 	if held and too_deep(g.held_device):
 		return SHALLOW_HINT
-	if held and g.held_device in Hardware.PC.CASES:
+	if held and g.held_device in Hardware.PC.CASES and g.held_device not in Hardware.PC.RACK:
 		return "Postaw komputer na podłodze lub biurku. Serwisuj go na stole roboczym"
 	if held and Hardware.is_part(g.held_device):
 		return "Części montuje się na stole roboczym"
@@ -916,7 +917,7 @@ func get_prompt() -> String:
 			if first_install_slot() < 0:
 				return "%s - brak miejsca na szyny" % rack_name
 			return "[E] Przykreć szyny montażowe w %s" % rack_name
-		if g.held_device in Hardware.CASES:
+		if Hardware.on_rails(g.held_device):
 			if best_rail_slot(g.held_device) < 0:
 				return "Potrzebne szyny i %dU wolnego miejsca od poziomu szyn" % Hardware.units(g.held_device)
 			return "[E] Zamontuj %s na szynach (%d wolne)" % [g.device_label(g.held_device), free_rail_count(g.held_device)]
@@ -932,7 +933,7 @@ func get_prompt() -> String:
 		var device: Node3D = slots[u]
 		if device:
 			var kind: String = device.get_meta("device_type")
-			if kind in Hardware.CASES:
+			if Hardware.on_rails(kind):
 				return server_prompt(device)
 			return "[R] Odkręć %s · U%d  |  [T] Złącza" % [_type_label(kind),slots.find(device)+1]
 		if has_rails(u):
@@ -964,7 +965,7 @@ func interact(_actor: Node) -> void:
 		return
 	var u := aimed_slot()
 	if u>=0 and slots[u]:
-		if slots[u].get_meta("device_type") in Hardware.CASES:
+		if Hardware.on_rails(slots[u].get_meta("device_type")):
 			use_server(slots[u])
 		else:
 			g._message(get_prompt())

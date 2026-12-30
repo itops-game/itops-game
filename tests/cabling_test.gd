@@ -72,7 +72,7 @@ func run():
 	check(line.mesh and not line.valid_link() and game.reel_metres.reel5e<100,"Unterminated line uses stock")
 	punch(p,0)
 	punch(q,1)
-	check(not line.valid_link() and line.pin_map(0)==2,"Tester detects mixed A and B")
+	check(line.valid_link() and line.pin_map(0)==2,"Tester detects mixed A and B")
 	punch(p,1)
 	check(line.valid_link(),"Matching ends")
 	game.held_device = "tester"
@@ -96,8 +96,23 @@ func run():
 		devices.append(device)
 	check(devices[1].get_meta("internet",false),"Internet through terminated passive link")
 	check(devices[1].get_meta("lan_paths")[0].cable=="patch5e","Slowest permanent segment")
+	line.terminations[1][7] = -1
+	Power.refresh(field.occupied)
+	var route = preload("res://scripts/network_discovery.gd").wired_internet(devices[1],"",40000,false)
+	check(route.get("mbps")==100 and devices[1].get_meta("internet"),"Open pin 8 yields 100BASE-TX through panel")
+	line.terminations[1][1] = -1
+	Power.refresh(field.occupied)
+	check(not devices[1].get_meta("internet"),"Open pin 2 kills link")
+	line.terminations[1] = [0,1,2,3,4,5,6,7]
+	Power.refresh(field.occupied)
+	check(devices[1].get_meta("internet"),"Repaired IDC restores link")
 	check(not socket.get_meta("links").has(jack(socket,"RJ45",1).id),"Other port isolated")
 	field.unplug(p)
+	game.held_media = {"pinout":[line.Mapping.STRAIGHT,[0,1,2,3,4,5,6,-1]]}
+	pair("patch6a",jack(devices[0],"RJ45"),p)
+	check(devices[1].get_meta("lan_paths")[0].limit==100,"Bad plug caps good circuit")
+	field.unplug(p)
+	check(game.held_media.get("pinout",[])[1][7]==-1,"Fault follows unplugged cord")
 	check(not devices[1].get_meta("internet",false),"Unplug breaks circuit")
 	game.held_device = ""
 	field.unplug(q)

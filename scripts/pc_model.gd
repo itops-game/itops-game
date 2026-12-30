@@ -66,7 +66,105 @@ static func _paint(id: String) -> Color:
 		return WHITE
 	return Color("252f39") if PC.CASES[id].line == "Havron" else INK
 
+static func rack_height(id: String) -> float:
+	return PC.RACK[id]*44.45-4.0
+
+# Rack PCs use the same component coordinates as a horizontal ATX workstation.
+static func rack_chassis(p: Node3D,id: String) -> void:
+	var tall := id=="pc_r5"
+	var h := rack_height(id)
+	var y := h/2-30.0
+	var shell := Color("a9b5bf") if tall else Color("273039")
+	var accent := Color("23bec9") if tall else Color("f5a53e")
+	_box(p,0,-28,0,430,4,392,SLATE)
+	for side in [-1,1]:
+		_box(p,side*213,y-3,0,4,h-6,392,shell)
+		_box(p,side*205,h-40,0,14,4,386,SLATE)
+		_box(p,side*216,0,0,4,19,378,METAL)
+		for j in 9:
+			_box(p,side*215,y,65+j*12,2,h*0.39,5,BLACK)
+	# Rear ATX cutouts and slotted PCI brackets.
+	for x in [-201,-14,91,201]: _box(p,x,y-4,-193,8,h-12,5,SLATE)
+	_box(p,-108,92,-193,180,73,4,shell)
+	for j in 19: _box(p,-186+j*8,92,-196,4,55,2,BLACK)
+	_box(p,146,117,-193,102,25,4,SLATE)
+	_box(p,0,h-45,-193,413,17,5,shell)
+	if tall:
+		_box(p,0,146,-193,408,37,5,INK)
+		for j in 35: _box(p,-188+j*11,146,-196,4,28,2,SLATE)
+	_box(p,94,-3,-23,4,44,332,SLATE)
+	_box(p,144,-14,93,91,22,125,INK)
+	for x in [-171,55]:
+		for z in [-175,50]: _disc(p,x,-21,z,5,10,GOLD)
+	var face := Node3D.new()
+	face.name = "Front"
+	p.add_child(face)
+	for side in [-1,1]:
+		var x: int = side*229
+		_box(face,x,y,195,24,h-1,5,shell)
+		for row in [0,PC.RACK[id]-1]:
+			for dy in [-15.875,15.875]:
+				var sy: float = -30+22.225+row*44.45+dy
+				_disc(face,x,sy,198,5,2,BLACK).rotation.x = PI/2
+				_disc(face,x,sy,200,3.8,3,METAL).rotation.x = PI/2
+				_box(face,x,sy,202,4,0.9,1,BLACK)
+		# Two metal pull handles with inset rubber grips.
+		for sign in [-1,1]:
+			_box(face,side*204,y+sign*48,214,13,14,40,SLATE)
+		_box(face,side*204,y,234,13,110,12,METAL)
+		_box(face,side*204,y,234,14,80,14,INK)
+	_box(face,0,-20,195,434,20,7,shell)
+	_box(face,0,132,195,434,20,7,shell)
+	_box(face,-174,57,195,86,138,7,shell)
+	_box(face,174,57,195,86,138,7,shell)
+	if tall:
+		_box(face,0,163,195,434,43,8,shell)
+		_box(face,0,163,200,368,27,3,INK)
+		for j in 40: _box(face,-173+j*9,163,202,4,19,2,SLATE)
+		_box(face,0,163,204,120,23,3,SLATE)
+		_tag(face,"A E R I S    /    S T U D I O",0,163,206,7,WHITE,true)
+	for side in [-1,1]:
+		var x: int = side*65
+		if tall:
+			var rim := TorusMesh.new()
+			rim.inner_radius = 0.057
+			rim.outer_radius = 0.06
+			rim.rings = 48
+			_mesh(face,rim,Vector3(x,65,194),accent).rotation.x = PI/2
+		for i in 16:
+			if tall: _box(face,x-60+i*8,56,200,3,134,5,SLATE)
+			else: _box(face,x,-6+i*8.4,199,127,3,6,SLATE)
+		for i in [-1,1]: _box(face,x+i*63,56,198,4,134,6,INK)
+	_box(face,-157,58,200,47,165,5,INK)
+	_box(face,-181,58,201,3,161,4,accent)
+	_tag(face,"I / O",-157,93,204,8,METAL,true)
+	for i in 2:
+		var uy := -3+i*29
+		_box(face,-151,uy,203,12,22,4,METAL)
+		_box(face,-151,uy,206,8,18,3,BLACK)
+		_box(face,-149,uy,208,2,14,1,accent)
+	for i in 3:
+		_box(face,-162,54+i*10,204,11,4,2,SLATE)
+		_box(face,-162,54+i*10,206,8,2,1,accent if not i else BLACK)
+	var ring := _disc(face,-151,130,204,11,4,METAL)
+	ring.rotation.x = PI/2
+	preload("res://scripts/device_power.gd").indicator(ring,accent)
+	_disc(face,-151,130,207,8,3,INK).rotation.x = PI/2
+	_box(face,-151,133,209,1,5,1,WHITE)
+	for i in 16:
+		var a := 0.72+i*(TAU-1.44)/15
+		_box(face,-151+sin(a)*4,130+cos(a)*4,209,1,1,1,WHITE)
+	_box(face,161,57,200,57,129,4,INK)
+	_tag(face,"AERIS",161,103,204,10,WHITE,true)
+	_tag(face,"R5" if tall else "R4",161,73,204,23,accent,true)
+	_tag(face,"ATX  /  %dU" % PC.RACK[id],161,51,204,7,WHITE,true)
+	for i in 6: _box(face,161,8+i*5,204,40,2,3,SLATE)
+	_box(face,0,-20,200,370,3,3,accent)
+
 static func chassis(p: Node3D, id: String) -> void:
+	if id in PC.RACK:
+		rack_chassis(p,id)
+		return
 	var spec: Dictionary = PC.CASES[id]
 	var paint := _paint(id)
 	var accent: Color = ACCENTS[spec.line]
@@ -150,6 +248,16 @@ static func chassis(p: Node3D, id: String) -> void:
 	_box(face,65,154,13.4,1.5,6.6,0.5,WHITE)
 
 static func panel(p: Node3D, id: String) -> void:
+	if id in PC.RACK:
+		var base := Color("a9b5bf") if id=="pc_r5" else SLATE
+		_box(p,0,0,0,430,5,390,base)
+		for x in [-120,120]:
+			for i in 15: _box(p,x,3,-143+i*8,110,2,3,INK)
+		for x in [-206,206]:
+			for z in [-179,0,179]: _disc(p,x,3,z,3.2,2,METAL)
+		_box(p,0,3,110,236,2,38,INK)
+		_tag(p,PC.CASES[id].label.to_upper(),0,5,110,14,WHITE)
+		return
 	var paint := _paint(id)
 	_box(p, 0, 0, 0, 398, 4, 388, paint)
 	_box(p, 0, 2, 0, 373, 2, 359, SLATE if id != "pc_frost" else Color("c5d3da"))
@@ -165,7 +273,7 @@ static func shell(id: String) -> Node3D:
 	var root := Node3D.new()
 	chassis(root, id)
 	var lid := Node3D.new()
-	lid.position.y = 0.162
+	lid.position.y = (rack_height(id)-36)*0.001 if id in PC.RACK else 0.162
 	root.add_child(lid)
 	panel(lid, id)
 	return root

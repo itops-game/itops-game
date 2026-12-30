@@ -387,6 +387,7 @@ func fit_stock_build() -> void:
 			build["gpu%d" % i] = "gpu_px"
 	for slot in build:
 		_slots[slot].erase("faulty")
+		_slots[slot].erase("usage")
 		_slots[slot].comp = build[slot]
 		if slot in CPU_COOLERS:
 			_slots[slot].paste = true
@@ -454,31 +455,37 @@ func _build_controls() -> void:
 		Power.indicator(lamp)
 		lamp.name = ["PowerLED","RunLED","LinkLED"][i]
 
-# Probability per real hour of powered operation, sampled in 60-second steps.
+# Reference hourly risk at 100 hours of actual operation. Each part keeps its own clock.
 const FAILURE_RATES := {"hdd":0.002,"ssd":0.0012,"sata":0.0012,"nvme":0.001,
 	"cpu":0.00005,"motherboard":0.00008,"psu":0.00015,"ram":0.0001,
 	"nic":0.00008,"gpu":0.0001,"nvme_card":0.00008,"wifi_pcie":0.00008}
-var runtime_seconds := 0.0
+# Integrated hazard. A new component starts at 10% of the reference rate.
+# Wear climbs with use and the rate levels off at four times the reference.
+static func exposure(hours: float) -> float:
+	var ramp := minf(hours,3.9/0.009)
+	return 0.1*ramp+0.0045*ramp*ramp+4.0*(hours-ramp)
 
 func _process(delta: float) -> void:
 	if not post_passed() or not Power.online(self): return
-	runtime_seconds += delta
-	if runtime_seconds<60: return
-	var hours := runtime_seconds/3600.0
-	runtime_seconds = 0.0
 	for id in _slots:
 		var s: Dictionary = _slots[id]
 		if not s.comp or s.get("faulty",false): continue
-		if id.begins_with("psu") and not get_meta("feeds",{}).has(_supply_port(id)): continue
 		var chance: float = FAILURE_RATES.get(Hardware.kind(s.comp),0.0)
-		if chance>0 and randf()<1.0-pow(1.0-chance,hours):
+		if chance==0: continue
+		if id.begins_with("psu") and not get_meta("live_psus",{}).has(id): continue
+		if id in M2_SLOTS and not _dep_ok(id): continue
+		if not s.has("usage"):
+			# One draw per physical part. Moving a part never rolls a new lifetime.
+			var limit := log(maxf(randf(),1e-12))/log(1.0-chance)
+			s.usage = {"seconds":0.0,"limit":limit}
+		s.usage.seconds += delta
+		if exposure(s.usage.seconds/3600.0)>=s.usage.limit:
 			fail_part(id)
 			return
 
-func _supply_port(id: String) -> String:
-	for port in preload("res://scripts/port_map.gd").ports_for(self):
-		if port.get("part_slot","")==id: return port.id
-	return ""
+func usage_text(id: String) -> String:
+	var seconds := int(_slots[id].get("usage",{}).get("seconds",0))
+	return "%d h %02d min" % [seconds/3600,(seconds%3600)/60]
 
 func fail_part(id: String) -> void:
 	if not _occupied(id) or _slots[id].get("faulty",false): return
@@ -1182,6 +1189,8 @@ func install_into(slot_id: String, t: String, media := {}) -> bool:
 	var s: Dictionary = _slots[slot_id]
 	s.erase("faulty")
 	if media.get("part_failed",false): s.faulty = true
+	s.erase("usage")
+	if media.has("part_usage"): s.usage = media.part_usage
 	s.comp = t
 	if t=="flash" or Post.is_disk(self,slot_id):
 		s.medium = media
@@ -1207,6 +1216,9 @@ func take_out(slot_id: String) -> String:
 	var t: String = s.comp
 	ejected_media = s.get("medium",{})
 	if s.get("faulty",false): ejected_media.part_failed = true
+	if s.has("usage"):
+		ejected_media.part_usage = s.usage
+		s.erase("usage")
 	s.erase("medium")
 	if slot_id=="motherboard":
 		bios_settings.clear()

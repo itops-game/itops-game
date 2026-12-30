@@ -2998,6 +2998,7 @@ func _update_held() -> void:
 		if held_device != "":
 			label = device_label(held_device)
 			if held_media.get("part_failed",false): label += " • USZKODZONY"
+			if held_media.has("part_usage"): label += " • %d min pracy" % int(held_media.part_usage.seconds/60)
 		var tool := "śrubokręt" if has_screwdriver else "—"
 		hud_held.text = "W ręku: %s   |   Narzędzie: %s" % [label, tool]
 	if held_device == "":
@@ -3012,7 +3013,7 @@ func _spawn_held_visual(type: String) -> void:
 	var target := Vector3(0.03, -0.31, -0.58)
 	var grip: Node3D
 	var edge := 0.0
-	if type in Hardware.CASES:
+	if Hardware.on_rails(type):
 		target.y -= 0.025 * (Hardware.units(type) - 1)
 	if type == "rails":
 		target = Vector3(0.0, -0.38, -0.85)
@@ -3045,7 +3046,7 @@ func _spawn_held_visual(type: String) -> void:
 					var fan := DeviceFactory.make_component(slot.comp)
 					fan.position = slot.pos
 					tower.add_child(fan)
-		tower.rotation.z = -PI/2
+		tower.rotation.z = 0.0 if type in Hardware.PC.RACK else -PI/2
 		tower.scale = Vector3.ONE * 0.72
 		tower.position = Vector3(-0.047,0.038,-0.025)
 		root.add_child(tower)
@@ -3246,7 +3247,7 @@ func _drop_held() -> void:
 		_message("[E] Podnieś  |  Serwis tylko na stole roboczym")
 		return
 	if Hardware.is_part(type) and is_instance_valid(_service_bench) and player.ray != null and player.ray.is_colliding() and player.ray.get_collider() == _service_bench:
-		if spawn_bench_part(type, _service_bench):
+		if spawn_bench_part(type, _service_bench,held_media):
 			held_device = ""
 			_update_held()
 			_message("Położono na stole: %s" % device_label(type))
@@ -3323,18 +3324,18 @@ func request_remove(rack: Node, slot := -2) -> bool:
 		if target.get_meta("wired",0)>0:
 			_message("Odepnij przewody [T]")
 			return false
-		if type in Hardware.CASES:
+		if Hardware.on_rails(type):
 			if rack.extended_server!=target or not rack.sliding:
-				_message("Wysuń ten serwer po szynach [E], aby go zdjąć")
+				_message("Wysuń urządzenie po szynach [E], aby go zdjąć")
 				return false
 			if rack._slide_tween and rack._slide_tween.is_running():
-				_message("Poczekaj na wysunięcie serwera")
+				_message("Poczekaj na wysunięcie urządzenia")
 				return false
 			var server: Node3D = rack.detach_device(target)
 			if not server:
 				return false
 			_carry_server(server)
-			_message("Zdjęto serwer z szafy. Połóż go na stole roboczym [E].")
+			_message("Zdjęto urządzenie z szafy. Połóż je na stole roboczym [E].")
 			return true
 		if not has_screwdriver:
 			_message("Weź śrubokręt ze stołu roboczego w magazynie")
@@ -3435,13 +3436,13 @@ func _start_mount_mode(rack: Node) -> void:
 	if Hardware.is_part(held_device):
 		_message("Części montuje się na stole roboczym")
 		return
-	if held_device in Hardware.PC.CASES:
+	if held_device in Hardware.PC.CASES and held_device not in Hardware.PC.RACK:
 		_message("Komputer PC połóż na stole roboczym")
 		return
 	if held_device in Hardware.ACCESS_POINTS:
 		_message("Zamocuj AP w uchwycie na ścianie lub suficie")
 		return
-	if held_device not in Hardware.NETWORK and held_device not in Hardware.CASES and held_device != "rails":
+	if held_device not in Hardware.NETWORK and not Hardware.on_rails(held_device) and held_device != "rails":
 		_message("Tego elementu nie montuje się w szafie")
 		return
 	var shelf: int = rack.shelf_at(rack.aimed_slot())
@@ -3460,7 +3461,7 @@ func _start_mount_mode(rack: Node) -> void:
 		return
 	var kind := "rails"
 	if held_device != "rails":
-		kind = "device" if held_device in Hardware.CASES else "ears"
+		kind = "device" if Hardware.on_rails(held_device) else "ears"
 	var slot := -1
 	if kind == "rails":
 		if not has_screwdriver:
@@ -3518,7 +3519,7 @@ func _start_mount_mode(rack: Node) -> void:
 	if kind == "rails":
 		mount_visual = RailsFactory.make(rack.depth)
 	else:
-		if mount_type in Hardware.CASES and is_instance_valid(_held_server_node):
+		if Hardware.on_rails(mount_type) and is_instance_valid(_held_server_node):
 			# reuse the server built on the bench (components stay inside)
 			mount_visual = _held_server_node
 			mount_visual.visible = true

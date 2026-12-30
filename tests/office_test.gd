@@ -165,6 +165,26 @@ func _check_crimper(game: Node, shelf: Node) -> void:
 			board.advance()
 		check(shelf.counts[plug_idx] == plugs-2 and shelf.counts[cord_idx] == cords+1, "Patchcord "+id)
 		check(game.reel_metres.get(id) == 100-shelf.PATCH_LENGTH[id],"Wire length "+id)
+		check(board.Mapping.test(shelf.patch_layout(cord_idx)).speed>=1000,"Factory pinout saved")
+		shelf.interact(player)
+		board = game.field.cabling.board
+		for side in 2:
+			board.advance()
+			for key in [1,2,3,6,5,4,7,8]:
+				board.handle(key_event(KEY_0 if side and key==7 else KEY_1+key-1))
+			board.advance()
+			board.advance()
+		check(board.Mapping.test(shelf.patch_layout(cord_idx)).speed==100,"Accept a missed pin on the second plug")
+		var patch_point: Vector3 = shelf._item_nodes[cord_idx].global_position
+		player.global_position = patch_point+shelf.global_basis.z*1.35
+		player.global_position.y = 0.02
+		player.cam.look_at(patch_point)
+		game.held_device = "tester"
+		shelf.interact(player)
+		var tester = game.field.cabling.board
+		check(tester and tester.report.note.contains("Przerwa 7"),"Diagnose custom patchcord with tester")
+		if tester: tester.close()
+		game.held_device = "crimper"
 	game.held_device = ""
 
 func _check_rear(game: Node) -> void:

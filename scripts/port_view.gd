@@ -325,6 +325,7 @@ func _draw() -> void:
 		status += " • " + ("230 V" if powered else "bez napięcia")
 	elif jack.kind=="RJ45" and field.occupied.has(jack.id):
 		status = "LINK" if unit.get_meta("links",{}).has(jack.id) else "wpięte • brak sygnału"
+		if unit.get_meta("link_limits",{}).get(jack.id)==100: status += " • 100 Mb/s"
 		if unit.get_meta("poe_ports",{}).has(jack.id):
 			status += " • PoE"
 	elif jack.kind.begins_with("CONSOLE") or jack.kind.begins_with("SFP"):

@@ -119,7 +119,7 @@ func _sources() -> Array[Node]:
 	var rack := tray.get_parent().get_parent().get_parent()
 	var sources: Array[Node] = []
 	for device in rack.slots:
-		if is_instance_valid(device) and device.get_meta("device_type") in Hardware.CASES and device not in sources:
+		if is_instance_valid(device) and Hardware.on_rails(device.get_meta("device_type")) and device not in sources:
 			sources.append(device)
 	for computer in get_tree().get_nodes_in_group("kvm_hosts"):
 		if computer._loose_context and computer.is_visible_in_tree() and computer._occupied("motherboard"):

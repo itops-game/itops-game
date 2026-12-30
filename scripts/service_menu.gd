@@ -235,7 +235,10 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 			label = "Płyta · " + label
 		if server.needs_screws(id) and not server._secured(id):
 			label = "%d%%   ·   %s" % [int(server._slots[id].screw * 100), label]
+		if server._slots[id].get("faulty",false): label = "AWARIA • "+label
 		var b := _button(_installed, label, TEXT)
+		if server._slots[id].has("usage"):
+			b.tooltip_text = "Czas pracy • "+server.usage_text(id)
 		if server.gpu_blocks(id):
 			b.tooltip_text = server.GPU_HINT
 			b.add_theme_color_override("font_color", AMBER)
@@ -243,7 +246,7 @@ func refresh(bench: Node, server: Node, held: String, pickup: Node, busy: bool, 
 		b.pressed.connect(remove_requested.emit.bind(id))
 	if not _installed.get_child_count():
 		_label(_installed, "Pusta obudowa", Color("90a5b8"), 14)
-	if desktop:
+	if desktop and server.case_id not in server.Hardware.PC.RACK:
 		_cover.text = "Załóż panel boczny" if opened else "Zdejmij panel boczny"
 	if not opened:
 		status.text = "Zdejmij pokrywę, aby rozpocząć pracę."

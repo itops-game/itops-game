@@ -172,7 +172,7 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 				for link in paths:
 					if not Media.path_up(device,link): continue
 					var peer: Node = instance_from_id(link.id)
-					var speed := hop_mbps(device,peer,link.dev,link.other,link.get("cable",""))
+					var speed := mini(link.get("limit",40000),hop_mbps(device,peer,link.dev,link.other,link.get("cable","")))
 					queue.append([peer,link.dev if device==host else src,link.other,mini(mbps,speed),wireless])
 				continue
 			for id in device.get_meta("lan_neighbors",[]):
@@ -261,7 +261,7 @@ static func wired_internet(start: Node,dev: String,limit: int,wireless: bool) ->
 			if not Media.path_up(unit,link): continue
 			var peer: Node = instance_from_id(link.id)
 			if peer in seen: continue
-			var speed := hop_mbps(unit,peer,link.dev,link.other,link.get("cable",""))
+			var speed := mini(link.get("limit",40000),hop_mbps(unit,peer,link.dev,link.other,link.get("cable","")))
 			queue.append([peer,mini(step[1],speed)])
 	return {}
 

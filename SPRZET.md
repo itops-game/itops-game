@@ -2,7 +2,7 @@
 
 ![Od lewej Deltor Office 510, Havron Desk 440, Aeris Mesh i Aeris Frost w grze](docs/pc/pc-towers.jpg)
 
-Na **regale A** stoją gotowe komputery OEM, a nad nimi serwery do samodzielnego montażu i dwa gotowe zestawy. Na **regale B** znajdziesz części serwerowe i tonery Vela 820, a na **regale C** sprzęt sieciowy i UPS-y.
+Na **regale A** stoją gotowe komputery OEM, [dwa komputery rackowe](#komputery-rackowe-atx), serwery do samodzielnego montażu i dwa gotowe zestawy. Na **regale B** znajdziesz części serwerowe i tonery Vela 820, a na **regale C** sprzęt sieciowy i UPS-y.
 
 **Zbliżenie podczas chodzenia** działa także z przedmiotem w ręku. Obróć kółko myszy, by zmienić powiększenie od 1× do 5×. Kliknięcie kółka przywraca zwykły widok. W trybie montażu w szafie kółko nadal wybiera wysokość urządzenia.
 
@@ -20,6 +20,25 @@ Na **regale A** stoją gotowe komputery OEM, a nad nimi serwery do samodzielnego
 Pozostałe części możesz przekładać między komputerami OEM i ATX. Procesor musi pasować do podstawki, a RAM do generacji DDR płyty. Deltor korzysta z podstawek Velqiron VL4 i VL5, a Havron z Orvexa OM4 i OM5. Chłodzenie dobierz do rodziny procesora. Dyski, wentylatory, karty graficzne i sieciowe pasują do wszystkich modeli PC.
 
 Przykładowo w Deltorze Office 510 możesz zamontować procesor Velqiron VL5 12C, pamięć DDR5 z Havrona Desk 540, kartę Nova 16 GB i kartę sieciową SFP+. Wyjęty procesor Velqiron VL5 pasuje też do standardowej płyty VL5.
+
+## Komputery rackowe ATX
+
+Na prawym końcu dwóch półek regału **A** stoją gotowe komputery w obudowach 19″. Półki liczymy od dołu.
+
+| Model | Półka | Procesor i RAM | Zasilacz | Dyski i grafika |
+|---|---|---|---|---|
+| Aeris Forge R4 · 4U | 2 | Orvexa OM4, 6 rdzeni, 32 GB DDR4 | 650 W | M.2 1 TB, grafika zintegrowana |
+| Aeris Studio R5 · 5U | 7 | Velqiron VL5, 12 rdzeni, 64 GB DDR5 | 850 W | M.2 2 TB, SSD 2 TB, Nova 16 GB |
+
+![Aeris Forge R4 i Studio R5 z uchwytami, wentylatorami i portami na froncie](docs/pc/aeris-cases.jpg)
+
+Wybierz szafę 9U lub większą. Przykręć szyny na najniższym poziomie zajmowanym przez obudowę. Na przykład R4 na U2 zajmuje U2–U5, a R5 można zamontować tuż nad nim na drugiej parze szyn na U6.
+
+![Dwa komputery zamontowane na sąsiednich poziomach](docs/pc/aeris-rack.jpg)
+
+**T** otwiera widok złączy. **E** na froncie poza włącznikiem wysuwa komputer. Aby zdjąć go z szyn, odłącz przewody, wysuń obudowę do końca i naciśnij **R**. Na stole roboczym zdejmij górną pokrywę. W środku możesz wymieniać standardowe części PC, w tym płytę główną i zasilacz ATX.
+
+![Obudowy po zdjęciu pokryw na czas serwisu](docs/pc/aeris-open.jpg)
 
 ## Zgodność części ATX
 
@@ -88,7 +107,7 @@ Na **regale A** nad serwerami znajdziesz sześć półek z osprzętem.
 | 4 | Szpule skrętki po 100 m i patchcordy. Niebieskie to kat. 5e U/UTP, zielone 6A F/UTP, pomarańczowe 7 S/FTP, fioletowe 8 S/FTP |
 | 5 | Kołki rozporowe 6×30 mm, wtyki RJ45, pendrive, adapter Wi-Fi USB, monitor, klawiaturę i mysz |
 | 6 | Punkty dostępowe Wi-Fi, przewody VGA, HDMI i USB-A–USB-B oraz półkę rack Keystone S300 |
-| 7 | Papier A4, przewody E/F–C19 do UPS-ów, zasilacze DC, konsole Straton KVM17 na 8, 16 i 32 kanały oraz toner Vela 410 |
+| 7 | Papier A4, przewody E/F–C19 do UPS-ów, zasilacze DC, konsole Straton KVM17 na 8, 16 i 32 kanały, toner Vela 410 i komputer Studio R5 |
 | 8 | Maskownice 20×12 mm (0,5 i 1 m), 40×25 i 60×40 mm (1 i 2 m) oraz 90×60 mm (1,5 i 2 m) |
 
 **Gniazda ścienne.** Weź podwójne gniazdo 230 V lub LAN. Wyceluj w wolne miejsce na pełnej ścianie i naciśnij **E**. Gniazdo zamontuj obok końca trasy. [Wykonaj okablowanie i przetestuj tor](#okablowanie-strukturalne). Po odłączeniu przewodów klawisz **E** zdejmuje lub zakłada osłonę, a **R** zabiera całe gniazdo.
@@ -179,7 +198,9 @@ Procesor, chłodzenie, RAM i dysk mają po jednym kodzie błędu. **Ten sam sygn
 
 #### Awarie podczas pracy
 
-Co minutę pracy po udanym POST gra sprawdza każdą zamontowaną część objętą symulacją. Poniższe prawdopodobieństwa dotyczą **jednej części na godzinę rzeczywistej pracy**. Gra przelicza je na krótsze okresy. Wyłączony sprzęt nie zużywa się. Nowa część może ulec awarii, ale zdarza się to rzadko.
+Po udanym POST każda pracująca część komputera lub serwera gromadzi własny czas pracy. Wyłączenie urządzenia zatrzymuje licznik. Zapasowy zasilacz bez zasilania się nie zużywa. W trakcie sesji licznik i wylosowany próg awarii pozostają z częścią także po odłożeniu na półkę lub przełożeniu do innego komputera. Czas pracy sprawdzisz w serwisie i po wzięciu części do ręki.
+
+W tabeli podano ryzyko dla jednej części po 100 godzinach pracy w grze. Nowy podzespół zaczyna od 10% podanej stawki. Ryzyko rośnie stopniowo i po około 433 godzinach osiąga maksymalną czterokrotność wartości z tabeli. Są to parametry symulacji.
 
 | Część | Szansa awarii na godzinę |
 | --- | ---: |
@@ -1464,18 +1485,32 @@ Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z
 2. Weź szpulę. **E** otwiera widok złączy. Wybierz numer gniazda myszą albo strzałkami i **E**. Od tej chwili wskazuj **E** kolejne otwarte maskownice i przepusty w kolejności prowadzenia kabla. Po wybraniu przepustu przejdź drzwiami do drugiego pomieszczenia. Nie wskazuj ponownie jego drugiej strony.
 3. Wybierz docelowy port panelu. Gra wykorzystuje numer z przodu do identyfikacji odpowiadających mu tylnych zacisków. Wymagany jest co najmniej jeden odcinek maskownicy lub przepust. Odstęp między odcinkami może wynosić najwyżej 2 m. Limit toru to 90 m z zapasem 60 cm. Gra zaokrągla zużycie do pełnych metrów. **Q** anuluje trasę przed odcięciem.
 4. Odłóż szpulę, weź nóż Krone i wybierz **E** pierwszy port. Zdejmij płaszcz. Wybierz T568A lub T568B, ułóż wszystkie osiem żył według kolorów i numerów, następnie wbij je w zaciski LSA i odetnij nadmiar. Powtórz na drugim końcu. **Backspace** cofa ostatnią żyłę. **Esc** zamyka widok.
-5. Weź tester i wybierz port. Gra symuluje podłączenie drugiego modułu testera do przeciwległego końca. Wynik **PASS** wymaga ciągłości wszystkich ośmiu żył w kolejności 1–8. **OL** oznacza przerwę. Przy różnych standardach popraw jeden koniec nożem Krone.
+5. Weź tester, odłącz patchcordy i naciśnij **E** na wybranym porcie. Gra podłącza moduł zdalny do drugiego końca przewodu. Po pomiarze możesz poprawić zakończenie nożem Krone i zmierzyć tor ponownie.
 6. Załóż osłonę i pokrywy. Połącz komputer patchcordem z gniazdem, a właściwy port panelu ze switchem. Tylko odpowiadające sobie porty tworzą połączenie. Najwolniejszy odcinek ogranicza transfer, także przy zasilaniu PoE. Do demontażu wypnij patchcordy, otwórz maskownice i osłonę, następnie wybierz port z nożem Krone i użyj **R**. Odcięty przewód nie wraca na szpulę.
 
 ![Układanie żył w listwie LSA](docs/pc/krone-board.jpg)
-
-![Tester wykrywa zamienione pary przy T568A i T568B](docs/pc/cable-tester.jpg)
 
 #### Wtyki RJ45
 
 Weź zaciskarkę 3 w 1 i naciśnij **E** na szpuli na regale A. Wybierz standard dla prostego patchcordu. Na obu końcach zdejmij płaszcz, ułóż żyły, przytnij, wsuń do wtyku i zaciśnij. Klikaj kolory albo używaj cyfr **1–8** z dolnego rzędu. **Enter** wykonuje wskazaną czynność.
 
 Gotowy patchcord trafia na regał. Dopiero po zaciśnięciu obu wtyków gra odejmuje dwa wtyki i odpowiednią długość ze szpuli. Dla kategorii 5e i 8 to 1 m, dla 6A to 2 m, a dla 7 to 3 m.
+
+#### Tester i negocjacja prędkości
+
+Możesz zamienić kolejność żył albo pominąć styk klawiszem **0**. Jeśli zakończysz układanie wcześniej, pozostałe styki będą puste. Dotyczy to wtyków RJ45, gniazd i paneli krosowych. Gra przyjmie takie zakończenie bez podpowiedzi o błędzie. Wypięcie przewodu zachowuje jego rzeczywisty układ żył.
+
+Żeby sprawdzić patchcord, odłóż go na regał, weź tester i naciśnij **E** na stosie przewodów. Pomiar dotyczy przewodu na wierzchu. Górny rząd pokazuje styki nadajnika, dolny styki modułu zdalnego. **OL** oznacza przerwę. Tester wskazuje też zamiany styków i rozdzielenie par, nawet gdy numery po obu stronach są zgodne.
+
+| Stan toru | Wynik w grze |
+|---|---|
+| Cztery sprawne pary | Możliwy 1 Gb/s lub więcej, zależnie od urządzeń i kategorii kabla |
+| Sprawne pary 1–2 i 3–6, przerwa np. na styku 8 | Maksymalnie 100 Mb/s, także podczas kopiowania plików i pobierania z internetu |
+| Przerwa np. na styku 2 lub rozdzielenie jednej z dwóch wymaganych par | Brak łączności |
+
+Gra sprawdza cały tor od karty do portu urządzenia, łącznie z obydwoma patchcordami i odcinkiem w ścianie. Porty z Auto MDI-X obsługują też poprawny kabel krosowany T568A–T568B.
+
+![Tester wykrywa przerwę na styku 8 i ograniczenie do 100 Mb/s](docs/pc/wire-100.jpg)
 
 #### Przenoszenie szafy ściennej
 
@@ -1607,8 +1642,8 @@ Wszystkie firewalle i modele sieciowe dla dużych firm, w tym AP Straton AX7, ma
 
 | Położenie | Modele | Co można zamontować |
 |---|---|---|
-| Na podłodze | A1 42U, A2 36U, B1 24U, B2 18U | Serwery na szynach, sprzęt sieciowy i UPS-y |
-| Na przeciwległej ścianie | W1 12U, W2 9U | Serwery na szynach, sprzęt sieciowy i UPS-y |
+| Na podłodze | A1 42U, A2 36U, B1 24U, B2 18U | Serwery i komputery na szynach, sprzęt sieciowy i UPS-y |
+| Na przeciwległej ścianie | W1 12U, W2 9U | Serwery i komputery na szynach, sprzęt sieciowy i UPS-y |
 | Na tej samej ścianie, z pomarańczowym oznaczeniem LAN | W3 6U, W4 4U | Sprzęt sieciowy, UPS V700, V10 i V15 |
 
 Wózek z szynami stoi przy prawej ścianie. Klawisz **F** wysuwa szafę na kółkach lub prowadnicach. W szafach stojących i wiszących zdejmiesz też oba boki. Wyceluj w panel i naciśnij **E**, potem **Q**, by odłożyć go na podłogę. Podnieś go klawiszem **E** i ponownie użyj **E** przy tej samej szafie. Każda szafa ma [zdejmowany panel tylny](#konsole-kvm-i-dostęp-od-tyłu-szafy).

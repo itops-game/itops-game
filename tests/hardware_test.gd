@@ -487,19 +487,19 @@ func _desktop_assembly() -> void:
 		var build: Dictionary = pc.spec.build
 		for slot in build:
 			_check(pc._slots[slot].comp == build[slot] and pc._secured(slot), "Factory fit: " + id + slot)
-		if pc.spec.line != "ATX":
+		if build:
 			_check(pc._slots.cpu.paste and pc._removal_blocker("cpu") != "", "Cooler lock")
 			_check(pc._removal_blocker("motherboard") != "", "Board lock")
-			for slot in ["cooler","cpu","graphics","ram0","ram1","nvme","sata","psu0","fan0","motherboard"]:
+			for slot in ["cooler","cpu","graphics","ram0","ram1","nvme","sata","psu0","fan0","fan1","motherboard"]:
 				if slot not in build:
 					continue
 				if pc.needs_screws(slot):
 					_check(pc.take_out(slot) == "", "Screws must hold " + slot)
 					pc.set_slot_screw(slot, 0.0)
-				_check(pc.take_out(slot) == build[slot], "OEM removal: " + id + slot)
+				_check(pc.take_out(slot) == build[slot], "Factory removal: " + id + slot)
 			_desktop_swaps(pc, build.motherboard, build.psu0)
 			for slot in build:
-				_check(pc.install_into(slot, build[slot]), "OEM rebuild: " + id + slot)
+				_check(pc.install_into(slot, build[slot]), "Factory rebuild: " + id + slot)
 				if pc.needs_screws(slot):
 					_check(not pc.service_attach_lid(), "Loose screw: " + slot)
 					pc.set_slot_screw(slot, 1.0)

@@ -14,11 +14,11 @@ func build(type := "pc_mesh") -> void:
 	case_id = type
 	set_meta("running",false)
 	spec = PC.CASES[type]
-	height = 0.19
+	height = PcModel.rack_height(type)*0.001 if type in PC.RACK else 0.19
 	PcModel.chassis(self, type)
 	_build_chassis_pickup()
-	_chassis_body.position = Vector3(0, 0.065, 0)
-	_chassis_body.get_child(0).shape.size = Vector3(0.40, 0.19, 0.40)
+	_chassis_body.position = Vector3(0, height/2-0.03, 0)
+	_chassis_body.get_child(0).shape.size = Vector3(0.43 if type in PC.RACK else 0.40, height, 0.40)
 	_build_lid()
 	_define_slots()
 	for slot in spec.build:
@@ -38,7 +38,7 @@ func start_at_desktop() -> void:
 
 func _build_lid() -> void:
 	_lid_pivot = Node3D.new()
-	_lid_pivot.position.y = 0.16
+	_lid_pivot.position.y = height-0.038 if case_id in PC.RACK else 0.16
 	add_child(_lid_pivot)
 	_lid_body = PartScript.new()
 	_lid_body.slot_id = "lid"
@@ -82,6 +82,9 @@ func _bind_station() -> void:
 
 func drop_loose_server(world_pos: Vector3, rot_y: float) -> void:
 	super.drop_loose_server(world_pos, rot_y)
+	if case_id in PC.RACK:
+		global_position.y = world_pos.y+0.03
+		return
 	rotate_object_local(Vector3.BACK, -PI / 2)
 	global_position.y = world_pos.y + 0.208
 	if not is_in_group("kvm_hosts"):
@@ -254,6 +257,7 @@ func install_block_reason(t: String) -> String:
 	return "Brak wolnego miejsca na " + label_of(t)
 
 func target_label(id: String) -> String:
+	if _slots.has(id) and _slots[id].get("faulty",false): return super.target_label(id)
 	if id.begins_with("fan"):
 		return "Wentylator %d" % (id.to_int() + 1)
 	return "RAM %d" % (id.to_int() + 1) if id.begins_with("ram") else NAMES.get(id, id)
@@ -281,6 +285,7 @@ func _over_button() -> bool:
 	return hit!=null and hit.distance_to(PC_BUTTON)<0.016
 
 func part_prompt(part: Node) -> String:
+	if get_parent().has_method("server_prompt"): return super.part_prompt(part)
 	if _loose_context:
 		if _over_button():
 			return "[E] Zasilanie PC  |  "+power_status()

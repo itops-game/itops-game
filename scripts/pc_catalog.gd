@@ -1,6 +1,9 @@
 extends RefCounted
 ## OEM build sheets apply only when first creating a machine. Each tower keeps its own slots.
+const RACK := {"pc_r4":4,"pc_r5":5}
 const CASES := {
+	"pc_r4": {"line":"ATX","label":"Aeris Forge R4 · PC 4U","ddr":4,"build":{"motherboard":"pc_o4","cpu":"pc_o4_6","cooler":"pc_ocool","ram0":"pc_ram4_16","ram1":"pc_ram4_16","psu0":"pc_power650","nvme":"pc_m2_1","fan0":"pc_fan","fan1":"pc_fan"}},
+	"pc_r5": {"line":"ATX","label":"Aeris Studio R5 · PC 5U","ddr":5,"build":{"motherboard":"pc_v5","cpu":"pc_v5_12","cooler":"pc_vcool","ram0":"pc_ram5_32","ram1":"pc_ram5_32","psu0":"pc_power850","nvme":"pc_m2_2","sata":"pc_ssd2","graphics":"pc_gfx16","fan0":"pc_fan","fan1":"pc_fan"}},
 	"pc_dt4": {"line": "Deltor", "label": "Deltor Office 410", "ddr": 4, "build": {"motherboard": "dt_board4", "cpu": "pc_v4_4", "cooler": "pc_vcool", "ram0": "pc_ram4_8", "ram1": "pc_ram4_8", "psu0": "dt_power4", "nvme": "pc_m2_512", "fan0": "pc_fan"}},
 	"pc_dt5": {"line": "Deltor", "label": "Deltor Office 510", "ddr": 5, "build": {"motherboard": "dt_board5", "cpu": "pc_v5_8", "cooler": "pc_vcool", "ram0": "pc_ram5_16", "ram1": "pc_ram5_16", "psu0": "dt_power5", "nvme": "pc_m2_512", "fan0": "pc_fan", "graphics": "pc_gfx6", "sata": "pc_ssd1"}},
 	"pc_hv4": {"line": "Havron", "label": "Havron Desk 440", "ddr": 4, "build": {"motherboard": "hv_board4", "cpu": "pc_o4_4", "cooler": "pc_ocool", "ram0": "pc_ram4_8", "ram1": "pc_ram4_8", "psu0": "hv_power4", "nvme": "pc_m2_512", "fan0": "pc_fan"}},

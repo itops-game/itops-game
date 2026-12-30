@@ -3,6 +3,9 @@ extends RefCounted
 const Kit := preload("res://scripts/installation_kit.gd")
 const PC := preload("res://scripts/pc_catalog.gd")
 
+static func on_rails(id: Variant) -> bool:
+	return id in CASES or id in PC.RACK
+
 static func is_unit(id: String) -> bool:
 	return id in CASES or id in PC.CASES
 
@@ -259,6 +262,7 @@ static func needs_tray(id: String) -> bool:
 
 
 static func units(id: String) -> int:
+	if id in PC.RACK: return PC.RACK[id]
 	if id in NETWORK:
 		var size: Vector3 = NETWORK[id].mm
 		var tray := 5 if needs_tray(id) else 0

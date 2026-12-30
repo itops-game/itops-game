@@ -2,7 +2,10 @@ extends Control
 ## Interactive 8P8C and punch-down trainer. Indices identify physical conductors.
 const NAMES := ["B/P","Pom.","B/Z","Nieb.","B/N","Ziel.","B/Br","Brąz."]
 const PAIR := ["ef8425","ef8425","25a66f","3385e9","3385e9","25a66f","955b43","955b43"]
-const ORDER := [[2,5,0,3,4,1,6,7],[0,1,2,3,4,5,6,7]]
+const Mapping := preload("res://scripts/wire_map.gd")
+const ORDER := [Mapping.CROSS,Mapping.STRAIGHT]
+var first_end := []
+var report := {}
 const DRAW_ORDER := [0,1,2,5,4,3,6,7]
 const WHITE := Color("f3f7ff")
 const MUTED := Color("acc0d2")
@@ -23,6 +26,10 @@ func begin(controller: Node,operation: String,device: Node,side: int) -> void:
 	mode = operation
 	target = device
 	index = side
+	if mode=="test":
+		report = Mapping.test(target.terminations,side)
+	elif mode=="patch_test":
+		report = Mapping.test(target.patch_layout(index))
 	old_mouse = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	tools.field.player.input_locked = true
@@ -58,15 +65,16 @@ func _draw() -> void:
 	draw_set_transform(size/2-Vector2(470,285)*z,0,Vector2(z,z))
 	draw_rect(Rect2(0,0,940,570),Color("102032"))
 	draw_rect(Rect2(0,0,940,4),MINT)
-	var testing := mode=="test"
+	var testing := not report.is_empty()
 	var title: String = "Tester • mapa połączeń" if testing else ("Zaciskarka • wtyk RJ45   %d / 2" % (end+1) if mode=="plug" else "Nóż Krone • listwa LSA   /   "+target.ends[index].label)
 	caption(36,52,title,26)
 	tile(806,24,100,"Esc • wyjdź")
 	if testing:
-		var ok: bool = target.valid_link()
-		caption(36,100,"PASS   •   8/8   •   ciągłość i kolejność poprawne" if ok else "FAIL   •   sprawdź oba zakończenia",20,MINT if ok else Color("ff9965"))
+		var ok: bool = report.speed>100
+		var status := "PASS   •   4 pary   •   1 Gb/s lub więcej" if ok else ("FAIL   •   tylko 100 Mb/s" if report.speed==100 else "FAIL   •   brak połączenia")
+		caption(36,100,status,20,MINT if ok else Color("ff9965"))
 		for i in 8:
-			var dest: int = target.pin_map(i)
+			var dest: int = report.pins[i]
 			var x := 126+i*98
 			caption(x-5,165,str(i+1),22)
 			draw_circle(Vector2(x,195),9,MINT)
@@ -74,7 +82,8 @@ func _draw() -> void:
 			caption(x-5,419,str(i+1),22)
 			if dest>=0: draw_line(Vector2(x,195),Vector2(126+98*dest,377),MINT if i==dest else Color("ff9965"),4,true)
 			else: caption(x-17,272,"OL",18,Color("ff9965"))
-		caption(36,493,"Górny rząd • nadajnik     /     dolny rząd • moduł zdalny     /     OL • przerwa",17,MUTED)
+		draw_multiline_string(ThemeDB.fallback_font,Vector2(36,450),report.note,HORIZONTAL_ALIGNMENT_LEFT,860,15,3,MINT if ok else Color("ffb475"))
+		caption(36,532,"Górny rząd • nadajnik     /     dolny rząd • moduł zdalny     /     OL • przerwa",17,MUTED)
 		return
 	for i in 2: tile(36+i*144,78,132,["T568A","T568B"][i],standard==i)
 	caption(346,105,"Styki do góry, zatrzask od spodu" if mode=="plug" else "Ułóż żyły według numerów i oznaczeń IDC",17,MUTED)
@@ -86,7 +95,9 @@ func _draw() -> void:
 		caption(x-5,179,str(i+1),16,MUTED)
 		stripe(x,185,id,27)
 		for side in [-1,1]: draw_rect(Rect2(x+side*15-4,219,8,46),Color("dfbb6d"))
-		if pins.size()>i: stripe(x,215,pins[i],68)
+		if pins.size()>i:
+			if pins[i]>=0: stripe(x,215,pins[i],68)
+			else: caption(x-6,251,"–",18,MUTED)
 		elif pins.size()==i: draw_rect(Rect2(x-31,157,62,118),MINT,false,2)
 		caption(x-21,316,NAMES[id],16)
 	for i in 8:
@@ -100,15 +111,22 @@ func _draw() -> void:
 	elif pins.size()==8: hint = "Sprawdź kolejność żył przed zaciśnięciem."
 	caption(36,465,warning if warning else hint,17,Color("ffac73") if warning else MUTED)
 	tile(36,493,177,"Cofnij żyłę")
+	if stage==1: tile(229,493,203,"0   •   Pomiń styk")
 	var action := "Zdejmij płaszcz" if stage==0 else ("Wbij i odetnij • LSA" if mode=="lsa" else ("Przytnij i wsuń" if stage==1 else "Zaciśnij RJ45"))
 	tile(580,493,324,"Enter   •   "+action,true)
 
 func advance() -> void:
 	if stage==0:
 		stage = 1
-	elif pins!=ORDER[standard]:
-		warning = "Nieprawidłowa kolejność • popraw żyły zgodnie z wybranym standardem."
-	elif mode=="lsa":
+	elif not pins:
+		warning = "Wybierz żyłę lub pomiń styk klawiszem 0."
+		return
+	else:
+		while pins.size()<8: pins.append(-1)
+		secure()
+
+func secure() -> void:
+	if mode=="lsa":
 		target.terminations[index] = pins.duplicate()
 		tools.Power.refresh(tools.field.occupied)
 		tools.game._message("Zarobiono tor • sprawdź oba końce testerem")
@@ -116,15 +134,17 @@ func advance() -> void:
 	elif stage==1:
 		stage = 2
 	elif end==0:
+		first_end = pins.duplicate()
 		end = 1
 		pins = []
 		stage = 0
-	elif target.complete_patch(tools.game,index):
+	elif target.complete_patch(tools.game,index,[first_end,pins.duplicate()]):
 		close()
 	else: warning = "Sprawdź zapas wtyków i miejsce na półce."
 
 func handle(event: InputEvent) -> void:
 	var pick := -1
+	var skip := false
 	var undo := false
 	var submit := false
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -132,6 +152,7 @@ func handle(event: InputEvent) -> void:
 			close()
 			return
 		if event.keycode>=KEY_1 and event.keycode<=KEY_8: pick = event.keycode-KEY_1
+		skip = event.keycode==KEY_0
 		undo = event.keycode==KEY_BACKSPACE
 		submit = event.keycode in [KEY_ENTER,KEY_KP_ENTER]
 	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
@@ -142,18 +163,20 @@ func handle(event: InputEvent) -> void:
 		for i in 8:
 			if Rect2(86+i*98,342,80,86).has_point(point): pick = i
 		for i in 2:
-			if Rect2(36+i*144,78,132,42).has_point(point) and end==0:
+			if Rect2(36+i*144,78,132,42).has_point(point):
 				standard = i
 				pins = []
 				stage = mini(stage,1)
+		skip = Rect2(229,493,203,42).has_point(point)
 		undo = Rect2(36,493,177,42).has_point(point)
 		submit = Rect2(580,493,324,42).has_point(point)
 	else: return
-	if mode=="test": return
+	if report: return
 	warning = ""
 	if undo and pins:
 		pins.pop_back()
 		stage = 1
-	if pick>=0 and stage==1 and DRAW_ORDER[pick] not in pins: pins.append(DRAW_ORDER[pick])
+	if skip and stage==1 and pins.size()<8: pins.append(-1)
+	if pick>=0 and pins.size()<8 and stage==1 and DRAW_ORDER[pick] not in pins: pins.append(DRAW_ORDER[pick])
 	if submit: advance()
 	queue_redraw()

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Rebuild from wall outlets after a completed connection changes. A disconnected
 ## loop of power strips cannot act as a source, even if it used to be energized.
+const Mapping := preload("res://scripts/wire_map.gd")
 const INLETS := ["C14","C20","DC"]
 const OFF := Color("162330")
 const GREEN := Color("4dff77")
@@ -48,22 +49,26 @@ static func _poe(source: Dictionary, receiver: Dictionary) -> bool:
 static func circuit(occupied: Dictionary,a: Dictionary,b: Dictionary) -> Dictionary:
 	var rates := preload("res://scripts/hardware.gd").CABLE_MBPS
 	var cable: String = occupied[a.id].cable
+	var pins: Array = occupied[a.id].transmit(Mapping.STRAIGHT,a)
 	var visited := {}
 	var jacks := []
 	while b.unit.get_meta("permanent",{}).has(b.id):
 		if b.id in visited: return {}
 		visited[b.id] = true
 		var line: Node = b.unit.get_meta("permanent")[b.id]
-		if not line.valid_link(): return {}
+		pins = line.transmit(pins,b)
 		var remote: Dictionary = line.ends[1] if line.ends[0].id==b.id else line.ends[0]
 		jacks.append_array([b,remote])
 		if not occupied.has(remote.id): return {}
 		var lead: Node = occupied[remote.id]
+		pins = lead.transmit(pins,remote)
 		for part in [line.cable,lead.cable]:
 			if rates.get(part,1000)<rates.get(cable,1000): cable = part
 		b = lead.ends[1] if lead.ends[0].id==remote.id else lead.ends[0]
 	if a.unit==b.unit or (jacks and a.id>b.id): return {}
-	return {"ends":[a,b],"cable":cable,"jacks":jacks}
+	var limit := Mapping.limit(pins)
+	if not limit: return {}
+	return {"ends":[a,b],"cable":cable,"jacks":jacks,"limit":limit}
 
 static func refresh(occupied: Dictionary, removed := []) -> void:
 	var devices := {}
@@ -112,7 +117,9 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 	for device in devices:
 		device.set_meta("powered",false)
 		device.set_meta("feeds",{})
+		device.set_meta("live_psus",{})
 		device.set_meta("links",{})
+		device.set_meta("link_limits",{})
 		device.set_meta("lan_neighbors",[])
 		device.set_meta("lan_paths",[])
 		device.set_meta("internet",false)
@@ -144,6 +151,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 					ends[i].unit.get_meta("poe_ports")[ends[i].id] = true
 			for p in ends+path.jacks:
 				p.unit.get_meta("links")[p.id] = true
+				p.unit.get_meta("link_limits")[p.id] = path.limit
 			for i in 2:
 				var unit: Node = ends[i].unit
 				if not peers.has(unit):
@@ -152,7 +160,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 				var peer: Dictionary = ends[1-i]
 				var cable: String = path.cable
 				unit.get_meta("lan_neighbors").append(peer.unit.get_instance_id())
-				unit.get_meta("lan_paths").append({"cable":cable,"dev":ends[i].get("interface_name","eth0"),"other":peer.get("interface_name","eth0"),"id":peer.unit.get_instance_id()})
+				unit.get_meta("lan_paths").append({"limit":path.limit,"cable":cable,"dev":ends[i].get("interface_name","eth0"),"other":peer.get("interface_name","eth0"),"id":peer.unit.get_instance_id()})
 	_internet(peers)
 	for device in devices:
 		_update_lights(device)
@@ -181,6 +189,7 @@ static func _propagate(queue: Array[Node], outputs: Dictionary) -> void:
 		var source := queue.pop_back() as Node
 		for input in outputs.get(source,[]):
 			input.unit.get_meta("feeds")[input.id] = true
+			if input.has("part_slot"): input.unit.get_meta("live_psus")[input.part_slot] = true
 			if input.unit.get_meta("switch_on",true) and not live(input.unit):
 				input.unit.set_meta("powered",true)
 				queue.append(input.unit)

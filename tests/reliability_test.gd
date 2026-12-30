@@ -12,7 +12,14 @@ func run():
 	await physics_frame
 	var pc = get_nodes_in_group("system_hosts").filter(func(h):return h.post_passed())[0]
 	check(pc.FAILURE_RATES.hdd>pc.FAILURE_RATES.nvme and pc.FAILURE_RATES.nvme>pc.FAILURE_RATES.cpu,"Rare component rates")
-	pc.fail_part("nvme")
+	for slot in pc._slots.values():
+		if slot.comp: slot.usage = {"seconds":0.0,"limit":1000.0}
+	pc._slots.nvme.usage = {"seconds":0.0,"limit":pc.exposure(2.0)}
+	pc._process(120)
+	check(pc.usage_text("nvme")=="0 h 02 min" and pc.post_passed(),"Actual runtime, not a random check per frame")
+	check(pc.exposure(101.0)-pc.exposure(100.0)>pc.exposure(1.0),"Age increases risk")
+	pc._slots.nvme.usage.limit = pc.exposure(121.0/3600.0)
+	pc._process(1.0)
 	check(Post.check(pc)==Post.Result.DISK and pc.phase==pc.Phase.TEST,"Disk failure interrupts running PC")
 	pc.fail_part("psu0")
 	check(not Power.live(pc),"No power through broken PSU")
@@ -22,6 +29,9 @@ func run():
 	var state = pc.ejected_media
 	check(part!="" and state.get("part_failed",false),"Fault follows storage")
 	check(pc.install_into("nvme",part,state) and pc._slots.nvme.faulty,"Reinstalling does not repair")
+	check(pc._slots.nvme.usage.seconds==121.0,"Age travels with disk")
+	pc._process(1500.0)
+	check(pc._slots.cpu.usage.seconds<130,"Machine off, clock stopped")
 	pc._slots.nvme.screw = 0.0
 	pc.take_out("nvme")
 	check(pc.install_into("nvme",part) and Post.check(pc)==Post.Result.OK,"Healthy replacement")

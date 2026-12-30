@@ -5,12 +5,12 @@ const RailsFactory := preload("res://scripts/rails_factory.gd")
 
 const OFFICE_SHELF := [
 	"pc_dt4", "pc_dt4", "pc_dt5", "pc_dt5", "pc_hv4", "pc_hv4", "pc_hv5", "pc_hv5",
-	"server1", "server", "server3", "server4", "server_gpu", "server", "server_gpu", "",
+	"server1", "server", "server3", "server4", "server_gpu", "server", "server_gpu", "pc_r4",
 	"pdu_eu", "pdu_iec", "cord_pc", "cord_rack", "cord_ups", "power_socket", "lan_socket", "receiver",
 	"reel5e", "reel6a", "reel7", "reel8", "patch5e", "patch6a", "patch7", "patch8",
 	"anchors", "rj45", "flash", "", "wifi_usb", "monitor", "keyboard", "mouse",
 	"ap_nuvio", "ap_klynt", "ap_lunera", "ap_straton", "vga", "hdmi", "rack_shelf", "usb_ab",
-	"paper_a4", "cord_heavy", "cord_dc", "kvm", "kvm16", "kvm32", "toner410", "",
+	"paper_a4", "cord_heavy", "cord_dc", "kvm", "kvm16", "kvm32", "toner410", "pc_r5",
 	"duct20s", "duct20", "duct40", "duct40l", "duct", "duct60l", "duct90", "duct90l",
 ]
 const SERVER_SHELF := [
@@ -296,7 +296,10 @@ func _refresh_cell(i: int, highlight := false) -> void:
 			_item_root.add_child(d)
 		d.scale = Vector3.ONE * 0.76
 		d.position = Vector3(x, y + 0.055, 0.025)
-		if type in Hardware.PC.CASES:
+		if type in Hardware.PC.RACK:
+			d.rotation = Vector3.ZERO
+			d.scale = Vector3.ONE*0.68
+		elif type in Hardware.PC.CASES:
 			d.rotation.z = -PI/2
 			d.position = Vector3(x-0.049, y+0.183, 0.062)
 		if d.has_method("set_interactive"):
@@ -394,6 +397,7 @@ func get_prompt() -> String:
 		return ""
 	if g.held_device=="printed_a4":
 		return "Włóż wydruk do podajnika Vela Color 820 lub odłóż [Q]"
+	if g.held_device=="tester": return "[E] Zmierz patchcord na wierzchu stosu"
 	if g.held_device == "crimper" and shelf_id == "A":
 		return _crimp_prompt(g)
 	if g.held_device in Hardware.Kit.TOOLS:
@@ -419,6 +423,7 @@ func get_prompt() -> String:
 	if items[idx] in Hardware.PC.CASES:
 		var pc: Dictionary = Hardware.PC.CASES[items[idx]]
 		var info := "ATX · do własnej konfiguracji" if pc.line == "ATX" else "OEM · DDR%d" % pc.ddr
+		if items[idx] in Hardware.PC.RACK: info = "ATX · DDR%d · montaż na szynach" % pc.ddr
 		if _stored_servers.has(idx):
 			var unit = _stored_servers[idx]
 			info += " · %d GB RAM · %d W" % [unit.installed_total("gb"),unit.installed_total("watts")]
@@ -439,6 +444,11 @@ func interact(_actor: Node) -> void:
 		return
 	if g.held_device=="printed_a4":
 		g._message("Wydruk odłóż [Q] lub włóż do skanera")
+		return
+	if g.held_device=="tester":
+		var idx := _aimed_index()
+		if idx>=0 and items[idx] in Hardware.CABLE_MBPS: g.field.cabling.show_board("patch_test",self,idx)
+		else: g._message("Wyceluj w patchcord na półce")
 		return
 	if g.held_device == "crimper" and shelf_id == "A":
 		_crimp(g)
@@ -526,7 +536,10 @@ func _crimp(g: Node) -> void:
 		return
 	g.field.cabling.show_board("plug",self,i)
 
-func complete_patch(g: Node,i: int) -> bool:
+func patch_layout(i: int) -> Array:
+	return _media_stack.get(Vector2i(i,counts[i]),{}).get("pinout",preload("res://scripts/wire_map.gd").FACTORY)
+
+func complete_patch(g: Node,i: int,layout: Array) -> bool:
 	var reel := items[i]
 	if reel not in PATCH_LENGTH: return false
 	var patch := reel.replace("reel","patch")
@@ -541,6 +554,7 @@ func complete_patch(g: Node,i: int) -> bool:
 		items[plugs] = ""
 	items[target] = patch
 	counts[target] += 1
+	_media_stack[Vector2i(target,counts[target])] = {"pinout":layout}
 	_refresh_cell(plugs)
 	_refresh_cell(target,true)
 	g._message("Gotowe · " + _label(patch) + " · " + _address(target))
