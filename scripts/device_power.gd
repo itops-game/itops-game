@@ -25,7 +25,7 @@ static func ready(unit: Node) -> bool:
 
 static func _lan_ready(port: Dictionary) -> bool:
 	var unit: Node = port.unit
-	if not ready(unit):
+	if not ready(unit) or (port.has("part_slot") and unit._slots[port.part_slot].get("faulty",false)):
 		return false
 	if not unit.has_method("post_passed"):
 		return true
@@ -44,6 +44,27 @@ static func electrical(unit: Node) -> bool:
 static func _poe(source: Dictionary, receiver: Dictionary) -> bool:
 	return source.unit.get_meta("poe",false) and receiver.unit.is_in_group("ap_mounts")
 
+# A passive port is a single circuit. Never switch traffic between adjacent sockets.
+static func circuit(occupied: Dictionary,a: Dictionary,b: Dictionary) -> Dictionary:
+	var rates := preload("res://scripts/hardware.gd").CABLE_MBPS
+	var cable: String = occupied[a.id].cable
+	var visited := {}
+	var jacks := []
+	while b.unit.get_meta("permanent",{}).has(b.id):
+		if b.id in visited: return {}
+		visited[b.id] = true
+		var line: Node = b.unit.get_meta("permanent")[b.id]
+		if not line.valid_link(): return {}
+		var remote: Dictionary = line.ends[1] if line.ends[0].id==b.id else line.ends[0]
+		jacks.append_array([b,remote])
+		if not occupied.has(remote.id): return {}
+		var lead: Node = occupied[remote.id]
+		for part in [line.cable,lead.cable]:
+			if rates.get(part,1000)<rates.get(cable,1000): cable = part
+		b = lead.ends[1] if lead.ends[0].id==remote.id else lead.ends[0]
+	if a.unit==b.unit or (jacks and a.id>b.id): return {}
+	return {"ends":[a,b],"cable":cable,"jacks":jacks}
+
 static func refresh(occupied: Dictionary, removed := []) -> void:
 	var devices := {}
 	var ethernet := []
@@ -61,7 +82,17 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 		var src := a
 		var dst := b
 		if a.kind=="RJ45":
-			ethernet.append(ends)
+			if a.unit.get_meta("permanent",{}).has(a.id):
+				if b.unit.get_meta("permanent",{}).has(b.id): continue
+				var tmp := a
+				a = b
+				b = tmp
+			var path := circuit(occupied,a,b)
+			if not path: continue
+			ethernet.append(path)
+			b = path.ends[1]
+			src = a
+			dst = b
 			if _poe(b,a):
 				src = b
 				dst = a
@@ -72,6 +103,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 			dst = a
 		elif b.kind not in INLETS:
 			continue
+		if dst.has("part_slot") and dst.unit._slots[dst.part_slot].get("faulty",false): continue
 		if not outputs.has(src.unit):
 			outputs[src.unit] = []
 		outputs[src.unit].append(dst)
@@ -104,12 +136,13 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 				unit.set_meta("running",false)
 			unit.sync_power()
 	var peers := {}
-	for ends in ethernet:
+	for path in ethernet:
+		var ends: Array = path.ends
 		if _lan_ready(ends[0]) and _lan_ready(ends[1]):
 			for i in 2:
 				if _poe(ends[i],ends[1-i]):
 					ends[i].unit.get_meta("poe_ports")[ends[i].id] = true
-			for p in ends:
+			for p in ends+path.jacks:
 				p.unit.get_meta("links")[p.id] = true
 			for i in 2:
 				var unit: Node = ends[i].unit
@@ -117,7 +150,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 					peers[unit] = []
 				peers[unit].append(ends[1-i].unit)
 				var peer: Dictionary = ends[1-i]
-				var cable: String = occupied[ends[i].id].cable
+				var cable: String = path.cable
 				unit.get_meta("lan_neighbors").append(peer.unit.get_instance_id())
 				unit.get_meta("lan_paths").append({"cable":cable,"dev":ends[i].get("interface_name","eth0"),"other":peer.get("interface_name","eth0"),"id":peer.unit.get_instance_id()})
 	_internet(peers)

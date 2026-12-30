@@ -11,7 +11,7 @@ const LENGTH := {"patch5e":1.0,"patch6a":2.0,"patch7":3.0,"patch8":1.0,"vga":1.8
 static func _add(ports: Array, kind: String, pos: Vector3, normal := Vector3.FORWARD, channel := -1) -> void:
 	ports.append({"kind":kind,"pos":pos,"normal":normal,"channel":channel})
 
-static func ports_for(unit: Node3D) -> Array:
+static func ports_for(unit: Node3D,service := false) -> Array:
 	var result := []
 	if unit.has_meta("jacks"):
 		result = unit.get_meta("jacks").duplicate(true)
@@ -28,7 +28,7 @@ static func ports_for(unit: Node3D) -> Array:
 			_add(result,"VGA IN",Vector3(-0.16,0.203,-0.04))
 			_add(result,"HDMI IN",Vector3(-0.134,0.201,-0.04))
 			_add(result,"C14",Vector3(0.15,0.2,-0.04))
-	elif unit.get("device_type") in ["power_socket","lan_socket"] and not unit.faceplate_off:
+	elif unit.get("device_type") in ["power_socket","lan_socket"] and (not unit.faceplate_off or service):
 		for side in [-1,1]:
 			_add(result,"RJ45" if unit.device_type=="lan_socket" else "230 V",Vector3(side*0.044,0.006,0.067),Vector3.BACK)
 	elif unit.get("device_type") in Hardware.ACCESS_POINTS:
@@ -80,10 +80,12 @@ static func _computer(unit: Node3D, ports: Array) -> void:
 		var slot: Dictionary = unit._slots[id]
 		if id.begins_with("psu"):
 			_add(ports,"C14",slot.pos+(Vector3(0,0.027,-0.077) if pc else Vector3(0.02,0,-0.109)))
+			ports[-1].part_slot = id
 		elif id in ["nic","pcie"] and Hardware.kind(slot.comp)=="nic":
 			for jack in slot.visual.find_children("RJ45*","Node3D",true,false):
 				_add(ports,"RJ45",unit.to_local(jack.global_position))
 				ports[-1].expansion = true
+				ports[-1].part_slot = id
 			for jack in slot.visual.find_children("SFP*","Node3D",true,false):
 				_add(ports,Hardware.part(slot.comp).connector,unit.to_local(jack.global_position))
 
@@ -105,4 +107,4 @@ static func accepts(id: String, first: Dictionary, port: Dictionary) -> bool:
 	if first.is_empty():
 		return true
 	var pair: Array = ENDS[id]
-	return first.unit != port.unit and pair[1-pair.find(first.kind)] == port.kind
+	return first.unit != port.unit and first.kind in pair and pair[1-pair.find(first.kind)] == port.kind

@@ -137,6 +137,12 @@ func _check_accessories(game: Node) -> void:
 	check(rack.detach_device() == kvm,"Remove KVM")
 	kvm.free()
 
+func key_event(code: int) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	return event
+
 func _check_crimper(game: Node, shelf: Node) -> void:
 	var player = game.player
 	game.held_device = "crimper"
@@ -150,9 +156,13 @@ func _check_crimper(game: Node, shelf: Node) -> void:
 		player.cam.look_at(point)
 		var plugs: int = shelf.counts[plug_idx]
 		var cords: int = shelf.counts[cord_idx]
-		for step in 4:
-			check(shelf.get_prompt().contains("%d/4" % (step+1)), "Crimper step "+str(step+1))
-			shelf.interact(player)
+		shelf.interact(player)
+		var board = game.field.cabling.board
+		for side in 2:
+			board.advance()
+			for key in [1,2,3,6,5,4,7,8]: board.handle(key_event(KEY_1+key-1))
+			board.advance()
+			board.advance()
 		check(shelf.counts[plug_idx] == plugs-2 and shelf.counts[cord_idx] == cords+1, "Patchcord "+id)
 		check(game.reel_metres.get(id) == 100-shelf.PATCH_LENGTH[id],"Wire length "+id)
 	game.held_device = ""

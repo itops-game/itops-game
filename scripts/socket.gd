@@ -35,7 +35,7 @@ func get_prompt() -> String:
 	return "[E] %s osłonę  |  [R] Zabierz %s" % [action, Kit.ITEMS[device_type]]
 
 func interact(_actor: Node) -> void:
-	if get_meta("wired",0)>0:
+	if get_meta("wired",0)>get_meta("permanent",{}).size():
 		_msg("Najpierw odepnij przewody [T]")
 		return
 	faceplate_off = not faceplate_off

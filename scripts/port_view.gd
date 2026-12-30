@@ -217,9 +217,16 @@ func _apply(remove: bool) -> void:
 			_copy_model()
 			queue_redraw()
 		return
-	notice = field.unplug(ports[selected]) if remove else field.attach(ports[selected])
+	if field.cabling.specialty(game.held_device) and field.cabling.passive(unit):
+		notice = field.cabling.choose(p,remove)
+	else:
+		notice = field.unplug(ports[selected]) if remove else field.attach(ports[selected])
 	if notice == "":
 		close()
+		if field.cabling.board:
+			game.player.input_locked = true
+			field.cabling.board.old_mouse = mode
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		queue_redraw()
 
@@ -363,6 +370,8 @@ func _draw() -> void:
 	var controls := "[E] Przełącz listwę" if jack.kind=="I/O" else "[E] Wepnij      [R] Odłącz"
 	if jack.kind=="POWER":
 		controls = ("[E] Wyłącz " if Power.online(unit) else "[E] Włącz ")+("PC" if is_pc else "serwer")
+	if field.cabling.specialty(game.held_device) and field.cabling.passive(unit):
+		controls = "[E] Wybierz tor   [R] Usuń kabel nożem Krone"
 	if empty:
 		controls = "[F] Przycisk zasilania"
 	_line(browse+controls+"      [Esc] Wróć",size.y-18,16,TEXT)

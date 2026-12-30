@@ -9,6 +9,7 @@ const Lead := preload("res://scripts/patch_lead.gd")
 var game: Node
 var player: Node3D
 var pending := {}
+var cabling := preload("res://scripts/cabling.gd").new()
 var battery_time := 0.0
 var session := preload("res://scripts/screen_session.gd").new()
 var console := preload("res://scripts/bios_console.gd").new()
@@ -20,6 +21,7 @@ var active: bool:
 func _ready() -> void:
 	game = get_parent()
 	player = game.player
+	add_child(cabling)
 	add_child(console)
 	add_child(session)
 	set_process(false)
@@ -35,6 +37,8 @@ func _process(delta: float) -> void:
 
 func context(body: Node, use: bool) -> String:
 	var held: String = game.held_device
+	var hint := cabling.context(body,use)
+	if hint: return hint
 	if Hardware.kind(held)=="usb":
 		var computer := target(body)
 		if computer and computer.has_method("set_loose_context"):
@@ -198,7 +202,7 @@ func change_device(direction: int) -> void:
 func open(unit: Node3D, side := Vector3.ZERO) -> void:
 	if active or not unit:
 		return
-	var ports := Ports.ports_for(unit)
+	var ports := Ports.ports_for(unit,cabling.specialty(game.held_device))
 	var rack: Node = unit.get_parent()
 	if ports.is_empty():
 		game._message("Brak dostępnych złączy. Sprawdź osłonę i wyposażenie urządzenia")
@@ -211,6 +215,13 @@ func open(unit: Node3D, side := Vector3.ZERO) -> void:
 	view.begin(self,unit,ports,side)
 
 func _input(event: InputEvent) -> void:
+	if cabling.board:
+		cabling.board.handle(event)
+		get_viewport().set_input_as_handled()
+		return
+	if not active and not player.input_locked and event is InputEventKey and event.pressed and not event.echo and cabling.handle_key(event.keycode,player.ray.get_collider()):
+		get_viewport().set_input_as_handled()
+		return
 	if session.handle(event) or console.handle(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -260,6 +271,7 @@ func usb_in_use(pc: Node, slot: String) -> bool:
 
 func attach(port: Dictionary) -> String:
 	var id: String = game.held_device
+	if port.unit.get("device_type")=="lan_socket" and port.unit.faceplate_off: return "Zamknij osłonę przed wpięciem patchcordu"
 	if occupied.has(port.id):
 		return "Port zajęty. Odłóż przewód i użyj [R]"
 	if port.has("slot") and (port.unit._occupied(port.slot) or port.get("accessory","")!=""):
@@ -288,6 +300,8 @@ func attach(port: Dictionary) -> String:
 		var length: float = Ports.LENGTH.get(id,3.0)
 		if Ports.world(port).distance_to(Ports.world(pending))>length:
 			return "Za krótki przewód (%.1f m)" % length
+		if id.begins_with("patch") and not cabling.reachable(Ports.world(port),Ports.world(pending),length):
+			return "Nie można prowadzić patchcordu przez ścianę. Użyj gniazda i przepustu"
 		var error := _channel_error(port,pending.unit)+_channel_error(pending,port.unit)
 		if error!="":
 			return error
@@ -362,6 +376,9 @@ func unplug(p: Dictionary) -> String:
 	return ""
 
 func can_move(rack: Node, motion: Vector3) -> bool:
+	for line in cabling.runs:
+		for p in line.ends:
+			if rack.is_ancestor_of(p.unit): return false
 	for wire in occupied.values():
 		var a: Dictionary = wire.ends[0]
 		var b: Dictionary = wire.ends[1]

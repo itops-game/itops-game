@@ -1536,6 +1536,7 @@ func _box_mat(size: Vector3, pos: Vector3, mat: StandardMaterial3D) -> StaticBod
 	var body := StaticBody3D.new()
 	if mat == mat_wall:
 		body.set_meta("surface","wall")
+		body.add_to_group("cable_walls")
 	elif mat == mat_carpet:
 		body.set_meta("surface","floor")
 	body.position = pos
@@ -2996,6 +2997,7 @@ func _update_held() -> void:
 		var label := "—"
 		if held_device != "":
 			label = device_label(held_device)
+			if held_media.get("part_failed",false): label += " • USZKODZONY"
 		var tool := "śrubokręt" if has_screwdriver else "—"
 		hud_held.text = "W ręku: %s   |   Narzędzie: %s" % [label, tool]
 	if held_device == "":

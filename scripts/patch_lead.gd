@@ -4,6 +4,16 @@ const Kit := Ports.Hardware.Kit
 var ends: Array
 var cable: String
 var previous: Array
+var waypoints := []
+var sections := []
+var terminations := [[],[]]
+
+func pin_map(pin: int) -> int:
+	if terminations[0].size()!=8: return -1
+	return terminations[1].find(terminations[0][pin])
+
+func valid_link() -> bool:
+	return terminations[0].size()==8 and terminations[0]==terminations[1]
 
 static func color(id: String) -> Color:
 	return Kit.COLORS.get(id.trim_prefix("patch"),Color("314258") if id!="vga" else Color("235fc4"))
@@ -48,7 +58,7 @@ func _process(_delta: float) -> void:
 	if points == previous:
 		return
 	previous = points
-	var line := route(points)
+	var line := route(points) if not waypoints else _smooth([points[0]-Ports.direction(ends[0])*0.07]+waypoints+[points[2]-Ports.direction(ends[1])*0.07])
 	var tube := SurfaceTool.new()
 	tube.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var axis := Vector3.RIGHT

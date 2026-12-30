@@ -105,7 +105,9 @@ static func download_speed(host: Node,dest: Dictionary,file: Dictionary) -> Dict
 		rate = minf(rate,link_rate(target.link))
 		route.append("Sieć "+Hardware.link_label(target.link.mbps))
 	route.append(target.name)
-	return {"rate":roundi(rate*1e6),"route":" → ".join(route)}
+	return {"rate":roundi(rate*1e6),"route":" → ".join(route),"isp":path.isp,
+		"wan":path.wan*117500,"nic":roundi(link_rate(path)*1e6),
+		"drive":str(target.id)+"/"+target.slot,"write":int(DRIVES[target.name][1])*1000000}
 
 static func speeds(src: Dictionary,dst: Dictionary) -> Dictionary:
 	var read: float = DRIVES[src.name][0]

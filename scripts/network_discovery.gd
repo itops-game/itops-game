@@ -254,7 +254,7 @@ static func wired_internet(start: Node,dev: String,limit: int,wireless: bool) ->
 		seen[unit] = true
 		var spec: Dictionary = Hardware.NETWORK.get(unit.get_meta("network_id",""),{})
 		if spec.get("kind")=="router":
-			return {"wan":Hardware.WAN_MBPS[spec.tier],"mbps":step[1],"wireless":wireless}
+			return {"isp":unit.get_instance_id(),"wan":Hardware.WAN_MBPS[spec.tier],"mbps":step[1],"wireless":wireless}
 		if unit!=start and spec.get("kind") not in ["switch","firewall"]: continue
 		for link in unit.get_meta("lan_paths",[]):
 			if unit==start and dev and link.dev!=dev: continue
@@ -269,11 +269,11 @@ static func direct_internet(host: Node,uplink: String) -> Dictionary:
 	if uplink=="Ethernet":
 		var dev := Media.primary(host,host.startup.disk) if Media.managed(host) else ""
 		if not host.get_meta("lan_paths",[]):
-			return {"wan":Hardware.OFFICE_MBPS,"mbps":port_mbps(host,"eth0"),"wireless":false}
+			return {"isp":0,"wan":Hardware.OFFICE_MBPS,"mbps":port_mbps(host,"eth0"),"wireless":false}
 		return wired_internet(host,dev,40000,false)
 	var ssid := association(host)
 	var radio := port_mbps(host,"wlan0")
-	if ssid=="Office": return {"wan":Hardware.OFFICE_MBPS,"mbps":radio,"wireless":true}
+	if ssid=="Office": return {"isp":0,"wan":Hardware.OFFICE_MBPS,"mbps":radio,"wireless":true}
 	for group in ["wireless_routers","ap_mounts"]:
 		for device in host.get_tree().get_nodes_in_group(group):
 			if not device.get_meta("powered",false) or describe(device).get("name")!=ssid: continue

@@ -91,7 +91,7 @@ Na **regale A** nad serwerami znajdziesz sześć półek z osprzętem.
 | 7 | Papier A4, przewody E/F–C19 do UPS-ów, zasilacze DC, konsole Straton KVM17 na 8, 16 i 32 kanały oraz toner Vela 410 |
 | 8 | Maskownice 20×12 mm (0,5 i 1 m), 40×25 i 60×40 mm (1 i 2 m) oraz 90×60 mm (1,5 i 2 m) |
 
-**Gniazda ścienne.** Weź podwójne gniazdo 230 V lub LAN. Wyceluj w wolne miejsce na pełnej ścianie i naciśnij **E**. Możesz też wybrać istniejącą maskownicę, która mieści do czterech modułów. Po odłączeniu przewodów klawisz **E** zdejmuje lub zakłada osłonę, a **R** zabiera całe gniazdo.
+**Gniazda ścienne.** Weź podwójne gniazdo 230 V lub LAN. Wyceluj w wolne miejsce na pełnej ścianie i naciśnij **E**. Gniazdo zamontuj obok końca trasy. [Wykonaj okablowanie i przetestuj tor](#okablowanie-strukturalne). Po odłączeniu przewodów klawisz **E** zdejmuje lub zakłada osłonę, a **R** zabiera całe gniazdo.
 
 ### Półka i uszy montażowe
 
@@ -175,7 +175,25 @@ Bez płyty głównej urządzenie nie rozpoczyna POST, nie wydaje sygnałów i ni
 
 **Karta graficzna jest opcjonalna.** Wystarczy wbudowane wyjście VGA lub HDMI. POST sprawdza każdą zamontowaną kartę, także w uniwersalnym slocie PCIe i we wszystkich sześciu gniazdach serwera G4. Uszkodzona karta powoduje błąd GPU. Po jej wyjęciu sprzęt może uruchomić się bez dodatkowej grafiki.
 
-Procesor, chłodzenie, RAM i dysk mają po jednym kodzie błędu. **Ten sam sygnał oznacza brak danej części lub jej awarię.** Jeżeli któryś z zamontowanych modułów RAM lub dysków zgłasza awarię, POST sygnalizuje błąd nawet wtedy, gdy pozostałe działają. Części nie psują się samoczynnie. Po pierwszym wykrytym błędzie urządzenie wydaje sygnał, wyłącza wentylatory i po 1,6 s zaczyna test od nowa. **Przycisk zasilania zatrzymuje ponowne próby**, także podczas przerwy. W celu naprawy odepnij przewody i zabierz sprzęt na stół roboczy.
+Procesor, chłodzenie, RAM i dysk mają po jednym kodzie błędu. **Ten sam sygnał oznacza brak danej części lub jej awarię.** Jeżeli któryś z zamontowanych modułów RAM lub dysków zgłasza awarię, POST sygnalizuje błąd nawet wtedy, gdy pozostałe działają. Po pierwszym wykrytym błędzie urządzenie wydaje sygnał, wyłącza wentylatory i po 1,6 s zaczyna test od nowa. **Przycisk zasilania zatrzymuje ponowne próby**, także podczas przerwy. W celu naprawy odepnij przewody i zabierz sprzęt na stół roboczy.
+
+#### Awarie podczas pracy
+
+Co minutę pracy po udanym POST gra sprawdza każdą zamontowaną część objętą symulacją. Poniższe prawdopodobieństwa dotyczą **jednej części na godzinę rzeczywistej pracy**. Gra przelicza je na krótsze okresy. Wyłączony sprzęt nie zużywa się. Nowa część może ulec awarii, ale zdarza się to rzadko.
+
+| Część | Szansa awarii na godzinę |
+| --- | ---: |
+| Procesor | 0,005% |
+| Płyta główna, karta sieciowa PCIe, karta rozszerzeń NVMe | 0,008% |
+| Moduł RAM, karta graficzna | 0,01% |
+| Zasilacz podłączony do prądu | 0,015% |
+| NVMe | 0,1% |
+| SSD SATA | 0,12% |
+| HDD | 0,2% |
+
+Uszkodzona płyta nie uruchamia POST. Awaria zasilacza odcina jego wejście zasilania. Serwer z drugim sprawnym i zasilanym modułem może nadal pracować. Awaria karty sieciowej odłącza obsługiwane przez nią porty. Przy błędach procesora, RAM, GPU lub dysku maszyna ponawia POST. Awaria kontrolera NVMe odcina dostęp do jego dysków.
+
+W serwisie szukaj oznaczenia **USZKODZONY**. Wyjęcie podzespołu, odłożenie na półkę i ponowny montaż zachowują usterkę. Wymień część na zgodną i sprawną. Awaria dysku nie kasuje symulowanej zawartości nośnika.
 
 ### BIOS i ekran startowy
 
@@ -345,7 +363,15 @@ Sieć Wi-Fi **Office** ma łącze 1 Gb/s. Przy połączeniu przez własny punkt 
 
 Co pół sekundy gra sprawdza trasę i dysk. Po zmianie prędkości zachowuje liczbę pobranych bajtów i aktualizuje pozostały czas. **Anuluj**, utrata dostępu do internetu lub odłączenie dysku przerywa pobieranie bez pozostawienia częściowego pliku.
 
-![Pobieranie obrazu Fenora 11 Pro na SSD przy połączeniu 10 Gb/s](docs/pc/download-rate.jpg)
+#### Kilka pobrań jednocześnie
+
+1. Rozpocznij pobieranie. Kliknij **Wróć do stron** i pobierz następny plik. Przycisk **Pobieranie** przy pasku adresu otwiera listę. Kółko przewija dłuższą listę.
+2. Przy każdym pliku możesz wybrać **Wstrzymaj**, **Wznów** albo **Anuluj**. Po wznowieniu transfer trwa od ostatniego pobranego bajtu. Pauza działa w bieżącej sesji. Zakończenie sesji lub utrata sieci podczas aktywnego transferu przerywa pobieranie.
+3. Uruchom pobieranie na drugim komputerze korzystającym z tego samego routera lub sieci Office. Gra dzieli dostępne pasmo między aktywne komputery, potem między ich pliki. Wolniejsza karta lub dysk ogranicza przydział. Pozostałe komputery mogą wykorzystać zwolnione pasmo. Osobne routery mają niezależne łącza.
+
+Przykładowo dwa komputery na łączu Office mogą pobierać po 58,75 MB/s. Jeśli pierwszy pobiera dwa pliki, każdy dostanie około 29,4 MB/s. Wstrzymanie jednego zwolni pasmo dla drugiego. Wstrzymany plik zachowuje rezerwację miejsca do czasu anulowania lub zakończenia.
+
+![Dwa aktywne pobrania i jedno wstrzymane](docs/pc/multi-download.jpg)
 
 #### Dwa okna i zaznaczanie plików
 
@@ -1421,14 +1447,39 @@ Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z
 
 ![Uchwyty z narzędziami przy stole roboczym](docs/pc/installation-tools.jpg)
 
-**Zaciskarka 3 w 1** pozwala przygotować patchcord na regale A. Weź ją z uchwytu, wyceluj w szpulę i wykonaj cztery czynności klawiszem **E**.
+### Okablowanie strukturalne
 
-1. Odmierz i odetnij odcinek kabla.
-2. Ściągnij izolację.
-3. Wyrównaj i przytnij żyły.
-4. Zaciśnij dwa wtyki RJ45.
+#### Maskownice i przejścia między pokojami
 
-Gotowy patchcord trafia na regał. Gra odejmuje dwa wtyki i odpowiednią długość przewodu ze szpuli po ostatnim kroku. Kategoria 5e i 8 zużywa po 1 m, 6A zużywa 2 m, a 7 zużywa 3 m. Maskownice z półki można przenosić. Gra nie symuluje jeszcze ich montażu na ścianach, wiercenia ani pomiarów.
+1. Weź maskownicę z regału A. Wyceluj w wolny fragment ściany. **V** przełącza pion i poziom, **E** rezerwuje element i przykłada szablon. Żółty pasek pokazuje położenie, a znaczniki wskazują mocowania.
+2. Weź wiertarkę. Celując w szablon, naciskaj **E** dla każdego otworu. Odłóż wiertarkę na uchwyt. Weź zestaw kołków i osadź je kolejno klawiszem **E**. Jeden zestaw wystarcza do jednego szablonu.
+3. Z pustą ręką i śrubokrętem ze stołu dokręć mocowania klawiszem **E**. Nowa maskownica jest otwarta. Pustą ręką możesz zdejmować i zakładać pokrywę przez **E**. **R** zwraca pustą maskownicę do ręki lub anuluje szablon.
+4. Aby przejść do następnego pokoju, wyceluj wiertarką w wolny fragment ściany działowej i naciśnij **E**. Gra sprawdzi miejsce po obu stronach i utworzy przepust. Nie wykonasz go w ścianie zewnętrznej.
+
+![Skrętka w otwartej maskownicy prowadzi od gniazda do przepustu](docs/pc/duct-wire.jpg)
+
+#### Gniazdo LAN i patch panel
+
+1. Zamontuj gniazdo na ścianie i zdejmij osłonę pustą ręką przez **E**. W szafie zamontuj patch panel i otwórz drzwi. Zostaw wystarczająco dużo miejsca na kabel.
+2. Weź szpulę. **E** otwiera widok złączy. Wybierz numer gniazda myszą albo strzałkami i **E**. Od tej chwili wskazuj **E** kolejne otwarte maskownice i przepusty w kolejności prowadzenia kabla. Po wybraniu przepustu przejdź drzwiami do drugiego pomieszczenia. Nie wskazuj ponownie jego drugiej strony.
+3. Wybierz docelowy port panelu. Gra wykorzystuje numer z przodu do identyfikacji odpowiadających mu tylnych zacisków. Wymagany jest co najmniej jeden odcinek maskownicy lub przepust. Odstęp między odcinkami może wynosić najwyżej 2 m. Limit toru to 90 m z zapasem 60 cm. Gra zaokrągla zużycie do pełnych metrów. **Q** anuluje trasę przed odcięciem.
+4. Odłóż szpulę, weź nóż Krone i wybierz **E** pierwszy port. Zdejmij płaszcz. Wybierz T568A lub T568B, ułóż wszystkie osiem żył według kolorów i numerów, następnie wbij je w zaciski LSA i odetnij nadmiar. Powtórz na drugim końcu. **Backspace** cofa ostatnią żyłę. **Esc** zamyka widok.
+5. Weź tester i wybierz port. Gra symuluje podłączenie drugiego modułu testera do przeciwległego końca. Wynik **PASS** wymaga ciągłości wszystkich ośmiu żył w kolejności 1–8. **OL** oznacza przerwę. Przy różnych standardach popraw jeden koniec nożem Krone.
+6. Załóż osłonę i pokrywy. Połącz komputer patchcordem z gniazdem, a właściwy port panelu ze switchem. Tylko odpowiadające sobie porty tworzą połączenie. Najwolniejszy odcinek ogranicza transfer, także przy zasilaniu PoE. Do demontażu wypnij patchcordy, otwórz maskownice i osłonę, następnie wybierz port z nożem Krone i użyj **R**. Odcięty przewód nie wraca na szpulę.
+
+![Układanie żył w listwie LSA](docs/pc/krone-board.jpg)
+
+![Tester wykrywa zamienione pary przy T568A i T568B](docs/pc/cable-tester.jpg)
+
+#### Wtyki RJ45
+
+Weź zaciskarkę 3 w 1 i naciśnij **E** na szpuli na regale A. Wybierz standard dla prostego patchcordu. Na obu końcach zdejmij płaszcz, ułóż żyły, przytnij, wsuń do wtyku i zaciśnij. Klikaj kolory albo używaj cyfr **1–8** z dolnego rzędu. **Enter** wykonuje wskazaną czynność.
+
+Gotowy patchcord trafia na regał. Dopiero po zaciśnięciu obu wtyków gra odejmuje dwa wtyki i odpowiednią długość ze szpuli. Dla kategorii 5e i 8 to 1 m, dla 6A to 2 m, a dla 7 to 3 m.
+
+#### Przenoszenie szafy ściennej
+
+Wyjmij urządzenia i szyny z wiszącej szafy, dosuń ją do ściany i zamknij drzwi. Z pustą ręką i śrubokrętem naciśnij **G** cztery razy na szafie, żeby zwolnić mocowania. Szafa czeka na ponowny montaż. Wybierz wolną ścianę i użyj **G**. Wywierć cztery otwory w szablonie, osadź kołki i dokręć śruby tak samo jak przy maskownicy. Można przenosić jedną szafę naraz. Po montażu **F** wysuwa szafę do serwisu. Przed wysunięciem odłącz stałe okablowanie.
 
 ## Serwery rack
 

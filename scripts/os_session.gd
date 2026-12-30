@@ -35,6 +35,8 @@ var buffer := ""
 var replace := false
 var confirm := {}
 var job := {}
+var downloads := []
+var browsing := false
 var net := ""
 var draft := {}
 var plan := preload("res://scripts/install_plan.gd").new()
@@ -515,7 +517,7 @@ func refresh() -> void:
 	row = clampi(row,0,maxi(0,rows.size()-1))
 
 func download(id: String,format := "",dest := {}) -> void:
-	if mode!="system" or heading!="Przeglądarka" or (id not in Media.IMAGES and id not in Software.PRODUCTS) or job:
+	if mode!="system" or (heading!="Przeglądarka" and not downloads) or (id not in Media.IMAGES and id not in Software.PRODUCTS):
 		return
 	message = ""
 	if Media.uplink(host,config)=="":
@@ -542,9 +544,21 @@ func download(id: String,format := "",dest := {}) -> void:
 		message = speed.error
 		return
 	var bytes := Files.byte_size(file)
-	_start({"kind":"fetch" if package else "download","iso":id,"format":format,"dest":folder,
+	var reserved := 0
+	for other in downloads:
+		if is_same(other.volume,info.get("media",disk)): reserved += other.bytes
+	if info.get("media",disk).has("gb") and reserved+bytes>Files.available_bytes(info.get("media",disk)):
+		message = "Brak miejsca po uwzględnieniu trwających pobrań."
+		return
+	var pending := {"kind":"fetch" if package else "download","iso":id,"format":format,"dest":folder,
 		"file":file,"bytes":bytes,"done":0.0,"rate":speed.rate,"route":speed.route,
-		"duration":float(bytes)/speed.rate,"check_at":0.5})
+		"duration":float(bytes)/speed.rate,"check_at":0.5,"elapsed":0.0,"paused":false,
+		"speed":speed,"volume":info.get("media",disk)}
+	downloads.append(pending)
+	browsing = false
+	job = downloads[0]
+	row = 0
+	share_downloads()
 	refresh()
 
 func install_package(file: Dictionary,pin: bool,approved := false) -> void:
@@ -777,6 +791,9 @@ func activate(index: int,approved := false) -> void:
 			_start(confirm)
 		confirm = {}
 	elif action=="cancel":
+		if downloads:
+			download_action(0,true)
+			return
 		job = {}
 		confirm = {}
 		message = "Anulowano. Dane pozostały bez zmian."
@@ -832,29 +849,105 @@ func _start(data: Dictionary) -> void:
 static func progress(data: Dictionary) -> float:
 	return data.done/data.bytes if data.has("done") else data.elapsed/data.duration
 
-func _download_tick(delta: float) -> bool:
-	job.elapsed += delta
-	if job.elapsed>=job.check_at or (job.elapsed>=0.65 and job.done+delta*job.rate>=job.bytes):
-		job.check_at = job.elapsed+0.5
-		var speed := Operations.download_speed(host,job.dest,job.file)
-		if speed.has("error"):
-			message = speed.error
-			return true
-		job.rate = speed.rate
-		job.route = speed.route
-	job.done = minf(job.bytes,job.done+delta*job.rate)
-	job.duration = job.elapsed+(job.bytes-job.done)/job.rate
-	if job.done<job.bytes or job.elapsed<0.65: return false
-	if job.dest:
-		job.file.name = Files.unique(job.dest,job.file.name)
-		message = Files.put(host,job.dest,job.file)
-		if not message: recent_download = job.file
+func download_action(index: int,cancel := false) -> void:
+	if index<0 or index>=downloads.size(): return
+	var item: Dictionary = downloads[index]
+	if cancel:
+		downloads.remove_at(index)
+		message = "Anulowano • "+item.file.name
 	else:
-		recent_download = Files.download(disk,job.iso,job.format,host)
-		message = "" if recent_download else "Nie można zapisać pliku w folderze "+config.download_folder+"."
-	if not message: message = "Zapisano   •   "+Files.path(host,recent_download)
-	Media.log_event(disk,message)
-	return true
+		item.paused = not item.paused
+		item.check_at = 0.0
+	job = downloads[0] if downloads else {}
+	share_downloads()
+	refresh()
+
+# Divide each router subscription between active computers first, then files.
+# Slow writers release unused capacity to the remaining consumers.
+static func fair_share(limits: Array,budget: int) -> int:
+	limits.sort()
+	for i in limits.size():
+		var share := floori(float(budget)/(limits.size()-i))
+		if limits[i]>=share: return maxi(1,share)
+		budget -= limits[i]
+	return int(limits.back()) if limits else 0
+
+func share_downloads() -> void:
+	var sessions := [self]
+	if host.is_inside_tree():
+		for machine in host.get_tree().get_nodes_in_group("system_hosts"):
+			if machine==host or not machine.desktop or not machine.desktop.shell: continue
+			var shell: Control = machine.desktop.shell
+			if shell.windows.has(2) and shell.windows[2].session.downloads:
+				sessions.append(shell.windows[2].session)
+	var providers := {}
+	for browser in sessions:
+		for item in browser.downloads:
+			if item.paused: continue
+			var isp: int = item.speed.isp
+			if isp not in providers: providers[isp] = {}
+			if browser not in providers[isp]: providers[isp][browser] = []
+			providers[isp][browser].append(item)
+	for group in providers.values():
+		var demands := []
+		var wan := 0
+		for files in group.values():
+			var total := 0
+			var disks := {}
+			for item in files:
+				var spec: Dictionary = item.speed
+				wan = spec.wan
+				disks[spec.drive] = disks.get(spec.drive,0)+1
+			for item in files:
+				var spec: Dictionary = item.speed
+				item.cap = mini(spec.rate,floori(float(spec.write)/disks[spec.drive]))
+				total += item.cap
+			demands.append(mini(total,files[0].speed.nic))
+		var allowed := fair_share(demands,wan)
+		for files in group.values():
+			var cap := fair_share(files.map(func(f):return f.cap),mini(allowed,files[0].speed.nic))
+			for item in files:
+				item.rate = mini(item.cap,cap)
+				item.duration = item.elapsed+(item.bytes-item.done)/item.rate
+
+func _downloads_tick(delta: float) -> void:
+	var recheck := false
+	var finished := []
+	for item in downloads:
+		if item.paused: continue
+		item.elapsed += delta
+		if item.elapsed>=item.check_at or item.done+delta*item.rate>=item.bytes:
+			item.check_at = item.elapsed+0.5
+			var speed := Operations.download_speed(host,item.dest,item.file)
+			if not Firewall.web(host): speed = {"error":"Zapora zablokowała pobieranie."}
+			if speed.has("error"):
+				message = item.file.name+" • "+speed.error
+				finished.append(item)
+				continue
+			item.speed = speed
+			item.route = speed.route
+			recheck = true
+	if recheck: share_downloads()
+	for item in downloads:
+		if item.paused or item in finished: continue
+		item.done = minf(item.bytes,item.done+delta*item.rate)
+		item.duration = item.elapsed+(item.bytes-item.done)/item.rate
+		if item.done<item.bytes or item.elapsed<0.65: continue
+		if item.dest:
+			item.file.name = Files.unique(item.dest,item.file.name)
+			message = Files.put(host,item.dest,item.file)
+			if not message: recent_download = item.file
+		else:
+			recent_download = Files.download(disk,item.iso,item.format,host)
+			message = "" if recent_download else "Nie można zapisać pliku w folderze "+config.download_folder+"."
+		if not message: message = "Zapisano   •   "+Files.path(host,recent_download)
+		Media.log_event(disk,message)
+		finished.append(item)
+	if finished:
+		for item in finished: downloads.erase(item)
+		job = downloads[0] if downloads else {}
+		share_downloads()
+		refresh()
 
 func tick(delta: float) -> bool:
 	if mode=="error":
@@ -869,11 +962,9 @@ func tick(delta: float) -> bool:
 		last_state = state
 		refresh()
 		return true
-	if job.kind in ["download","fetch"]:
-		if not Firewall.web(host):
-			message = "Zapora zablokowała pobieranie."
-		elif not _download_tick(delta):
-			return true
+	if downloads:
+		_downloads_tick(delta)
+		return true
 	elif job.kind=="package" and config.get("no_install",false):
 		message = "Zasady grupy blokują instalację aplikacji."
 	elif job.kind=="package" and Files.Rights.package_error(Files.locate(host,job.source))!="":

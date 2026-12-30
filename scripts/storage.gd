@@ -38,11 +38,8 @@ const STOCK := {
 	"sata": 3, "hdd_sled": 12, "ssd_adapter": 12, "hdd": 4, "ssd": 4, "gpu": 6, "psu": 4, "cooler": 2, "paste": 12, "lan_socket": 2}
 var row_step := 0.39
 var counts: Array[int] = []
-const CRIMP_ACTIONS := ["Odmierz i odetnij", "Ściągnij izolację", "Wyrównaj i przytnij żyły", "Zaciśnij dwa wtyki RJ45"]
 const PATCH_LENGTH := {"reel5e":1, "reel6a":2, "reel7":3, "reel8":1}
 
-var _working_reel := ""
-var _crimp_step := 0
 var _tags: Array[Label3D] = []
 var _stored_servers := {}
 var _media_stack := {}
@@ -75,7 +72,7 @@ func _ready() -> void:
 	_tags.resize(items.size())
 	for i in items.size():
 		var type := items[i]
-		counts.append(STOCK.get(Hardware.kind(type), 0 if type == "" else 1))
+		counts.append(8 if type in Hardware.Kit.DUCTS else STOCK.get(Hardware.kind(type), 0 if type == "" else 1))
 		_refresh_cell(i)
 		# The second R2 and G4 are complete, individually serviceable machines.
 		if type in Hardware.CASES and items.find(type)!=i:
@@ -477,8 +474,6 @@ func interact(_actor: Node) -> void:
 		g._message("Nie celujesz w żaden przedmiot")
 		return
 	var type: String = items[idx]
-	if type == _working_reel:
-		_crimp_step = 0
 	counts[idx] -= 1
 	if counts[idx] == 0:
 		items[idx] = ""
@@ -506,8 +501,7 @@ func _crimp_prompt(g: Node) -> String:
 	if i < 0 or items[i] not in PATCH_LENGTH:
 		return "Zaciskarka · wyceluj w szpulę skrętki na regale A"
 	var reel := items[i]
-	var stage := _crimp_step if reel == _working_reel else 0
-	return "[E] %d/4 · %s · %d m · na szpuli %d m" % [stage+1, CRIMP_ACTIONS[stage], PATCH_LENGTH[reel], g.reel_metres.get(reel,100)]
+	return "[E] Zarób oba wtyki RJ45 · %d m · na szpuli %d m" % [PATCH_LENGTH[reel], g.reel_metres.get(reel,100)]
 
 func _crimp(g: Node) -> void:
 	var i := _aimed_index()
@@ -530,14 +524,17 @@ func _crimp(g: Node) -> void:
 	if remaining < PATCH_LENGTH[reel]:
 		g._message("Za mało przewodu na szpuli")
 		return
-	if _working_reel != reel:
-		_working_reel = reel
-		_crimp_step = 0
-	_crimp_step += 1
-	if _crimp_step < CRIMP_ACTIONS.size():
-		g._message(_crimp_prompt(g))
-		return
-	_crimp_step = 0
+	g.field.cabling.show_board("plug",self,i)
+
+func complete_patch(g: Node,i: int) -> bool:
+	var reel := items[i]
+	if reel not in PATCH_LENGTH: return false
+	var patch := reel.replace("reel","patch")
+	var plugs := items.find("rj45")
+	var target := items.find(patch)
+	if target<0: target = items.find("")
+	var remaining: int = g.reel_metres.get(reel,100)
+	if remaining<PATCH_LENGTH[reel] or target<0 or plugs<0 or counts[plugs]<2: return false
 	g.reel_metres[reel] = remaining - PATCH_LENGTH[reel]
 	counts[plugs] -= 2
 	if counts[plugs] == 0:
@@ -547,3 +544,4 @@ func _crimp(g: Node) -> void:
 	_refresh_cell(plugs)
 	_refresh_cell(target,true)
 	g._message("Gotowe · " + _label(patch) + " · " + _address(target))
+	return true

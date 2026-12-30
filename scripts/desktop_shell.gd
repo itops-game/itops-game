@@ -174,13 +174,11 @@ func browse_folder(folder: Dictionary) -> void:
 func visit_tools(package_id := "puls") -> void:
 	launch(2)
 	var browser: Control = windows[2]
-	if not browser.session.job:
-		if package_id=="puls":
-			browser._visit(browser.PULS)
-		else:
-			browser.show_office(package_id)
+	browser.session.browsing = true
+	if package_id=="puls":
+		browser._visit(browser.PULS)
 	else:
-		permissions.alert("Poczekaj na zakończenie pobierania.")
+		browser.show_office(package_id)
 
 func open_package(file: Dictionary) -> void:
 	var error := Session.Files.Rights.package_error(Session.Files.locate(ui.host,file))

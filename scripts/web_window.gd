@@ -36,12 +36,48 @@ func save_to(dest: Dictionary) -> void:
 	if url==PULS: session.download("puls",selected_format(),dest)
 	elif url==OFFICE: session.download(product,office_format,dest)
 	elif url in SITES: session.download(SITES[url],"",dest)
-	if session.job: picker.hide()
+	if not session.message: picker.hide()
 	else: picker.notice = session.message
 	changed()
 
+var first_download := 0
+
 func scroll(amount: int) -> void:
 	if choosing(): picker.scroll(amount)
+	elif session.downloads and not session.browsing:
+		first_download = clampi(first_download+amount,0,maxi(0,session.downloads.size()-3))
+		queue_redraw()
+
+func transfer_button(i: int,col: int) -> Rect2:
+	return Rect2(size.x-247+col*119,151+i*111,110,40)
+
+func back_button() -> Rect2:
+	return Rect2(26,60,178,38)
+
+func _download_list() -> void:
+	chip(back_button(),"←  Wróć do stron")
+	label(225,87,"Pobieranie  •  "+str(session.downloads.size()),23,ink,300,true)
+	first_download = clampi(first_download,0,maxi(0,session.downloads.size()-3))
+	for i in mini(3,session.downloads.size()):
+		var item: Dictionary = session.downloads[first_download+i]
+		var y := 115+i*111
+		var width := size.x-302
+		box(Rect2(18,y,size.x-36,103),panel,8,rule)
+		label(33,y+25,item.file.name,17,ink,width-150,true)
+		var rate := "Wstrzymano" if item.paused else Session.Operations.rate_text(item.rate)
+		label(34+width-156,y+25,rate,17,tint,156,true,HORIZONTAL_ALIGNMENT_RIGHT)
+		var progress := Session.progress(item)
+		box(Rect2(34,y+35,width,7),rule,3)
+		if progress>0: box(Rect2(34,y+35,width*progress,7),muted if item.paused else accent,3)
+		var details := "%d%%    %s z %s" % [int(progress*100),Session.Files.size_text(int(item.done)),Session.Files.size_text(item.bytes)]
+		if not item.paused: details += "    •    około %d s" % ceili(item.duration-item.elapsed)
+		label(34,y+65,details,16,ink,width)
+		var dest: String = Session.Files.path(ui.host,item.dest) if item.dest else session.config.download_folder
+		label(34,y+89,item.route+"    •    "+dest,15,muted,width)
+		chip(transfer_button(i,0),"Wznów" if item.paused else "Wstrzymaj",item.paused)
+		chip(transfer_button(i,1),"Anuluj")
+	label(26,size.y-72,"Kółko myszy przewija listę    •    Ctrl+J otwiera folder pobierania",16,muted,size.x-50)
+	_footer(session.message if session.message else "Możesz wrócić do stron i rozpocząć kolejne pobieranie.")
 
 
 func format_rect(i: int) -> Rect2:
@@ -206,8 +242,8 @@ func _banner(r: Rect2, edition: String) -> void:
 func _draw() -> void:
 	if choosing(): return
 	_chrome()
-	if session.job:
-		_transfer()
+	if session.downloads and not session.browsing:
+		_download_list()
 		return
 	for i in 4:
 		chip(nav_rect(i),["←","→","↻","⌂"][i],false,(i!=0 or cursor>0) and (i!=1 or cursor<history.size()-1))
@@ -216,7 +252,7 @@ func _draw() -> void:
 	icon("Przeglądarka",bar.position+Vector2(22,18),22)
 	var prefix := "https://" if history[cursor] in [HOME,PULS,OFFICE] or history[cursor] in SITES else "http://"
 	label(230,83,(address+"▏") if editing_url else prefix+history[cursor],17,ink,bar.size.x-58)
-	chip(downloads_rect(),"↓   "+session.config.download_folder)
+	chip(downloads_rect(),"↓   "+("Pobieranie "+str(session.downloads.size()) if session.downloads else session.config.download_folder),not session.downloads.is_empty())
 	var url: String = history[cursor]
 	var site := {} if url in [HOME,PULS,OFFICE] or url in SITES else Session.Server.site(ui.host,url)
 	if site:
@@ -329,11 +365,15 @@ func activate(p: Vector2) -> void:
 		picker.activate(p)
 		queue_redraw()
 		return
-	if not session.job and save_rect().has_point(p) and offer_save():
+	if (not session.downloads or session.browsing) and save_rect().has_point(p) and offer_save():
 		choose_folder()
 		return
-	if session.job:
-		super.activate(p)
+	if session.downloads and not session.browsing:
+		if back_button().has_point(p): session.browsing = true
+		for i in 3:
+			for col in 2:
+				if transfer_button(i,col).has_point(p): session.download_action(first_download+i,col==1)
+		changed()
 		return
 	editing_url = url_rect().has_point(p)
 	replace_url = editing_url
@@ -347,7 +387,8 @@ func activate(p: Vector2) -> void:
 	elif nav_rect(3).has_point(p):
 		_visit(HOME)
 	elif downloads_rect().has_point(p):
-		_open_downloads()
+		if session.downloads: session.browsing = false
+		else: _open_downloads()
 	elif session.net!="" and not Session.Firewall.web(ui.host):
 		if download_rect().has_point(p):
 			shell.open_msc("wf.msc")
@@ -389,11 +430,15 @@ func key(event: InputEventKey) -> void:
 		picker.key(event)
 		queue_redraw()
 		return
-	if not session.job and event.ctrl_pressed and event.keycode==KEY_S:
+	if (not session.downloads or session.browsing) and event.ctrl_pressed and event.keycode==KEY_S:
 		choose_folder()
 		return
-	if session.job:
-		super.key(event)
+	if session.downloads and not session.browsing:
+		if event.ctrl_pressed and event.keycode==KEY_J: _open_downloads()
+		elif event.keycode==KEY_SPACE and not event.echo: session.download_action(first_download)
+		elif event.keycode in [KEY_LEFT,KEY_BACKSPACE]: session.browsing = true
+		elif event.keycode in [KEY_UP,KEY_DOWN]: scroll(-1 if event.keycode==KEY_UP else 1)
+		changed()
 		return
 	var code := event.keycode
 	if event.ctrl_pressed and code==KEY_L:

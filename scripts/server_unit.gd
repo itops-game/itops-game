@@ -454,6 +454,47 @@ func _build_controls() -> void:
 		Power.indicator(lamp)
 		lamp.name = ["PowerLED","RunLED","LinkLED"][i]
 
+# Probability per real hour of powered operation, sampled in 60-second steps.
+const FAILURE_RATES := {"hdd":0.002,"ssd":0.0012,"sata":0.0012,"nvme":0.001,
+	"cpu":0.00005,"motherboard":0.00008,"psu":0.00015,"ram":0.0001,
+	"nic":0.00008,"gpu":0.0001,"nvme_card":0.00008,"wifi_pcie":0.00008}
+var runtime_seconds := 0.0
+
+func _process(delta: float) -> void:
+	if not post_passed() or not Power.online(self): return
+	runtime_seconds += delta
+	if runtime_seconds<60: return
+	var hours := runtime_seconds/3600.0
+	runtime_seconds = 0.0
+	for id in _slots:
+		var s: Dictionary = _slots[id]
+		if not s.comp or s.get("faulty",false): continue
+		if id.begins_with("psu") and not get_meta("feeds",{}).has(_supply_port(id)): continue
+		var chance: float = FAILURE_RATES.get(Hardware.kind(s.comp),0.0)
+		if chance>0 and randf()<1.0-pow(1.0-chance,hours):
+			fail_part(id)
+			return
+
+func _supply_port(id: String) -> String:
+	for port in preload("res://scripts/port_map.gd").ports_for(self):
+		if port.get("part_slot","")==id: return port.id
+	return ""
+
+func fail_part(id: String) -> void:
+	if not _occupied(id) or _slots[id].get("faulty",false): return
+	_slots[id].faulty = true
+	var game := _game()
+	var kind := Hardware.kind(_slots[id].comp)
+	if not game or not game.get("field"): return
+	var warning: String = "Awaria • "+get_meta("host_label",case_id)+" • "+target_label(id)
+	game._message(warning)
+	if startup.has("disk"): preload("res://scripts/os_media.gd").log_event(startup.disk,warning)
+	if kind not in ["psu","nic","wifi_pcie"] and post_passed():
+		set_meta("running",false)
+		sync_power()
+		set_meta("running",Post.can_start(self))
+	Power.refresh(game.field.occupied)
+
 func post_passed() -> bool:
 	return phase==Phase.READY
 
@@ -1010,7 +1051,7 @@ func installed_total(field: String, kind := "") -> int:
 
 func _dep_ok(id: String) -> bool:
 	if id in M2_SLOTS:
-		return _slots.pcie.comp == "nvme_card"
+		return _slots.pcie.comp == "nvme_card" and not _slots.pcie.get("faulty",false)
 	if _board_part(id):
 		return _secured("motherboard")
 	if id.begins_with("cooler"):
@@ -1140,6 +1181,7 @@ func install_into(slot_id: String, t: String, media := {}) -> bool:
 		return false
 	var s: Dictionary = _slots[slot_id]
 	s.erase("faulty")
+	if media.get("part_failed",false): s.faulty = true
 	s.comp = t
 	if t=="flash" or Post.is_disk(self,slot_id):
 		s.medium = media
@@ -1164,6 +1206,7 @@ func take_out(slot_id: String) -> String:
 		return ""
 	var t: String = s.comp
 	ejected_media = s.get("medium",{})
+	if s.get("faulty",false): ejected_media.part_failed = true
 	s.erase("medium")
 	if slot_id=="motherboard":
 		bios_settings.clear()
@@ -1220,6 +1263,10 @@ func _removal_blocker(id: String) -> String:
 
 
 func target_label(id: String) -> String:
+	if _slots.has(id) and _slots[id].get("faulty",false): return "USZKODZONY • "+label_of(_slots[id].comp)
+	return _target_name(id)
+
+func _target_name(id: String) -> String:
 	if id.begins_with("usb"):
 		return "USB-A tył %d" % (id.to_int()+1)
 	if id in CPU_COOLERS or id.begins_with("cooler"):

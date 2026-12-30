@@ -53,6 +53,7 @@ var _mats := {}
 var wheels_unlocked := false
 var _wheel_tween: Tween
 var _home_z := 0.0
+var home := Vector3.ZERO
 var rear_panel: StaticBody3D
 var service_extended := false
 var travel: float:
@@ -69,6 +70,7 @@ func _ready() -> void:
 	for i in range(units):
 		slots[i] = null
 	_home_z = position.z
+	home = position
 	_build_cabinet()
 	_build_label()
 
@@ -320,7 +322,7 @@ func _mm(size: Vector3, xforms: Array[Transform3D], color: Color) -> MultiMeshIn
 	return mmi
 
 func _set_extension(distance: float) -> void:
-	position.z = _home_z - distance
+	position = home + basis.z*distance
 	_wall_frame.position.z = -distance
 	for arm in _arms:
 		arm.position.z = -front_z - distance * 0.5
@@ -384,7 +386,7 @@ func toggle_wheels() -> void:
 	if wall_mounted:
 		service_extended = not service_extended
 		_wheel_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		_wheel_tween.tween_method(_set_extension, _home_z - position.z, travel if service_extended else 0.0, 0.9)
+		_wheel_tween.tween_method(_set_extension, position.distance_to(home), travel if service_extended else 0.0, 0.9)
 		return
 	wheels_unlocked = not wheels_unlocked
 	if _wheel_tween and _wheel_tween.is_valid():
@@ -894,7 +896,7 @@ func get_prompt() -> String:
 		var console := _kvm_target()
 		if console:
 			return "U%d · [E] Wysuń konsolę KVM  |  [R] Odkręć  |  [T] Złącza" % (slots.find(console)+1)
-	var wheel_hint := "  |  [F] uchwyt serwisowy" if wall_mounted else "  |  [F] kółka"
+	var wheel_hint := "  |  [F] uchwyt serwisowy  |  [G] zdejmij szafę" if wall_mounted else "  |  [F] kółka"
 	if held and g.held_device in Hardware.ACCESS_POINTS:
 		return "Zamocuj AP w uchwycie na ścianie lub suficie"
 	if held and too_deep(g.held_device):
