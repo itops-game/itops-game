@@ -417,7 +417,7 @@ func _bar() -> void:
 				box(Rect2(r.get_center().x-length*0.5,711,length,4),c,2)
 			var job: Dictionary = windows[id].session.job
 			if job:
-				box(Rect2(r.position.x+4,r.end.y-5,44*job.elapsed/job.duration,4),Color("24ca85"),2)
+				box(Rect2(r.position.x+4,r.end.y-5,44*Session.progress(job),4),Color("24ca85"),2)
 	if hover=="tray":
 		box(tray().grow(-3),rule,6)
 	var y := 22 if unix else 690

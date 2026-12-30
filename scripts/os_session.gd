@@ -1,6 +1,7 @@
 extends RefCounted
 ## Local operating system, boot loader and installer. No access to host files or network.
-const Discovery := preload("res://scripts/network_discovery.gd")
+const Operations := preload("res://scripts/file_operations.gd")
+const Discovery := Operations.Net
 const Firewall := Discovery.Firewall
 const MSC := preload("res://scripts/msc.gd")
 const Domain := preload("res://scripts/domain_directory.gd")
@@ -536,7 +537,14 @@ func download(id: String,format := "",dest := {}) -> void:
 	if not Files.fits(info.get("media",disk),file):
 		message = "Brak miejsca na wybranym dysku. Potrzeba "+Files.size_text(Files.byte_size(file))+"."
 		return
-	_start({"kind":"fetch" if package else "download","iso":id,"format":format,"dest":folder,"duration":2.0 if package else 4.0})
+	var speed := Operations.download_speed(host,folder,file)
+	if speed.has("error"):
+		message = speed.error
+		return
+	var bytes := Files.byte_size(file)
+	_start({"kind":"fetch" if package else "download","iso":id,"format":format,"dest":folder,
+		"file":file,"bytes":bytes,"done":0.0,"rate":speed.rate,"route":speed.route,
+		"duration":float(bytes)/speed.rate,"check_at":0.5})
 	refresh()
 
 func install_package(file: Dictionary,pin: bool,approved := false) -> void:
@@ -821,6 +829,33 @@ func _start(data: Dictionary) -> void:
 	job.elapsed = 0.0
 	row = 0
 
+static func progress(data: Dictionary) -> float:
+	return data.done/data.bytes if data.has("done") else data.elapsed/data.duration
+
+func _download_tick(delta: float) -> bool:
+	job.elapsed += delta
+	if job.elapsed>=job.check_at or (job.elapsed>=0.65 and job.done+delta*job.rate>=job.bytes):
+		job.check_at = job.elapsed+0.5
+		var speed := Operations.download_speed(host,job.dest,job.file)
+		if speed.has("error"):
+			message = speed.error
+			return true
+		job.rate = speed.rate
+		job.route = speed.route
+	job.done = minf(job.bytes,job.done+delta*job.rate)
+	job.duration = job.elapsed+(job.bytes-job.done)/job.rate
+	if job.done<job.bytes or job.elapsed<0.65: return false
+	if job.dest:
+		job.file.name = Files.unique(job.dest,job.file.name)
+		message = Files.put(host,job.dest,job.file)
+		if not message: recent_download = job.file
+	else:
+		recent_download = Files.download(disk,job.iso,job.format,host)
+		message = "" if recent_download else "Nie można zapisać pliku w folderze "+config.download_folder+"."
+	if not message: message = "Zapisano   •   "+Files.path(host,recent_download)
+	Media.log_event(disk,message)
+	return true
+
 func tick(delta: float) -> bool:
 	if mode=="error":
 		return false
@@ -834,10 +869,11 @@ func tick(delta: float) -> bool:
 		last_state = state
 		refresh()
 		return true
-	if job.kind in ["download","fetch"] and Media.uplink(host,config)=="":
-		message = "Utracono połączenie. Pobierz plik ponownie."
-	elif job.kind in ["download","fetch"] and not Firewall.web(host):
-		message = "Zapora zablokowała pobieranie."
+	if job.kind in ["download","fetch"]:
+		if not Firewall.web(host):
+			message = "Zapora zablokowała pobieranie."
+		elif not _download_tick(delta):
+			return true
 	elif job.kind=="package" and config.get("no_install",false):
 		message = "Zasady grupy blokują instalację aplikacji."
 	elif job.kind=="package" and Files.Rights.package_error(Files.locate(host,job.source))!="":
@@ -861,16 +897,6 @@ func tick(delta: float) -> bool:
 			if job.pin and page not in config.shortcuts:
 				config.shortcuts.append(page)
 			message = "Zainstalowano "+Software.label(job.iso)
-		elif job.kind in ["download","fetch"]:
-			if job.dest:
-				var entry := Files.download_file(job.iso,job.format,image.unix)
-				entry.name = Files.unique(job.dest,entry.name)
-				message = Files.put(host,job.dest,entry)
-				if not message: recent_download = entry
-			else:
-				recent_download = Files.download(disk,job.iso,job.format,host)
-				message = "" if recent_download else "Nie można zapisać pliku w folderze "+config.download_folder+"."
-			if not message: message = "Zapisano   •   "+Files.path(host,recent_download)
 		elif job.kind=="burn":
 			Files.write_usb(job.media,job.iso)
 			message = "Pendrive gotowy. Podłącz go do celu i w BIOS-ie wybierz rozruch USB."

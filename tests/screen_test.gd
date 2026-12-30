@@ -103,7 +103,7 @@ func check_windows(desk):
 	hit(desk,shell.task(2))
 	hit(desk,shell.shortcut(0))
 	check(not web.visible and shell.current==0 and desk.editor.is_visible_in_tree(),"Switch to notepad")
-	shell.tick(5.0)
+	shell.tick(web.session.job.duration+1.0)
 	check(web.session.recent_download.get("image")=="fen" and not web.session.job,"Background download finishes")
 	hit(desk,shell.task(2))
 	hit(desk,placed(web.button(2),web))

@@ -106,7 +106,7 @@ func run():
 	check(not downloads.items and not app.job,"Interrupted download")
 	pc.install_into("nic",wifi)
 	app.download("luna_srv")
-	app.tick(5)
+	app.tick(app.job.duration+1.0)
 	var source = app.recent_download
 	check(downloads.items==[source] and source.get("image")=="luna_srv","Download only the selected edition")
 	app.download("puls")
@@ -216,6 +216,8 @@ func run():
 	check("nginx" not in app.disk.lunaris.installed,"Isolated switch cannot reach apt repository")
 	pair("patch6a",jack(router,"RJ45"),jack(switch,"RJ45",1))
 	check(Media.uplink(server,app.config)=="Ethernet","Ethernet via a powered switch and router")
+	var wan = app.Discovery.internet_path(server)
+	check(wan.get("wan")==2000 and wan.get("mbps")==1000,"Physical router and onboard port speed")
 	server_cmd(app,"ip link set eth0 down")
 	check(not Media.uplink(server,app.config),"Disable the connected Ethernet interface")
 	server_cmd(app,"ip link set eth0 up")

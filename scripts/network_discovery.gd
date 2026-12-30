@@ -226,7 +226,7 @@ static func gateways(host: Node,entries: Array) -> Array:
 				result.append({"router":router,"path":path})
 	return result
 
-static func shared_uplink(host: Node,target: String) -> String:
+static func shared_gateway(host: Node,target: String) -> Dictionary:
 	for gateway in gateways(host,scan(host,false,false)):
 		var router: Node = gateway.router
 		var disk: Dictionary = router.startup.disk
@@ -235,8 +235,65 @@ static func shared_uplink(host: Node,target: String) -> String:
 		var wan := Media.primary(router,disk)
 		if not Routing.passes(disk.lunaris,path.dst,wan,path.from_ip,target): continue
 		if Routing.masquerade(disk.lunaris,wan,path.from_ip,target):
-			return "Wi-Fi • "+host.startup.disk.config.ssid if path.src=="wlan0" else "Ethernet"
-	return ""
+			return gateway
+	return {}
+
+static func shared_uplink(host: Node,target: String) -> String:
+	var gateway := shared_gateway(host,target)
+	if not gateway: return ""
+	return "Wi-Fi • "+host.startup.disk.config.ssid if gateway.path.src=="wlan0" else "Ethernet"
+
+# Trace the active uplink to an ISP router, never forwarding through a workstation.
+static func wired_internet(start: Node,dev: String,limit: int,wireless: bool) -> Dictionary:
+	var queue := [[start,limit]]
+	var seen := {}
+	while queue:
+		var step: Array = queue.pop_front()
+		var unit: Node = step[0]
+		if unit in seen: continue
+		seen[unit] = true
+		var spec: Dictionary = Hardware.NETWORK.get(unit.get_meta("network_id",""),{})
+		if spec.get("kind")=="router":
+			return {"wan":Hardware.WAN_MBPS[spec.tier],"mbps":step[1],"wireless":wireless}
+		if unit!=start and spec.get("kind") not in ["switch","firewall"]: continue
+		for link in unit.get_meta("lan_paths",[]):
+			if unit==start and dev and link.dev!=dev: continue
+			if not Media.path_up(unit,link): continue
+			var peer: Node = instance_from_id(link.id)
+			if peer in seen: continue
+			var speed := hop_mbps(unit,peer,link.dev,link.other,link.get("cable",""))
+			queue.append([peer,mini(step[1],speed)])
+	return {}
+
+static func direct_internet(host: Node,uplink: String) -> Dictionary:
+	if uplink=="Ethernet":
+		var dev := Media.primary(host,host.startup.disk) if Media.managed(host) else ""
+		if not host.get_meta("lan_paths",[]):
+			return {"wan":Hardware.OFFICE_MBPS,"mbps":port_mbps(host,"eth0"),"wireless":false}
+		return wired_internet(host,dev,40000,false)
+	var ssid := association(host)
+	var radio := port_mbps(host,"wlan0")
+	if ssid=="Office": return {"wan":Hardware.OFFICE_MBPS,"mbps":radio,"wireless":true}
+	for group in ["wireless_routers","ap_mounts"]:
+		for device in host.get_tree().get_nodes_in_group(group):
+			if not device.get_meta("powered",false) or describe(device).get("name")!=ssid: continue
+			var route := wired_internet(device,"",mini(radio,port_mbps(device,"wlan0")),true)
+			if route: return route
+	return {}
+
+static func internet_path(host: Node) -> Dictionary:
+	var config: Dictionary = host.startup.disk.config
+	var direct := Media.physical_uplink(host,config)
+	if direct: return direct_internet(host,direct)
+	if not Media.uplink(host,config): return {}
+	var gateway := shared_gateway(host,"203.0.113.10")
+	if not gateway: return {}
+	var router: Node = gateway.router
+	var route := direct_internet(router,Media.physical_uplink(router,router.startup.disk.config))
+	if route:
+		route.mbps = mini(route.mbps,gateway.path.mbps)
+		route.wireless = route.wireless or gateway.path.wireless
+	return route
 
 static func append_routes(host: Node,result: Array,indexed: Dictionary) -> void:
 	for gateway in gateways(host,result):

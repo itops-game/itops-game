@@ -113,7 +113,7 @@ func run():
 	hit(d,placed(web.site_rect(2),web))
 	check(not web.session.job,"Product page before download")
 	hit(d,placed(web.download_rect(),web))
-	sh.tick(5.0)
+	sh.tick(web.session.job.duration+1.0)
 	hit(d,placed(web.downloads_rect(),web))
 	var iso = f.selected
 	check(sh.current==file_id and iso.get("image")=="fen_srv" and f.directory.name=="Pobrane","Find downloaded ISO")
@@ -150,7 +150,7 @@ func run():
 	check(not u.session.job and not Media.boot_usb(pc) and stick.root.items.size()==1,"Losing the source cancels write without erasing USB")
 	hit(d,sh.task(2))
 	hit(d,placed(web.download_rect(),web))
-	sh.tick(5.0)
+	sh.tick(web.session.job.duration+1.0)
 	shortcut(KEY_J)
 	enter()
 	check(sh.current==usb_id and is_same(u.session.source_file,web.session.recent_download),"Open ISO directly in writer")

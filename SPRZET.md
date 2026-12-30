@@ -326,6 +326,27 @@ Na stronie obrazu ISO, Puls USB lub programu biurowego kliknij **Zapisz jako…*
 
 ![Wybór folderu Obrazy ISO na partycji D](docs/pc/storage-download.jpg)
 
+#### Prędkość pobierania
+
+Podczas pobierania obrazu ISO lub instalatora w przeglądarce zobaczysz nazwę pliku, pasek postępu, **MB/s**, ilość pobranych danych, szacowany czas i miejsce zapisu. Możesz zminimalizować przeglądarkę. Zielony pasek pod ikoną na pasku zadań nadal pokazuje postęp.
+
+W grze router zapewnia też łącze do operatora. Jego prędkość znajdziesz w opisie routera przy oznaczeniu **WAN**.
+
+| Router | Internet w grze | Maksymalnie przy pobieraniu przez LAN |
+| --- | ---: | ---: |
+| Domowy | 300 Mb/s | 35,25 MB/s |
+| Dla małej firmy | 600 Mb/s | 70,5 MB/s |
+| Dla średniej firmy | 2 Gb/s | 235 MB/s |
+| Dla dużej firmy | 10 Gb/s | 1175 MB/s |
+
+Na prędkość wpływają też używana karta, porty switchy, każdy kabel na trasie i zapis na wybranym nośniku. Przykładowo na łączu 10 Gb/s z kablem 5e pobierzesz najwyżej 117,5 MB/s. Po wymianie kabla na 6A, przy portach 10 Gb/s, ten sam plik zapiszesz na HDD z prędkością 140 MB/s, na SSD z prędkością 480 MB/s, a na NVMe z prędkością 1175 MB/s.
+
+Sieć Wi-Fi **Office** ma łącze 1 Gb/s. Przy połączeniu przez własny punkt dostępowy liczą się również jego przewód i router. Gra uwzględnia też udostępnianie internetu przez serwer Lunaris z NAT oraz dodatkową trasę przy zapisie w folderze sieciowym.
+
+Co pół sekundy gra sprawdza trasę i dysk. Po zmianie prędkości zachowuje liczbę pobranych bajtów i aktualizuje pozostały czas. **Anuluj**, utrata dostępu do internetu lub odłączenie dysku przerywa pobieranie bez pozostawienia częściowego pliku.
+
+![Pobieranie obrazu Fenora 11 Pro na SSD przy połączeniu 10 Gb/s](docs/pc/download-rate.jpg)
+
 #### Dwa okna i zaznaczanie plików
 
 Kliknij **Drugie okno** obok paska adresu albo użyj **Ctrl+E**. W każdym oknie możesz otworzyć inny folder. Przełączysz się między oknami przez pasek zadań lub **Ctrl+Tab**.

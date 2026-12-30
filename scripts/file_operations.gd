@@ -86,6 +86,27 @@ static func endpoint(host: Node,info: Dictionary) -> Dictionary:
 	if not name: return {}
 	return {"name":name,"id":machine.get_instance_id(),"slot":slot,"link":link}
 
+static func link_rate(link: Dictionary) -> float:
+	# Mb/s to MB/s with a simulated allowance for framing and protocol overhead.
+	return link.mbps/8.0*(0.6 if link.wireless else 0.94)
+
+static func download_speed(host: Node,dest: Dictionary,file: Dictionary) -> Dictionary:
+	var info := Files.locate(host,dest if dest else host.startup.disk.root)
+	if not info or not Files.writable(info): return {"error":"Utracono dostęp do folderu docelowego."}
+	if not Files.fits(info.media,file): return {"error":"Brak miejsca na wybranym dysku."}
+	var target := endpoint(host,info)
+	if not target: return {"error":"Dysk docelowy jest niedostępny."}
+	var path := Net.internet_path(host)
+	if not path: return {"error":"Utracono połączenie. Pobierz plik ponownie."}
+	var rate := minf(path.wan/8.0*0.94,link_rate(path))
+	rate = minf(rate,DRIVES[target.name][1])
+	var route := ["Internet "+Hardware.link_label(path.wan),("Wi-Fi " if path.wireless else "LAN ")+Hardware.link_label(path.mbps)]
+	if target.link:
+		rate = minf(rate,link_rate(target.link))
+		route.append("Sieć "+Hardware.link_label(target.link.mbps))
+	route.append(target.name)
+	return {"rate":roundi(rate*1e6),"route":" → ".join(route)}
+
 static func speeds(src: Dictionary,dst: Dictionary) -> Dictionary:
 	var read: float = DRIVES[src.name][0]
 	var write: float = DRIVES[dst.name][1]
@@ -96,8 +117,7 @@ static func speeds(src: Dictionary,dst: Dictionary) -> Dictionary:
 	for end in [src,dst]:
 		if not end.link: continue
 		var wireless: bool = end.link.wireless
-		# Mb/s to MB/s with a simulated allowance for framing and protocol overhead.
-		rate = minf(rate,end.link.mbps/8.0*(0.6 if wireless else 0.94))
+		rate = minf(rate,link_rate(end.link))
 		route.append(("Wi-Fi " if wireless else "LAN ")+Hardware.link_label(end.link.mbps))
 	route.append(dst.name)
 	return {"rate":roundi(rate*1e6),"route":" → ".join(route)}

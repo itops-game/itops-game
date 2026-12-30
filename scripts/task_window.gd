@@ -31,7 +31,7 @@ func sample() -> void:
 		var load_pct := 0.5 if view.visible else 0.1
 		var ram: int = RAM.get(view.app,64)
 		if job:
-			state = "%s   %d%%" % [Session.JOBS[job.kind],int(100*job.elapsed/job.duration)]
+			state = "%s   %d%%" % [Session.JOBS[job.kind],int(100*Session.progress(job))]
 			load_pct = 19.0 if job.kind=="burn" else 9.0
 			ram += 128
 		elif index==0:

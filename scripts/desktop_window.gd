@@ -236,12 +236,23 @@ func _transfer() -> void:
 	label(119,114,session.heading,25,ink,size.x-147,true)
 	label(119,146,session.status,20,muted,size.x-147)
 	if session.job:
-		var progress: float = data.elapsed/data.duration
-		label(44,231,"Kopiowanie plików programu" if data.kind=="package" else ("Pobieranie plików" if data.kind in ["download","fetch"] else ("Weryfikacja zapisu" if progress>0.8 else "Tworzenie nośnika UEFI")),21,ink,size.x-208)
-		label(size.x-160,231,"%d %%" % int(progress*100),22,tint,115,true,HORIZONTAL_ALIGNMENT_RIGHT)
+		var progress := Session.progress(data)
+		var downloading: bool = data.kind in ["download","fetch"]
+		if downloading:
+			label(44,194,data.route,18,muted,size.x-88)
+			label(44,231,data.file.name,19,ink,size.x-365,true)
+			label(size.x-320,231,Session.Operations.rate_text(data.rate),21,tint,176,true,HORIZONTAL_ALIGNMENT_RIGHT)
+		else:
+			label(44,231,"Kopiowanie plików programu" if data.kind=="package" else ("Weryfikacja zapisu" if progress>0.8 else "Tworzenie nośnika UEFI"),21,ink,size.x-208)
+		label(size.x-140,231,"%d %%" % int(progress*100),22,tint,96,true,HORIZONTAL_ALIGNMENT_RIGHT)
 		box(Rect2(44,253,size.x-88,10),rule,5)
 		box(Rect2(44,253,(size.x-88)*progress,10),accent,5)
-		label(44,308,"Możesz zminimalizować okno. Operacja będzie kontynuowana.",18,muted,size.x-80)
+		if downloading:
+			var bytes := Session.Files.size_text(int(data.done))+" z "+Session.Files.size_text(data.bytes)
+			label(44,301,bytes+"    •    około %d s" % ceili(data.duration-data.elapsed),18,ink,size.x-88,true)
+			var path: String = Session.Files.path(ui.host,data.dest) if data.dest else session.config.download_folder
+			label(44,338,"Zapis do   "+path,17,muted,size.x-88)
+		label(44,379 if downloading else 308,"Możesz zminimalizować okno. Operacja będzie kontynuowana.",18,muted,size.x-80)
 	else:
 		label(44,222,ui.host.target_label(data.slot)+"    /    Pendrive USB 64 GB",23,ink,size.x-88,true)
 		label(44,276,"Wszystkie dane na tym pendrivie zostaną usunięte.",20,muted,size.x-88)

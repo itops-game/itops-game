@@ -26,7 +26,7 @@ func install_app(pc,key,pin := true):
 	button(d,web,web.product_rect(web.Software.OFFICE.find(key)))
 	button(d,web,web.office_button(0))
 	check(web.session.job and not sh.apps.has(title),"Download required before launch")
-	sh.tick(3)
+	sh.tick(web.session.job.duration+1.0)
 	var package = web.session.recent_download
 	check(package and package.package==key and package.format==("deb" if d.unix else "exe"),"Compatible installer in Downloads")
 	control(d,KEY_J)

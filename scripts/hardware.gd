@@ -111,6 +111,9 @@ static func has_poe(id: String) -> bool:
 
 
 # Nominal rates of the copper interfaces in the guest network, in Mb/s.
+# Simulated ISP subscription bundled with each router tier.
+const WAN_MBPS := [300,600,2000,10000]
+const OFFICE_MBPS := 1000
 const COPPER_MBPS := [1000,1000,2500,10000]
 const CABLE_MBPS := {"patch5e":1000,"patch6a":10000,"patch7":10000,"patch8":40000}
 
@@ -136,6 +139,7 @@ static func network_specs(id: String) -> String:
 		return "%d× %s · 230 V" % [spec.outlets, spec.socket]
 	var suffix := "%d VA" % spec.va if spec.va else "%d×RJ45" % spec.ports
 	if spec.kind in ["switch","router","firewall"]: suffix += " "+link_label(network_mbps(id))
+	if spec.kind=="router": suffix += " · WAN "+link_label(WAN_MBPS[spec.tier])
 	if spec.sfp:
 		suffix += " + %d×SFP%s" % [spec.sfp, "+" if spec.tier >= 2 else ""]
 	if has_poe(id):

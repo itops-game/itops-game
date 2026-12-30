@@ -32,7 +32,7 @@ func run():
 	sh.key(key_event(KEY_ENTER))
 	check(is_same(picker.directory,folder),"Browse subfolder on second drive")
 	button(d,web,picker.action_rect())
-	sh.tick(5)
+	sh.tick(web.session.job.duration+1.0)
 	check(not web.choosing() and folder.items.size()==1 and Files.available_bytes(data)==1200000000,"Downloaded ISO counted on destination")
 	button(d,web,web.downloads_rect())
 	var f = sh.windows[sh.current]
