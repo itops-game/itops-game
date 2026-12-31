@@ -28,12 +28,12 @@ static func record(unit: Node,entry: String) -> void:
 
 static func snapshot(unit: Node) -> Dictionary:
 	var state := {}
-	for key in ["firmware","events","charge"]:
+	for key in ["firmware","events","charge","factory_ip"]:
 		if unit.has_meta(key): state[key] = unit.get_meta(key)
 	return state
 
 static func restore(unit: Node,state: Dictionary) -> void:
-	for key in ["firmware","events","charge"]:
+	for key in ["firmware","events","charge","factory_ip"]:
 		if state.has(key): unit.set_meta(key,state[key])
 
 static func radio(unit: Node) -> bool:
@@ -51,3 +51,46 @@ static func output_on(unit: Node,label: String) -> bool:
 
 static func port_limit(p: Dictionary) -> int:
 	return value(p.unit,"rate_"+p.get("interface_name",""),40000)
+
+# The factory sticker follows the item through the warehouse and remounts.
+static func ip(unit: Node) -> String:
+	if not unit.has_meta("factory_ip"):
+		var tree := unit.get_tree()
+		var index: int = tree.get_meta("next_mgmt",0)
+		tree.set_meta("next_mgmt",index+1)
+		# Avoid the gateway, built-in printers, static PC and office DHCP pool.
+		var pool := range(2,15)+range(17,20)+range(21,30)+range(240,255)
+		var subnet := 10+int(index/pool.size())
+		unit.set_meta("factory_ip","192.168.%d.%d" % [subnet,pool[index%pool.size()]])
+	return value(unit,"address",unit.get_meta("factory_ip"))
+
+static func hostname(unit: Node) -> String:
+	return value(unit,"hostname",model_id(unit).to_upper().replace("_","-"))
+
+static func invalidate(unit: Node) -> void:
+	unit.set_meta("session_epoch",unit.get_meta("session_epoch",0)+1)
+
+static func login(unit: Node,user: String,password: String,via: String) -> bool:
+	var secret: String = value(unit,"secret","")
+	var ok: bool = user=="admin" and (password=="admin" if not secret else (value(unit,"salt","")+password).sha256_text()==secret)
+	record(unit,via+(" • zalogowano admin" if ok else " • odrzucono logowanie"))
+	return ok
+
+static func set_option(unit: Node,key: String,setting: Variant) -> void:
+	var settings: Dictionary = unit.get_meta("firmware",{})
+	settings[key] = setting
+	unit.set_meta("firmware",settings)
+
+static func change_password(unit: Node,password: String) -> void:
+	var salt := Crypto.new().generate_random_bytes(16).hex_encode()
+	set_option(unit,"salt",salt)
+	set_option(unit,"secret",(salt+password).sha256_text())
+	invalidate(unit)
+	record(unit,"Zmieniono hasło administratora")
+
+static func valid_ip(text: String) -> bool:
+	if not text.is_valid_ip_address() or ":" in text or text.count(".")!=3: return false
+	var parts := text.split(".")
+	for part in parts:
+		if str(int(part))!=part: return false
+	return int(parts[0])>0 and int(parts[0])<224 and parts[0]!="127" and parts[3] not in ["0","255"]

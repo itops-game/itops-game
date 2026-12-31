@@ -329,7 +329,7 @@ func _network_devices() -> void:
 		if spec.kind == "pdu":
 			var outlets := loose.get_node("Chassis").find_children("Outlet*", "Node3D", false, false)
 			_check(outlets.size() == spec.outlets, "PDU outlet count: " + id)
-		var console: bool = spec.kind == "firewall" or spec.tier == 3
+		var console: bool = spec.kind in ["router","switch","firewall","ups"]
 		_check(loose.has_node("Chassis/Console") == console, "Console port: " + id)
 		_check(loose.has_node("Chassis/case") and loose.has_node("Chassis/metal"), "Geometry: " + id)
 		_check(loose.get_child_count() == 1, "Loose device with rack fittings: " + id)
@@ -462,7 +462,7 @@ func _desktop_inventory() -> void:
 	for id in Hardware.ACCESS_POINTS:
 		_check(id in stock, "AP missing from inventory: " + id)
 		var ap := Factory.make(id)
-		_check(ap.has_node("Console") == (Hardware.ACCESS_POINTS[id].tier == 3), "AP console: " + id)
+		_check(ap.has_node("Console"), "AP console: " + id)
 		ap.free()
 	for id in Hardware.PC.PARTS:
 		var part: Dictionary = Hardware.PC.PARTS[id]

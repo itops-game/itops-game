@@ -609,6 +609,8 @@ func tick(delta: float) -> void:
 	check_time -= delta
 	if check_time<=0:
 		check_time = 0.5
+		var web_id := apps.find("Przeglądarka")
+		if web_id in order and windows[web_id].device_site: windows[web_id].device_site.refresh()
 		var tasks_id := apps.find("Zadania")
 		if tasks_id in order:
 			windows[tasks_id].sample()
@@ -1183,6 +1185,11 @@ func press(p: Vector2,ctrl := false,shift := false) -> bool:
 func editing_terminal() -> bool:
 	return current>=0 and not menu and windows[current].session.editing_terminal()
 
+func device_editing() -> bool:
+	if current<0 or menu: return false
+	var site = windows[current].get("device_site")
+	return site!=null and site.dashboard!=null and not site.dashboard.edit.is_empty()
+
 func firewall_modal() -> bool:
 	return current!=-1 and not menu and windows[current].has_method("firewall_modal") and windows[current].firewall_modal()
 
@@ -1211,6 +1218,8 @@ func key(event: InputEventKey) -> void:
 		redraw()
 	var code := event.keycode
 	if editing_terminal() and code not in [KEY_F4,KEY_F11]:
+		windows[current].key(event)
+	elif current>=0 and not menu and code==KEY_TAB and not event.ctrl_pressed and windows[current].get("device_site"):
 		windows[current].key(event)
 	elif current>=0 and not menu and windows[current].app=="Pulpit zdalny" and code==KEY_TAB:
 		windows[current].key(event)

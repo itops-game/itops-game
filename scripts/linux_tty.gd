@@ -29,7 +29,7 @@ func _draw() -> void:
 		return
 	var prompt := session.prompt()
 	if account: prompt = "Powtórz hasło: " if account.has("first") else "Nowe hasło: "
-	var input := prompt+("" if account or session.linux_cli.request else session.command)
+	var input := prompt+("" if account or session.linux_cli.request or session.serial.secret() else session.command)
 	var caret := input.length()-offset
 	var lines := []
 	for item in session.history:
@@ -78,10 +78,11 @@ func key(event: InputEventKey) -> void:
 		session.key(event)
 		return
 	var code := event.keycode
-	var secret := not account.is_empty() or not session.linux_cli.request.is_empty()
+	var secret := session.serial.secret() or not account.is_empty() or not session.linux_cli.request.is_empty()
 	if event.ctrl_pressed:
 		match code:
 			KEY_C:
+				if session.serial.state: session.serial = Session.Serial.new()
 				session.command = ""
 				account.clear()
 				session.linux_cli.request.clear()
@@ -92,6 +93,10 @@ func key(event: InputEventKey) -> void:
 				if not secret and not session.command: session._execute("exit")
 			KEY_A: offset = session.command.length()
 			KEY_E: offset = 0
+		return
+	if code==KEY_ESCAPE and session.serial.state:
+		session.key(event)
+		offset = 0
 		return
 	if code in [KEY_PAGEUP,KEY_PAGEDOWN]:
 		session.scroll = clampi(session.scroll+(22 if code==KEY_PAGEUP else -22),0,session.history.size())

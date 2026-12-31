@@ -13,8 +13,6 @@ const MINT := Color("58f3cf")
 const AMBER := Color("ffc269")
 const TEXT := Color("e2eeff")
 const Appliance := preload("res://scripts/appliance.gd")
-const FirmwarePanel := preload("res://scripts/appliance_panel.gd")
-var panel: FirmwarePanel
 var field: Node
 var game: Node
 var unit: Node3D
@@ -235,12 +233,10 @@ func _apply(remove: bool) -> void:
 
 func _manage() -> void:
 	if Appliance.kind(unit) not in Appliance.SYSTEMS: return
+	notice = "Brak zasilania urządzenia"
 	if Power.online(unit):
-		panel = FirmwarePanel.new()
-		panel.begin(self)
-	else:
-		notice = "Podłącz zasilanie, aby uruchomić system urządzenia"
-		queue_redraw()
+		notice = "https://"+Appliance.ip(unit)+"   •   "+("Fabrycznie admin / admin" if not Appliance.value(unit,"secret","") else "Login admin")+"   •   USB → CONSOLE, terminal: serial"
+	queue_redraw()
 
 func _arrange() -> void:
 	var wire: Node = field.occupied.get(ports[selected].get("id",""))
@@ -249,9 +245,6 @@ func _arrange() -> void:
 	queue_redraw()
 
 func handle(event: InputEvent) -> void:
-	if panel:
-		panel.handle(event)
-		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_ESCAPE,KEY_Q,KEY_T: close()
@@ -310,9 +303,6 @@ func shortcut(x: float,text: String) -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(x,113),text,HORIZONTAL_ALIGNMENT_CENTER,195,16,MINT)
 
 func _draw() -> void:
-	if panel:
-		panel.draw()
-		return
 	if not cam:
 		return
 	draw_texture_rect(preview.get_texture(),Rect2(Vector2.ZERO,size),false)
@@ -364,7 +354,9 @@ func _draw() -> void:
 		if unit.get_meta("link_limits",{}).get(jack.id)==100: status += " • 100 Mb/s"
 		if unit.get_meta("poe_ports",{}).has(jack.id):
 			status += " • PoE"
-	elif jack.kind.begins_with("CONSOLE") or jack.kind.begins_with("SFP"):
+	elif jack.kind.begins_with("CONSOLE"):
+		status += " • USB → CONSOLE   /   9600 8N1"
+	elif jack.kind.begins_with("SFP"):
 		status = "tylko podgląd"
 	elif jack.kind in Power.INLETS:
 		status += " • " + ("pod napięciem" if unit.get_meta("feeds",{}).has(jack.id) else "bez napięcia")
@@ -402,7 +394,7 @@ func _draw() -> void:
 			hint = "Aby podłączyć LAN, VGA, HDMI lub USB, zamontuj płytę główną na stole."
 		elif not ports.any(func(p): return p.kind=="C14"):
 			hint = "Aby podłączyć zasilanie C14, zamontuj zasilacz na stole."
-	if Appliance.kind(unit) in Appliance.SYSTEMS: shortcut(22,"[M]  "+Appliance.SYSTEMS[Appliance.kind(unit)])
+	if Appliance.kind(unit) in Appliance.SYSTEMS: shortcut(22,"[M]  Adres IP")
 	var wire: Node = field.occupied.get(jack.get("id",""))
 	if wire and wire.rack_node():
 		shortcut(size.x-219,"[O]  Ułóż przewód")

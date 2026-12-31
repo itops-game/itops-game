@@ -136,6 +136,7 @@ Na **regale A** nad serwerami znajdziesz sześć półek z osprzętem.
 |---|---|
 | Patchcord kat. 5e, 6A, 7 lub 8 | Dwa porty RJ45, w tym LAN w komputerze, switchu, gnieździe ściennym lub punkcie dostępowym |
 | HDMI lub VGA | Wyjście komputera lub serwera i takie samo wejście monitora. VGA pasuje też do KVM |
+| Konsolowy USB-A z adapterem | USB-A komputera lub serwera i niebieskie CONSOLE RJ45 albo CONSOLE USB-C urządzenia |
 | USB-A–USB-B | USB-A komputera lub serwera i USB-B konsoli KVM |
 | Zasilający PC | 230 V i wejście IEC C14 |
 | Zasilający rack | Wyjście C13 i wejście C14 |
@@ -143,7 +144,7 @@ Na **regale A** nad serwerami znajdziesz sześć półek z osprzętem.
 | Zasilający UPS | Wyjście C19 i wejście C20 |
 | Zasilacz DC | Gniazdo 230 V i wejście DC małego urządzenia |
 
-Gra sprawdza typ złącza, zajętość portu oraz odległość między końcami przewodu. Połączenia pokazują wtyki i przebieg kabli. Złącza SFP, SFP+ i CONSOLE można obejrzeć w zbliżeniu. W magazynie nie ma jeszcze do nich przewodów.
+Gra sprawdza typ złącza, zajętość portu oraz odległość między końcami przewodu. Połączenia pokazują wtyki i przebieg kabli. Złącza SFP i SFP+ można obejrzeć w zbliżeniu. W magazynie nie ma jeszcze do nich przewodów.
 
 ### Zasilanie i diody
 
@@ -1658,11 +1659,63 @@ Na etykiecie w magazynie sprawdzisz, czy urządzenie wymaga półki S300, czy mo
 
 Większość urządzeń zajmuje 1U. Patch panel K48, switch P48 i UPS-y V15 oraz V30 zajmują 2U. Router Mesh i UPS V60 wymagają 3U. Anteny routera Nuvio Air i pionowa obudowa UPS-a V700 wymagają po 4U. W szafach 4U i 6U mieszczą się urządzenia z regału C poza głębokimi V30 i V60. Konsola KVM wymaga głębszej szafy.
 
-Wszystkie firewalle i modele sieciowe dla dużych firm, w tym AP Straton AX7, mają niebieskie złącze **CONSOLE**. W zależności od modelu jest to port szeregowy RJ45 lub USB-C. Port konsolowy nie zwiększa liczby portów LAN. Do lokalnego panelu zarządzania wejdziesz przez widok złączy. Gra nie wymaga kabla konsolowego i nie symuluje transmisji szeregowej ani zasięgu Wi-Fi.
+Każdy switch, router, firewall, UPS i punkt dostępowy ma niebieskie złącze **CONSOLE**. W zależności od modelu znajdziesz je z przodu albo z tyłu. Wtyk RJ45 konsoli ma taki sam kształt jak sieciowy, ale wymaga przewodu konsolowego. UPS ma z tyłu również osobny port sieciowy **MGMT**.
 
 ## Systemy urządzeń sieciowych i UPS
 
-Wyceluj w zasilane urządzenie, naciśnij **T**, a potem **M** lub kliknij nazwę systemu w lewym górnym rogu. **Esc** wraca do złączy. Kolejne **Esc** zamyka podgląd. Każdy model korzysta z lokalnej symulacji oprogramowania wbudowanego. Zmiany wpływają na sieć i zasilanie w grze.
+### Logowanie przez przeglądarkę
+
+1. Włącz zasilanie i podłącz urządzenie do sieci. Punkt dostępowy wymaga PoE. Do UPS-a wepnij patchcord w **MGMT**.
+2. Wyceluj w urządzenie i naciśnij **T**, następnie **M** lub kliknij **Adres IP**. Zobaczysz adres zarządzania oraz wskazówkę dotyczącą logowania. Zamknij widok złączy.
+3. Na komputerze w tej samej podsieci otwórz **Przeglądarkę**, naciśnij **Ctrl+L**, wpisz odczytany adres, np. `192.168.10.3`, i zatwierdź Enterem. Przy bezpośrednim połączeniu bez DHCP ustaw komputerowi wolny adres z tej samej sieci, np. `192.168.10.20/24`. Internet nie jest potrzebny.
+4. Fabryczny login i hasło to **admin / admin**. Klawisz **Tab** przełącza pola. W zakładce **System** możesz ustawić własne hasło do gry i zmienić IP. Gra używa podsieci zarządzania /24. Po zmianie adresu otwórz nowy adres, a po zmianie hasła zaloguj się ponownie.
+
+![Logowanie do FabricOS w przeglądarce Fenory](docs/pc/mgmt-login.jpg)
+
+Jeżeli strona nie odpowiada, sprawdź zasilanie, diodę LINK, adres komputera, ewentualny konflikt IP i reguły wychodzące TCP 443. Przy wyłączonym wykrywaniu urządzeń nadal możesz wpisać IP bezpośrednio. Jeżeli wyłączysz port używany do zarządzania, odzyskasz dostęp przez konsolę szeregową.
+
+### Konsola szeregowa
+
+Na **regale A, na piątej półce od dołu, w czwartym miejscu** znajdziesz niebieski kabel konsolowy o długości 3 m. Podłącz go między wolnym USB-A komputera lub serwera a portem **CONSOLE** urządzenia. Gra dobiera końcówkę RJ45 lub USB-C. Port USB musi być włączony w BIOS-ie. Sama konsola nie zasila urządzenia.
+
+Wpisz `serial list` w terminalu, aby wyświetlić adaptery podłączone do tego komputera. Gdy masz jeden adapter, wystarczy `serial`. Możesz również podać konkretny port.
+
+| System | Przykład dla pierwszego adaptera |
+|---|---|
+| Fenora, Konsola lub PowerShell | `serial COM3 9600` |
+| Lunaris, Terminal lub tryb tekstowy serwera | `screen /dev/ttyUSB0 9600` |
+
+Połączenie działa przy **9600 8N1** niezależnie od adresów IP i stanu LAN. Zaloguj się tym samym kontem co w przeglądarce. `?` wyświetla polecenia bieżącego trybu. Poniższy przykład włącza pierwszy port switcha i przywraca automatyczne negocjowanie prędkości.
+
+```text
+show ip
+show interfaces 1
+configure terminal
+interface 1
+no shutdown
+speed auto
+end
+show interfaces 1
+exit
+```
+
+![Konsola szeregowa w Fenorze](docs/pc/mgmt-serial.jpg)
+
+| Zadanie | Przykładowe polecenia w grze |
+|---|---|
+| Przegląd ustawień i zdarzeń | `show running-config`, `show log`, `show interfaces` |
+| Wejście w konfigurację | `configure terminal` lub `conf t` |
+| Zmiana IP, nazwy lub hasła | `ip address 192.168.10.12/24`, `hostname Biuro`, `password`. Hasło wpisz dopiero po wyświetleniu pytania |
+| Switch z PoE po wybraniu portu | `power inline auto`, `power inline never`, `speed 100`, `shutdown` |
+| Router | `wan on`, `wan-rate 100` |
+| Firewall | `wan off`, `lan on`, `discovery off` |
+| Punkt dostępowy lub router Wi-Fi | `ssid Pracownia`, `radio on` |
+| UPS | `outlet 2 off`, `outputs on`, `alarm 30` |
+| Powrót lub rozłączenie | `exit` cofa o poziom, `end` kończy konfigurację, **Ctrl+C** zamyka połączenie |
+
+Obie metody zmieniają tę samą konfigurację. Konsola obsługuje zestaw poleceń gry wspólny dla różnych marek. Wszystkie adresy, konta i porty szeregowe należą do symulacji.
+
+### Dostępne funkcje
 
 | Urządzenie | System i podgląd | Co można zmienić |
 |---|---|---|

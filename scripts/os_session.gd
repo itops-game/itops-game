@@ -49,6 +49,8 @@ const DomainScripts := preload("res://scripts/domain_scripts.gd")
 var console: DomainScripts.Commands
 const LinuxTerminal := preload("res://scripts/linux_terminal.gd")
 var linux_cli: LinuxTerminal
+const Serial := preload("res://scripts/serial_console.gd")
+var serial := Serial.new()
 
 func _init(machine: Node, view := -1) -> void:
 	host = machine
@@ -120,11 +122,13 @@ func answering() -> bool:
 	return console!=null and not console.pending_ad.is_empty()
 
 func input_text() -> String:
+	if serial.secret(): return "•".repeat(command.length())
 	if linux_cli and linux_cli.request: return "•".repeat(command.length())
 	if answering() and console.pending_ad.step!="confirm": return "•".repeat(command.length())
 	return command
 
 func prompt() -> String:
+	if serial.state: return serial.prompt()
 	if linux_cli and linux_cli.prompt(): return linux_cli.prompt()
 	if answering(): return console.pending_ad.label+"> "
 	if image.unix:
@@ -259,6 +263,14 @@ func _set_mode(item: Dictionary,mode: int) -> void:
 
 func _execute(line: String) -> void:
 	scroll = 0
+	var args := line.strip_edges().to_lower().split(" ",false)
+	var local := not answering() and not (linux_cli and (linux_cli.link or linux_cli.request))
+	var start_serial: bool = local and args.size()>0 and (args[0]=="serial" or image.unix and args[0]=="screen")
+	if serial.state or start_serial and (image.unix or not config.get("no_cmd",false)):
+		var answer := serial.run(line) if serial.state else serial.open(host,args,image.unix)
+		for part in answer.split("\n",false): history.append(part)
+		history = history.slice(-200)
+		return
 	if image.unix:
 		if not linux_cli: linux_cli = LinuxTerminal.new(host)
 		if linux_cli.run(self,line): return
@@ -326,6 +338,7 @@ func _execute(line: String) -> void:
 	match line.strip_edges().to_lower():
 		"help","?","get-help":
 			result = "hostname   whoami   "+("ip addr   lsblk   free -h   systemctl   clear" if unix else "ipconfig /renew   nslookup   mstsc   ping   gpupdate   gpresult /r   mmc   cls")
+			result += "\nserial list   •   "+("screen /dev/ttyUSB0 9600" if unix else "serial COM3 9600")
 			result += "\n"+("id   groups   getent group   chmod   sudo -l   net usershare help" if unix else "whoami /groups   net user   net localgroup Administratorzy")
 			result += "\n"+("passwd   sudo adduser LOGIN   sudo deluser LOGIN" if unix else "net user LOGIN /add   net user LOGIN /delete")
 			if unix: result += "\nls -la   cd   pwd   find /etc -name '*.conf'   cat   grep   head   tail\nmkdir   touch   mv   cp   rm   rmdir   nano   vim   echo   history\nip addr   ip link   ip route   nmcli dev status   hostnamectl\nnetplan get   sudo netplan generate   sudo netplan apply   getfacl   setfacl\nsudo apt update   sudo apt install nginx   apt list --installed   exit\nlunactl    Usługi, zapora i połączenia    •    ss -lntu    journalctl"
@@ -642,7 +655,8 @@ func hint() -> String:
 	if confirm:
 		return "↑ ↓    Wybierz opcję    •    Enter    Zatwierdź"
 	if terminal():
-		return "help   Pomoc     •     Enter   Wykonaj     •     PgUp / PgDn   Historia"
+		if serial.state: return "Konsola szeregowa  •  ?  Pomoc     •     Ctrl+C   Rozłącz"
+		return "help   Pomoc     •     serial list   Porty     •     serial   Połącz"
 	if editing=="size" and message=="":
 		return "Wpisz rozmiar w GB   •   Enter tworzy partycję   •   Tab anuluje"
 	if mode=="install" and plan.page=="password" and message=="":
@@ -666,7 +680,11 @@ func key(event: InputEventKey) -> void:
 		linux_cli.editor_key(self,event)
 		return
 	if terminal() and event.keycode!=KEY_TAB:
-		if linux_cli and linux_cli.request and event.keycode==KEY_ESCAPE:
+		if serial.state and (event.keycode==KEY_ESCAPE or event.ctrl_pressed and event.keycode==KEY_C):
+			serial = Serial.new()
+			command = ""
+			history.append("Rozłączono konsolę.")
+		elif linux_cli and linux_cli.request and event.keycode==KEY_ESCAPE:
 			linux_cli.request.clear()
 			command = ""
 			history.append("Anulowano połączenie.")
@@ -679,7 +697,7 @@ func key(event: InputEventKey) -> void:
 		elif event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 			var sensitive := command.to_lower().begins_with("net user ") and command.split(" ",false).size()>4
 			var private := command.to_lower()
-			var hide: bool = (linux_cli!=null and not linux_cli.request.is_empty()) or answering() or "-oldpassword" in private or "-newpassword" in private or "-accountpassword" in private or "convertto-securestring" in private or ".csv" in private and "content" in private or private.begins_with("$") and "=" in private
+			var hide: bool = serial.secret() or (linux_cli!=null and not linux_cli.request.is_empty()) or answering() or "-oldpassword" in private or "-newpassword" in private or "-accountpassword" in private or "convertto-securestring" in private or ".csv" in private and "content" in private or private.begins_with("$") and "=" in private
 			history.append(prompt()+("net user …" if sensitive else ("[ukryto dane]" if hide else command)))
 			_execute(command)
 			command = ""

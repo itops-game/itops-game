@@ -54,10 +54,10 @@ const NETWORK := {
 	"rack_shelf": {"kind": "shelf", "model": "Keystone S300", "tier": 1, "mm": Vector3(438, 43, 300)},
 	"pdu_eu": {"kind": "pdu", "model": "Voltera P8", "tier": 1, "mm": Vector3(438, 43, 74), "ports": 0, "sfp": 0, "va": 0, "outlets": 8, "socket": "Schuko"},
 	"pdu_iec": {"kind": "pdu", "model": "Voltera P10", "tier": 2, "mm": Vector3(438, 43, 87), "ports": 0, "sfp": 0, "va": 0, "outlets": 10, "socket": "IEC C13"},
-	"ups_home": {"kind": "ups", "model": "Voltera V700", "tier": 0, "mm": Vector3(120, 155, 251), "ports": 0, "sfp": 0, "va": 700},
-	"ups_office": {"kind": "ups", "model": "Voltera V15", "tier": 1, "mm": Vector3(438, 85, 365), "ports": 0, "sfp": 0, "va": 1500},
-	"ups": {"kind": "ups", "model": "Voltera V30", "tier": 2, "mm": Vector3(438, 85, 485), "ports": 0, "sfp": 0, "va": 3000},
-	"ups_core": {"kind": "ups", "model": "Voltera V60", "tier": 3, "mm": Vector3(438, 130, 600), "ports": 0, "sfp": 0, "va": 6000},
+	"ups_home": {"kind": "ups", "model": "Voltera V700", "tier": 0, "mm": Vector3(120, 155, 251), "ports": 1, "sfp": 0, "va": 700},
+	"ups_office": {"kind": "ups", "model": "Voltera V15", "tier": 1, "mm": Vector3(438, 85, 365), "ports": 1, "sfp": 0, "va": 1500},
+	"ups": {"kind": "ups", "model": "Voltera V30", "tier": 2, "mm": Vector3(438, 85, 485), "ports": 1, "sfp": 0, "va": 3000},
+	"ups_core": {"kind": "ups", "model": "Voltera V60", "tier": 3, "mm": Vector3(438, 130, 600), "ports": 1, "sfp": 0, "va": 6000},
 	"patch_home": {"kind": "patch", "model": "Keystone K8", "tier": 0, "mm": Vector3(176, 34, 72), "ports": 8, "sfp": 0, "va": 0},
 	"patch_office": {"kind": "patch", "model": "Keystone K12", "tier": 1, "mm": Vector3(254, 34, 86), "ports": 12, "sfp": 0, "va": 0},
 	"patch": {"kind": "patch", "model": "Keystone K24", "tier": 2, "mm": Vector3(438, 42, 97), "ports": 24, "sfp": 0, "va": 0},
@@ -74,7 +74,7 @@ const NETWORK := {
 	"router_office": {"kind": "router", "model": "Klynt R6", "tier": 1, "mm": Vector3(204, 35, 135), "ports": 6, "sfp": 1, "va": 0},
 	"router": {"kind": "router", "model": "Lunera R8", "tier": 2, "mm": Vector3(438, 42, 232), "ports": 8, "sfp": 2, "va": 0},
 	"router_core": {"kind": "router", "model": "Straton R12", "tier": 3, "mm": Vector3(438, 42, 330), "ports": 12, "sfp": 8, "va": 0},
-	"v10": {"kind": "ups", "model": "Voltera V10", "tier": 1, "mm": Vector3(438, 42, 328), "ports": 0, "sfp": 0, "va": 1000},
+	"v10": {"kind": "ups", "model": "Voltera V10", "tier": 1, "mm": Vector3(438, 42, 328), "ports": 1, "sfp": 0, "va": 1000},
 	"k16": {"kind": "patch", "model": "Keystone K16", "tier": 1, "mm": Vector3(338, 36, 99), "ports": 16, "sfp": 0, "va": 0},
 	"f24": {"kind": "firewall", "model": "Cindral F24", "tier": 3, "mm": Vector3(438, 42, 362), "ports": 24, "sfp": 4, "va": 0},
 	"x24": {"kind": "switch", "model": "Straton X24", "tier": 2, "mm": Vector3(438, 42, 347), "ports": 24, "sfp": 8, "va": 0},
@@ -106,9 +106,7 @@ static func is_kvm(id: String) -> bool:
 
 
 static func has_console(id: String) -> bool:
-	if id in ACCESS_POINTS:
-		return ACCESS_POINTS[id].tier == 3
-	return id in NETWORK and (NETWORK[id].tier == 3 or NETWORK[id].kind == "firewall")
+	return id in ACCESS_POINTS or NETWORK.get(id,{}).get("kind") in ["switch","router","firewall","ups"]
 
 
 static func has_poe(id: String) -> bool:
@@ -143,7 +141,7 @@ static func network_specs(id: String) -> String:
 		return "19″ · 1U · 300 mm"
 	if spec.kind == "pdu":
 		return "%d× %s · 230 V" % [spec.outlets, spec.socket]
-	var suffix := "%d VA" % spec.va if spec.va else "%d×RJ45" % spec.ports
+	var suffix := "%d VA · LAN" % spec.va if spec.va else "%d×RJ45" % spec.ports
 	if spec.kind in ["switch","router","firewall"]: suffix += " "+link_label(network_mbps(id))
 	if spec.kind=="router": suffix += " · WAN "+link_label(WAN_MBPS[spec.tier])
 	if spec.sfp:

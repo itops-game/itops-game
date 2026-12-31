@@ -22,6 +22,7 @@ const ITEMS := {
 	"keyboard": "Klawiatura kompaktowa",
 	"mouse": "Mysz optyczna",
 	"hdmi": "Kabel HDMI · 2 m",
+	"console_usb": "Kabel konsolowy USB-A → RJ45 / USB-C · 3 m",
 	"usb_ab": "USB-A → USB-B · KVM · 2 m",
 	"vga": "Kabel VGA · 1,8 m",
 	"anchors": "Kołki rozporowe 6×30 mm",
@@ -93,7 +94,7 @@ static func model(id: String, folded := false, cut_end := -1, reel_cm := FULL_RE
 		_video_cable(root, id == "vga")
 	elif id.begins_with("reel"):
 		_reel(root, id.trim_prefix("reel"),reel_cm)
-	elif id.begins_with("patch") or id.begins_with("cord_") or id=="usb_ab":
+	elif id.begins_with("patch") or id.begins_with("cord_") or id in ["usb_ab","console_usb"]:
 		_cable(root, id, cut_end)
 	elif id in DUCTS:
 		_duct(root, DUCTS[id])
@@ -185,6 +186,7 @@ static func _plug(parent: Node3D, x: float, y: float, color: Color, bare := fals
 static func _cable(p: Node3D, id: String, cut_end: int) -> void:
 	var data := id.begins_with("patch")
 	var color: Color = COLORS[id.trim_prefix("patch")] if data else (Color("ce493b") if id=="cord_ups" else SLATE)
+	if id=="console_usb": color = Color("36bcef")
 	var gauge := 3.0 if data else 4.5
 	for i in 4:
 		_loop(p,0,0,i*1.5,50+i*gauge*2,gauge,color)
@@ -202,6 +204,16 @@ static func _cable(p: Node3D, id: String, cut_end: int) -> void:
 			else:
 				_disc(p,x,59,3,6,25,INK)
 				_disc(p,x,76,3,3,11,METAL)
+		elif id == "console_usb":
+			if side<0:
+				_box(p,x,60,3,16,24,10,color)
+				_box(p,x,78,3,13,13,5,METAL)
+				_tag(p,"USB",x,60,9,7,INK,true)
+			else:
+				_plug(p,x,71,color)
+				_box(p,x-20,61,3,13,22,9,color)
+				_box(p,x-20,76,3,9,8,3,METAL)
+				_tag(p,"C",x-20,61,9,8,INK,true)
 		elif id == "usb_ab":
 			_box(p,x,60,3,16,24,12,INK)
 			_box(p,x,78,3,13 if side<0 else 10,13,5 if side<0 else 10,METAL)

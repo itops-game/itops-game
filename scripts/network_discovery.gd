@@ -36,7 +36,7 @@ static func ping(host: Node,target: String) -> String:
 			break
 		if entry.has("id") and not Firewall.permits(instance_from_id(entry.id),false,11,"ICMPv4",0,entry.pair.get("translated",entry.pair.from_ip)):
 			break
-		if entry.has("id") or entry.has("printer_id"):
+		if entry.has("id") or entry.has("printer_id") or entry.has("management_id") and local_appliance(host,entry):
 			return "Odpowiedź z "+ip+"    bajtów=32    czas<1 ms"
 	return "Upłynął limit czasu żądania."
 
@@ -141,6 +141,11 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 		seen[token] = true
 		if device==host and src: continue
 		var info := describe(device,source)
+		if info and Appliance.kind(device) in Appliance.SYSTEMS and device.get_meta("powered",false):
+			info.management_id = device.get_instance_id()
+			info.info = Appliance.ip(device)
+			info.sources = [src]
+			if indexed.has(device): indexed[device].sources.append(src)
 		if device!=host:
 			if not info: continue
 			if info.has("id"):
@@ -324,3 +329,26 @@ static func append_routes(host: Node,result: Array,indexed: Dictionary) -> void:
 				indexed[peer] = entry
 				result.append(entry)
 				break
+
+static func local_appliance(host: Node,entry: Dictionary) -> bool:
+	for dev in entry.sources:
+		var adapter := Media.adapter(host,dev)
+		var src := Media.device_ip(host,dev) if Media.managed(host) else address(host)
+		var bits := 24 if adapter.dhcp else maxi(24,int(adapter.prefix))
+		if Media.ipv4(src)>=0 and src!=entry.info and bits<=32 and (Media.ipv4(src)>>(32-bits))==(Media.ipv4(entry.info)>>(32-bits)):
+			return true
+	return false
+
+# Numeric HTTPS is local. No DNS, simulated ISP or discovery broadcast needed.
+static func management_target(host: Node,ip: String) -> Dictionary:
+	if not Firewall.permits(host,true,3,"TCP",443,ip,false):
+		return {"error":"Zapora komputera blokuje HTTPS (TCP 443)."}
+	var found := {}
+	for entry in scan(host,false,false):
+		if entry.info!=ip: continue
+		if found: return {"error":"Konflikt adresów IP. Zmień adres przez konsolę."}
+		found = entry
+	if not found.has("management_id"): return {}
+	if not local_appliance(host,found):
+		return {"error":"Sprawdź adres IPv4 komputera i podsieć urządzenia."}
+	return {"unit":instance_from_id(found.management_id)}

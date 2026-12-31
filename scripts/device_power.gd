@@ -173,6 +173,8 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 		if not monitor.has(device): continue
 		var prev: Array = monitor[device]
 		if prev[0]!=live(device):
+			Appliance.invalidate(device)
+			if live(device): Appliance.ip(device)
 			Appliance.record(device,"Start systemu" if live(device) else "Utrata zasilania")
 		elif live(device) and prev[2]!=device.get_meta("grid",false):
 			Appliance.record(device,"Zasilanie sieciowe" if device.get_meta("grid") else "Praca na baterii")

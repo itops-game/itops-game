@@ -1,5 +1,5 @@
 extends RefCounted
-## Local service console in the connector view, with live data from the simulated hardware.
+## Authenticated page inside the in-game browser.
 const OSConfig := preload("res://scripts/appliance.gd")
 const Ports := preload("res://scripts/port_map.gd")
 const Power := preload("res://scripts/device_power.gd")
@@ -12,6 +12,7 @@ const DIM := Color("a4b8ce")
 const ON := Color("66e5ad")
 const WARN := Color("ffac73")
 const ACCENTS := {"switch":"68d5ff","router":"9db3ff","firewall":"ff9273","ups":"ffcc72","ap":"73e3cd"}
+var field: Node
 var view: Control
 var unit: Node
 var id: String
@@ -26,20 +27,22 @@ var buffer := ""
 var note := ""
 var reset_pending := false
 
-func begin(owner: Control) -> void:
+func begin(owner: Control,target: Node) -> void:
 	view = owner
-	unit = view.unit
+	unit = target
+	field = unit.get_tree().get_first_node_in_group("game").field
 	id = OSConfig.model_id(unit)
 	kind = OSConfig.kind(unit)
 	accent = Color(ACCENTS[kind])
 	ports = Ports.ports_for(unit).filter(func(p): return p.kind in ["C13","C19"] if kind=="ups" else p.kind=="RJ45")
-	for i in ports.size():
-		if ports[i].id==view.ports[view.selected].get("id",""): page = i/6
 	if not unit.has_meta("events"): OSConfig.record(unit,"Uruchomiono "+OSConfig.SYSTEMS[kind])
 	view.queue_redraw()
 
 func scale_ui() -> float:
-	return minf(view.size.x/1070.0,view.size.y/662.0)
+	return minf((view.size.x-4)/1040.0,(view.size.y-108)/630.0)
+
+func center() -> Vector2:
+	return view.size/2+Vector2(0,53)
 
 func label(x: float,y: float,text: String,size := 17,color := WHITE,width := 960) -> void:
 	view.draw_string(ThemeDB.fallback_font,Vector2(x,y),text,HORIZONTAL_ALIGNMENT_LEFT,width,size,color)
@@ -55,15 +58,13 @@ func cfg(key: String,fallback: Variant = true) -> Variant:
 
 func apply(key: String,value: Variant,detail: String) -> void:
 	if not Power.online(unit): return
-	var settings: Dictionary = unit.get_meta("firmware",{})
-	settings[key] = value
-	unit.set_meta("firmware",settings)
+	OSConfig.set_option(unit,key,value)
 	changed(detail)
 
 func changed(message: String) -> void:
 	OSConfig.record(unit,message)
 	note = message
-	Power.refresh(view.field.occupied)
+	Power.refresh(field.occupied)
 	view.queue_redraw()
 
 func enabled(p: Dictionary) -> bool:
@@ -77,14 +78,14 @@ func state(p: Dictionary) -> String:
 
 func draw() -> void:
 	actions.clear()
-	view.draw_rect(Rect2(Vector2.ZERO,view.size),Color("070e18"))
+	view.draw_rect(Rect2(1,106,view.size.x-2,view.size.y-107),Color("070e18"))
 	var z := scale_ui()
-	view.draw_set_transform(view.size/2-Vector2(520,315)*z,0,Vector2(z,z))
+	view.draw_set_transform(center()-Vector2(520,315)*z,0,Vector2(z,z))
 	view.draw_rect(Rect2(0,0,1040,630),INK)
 	view.draw_rect(Rect2(0,0,1040,5),accent)
 	label(30,52,OSConfig.SYSTEMS[kind],29,accent)
 	label(265,50,OSConfig.model(unit)+"    /    "+cfg("hostname",id.to_upper().replace("_","-")),19,WHITE,554)
-	button(842,24,168,"Esc    Złącza","close")
+	button(842,24,168,"Wyloguj","close")
 	if not Power.online(unit):
 		label(42,160,"Brak zasilania • przywróć zasilanie urządzenia.",22,WARN)
 		return
@@ -102,26 +103,31 @@ func draw() -> void:
 				label(38,216+i*39,events[i],17,WHITE if i==0 else DIM)
 		4:
 			row(0,"Nazwa urządzenia",cfg("hostname",id.to_upper().replace("_","-")),"hostname","Zmień")
-			row(1,"Ustawienia fabryczne","Usuwa lokalną konfigurację tego urządzenia.","reset","Potwierdź" if reset_pending else "Przywróć")
-			label(38,359,"Zmiany działają od razu i pozostają w urządzeniu po odłączeniu zasilania.",17,DIM)
+			row(1,"Adres zarządzania IPv4",OSConfig.ip(unit)+" /24   •   Zmiana rozłączy przeglądarkę.","address","Zmień IP")
+			row(2,"Konto admin","Hasło wspólne dla HTTPS i konsoli szeregowej.","password","Zmień hasło")
+			row(3,"Ustawienia fabryczne","Usuwa lokalną konfigurację tego urządzenia.","reset","Potwierdź" if reset_pending else "Przywróć")
+			label(38,503,"Zmiany działają od razu i pozostają w urządzeniu po odłączeniu zasilania.",17,DIM)
 	view.draw_line(Vector2(30,572),Vector2(1010,572),CARD,2)
-	label(32,606,note if note else "Konsola lokalna    /    1–5   widoki     •     ← →   strony portów     •     Esc   powrót",16,accent)
+	label(32,606,note if note else "HTTPS    /    admin     •     1–5   widoki     •     ← →   strony portów",16,accent)
 	if edit:
 		view.draw_rect(Rect2(0,75,1040,555),Color("060c17eb"))
 		view.draw_rect(Rect2(194,197,652,215),CARD)
-		label(229,247,"Nazwa sieci Wi-Fi (SSID)" if edit=="ssid" else "Nazwa urządzenia",22)
+		label(229,247,{"ssid":"Nazwa sieci Wi-Fi (SSID)","hostname":"Nazwa urządzenia","address":"Adres IPv4 /24","password":"Nowe hasło admin • tylko do gry"}[edit],22)
 		view.draw_rect(Rect2(229,270,580,46),INK)
-		label(244,301,buffer+"│",19,accent)
+		label(244,301,("•".repeat(buffer.length()) if edit=="password" else buffer)+"│",19,accent)
 		var message := "Enter   zapisz     •     Esc   anuluj     •     Delete   wyczyść"
 		if edit=="ssid" and buffer.strip_edges()=="Office": message = "Office to nazwa wbudowanej sieci. Wybierz inną nazwę."
-		if not buffer.strip_edges(): message = "Wpisz nazwę. Esc anuluje zmianę."
+		if not buffer.strip_edges(): message = "Wpisz wartość. Esc anuluje zmianę."
+		if edit=="address" and not OSConfig.valid_ip(buffer): message = "Podaj adres hosta IPv4, np. 192.168.10.12"
+		if edit=="password" and buffer.strip_edges().length()<4: message = "Wpisz 4–32 znaki. Po zmianie zaloguj się ponownie."
 		label(229,368,message,16,DIM)
+	view.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
 func overview() -> void:
 	var linked := 0
 	var used := 0
 	for p in ports:
-		if view.field.occupied.has(p.id): used += 1
+		if field.occupied.has(p.id): used += 1
 		if state(p) in ["LINK","230 V"]: linked += 1
 	var spec: Dictionary = HW.NETWORK.get(id,{})
 	var source := "PoE" if kind=="ap" else "Sieć 230 V"
@@ -156,7 +162,7 @@ func interfaces() -> void:
 		view.draw_rect(Rect2(30,y,980,50),CARD)
 		label(42,y+32,p.label,16)
 		button(161,y+7,120,state(p),"enable"+str(i),enabled(p))
-		var wire: Node = view.field.occupied.get(p.id)
+		var wire: Node = field.occupied.get(p.id)
 		var peer := "—"
 		if wire:
 			var remote: Node = wire.ends[1 if wire.ends[0].id==p.id else 0].unit
@@ -224,9 +230,7 @@ func cycle(key: String,values: Array,initial: int) -> int:
 func action(key: String) -> void:
 	note = ""
 	if key=="close":
-		view.panel = null
-		view._copy_model()
-		view.queue_redraw()
+		view.device_site.logout()
 		return
 	if not Power.online(unit): return
 	if key!="reset": reset_pending = false
@@ -235,12 +239,16 @@ func action(key: String) -> void:
 		tab = 1
 		page = key.trim_prefix("port").to_int()/6
 	elif key in ["prev","next"]: page = posmod(page+(1 if key=="next" else -1),maxi(1,ceili(ports.size()/6.0)))
+	elif key in ["password","address"]:
+		edit = key
+		buffer = OSConfig.ip(unit) if key=="address" else ""
 	elif key in ["hostname","ssid"]:
 		edit = key
 		buffer = OSConfig.ssid(unit) if key=="ssid" else cfg(key,id.to_upper().replace("_","-"))
 	elif key=="reset":
 		if reset_pending:
 			unit.set_meta("firmware",{})
+			OSConfig.invalidate(unit)
 			reset_pending = false
 			changed("Przywrócono ustawienia fabryczne")
 		else:
@@ -279,16 +287,25 @@ func handle(event: InputEvent) -> void:
 			elif key==KEY_BACKSPACE: buffer = buffer.left(-1)
 			elif key==KEY_DELETE: buffer = ""
 			elif key in [KEY_ENTER,KEY_KP_ENTER]:
-				if buffer.strip_edges() and not (edit=="ssid" and buffer.strip_edges()=="Office"):
+				if edit=="address":
+					if OSConfig.valid_ip(buffer):
+						apply("address",buffer,"Adres IPv4 • "+buffer)
+						edit = ""
+				elif edit=="password":
+					if buffer.strip_edges().length()>=4:
+						OSConfig.change_password(unit,buffer)
+						edit = ""
+						buffer = ""
+				elif buffer.strip_edges() and not (edit=="ssid" and buffer.strip_edges()=="Office"):
 					apply(edit,buffer.strip_edges(),"Zmieniono "+("SSID" if edit=="ssid" else "nazwę urządzenia"))
 					edit = ""
-			elif event.unicode>=32 and buffer.length()<28: buffer += String.chr(event.unicode)
+			elif event.unicode>=32 and buffer.length()<(32 if edit=="password" else 28): buffer += String.chr(event.unicode)
 			view.queue_redraw()
-		elif key in [KEY_ESCAPE,KEY_M]: action("close")
+		elif key==KEY_ESCAPE: action("close")
 		elif key>=KEY_1 and key<=KEY_5: action("tab"+str(key-KEY_1))
 		elif key in [KEY_RIGHT,KEY_LEFT] and tab==1: action("next" if key==KEY_RIGHT else "prev")
 	elif not edit and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-		var point: Vector2 = (event.position-view.size/2)/scale_ui()+Vector2(520,315)
+		var point: Vector2 = (event.position-center())/scale_ui()+Vector2(520,315)
 		for key in actions:
 			if actions[key].has_point(point):
 				action(key)

@@ -21,6 +21,7 @@ func transmit(pins: Array,source: Dictionary) -> Array:
 	return Mapping.through(pins,terminations,0 if source.id==ends[0].id else 1)
 
 static func color(id: String) -> Color:
+	if id=="console_usb": return Color("36bcef")
 	return Kit.COLORS.get(id.trim_prefix("patch"),Color("314258") if id!="vga" else Color("235fc4"))
 
 static func plug(p: Dictionary,id: String) -> Node3D:
@@ -31,7 +32,7 @@ static func plug(p: Dictionary,id: String) -> Node3D:
 	root.basis = Basis(Quaternion(Vector3.BACK,p.normal))
 	if p.has("slot"):
 		root.rotate_object_local(Vector3.BACK,PI/2 if p.normal==Vector3.BACK else 0.0)
-	var size: Vector2 = {"RJ45":Vector2(11.6,8.2),"USB-A":Vector2(14,7),"USB-B":Vector2(11,11),"DC":Vector2(8,8),"230 V":Vector2(33,33)}.get(p.kind,Vector2(26,17))
+	var size: Vector2 = {"CONSOLE USB-C":Vector2(12,6),"CONSOLE RJ45":Vector2(12,9),"RJ45":Vector2(11.6,8.2),"USB-A":Vector2(14,7),"USB-B":Vector2(11,11),"DC":Vector2(8,8),"230 V":Vector2(33,33)}.get(p.kind,Vector2(26,17))
 	if id=="vga":
 		size = Vector2(30,14)
 		for x in [-12,12]:

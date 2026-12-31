@@ -1,21 +1,23 @@
-extends "res://tests/installation_test.gd"
+extends "res://tests/post_test.gd"
 const Net := preload("res://scripts/network_discovery.gd")
 const Config := preload("res://scripts/appliance.gd")
 const Socket := preload("res://scripts/socket.gd")
-const Power := preload("res://scripts/device_power.gd")
-
-func press(code: int):
-	var e = InputEventKey.new()
-	e.pressed = true
-	e.keycode = code
-	field.view.handle(e)
+var web
+var pc
 
 func manage(device):
 	if field.active: field.view.close()
 	field.open(device)
 	press(KEY_M)
-	check(field.view.panel!=null,"Local panel")
-	return field.view.panel
+	check(Config.ip(device) in field.view.notice,"M only shows IP and help")
+	field.view.close()
+	web._visit("https://"+Config.ip(device)+"/")
+	var site = web.device_site
+	check(site!=null and site.unit==device and site.dashboard==null,"Login required on "+Config.model(device))
+	send_password(pc.desktop,"admin")
+	send_password(pc.desktop,"admin")
+	check(site.dashboard!=null,"Authenticated "+Config.model(device))
+	return site.dashboard
 
 func run():
 	game = load("res://scenes/main.tscn").instantiate()
@@ -25,7 +27,17 @@ func run():
 	field = game.field
 	player.input_locked = true
 	await physics_frame
+	await physics_frame
+	pc = game.player_pc
+	sign_in(pc.desktop)
+	var shell = pc.desktop.shell
+	shell.home.config.dhcp = false
+	shell.home.config.ip = "192.168.10.20"
+	shell.home.config.wifi = false
+	shell.launch(shell.apps.find("Przeglądarka"))
+	web = shell.windows[shell.current]
 	var rack = game._racks[0]
+	rack.global_position = pc.global_position+Vector3.RIGHT*0.8
 	var ups = rack.install_device("ups_office",8)
 	var router = rack.install_device("router",12)
 	var guard = rack.install_device("firewall",13)
@@ -34,7 +46,7 @@ func run():
 	var duct = rack.install_device("guide2",16)
 	field.open(sw)
 	press(KEY_M)
-	check(not field.view.panel,"No power, no firmware")
+	check("Brak zasilania" in field.view.notice,"No power, no firmware")
 	field.view.close()
 	var ac = Socket.new()
 	ac.device_type = "power_socket"
@@ -61,6 +73,14 @@ func run():
 	for i in 3: press(KEY_O)
 	check(wire.guide==null and not wire.side and duct.get_meta("wired")==0,"Return to free cable")
 	press(KEY_O)
+	field.view.close()
+	var lan = jack(pc,"RJ45")
+	var uplink = jack(sw,"RJ45",5)
+	pair("patch7",lan,uplink)
+	web._visit(Config.ip(sw))
+	send_password(pc.desktop,"admin")
+	send_password(pc.desktop,"wrong")
+	check(not web.device_site.dashboard and web.device_site.warning and not web.device_site.password,"Reject wrong password")
 	var panel = manage(sw)
 	panel.action("tab1")
 	panel.action("speed0")
@@ -79,6 +99,9 @@ func run():
 	panel.action("wan")
 	check(not sw.get_meta("internet"),"WAN disabled")
 	panel.action("wan")
+	field.unplug(lan)
+	game.held_device = ""
+	pair("patch7",lan,jack(ups,"RJ45"))
 	panel = manage(ups)
 	panel.action("enable0")
 	check(not Power.live(sw) and Power.live(guard),"Individual UPS socket")
@@ -88,7 +111,9 @@ func run():
 	panel.action("outputs")
 	check(not Power.live(router) and not Power.live(sw),"Master output")
 	panel.action("outputs")
-	field.view.close()
+	field.unplug(lan)
+	game.held_device = ""
+	pair("patch7",lan,uplink)
 	field.unplug(endpoint)
 	check(not rings.get_meta("wired") and game.held_media.length_cm==100,"Release guide on unplug")
 	game.held_device = ""
@@ -102,7 +127,7 @@ func run():
 	panel = manage(ap)
 	panel.action("ssid")
 	panel.buffer = "Pracownia"
-	press(KEY_ENTER)
+	web.key(key_event(KEY_ENTER))
 	check(Config.ssid(ap)=="Pracownia" and Config.radio(ap),"Rename AP")
 	panel.action("radio")
 	check(not Config.radio(ap),"Turn off radio")
@@ -115,6 +140,7 @@ func run():
 	panel.action("reset")
 	panel.action("reset")
 	check(Config.ssid(ap)==Config.model(ap) and Config.radio(ap),"Firmware reset")
-	field.view.close()
+	web.device_site.refresh()
+	check(not web.device_site.dashboard,"Reset invalidates session")
 	print("Appliance and lead routing failures = ",failures)
 	await game.shutdown(1 if failures else 0)

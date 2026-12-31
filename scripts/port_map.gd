@@ -2,6 +2,7 @@ extends RefCounted
 ## Each cable has two complementary destinations. Positions are local metres.
 const Hardware := preload("res://scripts/hardware.gd")
 const ENDS := {
+	"console_usb":["USB-A","CONSOLE RJ45","CONSOLE USB-C"],
 	"patch5e":["RJ45","RJ45"], "patch6a":["RJ45","RJ45"], "patch7":["RJ45","RJ45"], "patch8":["RJ45","RJ45"],
 	"vga":["VGA OUT","VGA IN"], "hdmi":["HDMI OUT","HDMI IN"], "usb_ab":["USB-A","USB-B"],
 	"cord_heavy":["230 V","C20"], "cord_pc":["230 V","C14"], "cord_rack":["C13","C14"], "cord_ups":["C19","C20"], "cord_dc":["230 V","DC"]
@@ -115,5 +116,7 @@ static func accepts(id: String, first: Dictionary, port: Dictionary) -> bool:
 		return false
 	if first.is_empty():
 		return true
+	if id=="console_usb":
+		return first.unit!=port.unit and first.kind in ENDS[id] and (first.kind=="USB-A")!=(port.kind=="USB-A")
 	var pair: Array = ENDS[id]
 	return first.unit != port.unit and first.kind in pair and pair[1-pair.find(first.kind)] == port.kind

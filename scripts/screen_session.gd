@@ -160,7 +160,7 @@ func handle(event: InputEvent) -> bool:
 		if keyboard and is_instance_valid(_desktop) and ((_desktop.shell and _desktop.shell.editing_terminal()) or (_desktop.tty and _desktop.system.editing_terminal())) and not _desktop.auth.visible:
 			_desktop.send(event,mouse,keyboard,kvm)
 			return true
-		if event.keycode==KEY_ESCAPE and keyboard and is_instance_valid(_desktop) and _desktop.shell and (_desktop.shell.firewall_modal() or _desktop.shell.office_modal()) and not _desktop.auth.visible:
+		if event.keycode==KEY_ESCAPE and keyboard and is_instance_valid(_desktop) and _desktop.shell and (_desktop.shell.firewall_modal() or _desktop.shell.office_modal() or _desktop.shell.device_editing()) and not _desktop.auth.visible:
 			_desktop.shell.key(event)
 			return true
 		if event.keycode==KEY_ESCAPE and keyboard and is_instance_valid(_desktop) and _desktop.shell and _desktop.shell.printing.visible and not _desktop.auth.visible:

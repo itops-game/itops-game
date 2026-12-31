@@ -142,7 +142,7 @@ func remove_item(_actor: Node) -> void:
 		return
 	g.held_device = device_type
 	g.held_media = Appliance.snapshot(self)
-	for key in ["firmware","events"]:
+	for key in ["firmware","events","factory_ip"]:
 		if has_meta(key): remove_meta(key)
 	device_type = ""
 	_device.queue_free()

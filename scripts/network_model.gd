@@ -94,6 +94,7 @@ func build(id: String, mounted: bool) -> Node3D:
 		"patch_home", "patch_office", "patch", "patch_core", "k16": _patch()
 		"ups_home", "ups_office", "ups", "ups_core": _ups()
 		_: _appliance(id)
+	if spec.kind=="ups": _management_lan()
 	if Hardware.has_console(id):
 		_console(id)
 	if spec.kind == "kvm":
@@ -206,6 +207,17 @@ func _rj(x: float, y: float, trim: Color, passive := false) -> void:
 		for offset in [-5.45,5.45]:
 			_box(x+offset,y+5.45,3.2,3.45,2.1,1.25,Power.OFF,0,"links")
 
+func _management_lan() -> void:
+	var x := 0.0 if tier==0 else 96.0
+	var y := 115.0 if tier==0 else h/2.0
+	_jack("RJ45",x,y,-d-4)
+	jacks[-1].led = batches.get("links",[]).size()
+	_box(x,y,-d-1,17,15,3,STEEL)
+	_box(x,y,-d-3,13,10,1,INK)
+	for i in 8: _box(x-3.5+i,y+3,-d-4,0.5,2,0.5,GOLD)
+	for dx in [-5,5]: _box(x+dx,y+6,-d-4,3,2,1,Power.OFF,0,"links")
+	_text("MGMT",x,y-11,-d-3,4,ICE).rotation.y = PI
+
 # Serial management jacks are independent of the Ethernet port banks.
 # The shallowest faceplates use a USB-C console.
 func _console(id: String) -> void:
@@ -216,12 +228,22 @@ func _console(id: String) -> void:
 		"g8": Vector2(39, 20), "g12": Vector2(-61, 20), "f24": Vector2(-44, 20),
 		"firewall_office": Vector2(-26, 16), "safe": Vector2(7, 14),
 		"firewall_home": Vector2(-50, 26), "switch_core": Vector2(-202, 4),
-		"patch_core": Vector2(112, 40),
 	}
+	if not centres.has(id):
+		var x := -w*0.25 if spec.kind!="ups" else (0.0 if tier==0 else 48.0)
+		var y := 141.0 if id=="ups_home" else h*0.55
+		_jack("CONSOLE USB-C",x,y,-d-4)
+		_box(x,y,-d-1,16,7,3,BLUE)
+		_box(x,y,-d-3,11,4,1,INK)
+		_box(x,y,-d-4,8,1,1,STEEL)
+		var tag := _text("CONSOLE",x,y-7,-d-3,3.8,ICE)
+		tag.rotation.y = PI
+		tag.name = "Console"
+		return
 	var pos: Vector2 = centres[id]
 	var x := pos.x
 	var y := pos.y
-	var slim := id in ["firewall_home", "switch_core", "patch_core"]
+	var slim := id in ["firewall_home", "switch_core"]
 	var usb := slim or id in ["safe", "firewall_office"]
 	var depth := 3.0 if id == "p48" else 1.0
 	_jack("CONSOLE USB-C" if usb else "CONSOLE RJ45",x,y,depth+2)

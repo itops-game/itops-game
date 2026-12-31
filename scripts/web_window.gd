@@ -4,6 +4,8 @@ const HOME := "iso.itops.com"
 const FORMATS := ["exe","deb","run"]
 var package_type := ""
 var picker: Control
+const DeviceSite := preload("res://scripts/device_site.gd")
+var device_site: DeviceSite
 
 func choosing() -> bool:
 	return picker!=null and picker.visible
@@ -212,7 +214,12 @@ func _visit(url: String,remember := true) -> void:
 		history.resize(cursor+1)
 		history.append(normalized)
 		cursor += 1
-	if session.net!="":
+	device_site = null
+	if Session.Media.ipv4(normalized)>=0:
+		var target := Session.Discovery.management_target(ui.host,normalized)
+		if target.has("unit") or not Session.Server.site(ui.host,normalized):
+			device_site = DeviceSite.new(self,normalized,target)
+	elif session.net!="":
 		Session.Firewall.web(ui.host)
 	address = normalized
 	editing_url = false
@@ -250,10 +257,13 @@ func _draw() -> void:
 	var bar := url_rect()
 	box(bar,panel,17,tint if editing_url else rule)
 	icon("Przeglądarka",bar.position+Vector2(22,18),22)
-	var prefix := "https://" if history[cursor] in [HOME,PULS,OFFICE] or history[cursor] in SITES else "http://"
+	var prefix := "https://" if device_site or history[cursor] in [HOME,PULS,OFFICE] or history[cursor] in SITES else "http://"
 	label(230,83,(address+"▏") if editing_url else prefix+history[cursor],17,ink,bar.size.x-58)
 	chip(downloads_rect(),"↓   "+("Pobieranie "+str(session.downloads.size()) if session.downloads else session.config.download_folder),not session.downloads.is_empty())
 	var url: String = history[cursor]
+	if device_site:
+		device_site.draw()
+		return
 	var site := {} if url in [HOME,PULS,OFFICE] or url in SITES else Session.Server.site(ui.host,url)
 	if site:
 		box(Rect2(1,107,size.x-2,82),Color("16375f"))
@@ -389,6 +399,8 @@ func activate(p: Vector2) -> void:
 	elif downloads_rect().has_point(p):
 		if session.downloads: session.browsing = false
 		else: _open_downloads()
+	elif device_site:
+		if p.y>=106: device_site.click(p)
 	elif session.net!="" and not Session.Firewall.web(ui.host):
 		if download_rect().has_point(p):
 			shell.open_msc("wf.msc")
@@ -457,6 +469,8 @@ func key(event: InputEventKey) -> void:
 		elif event.unicode>32 and event.unicode<127:
 			address = (("" if replace_url else address)+String.chr(event.unicode)).left(72)
 			replace_url = false
+	elif device_site:
+		device_site.key(event)
 	elif history[cursor]==OFFICE and offers_key() and event.ctrl_pressed and code==KEY_C:
 		_follow(2)
 	elif history[cursor]==OFFICE and code in [KEY_UP,KEY_DOWN]:
