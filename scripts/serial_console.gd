@@ -92,7 +92,7 @@ func services() -> Array:
 func help() -> String:
 	if state!="config":
 		var more := "\nshow vlan brief   •   show interfaces trunk" if VL.supported(unit) else ""
-		if Config.has_wifi(unit): more += "\nshow wifi   •   show wifi clients"
+		if Config.has_wifi(unit): more += "\nshow wifi   •   show wifi clients   •   show wifi policy"
 		if VL.l3(unit): more += "\nshow ip route   •   show ip dhcp binding   •   show rules"
 		return "show running-config   •   show interfaces [N]   •   show ip\nshow log   •   configure terminal   •   exit"+more
 	if vlan_id:
@@ -105,7 +105,7 @@ func help() -> String:
 	if VL.l3(unit): text += "interface vlan ID   •   ip routing   •   no ip routing\n"+Rules.HELP+"\n"
 	if kind=="ups": text += "outlet N on|off   •   alarm 10|20|30|40|50\n"
 	else: text += "interface N   •   shutdown / no shutdown w trybie portu\n"
-	if Config.has_wifi(unit): text += "wifi radio PASMO KANAŁ|auto MOC [MHz]   •   wifi radio PASMO off\nwifi set NR native|VLAN TRYB NAZWA   •   wifi delete NR\nTryby   "+", ".join(Wifi.modes(unit))+"\n"
+	if Config.has_wifi(unit): text += "wifi radio PASMO KANAŁ|auto MOC [MHz]   •   wifi radio PASMO off\nwifi block|unblock MAC   •   wifi limit mac MAC DL UL   •   wifi limit ssid NR DL UL\nwifi set NR native|VLAN TRYB NAZWA   •   wifi delete NR\nTryby   "+", ".join(Wifi.modes(unit))+"\n"
 	if "radio" in services(): text += "ssid NAZWA\n"
 	if kind=="router": text += "wan-rate Mb/s\n"
 	return text+"on|off dla: "+", ".join(services())+"   np. "+services()[0]+" on\nend   •   exit   •   zmiany zapisują się automatycznie"
@@ -170,6 +170,7 @@ func run(line: String) -> String:
 		return "Zmieniono hasło. Zaloguj się ponownie."
 	var cmd := line.strip_edges().to_lower()
 	var args := cmd.split(" ",false)
+	if Config.has_wifi(unit) and cmd=="show wifi policy": return Wifi.Policy.report(unit)
 	if Config.has_wifi(unit) and cmd=="show wifi clients": return preload("res://scripts/wifi_clients.gd").report(unit)
 	if Config.has_wifi(unit) and cmd=="show wifi": return Wifi.report(unit)
 	if Config.has_wifi(unit) and state=="config" and cmd.begins_with("wifi "): return wifi_command(line.strip_edges(),args)
@@ -320,7 +321,29 @@ func vlan_command(a: PackedStringArray,line: String) -> String:
 		return vlan_result(VL.save(unit,vlan_id,"pool","off" if a[0]=="no" else " ".join(a.slice(2))),cmd)
 	return ""
 
+func wifi_policy(args: PackedStringArray) -> String:
+	var error := ""
+	if args.size()==3 and args[1] in ["block","unblock"]:
+		var address := Wifi.Policy.normalize(args[2])
+		var rule := Wifi.Policy.client(unit,address)
+		error = Wifi.Policy.save(unit,address,"",str(rule.down),str(rule.up),args[1]=="block")
+	elif args.size()==6 and args[1]=="limit":
+		if args[2]=="mac":
+			var address := Wifi.Policy.normalize(args[3])
+			error = Wifi.Policy.save(unit,address,"",args[4],args[5],Wifi.Policy.client(unit,address).blocked)
+		elif args[2]=="ssid":
+			var n := args[3].to_int()-1
+			var profiles := Wifi.profiles(unit)
+			if not args[3].is_valid_int() or n<0 or n>=profiles.size(): return "Numer SSID poza zakresem."
+			error = Wifi.Policy.save(unit,"",profiles[n].ssid,args[4],args[5])
+		else: return help()
+	else: return help()
+	if error: return error
+	preload("res://scripts/wifi_traffic.gd").rebalance(unit)
+	return vlan_result(""," ".join(args))
+
 func wifi_command(line: String,args: PackedStringArray) -> String:
+	if args.size()>=2 and args[1] in ["block","unblock","limit"]: return wifi_policy(args)
 	if args.size()>=3 and args[1]=="radio":
 		var band := args[2].replace(",",".")
 		if band not in Wifi.Bands.supported(unit): return "Dostępne pasma • "+", ".join(Wifi.Bands.supported(unit))+" GHz"

@@ -126,7 +126,7 @@ static func speeds(src: Dictionary,dst: Dictionary) -> Dictionary:
 		route.append(("Wi-Fi " if wireless else "LAN ")+Hardware.link_label(end.link.mbps))
 	route.append(dst.name)
 	return {"rate":roundi(rate*1e6),"route":" → ".join(route),
-		"radios":src.link.get("radios",[])+dst.link.get("radios",[])}
+		"radios":Net.reverse_radios(src.link)+dst.link.get("radios",[])}
 
 static func rate_text(rate: int) -> String:
 	return ("%.1f MB/s" % (rate/1e6)).replace(".",",")

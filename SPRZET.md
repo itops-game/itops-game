@@ -1728,6 +1728,44 @@ Komputery korzystające z tego samego pasma jednego AP dzielą czas nadawania, n
 
 W przykładzie dwa komputery mają łącza 286 Mb/s. Po uwzględnieniu narzutu Wi-Fi każdy pobiera po 85,8 Mb/s, czyli około 10,7 MB/s. Po wstrzymaniu pobierania na jednym komputerze drugi może osiągnąć 171,6 Mb/s, jeśli pozwalają na to pozostałe elementy sieci i dysk.
 
+### Blokowanie po MAC i limity Wi-Fi
+
+W AirOS i RouteOS otwórz **Klienci**. Reguły obowiązują na konfigurowanym AP lub routerze. W biurze z kilkoma nadajnikami tej samej sieci skonfiguruj reguły na każdym z nich. Blokada Wi-Fi nie odcina dostępu przez Ethernet.
+
+**Blokowanie i odblokowywanie komputera**
+
+1. W **Połączeni** znajdź komputer i kliknij **Ustaw**. Możesz też wybrać **Reguły MAC → Dodaj MAC** i wpisać adres odłączonego urządzenia.
+2. Kliknij **Zablokuj** i **Zapisz**. Klient traci dostęp do wszystkich sieci Wi-Fi tego nadajnika. Nawet przy znajomości hasła nie połączy się ponownie, dopóki blokada jest aktywna.
+3. Aby przywrócić dostęp, otwórz **Reguły MAC → Edytuj → Odblokuj → Zapisz**. Pozostawione limity prędkości nadal obowiązują.
+
+![Lista zapisanych adresów z limitem lub blokadą](docs/pc/wifi-mac.jpg)
+
+**Osobne limity pobierania i wysyłania**
+
+Wybierz **Połączeni → Ustaw** dla jednego urządzenia albo **Limity SSID → Edytuj** dla całej sieci. Kliknij wartość, wpisz liczbę całkowitą w Mb/s, zatwierdź klawiszem **Enter** i zapisz. Wartość **0** wyłącza limit w danym kierunku. Aby usunąć regułę MAC, odblokuj adres i ustaw obie wartości na 0.
+
+Limit SSID jest wspólny dla klientów na wszystkich pasmach danego nadajnika. Limit urządzenia obejmuje łącznie wszystkie jego transfery w danym kierunku. Kilka równoległych pobrań na jednym komputerze dzieli jego przydział. Przy kopiowaniu przez SMB odczyt z serwera obciąża pobieranie klienta, a zapis na serwer obciąża wysyłanie.
+
+| Sieć Goscie z limitem 40 Mb/s pobierania i 8 Mb/s wysyłania | Dwa komputery pobierają jednocześnie |
+|---|---|
+| ![Limity sieci w AirOS](docs/pc/wifi-ssid-limits.jpg) | ![Podział transferu na 10 i 30 Mb/s](docs/pc/wifi-rates.jpg) |
+
+Przy dobrym sygnale i wystarczającej przepustowości dwóch gości może pobierać po 20 Mb/s. Jeśli pierwszemu ustawisz 10 Mb/s, drugi może wykorzystać pozostałe 30 Mb/s. Sieć pracowników ma osobne ustawienia. Wszyscy nadal korzystają z fizycznej przepustowości radia i łącza operatora.
+
+**Konsola szeregowa**
+
+Wpisz `show wifi`, żeby sprawdzić numer sieci. Poniższy przykład zakłada, że sieć gościnna zajmuje drugą pozycję. Adres MAC zastąp adresem z `show wifi clients`.
+
+```text
+configure terminal
+wifi limit ssid 2 40 8
+wifi limit mac 02:10:20:30:40:50 10 3
+show wifi policy
+wifi block 02:10:20:30:40:50
+wifi unblock 02:10:20:30:40:50
+end
+```
+
 ### Wi-Fi w routerach domowych
 
 **Nuvio Air i Nuvio Mesh** łączą router, switch i punkt dostępowy. Podłącz zasilacz DC i zaloguj się do RouteOS przez adres IP routera. Do pierwszej konfiguracji możesz użyć kabla Ethernet.

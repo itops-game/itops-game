@@ -124,7 +124,7 @@ func draw() -> void:
 			label(38,503,"Zmiany działają od razu i pozostają w urządzeniu po odłączeniu zasilania.",17,DIM)
 	view.draw_line(Vector2(30,572),Vector2(1010,572),CARD,2)
 	var hint := "HTTPS    /    admin     •     1–%d   widoki     •     ← →   strony portów" % tabs.size()
-	if tab==6: hint = "Łącze pokazuje prędkość radiową, a transfer obejmuje aktywne pobieranie i kopiowanie plików."
+	if tab==6: hint = "Reguły obowiązują na tym urządzeniu. Limity sieci obejmują wszystkie jej pasma i wszystkich klientów."
 	elif tab==8 or tab==5 and kind=="ap": hint = "Zmiany działają od razu. Pomarańczowy pasek pod kanałem oznacza większe zakłócenia."
 	elif tab==5 and vlan.section==3: hint = "Reguły dotyczą nowych połączeń między VLAN-ami. Odpowiedzi wracają automatycznie."
 	elif tab==5: hint = "Kliknij wartość, aby ją zmienić. Zmiana VLAN-u portu zarządzania może przerwać sesję."
@@ -269,6 +269,7 @@ func action(key: String) -> void:
 	elif key.begins_with("v:"): vlan.action(self,key.trim_prefix("v:"))
 	elif key.begins_with("tab"):
 		wireless.draft = {}
+		wireless.rule = {}
 		wireless.removing = -1
 		tab = key.right(1).to_int()
 	elif key.begins_with("port"):

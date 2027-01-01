@@ -110,10 +110,21 @@ static func hop_mbps(a: Node,b: Node,dev: String,other: String,cable: String) ->
 
 # Record only wireless hops used by this route. Having a radio while
 # downloading over Ethernet must not reserve airtime on the AP.
-static func radio_path(host: Node,p: Dictionary) -> Array:
+static func radio_path(host: Node,p: Dictionary,direction: String) -> Array:
 	if not p.has("band"): return []
 	var mbps := Media.Wifi.Bands.throughput(host,p,Media.Wifi.Bands.adapter_speed(host))
-	return [{"station":host.get_instance_id(),"ap":p.device.get_instance_id(),"band":p.band,"mbps":mbps}]
+	return [{"station":host.get_instance_id(),"ap":p.device.get_instance_id(),"band":p.band,"mbps":mbps,
+		"mac":Media.Wifi.Policy.mac(host),"ssid":p.ssid,"direction":direction}]
+
+# LAN paths are described from the requesting host to its peer. For
+# reads, reverse each radio hop to describe the direction of the data.
+static func reverse_radios(link: Dictionary) -> Array:
+	var result := []
+	for hop in link.get("radios",[]):
+		var reversed: Dictionary = hop.duplicate()
+		reversed.direction = "up" if hop.direction=="down" else "down"
+		result.append(reversed)
+	return result
 
 static func scan(host: Node,discovery := true,forward := true) -> Array:
 	var result := []
@@ -186,8 +197,8 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 				pair.wireless = wireless
 				if wireless:
 					pair.radios = []
-					if src=="wlan0": pair.radios.append_array(radio_path(host,connected))
-					if dst=="wlan0": pair.radios.append_array(radio_path(device,associations.get(device,{})))
+					if src=="wlan0": pair.radios.append_array(radio_path(host,connected,"up"))
+					if dst=="wlan0": pair.radios.append_array(radio_path(device,associations.get(device,{}),"down"))
 				info.info = pair.to_ip if pair.to_ip else "Brak DHCP"
 				info.pair = pair
 				if discovery and not Firewall.permits(device,false,5,"UDP",3702,pair.from_ip,false): continue
@@ -353,7 +364,7 @@ static func direct_internet(host: Node,uplink: String) -> Dictionary:
 	var radio := Media.Wifi.Bands.throughput(host,p,peak)
 	if not p.device: return {"isp":0,"wan":Hardware.OFFICE_MBPS,"mbps":radio,"wireless":true}
 	var route := wired_internet(p.device,"",radio,true,p.vid)
-	if route: route.radios = radio_path(host,p)
+	if route: route.radios = radio_path(host,p,"down")
 	return route
 
 static func internet_path(host: Node) -> Dictionary:
@@ -366,7 +377,7 @@ static func internet_path(host: Node) -> Dictionary:
 	var router: Node = gateway.router
 	var route := direct_internet(router,Media.physical_uplink(router,router.startup.disk.config))
 	if route:
-		route.radios = route.get("radios",[])+gateway.path.get("radios",[])
+		route.radios = route.get("radios",[])+reverse_radios(gateway.path)
 		route.mbps = mini(route.mbps,gateway.path.mbps)
 		route.wireless = route.wireless or gateway.path.wireless
 	return route

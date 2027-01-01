@@ -1,6 +1,12 @@
 extends RefCounted
 const Wifi := preload("res://scripts/wireless.gd")
+const Policy := Wifi.Policy
+var section := "live"
+var rule := {}
 const FIELDS := {
+	"mac":["Adres MAC","Wpisz sześć par cyfr szesnastkowych, np. 02:10:20:30:40:50."],
+	"down":["Limit pobierania w Mb/s","Wpisz liczbę całkowitą od 0 do 10 000. 0 oznacza brak limitu."],
+	"up":["Limit wysyłania w Mb/s","Wpisz liczbę całkowitą od 0 do 10 000. 0 oznacza brak limitu."],
 	"name":["Nazwa sieci (SSID)","Do 32 bajtów. Nazwa Office jest zarezerwowana."],
 	"vid":["VLAN sieci Wi-Fi","Wpisz numer 2–4094 lub 1 dla ramek bez znacznika (Native)."],
 	"password":["Hasło Wi-Fi do gry","Wpisz 8–63 znaki. Nie używaj prawdziwego hasła."]
@@ -63,7 +69,28 @@ func draw(w: RefCounted) -> void:
 func action(w: RefCounted,key: String) -> void:
 	var rows := Wifi.profiles(w.unit)
 	if not key.begins_with("remove"): removing = -1
-	if key in ["prev","next"]: client_page = maxi(0,client_page+(1 if key=="next" else -1))
+	if key in ["live","devices","networks"]:
+		section = key
+		rule = {}
+		client_page = 0
+	elif key.begins_with("client/") or key.begins_with("net/"):
+		var ssid := key.trim_prefix("net/") if key.begins_with("net/") else ""
+		var address := "" if ssid else key.trim_prefix("client/")
+		var data := Policy.network(w.unit,ssid) if ssid else Policy.client(w.unit,address)
+		rule = {"mac":address,"ssid":ssid,"down":str(data.down),"up":str(data.up),
+			"blocked":data.get("blocked",false),"new":not ssid and not address}
+	elif key=="deny": rule.blocked = not rule.blocked
+	elif key=="back": rule = {}
+	elif key=="apply":
+		w.note = Policy.save(w.unit,rule.mac,rule.ssid,rule.down,rule.up,rule.blocked)
+		if not w.note:
+			var target: String = rule.ssid if rule.ssid else Policy.normalize(rule.mac)
+			var event := "Zablokowano MAC " if rule.blocked else "Zapisano regułę Wi-Fi • "
+			w.changed(event+target)
+			preload("res://scripts/wifi_traffic.gd").rebalance(w.unit)
+			if rule.new: section = "devices"
+			rule = {}
+	elif key in ["prev","next"]: client_page = maxi(0,client_page+(1 if key=="next" else -1))
 	elif key.begins_with("band"):
 		var selected := key.trim_prefix("band")
 		if selected in Bands.supported(w.unit): band = selected
@@ -102,6 +129,7 @@ func action(w: RefCounted,key: String) -> void:
 	elif key in FIELDS:
 		field = key
 		w.buffer = draft.ssid if key=="name" else (str(draft.vid) if key=="vid" else "")
+		if key in ["down","up","mac"]: w.buffer = rule[key]
 		w.edit = "wifi"
 
 func dialog(w: RefCounted) -> void:
@@ -117,6 +145,16 @@ func submit(w: RefCounted) -> void:
 		"vid": draft.vid = w.buffer.to_int() if w.buffer.is_valid_int() and w.buffer.length()<=4 else 0
 		"name": draft.ssid = w.buffer.strip_edges()
 		"password": draft.password = w.buffer
+		"down","up": rule[field] = w.buffer.strip_edges()
+		"mac":
+			rule.mac = w.buffer.strip_edges()
+			var address := Policy.normalize(rule.mac)
+			if address and Policy.rules(w.unit).has(address):
+				var data := Policy.client(w.unit,address)
+				rule.mac = address
+				rule.down = str(data.down)
+				rule.up = str(data.up)
+				rule.blocked = data.blocked
 	w.buffer = ""
 	w.edit = ""
 
@@ -160,30 +198,85 @@ func draw_bands(w: RefCounted) -> void:
 	for i in 20:
 		w.button(30+i*49,502,44,str(i+1),"w:power"+str(i+1),cfg.power==i+1)
 
+func rate_label(value: int) -> String:
+	return "%d Mb/s" % value if value else "Bez limitu"
+
+func draw_rule(w: RefCounted) -> void:
+	var network: bool = not rule.ssid.is_empty()
+	w.view.draw_rect(Rect2(30,139,980,414),w.CARD)
+	w.label(55,182,"Wspólny limit sieci Wi-Fi" if network else "Reguła urządzenia",23,w.accent)
+	if network:
+		w.label(55,239,"SSID     "+rule.ssid,20,w.WHITE,915)
+	elif rule.new:
+		w.button(55,209,398,rule.mac if rule.mac else "Wpisz adres MAC","w:mac")
+	else:
+		w.label(55,234,"MAC     "+rule.mac,20)
+	if not network:
+		w.button(535,209,442,"Dostęp zablokowany   •   Odblokuj" if rule.blocked else "Dostęp dozwolony   •   Zablokuj","w:deny",rule.blocked)
+	w.label(55,300,"Pobieranie  (Mb/s)",18,w.DIM)
+	w.label(535,300,"Wysyłanie  (Mb/s)",18,w.DIM)
+	for key in ["down","up"]:
+		var value: String = rule[key]
+		w.button(55 if key=="down" else 535,317,442,"Bez limitu" if value=="0" else value,"w:"+key)
+	w.label(55,397,"Wpisz 0, aby wyłączyć limit dla danego kierunku.",16,w.DIM)
+	var hint := "Oba limity dotyczą wszystkich połączeń tego adresu MAC na tym urządzeniu."
+	if network: hint = "Klienci tej sieci dzielą wspólny limit. Nadal obowiązują ich indywidualne ograniczenia."
+	elif rule.blocked: hint = "Po zapisaniu blokada rozłączy urządzenie ze wszystkimi sieciami Wi-Fi tego nadajnika."
+	w.label(55,436,hint,16,w.WARN if rule.blocked else w.DIM,913)
+	w.button(624,484,159,"Anuluj","w:back")
+	w.button(797,484,180,"Zapisz","w:apply",true)
+
 func draw_clients(w: RefCounted) -> void:
-	var rows := preload("res://scripts/wifi_clients.gd").list(w.unit)
+	if rule:
+		draw_rule(w)
+		return
+	var live := section=="live"
+	var networks := section=="networks"
+	var rows := []
+	if live: rows = preload("res://scripts/wifi_clients.gd").list(w.unit)
+	elif networks: rows = Wifi.profiles(w.unit)
+	else: rows = Policy.rules(w.unit).keys()
 	var pages := maxi(1,ceili(rows.size()/6.0))
 	client_page = clampi(client_page,0,pages-1)
-	w.label(32,165,"Klienci Wi-Fi    %d" % rows.size(),22,w.accent)
+	w.button(30,139,164,"Połączeni","w:live",live)
+	w.button(203,139,158,"Reguły MAC","w:devices",section=="devices")
+	w.button(370,139,154,"Limity SSID","w:networks",networks)
+	if section=="devices": w.button(539,139,155,"+ Dodaj MAC","w:client/")
 	if pages>1:
-		w.button(654,139,112,"Wstecz","w:prev")
-		w.label(795,162,"%d / %d" % [client_page+1,pages],16)
-		w.button(882,139,127,"Dalej","w:next")
+		w.button(714,139,95,"Wstecz","w:prev")
+		w.label(831,162,"%d / %d" % [client_page+1,pages],16)
+		w.button(908,139,102,"Dalej","w:next")
 	if not rows:
-		w.label(33,233,"Brak podłączonych urządzeń." if w.cfg("radio") else "Radio Wi-Fi jest wyłączone.",18,w.DIM)
+		var message := "Brak podłączonych urządzeń." if w.cfg("radio") else "Radio Wi-Fi jest wyłączone."
+		w.label(33,233,message if live else "Nie zapisano reguł. Wybierz klienta lub dodaj adres MAC.",18,w.DIM)
 		return
 	var headers := ["Urządzenie / SSID","IPv4 / MAC","Pasmo","Sygnał","Łącze","Transfer"]
-	var columns := [44,280,522,635,754,884]
+	var columns := [44,241,433,532,637,753]
+	if not live:
+		headers = ["Nazwa sieci" if networks else "Adres MAC","Pobieranie","Wysyłanie","Zakres" if networks else "Dostęp"]
+		columns = [44,372,549,732]
 	for i in headers.size(): w.label(columns[i],203,headers[i],16,w.DIM)
 	for i in mini(6,rows.size()-client_page*6):
-		var r: Dictionary = rows[client_page*6+i]
+		var idx := client_page*6+i
 		var y := 213+i*58
 		w.view.draw_rect(Rect2(30,y,980,54),w.CARD)
-		w.label(44,y+22,r.name,17,w.WHITE,222)
-		w.label(44,y+44,r.ssid,15,w.DIM,222)
-		w.label(280,y+22,r.ip,17,w.WHITE,229)
-		w.label(280,y+44,r.mac,15,w.DIM,229)
-		w.label(522,y+33,r.band,16)
-		w.label(635,y+33,"%d dBm" % r.dbm,16,w.ON if r.dbm>=-65 else w.WARN)
-		w.label(754,y+33,"%d Mb/s" % r.speed,16)
-		w.label(884,y+33,("%.2f Mb/s" % r.traffic).replace(".",","),16,w.accent if r.traffic else w.DIM)
+		if live:
+			var r: Dictionary = rows[idx]
+			w.label(44,y+22,r.name,17,w.WHITE,185)
+			w.label(44,y+44,r.ssid,15,w.DIM,185)
+			w.label(241,y+22,r.ip,17,w.WHITE,183)
+			w.label(241,y+44,r.mac,15,w.DIM,183)
+			w.label(433,y+33,r.band,16)
+			w.label(532,y+33,"%d dBm" % r.dbm,16,w.ON if r.dbm>=-65 else w.WARN)
+			w.label(637,y+33,"%d Mb/s" % r.speed,16)
+			w.label(753,y+33,("%.2f Mb/s" % r.traffic).replace(".",","),16,w.accent if r.traffic else w.DIM)
+			w.button(892,y+9,106,"Ustaw","w:client/"+r.mac)
+		else:
+			var name: String = rows[idx].ssid if networks else rows[idx]
+			var data := Policy.network(w.unit,name) if networks else Policy.client(w.unit,name)
+			w.label(44,y+33,name,17,w.WHITE,314)
+			w.label(372,y+33,rate_label(data.down),16)
+			w.label(549,y+33,rate_label(data.up),16)
+			var blocked: bool = data.get("blocked",false)
+			w.label(732,y+33,"Cała sieć" if networks else ("Blokada" if blocked else "Dozwolony"),16,w.WARN if blocked else w.ON)
+			w.button(892,y+9,106,"Edytuj",("w:net/" if networks else "w:client/")+name)

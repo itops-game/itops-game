@@ -46,7 +46,7 @@ func update() -> void:
 			security[p.ssid] = Media.Wifi.LABEL[p.mode]
 			strength[p.ssid] = p.dbm
 	if pending and pending not in list: cancel()
-	var key := str([card,lan,config.wifi,config.ssid,list,associated,shell.home.net,security,pending,strength,bars,station,channel_info])
+	var key := str([card,lan,config.wifi,config.ssid,list,associated,shell.home.net,security,pending,strength,bars,station,channel_info,error])
 	if state!=key:
 		state = key
 		networks = list
@@ -54,6 +54,7 @@ func update() -> void:
 		if station: size.y += 52
 		if channel_info: size.y += 23
 		if list.size()>4: size.y += 20
+		if error and not associated: size.y += 25
 		if pending: size.y = 338
 		position.y = 56 if unix else 649-size.y
 		offset = clampi(offset,0,maxi(0,networks.size()-4))
@@ -127,6 +128,8 @@ func _draw() -> void:
 			var status := "%s   •   %d dBm" % [security[name_text],dbm]
 			label(68,y+19,status,14,muted,182)
 			chip(Rect2(254,y-18,114,36),"Rozłącz" if selected else "Połącz",selected)
+		if error and not associated:
+			label(22,size.y-75,error,14,tint,350)
 		if networks.size()>4:
 			label(20,337,"Przewiń listę kółkiem myszy",14,muted,350)
 		if station:
@@ -165,7 +168,7 @@ func press(p: Vector2) -> void:
 					pending = ssid
 					update()
 					return
-				else: Media.Wifi.join(ui.host,ssid)
+				else: error = Media.Wifi.join(ui.host,ssid)
 				break
 	refresh_link()
 

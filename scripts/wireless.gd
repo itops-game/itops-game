@@ -3,6 +3,7 @@ extends RefCounted
 const Config := preload("res://scripts/appliance.gd")
 const LABEL := {"open":"Otwarta","wpa2":"WPA2","wpa3":"WPA3","mixed":"WPA2/WPA3"}
 const NATIVE := 1
+const Policy := preload("res://scripts/wifi_policy.gd")
 
 static func tier(ap: Node) -> int:
 	return Config.Hardware.ACCESS_POINTS.get(Config.model_id(ap),{}).get("tier",0)
@@ -14,7 +15,7 @@ static func modes(ap: Node) -> Array:
 	return LABEL.keys() if tier(ap)>=2 else ["open","wpa2"]
 
 static func profiles(ap: Node) -> Array:
-	return Config.value(ap,"wifi_profiles",[{"ssid":Config.ssid(ap),"vid":NATIVE,"mode":"open","key":""}])
+	return Policy.profiles(ap)
 
 static func vlan_name(vid: int) -> String:
 	return "Native" if vid==NATIVE else str(vid)
@@ -39,7 +40,9 @@ static func save(ap: Node,index: int,ssid: String,vid: int,mode: String,password
 		if not key: return "Ustaw hasło Wi-Fi (8–63 znaki)."
 	var profile := {"ssid":ssid,"vid":vid,"mode":mode,"key":key}
 	if index==rows.size(): rows.append(profile)
-	else: rows[index] = profile
+	else:
+		if rows[index].has("limits"): profile.limits = rows[index].limits
+		rows[index] = profile
 	Config.set_option(ap,"wifi_profiles",rows)
 	Config.set_option(ap,"ssid",rows[0].ssid)
 	return ""
@@ -109,7 +112,7 @@ static func lookup(host: Node,ssid: String,authenticated := false) -> Dictionary
 	for p in visible(host):
 		if p.ssid!=ssid: continue
 		if not authenticated: return p
-		if saved!=p.key: continue
+		if saved!=p.key or Policy.blocked(p.device,host): continue
 		if mode and mode!=p.mode and not (p.mode=="mixed" and mode in ["wpa2","wpa3"]): continue
 		options.append(p)
 		if not best or (p.device.get_instance_id()==previous and best.device!=p.device and best.dbm-p.dbm<Radio.ROAM_MARGIN):
@@ -149,11 +152,15 @@ static func station_label(p: Dictionary) -> String:
 static func join(host: Node,ssid: String,password := "") -> String:
 	var cfg: Dictionary = host.startup.disk.config
 	var found := false
+	var denied := false
 	var key := password.sha256_text() if password else ""
 	for p in visible(host):
 		if p.ssid!=ssid: continue
 		found = true
 		if p.key!=key: continue
+		if Policy.blocked(p.device,host):
+			denied = true
+			continue
 		if not cfg.has("wifi_keys"): cfg.wifi_keys = {}
 		cfg.wifi_keys[ssid] = key
 		if not cfg.has("wifi_modes"): cfg.wifi_modes = {}
@@ -162,6 +169,7 @@ static func join(host: Node,ssid: String,password := "") -> String:
 		cfg.ssid = ssid
 		cfg.wifi = true
 		return ""
+	if denied: return "Dostęp zablokowany dla tego adresu MAC."
 	return "Nieprawidłowe hasło Wi-Fi." if found else "Sieć jest niedostępna."
 
 static func online(p: Dictionary) -> bool:

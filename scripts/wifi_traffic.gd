@@ -1,4 +1,6 @@
 extends RefCounted
+const Policy := preload("res://scripts/wifi_policy.gd")
+
 # Divide each router subscription between active computers first, then files.
 # Slow writers release unused capacity to the remaining consumers.
 static func fair_share(limits: Array,budget: int) -> int:
@@ -42,9 +44,32 @@ static func share_radio(stations: Dictionary) -> void:
 		var limit := fair_share(client.files.map(func(f):return f.cap),budget)
 		for job in client.files: job.cap = mini(job.cap,limit)
 
+# Aggregate directional budgets across files and physical bands. Apply
+# client limits first so the SSID can reuse a capped client's spare share.
+static func add_limit(groups: Dictionary,key: Array,rate: int,hop: Dictionary,item: Dictionary) -> void:
+	if rate<=0: return
+	if key not in groups: groups[key] = {"budget":rate*125000,"clients":{}}
+	var clients: Dictionary = groups[key].clients
+	if not clients.has(hop.mac): clients[hop.mac] = []
+	clients[hop.mac].append(item)
+
+static func apply_limits(groups: Dictionary) -> void:
+	for group in groups.values():
+		var demands := []
+		for jobs in group.clients.values():
+			var total := 0
+			for item in jobs: total += item.cap
+			demands.append(total)
+		var share := fair_share(demands,group.budget)
+		for jobs in group.clients.values():
+			var limit := fair_share(jobs.map(func(item):return item.cap),share)
+			for item in jobs: item.cap = mini(item.cap,limit)
+
 static func rebalance(host: Node,caller = null) -> void:
 	var providers := {}
 	var radios := {}
+	var devices := {}
+	var networks := {}
 	var jobs := active(host.get_tree() if host.is_inside_tree() else null,caller)
 	for entry in jobs:
 		var machine: Node = entry[0]
@@ -57,12 +82,20 @@ static func rebalance(host: Node,caller = null) -> void:
 			if machine not in providers[isp]: providers[isp][machine] = []
 			providers[isp][machine].append(item)
 		for hop in spec.get("radios",[]):
+			if not is_instance_id_valid(hop.ap): continue
+			var ap := instance_from_id(hop.ap)
+			var client := Policy.client(ap,hop.mac)
+			var network := Policy.network(ap,hop.ssid)
+			add_limit(devices,[hop.ap,hop.mac,hop.direction],client[hop.direction],hop,item)
+			add_limit(networks,[hop.ap,hop.ssid,hop.direction],network[hop.direction],hop,item)
 			var key := [hop.ap,hop.band]
 			if key not in radios: radios[key] = {}
 			var stations: Dictionary = radios[key]
 			if hop.station not in stations:
 				stations[hop.station] = {"capacity":hop.mbps*75000,"files":[]}
 			stations[hop.station].files.append(item)
+	apply_limits(devices)
+	apply_limits(networks)
 	for stations in radios.values(): share_radio(stations)
 	for entry in jobs:
 		var item: Dictionary = entry[1]

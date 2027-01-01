@@ -3,12 +3,8 @@ const Media := preload("res://scripts/os_media.gd")
 const Bands := Media.Wifi.Bands
 const Traffic := preload("res://scripts/wifi_traffic.gd")
 
-# Locally administered unicast addresses belong to the simulated host
-# and adapter type, independent of DHCP, SSID or the current AP.
 static func mac(host: Node) -> String:
-	var id := host.get_instance_id()
-	return "%02X:%02X:%02X:%02X:%02X:%02X" % [2 if Bands.supports_6ghz(host) else 6,
-		(id>>32)&255,(id>>24)&255,(id>>16)&255,(id>>8)&255,id&255]
+	return Media.Wifi.Policy.mac(host)
 
 static func list(ap: Node) -> Array:
 	var rows := []
