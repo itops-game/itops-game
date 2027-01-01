@@ -121,7 +121,12 @@ func editing_terminal() -> bool:
 func answering() -> bool:
 	return console!=null and not console.pending_ad.is_empty()
 
+func wifi_secret() -> bool:
+	var words := command.strip_edges().to_lower().split(" ",false)
+	return "nmcli" in words and "wifi" in words and "password" in words
+
 func input_text() -> String:
+	if wifi_secret(): return "nmcli  •  [ukryto hasło Wi-Fi]"
 	if serial.secret(): return "•".repeat(command.length())
 	if linux_cli and linux_cli.request: return "•".repeat(command.length())
 	if answering() and console.pending_ad.step!="confirm": return "•".repeat(command.length())
@@ -636,7 +641,7 @@ func service_state(remote := false) -> String:
 		return "Wyłączony"
 	if not remote and not ROLES.keys().any(func(k):return config[k]):
 		return "Brak aktywnych ról"
-	if net=="" and not Media.lan_up(host) and not (config.wifi and config.ssid in Media.networks(host)):
+	if net=="" and not Media.lan_up(host) and not Media.carrier(host,"wlan0"):
 		return "Brak połączenia"
 	var peer := Discovery.address(host)
 	if remote and not Firewall.service(host,"remote",peer):
@@ -698,7 +703,7 @@ func key(event: InputEventKey) -> void:
 		elif event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 			var sensitive := command.to_lower().begins_with("net user ") and command.split(" ",false).size()>4
 			var private := command.to_lower()
-			var hide: bool = serial.secret() or (linux_cli!=null and not linux_cli.request.is_empty()) or answering() or "-oldpassword" in private or "-newpassword" in private or "-accountpassword" in private or "convertto-securestring" in private or ".csv" in private and "content" in private or private.begins_with("$") and "=" in private
+			var hide: bool = wifi_secret() or serial.secret() or (linux_cli!=null and not linux_cli.request.is_empty()) or answering() or "-oldpassword" in private or "-newpassword" in private or "-accountpassword" in private or "convertto-securestring" in private or ".csv" in private and "content" in private or private.begins_with("$") and "=" in private
 			history.append(prompt()+("net user …" if sensitive else ("[ukryto dane]" if hide else command)))
 			_execute(command)
 			command = ""

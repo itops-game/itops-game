@@ -1,0 +1,104 @@
+extends RefCounted
+const Wifi := preload("res://scripts/wireless.gd")
+const FIELDS := {
+	"name":["Nazwa sieci (SSID)","Do 32 bajtów. Nazwa Office jest zarezerwowana."],
+	"vid":["VLAN sieci Wi-Fi","Wpisz numer 2–4094 lub 1 dla ramek bez znacznika (Native)."],
+	"password":["Hasło Wi-Fi do gry","Wpisz 8–63 znaki. Nie używaj prawdziwego hasła."]
+}
+var draft := {}
+var index := 0
+var removing := -1
+var field := ""
+
+func draw(w: RefCounted) -> void:
+	var ap: Node = w.unit
+	var rows := Wifi.profiles(ap)
+	var maximum := Wifi.limit(ap)
+	if draft:
+		w.view.draw_rect(Rect2(30,143,980,415),w.CARD)
+		w.label(55,185,"Nowa sieć Wi-Fi" if index==rows.size() else "Edycja sieci Wi-Fi",23,w.accent)
+		w.label(55,228,"Nazwa sieci (SSID)",16,w.DIM)
+		w.button(55,243,595,draft.ssid if draft.ssid else "Wpisz nazwę","w:name")
+		w.label(685,228,"VLAN na porcie Ethernet",16,w.DIM)
+		if maximum>1: w.button(685,243,295,Wifi.vlan_name(draft.vid),"w:vid")
+		else: w.label(685,267,"Bez tagowania 802.1Q",17)
+		w.label(55,322,"Zabezpieczenia",16,w.DIM)
+		var x := 55
+		for mode in Wifi.modes(ap):
+			w.button(x,335,155,Wifi.LABEL[mode],"w:mode"+mode,mode==draft.mode)
+			x += 166
+		if draft.mode=="open":
+			w.label(55,426,"Sieć otwarta. Każdy klient w zasięgu może się połączyć.",17,w.WARN)
+		else:
+			w.label(55,424,"Hasło sieci",17)
+			var message := "Zachowaj obecne hasło" if draft.get("key","") else "Ustaw hasło"
+			w.button(210,400,440,"••••••••    /    Zmień hasło" if draft.password else message,"w:password")
+		w.label(55,476,"Native wysyła ruch bez znacznika. Dla pozostałych VLAN-ów ustaw trunk na switchu." if maximum>1 else "Ten model korzysta z VLAN-u portu access na switchu.",16,w.DIM,919)
+		w.button(651,503,153,"Anuluj","w:cancel")
+		w.button(819,503,161,"Zapisz","w:save",true)
+		return
+	w.label(33,167,"Sieci Wi-Fi    %d / %d" % [rows.size(),maximum],22,w.accent)
+	w.button(358,139,228,"Ruch lokalny    "+("WŁ." if w.cfg("lan") else "WYŁ."),"lan",w.cfg("lan"))
+	w.button(597,139,186,"Radio    "+("WŁ." if w.cfg("radio") else "WYŁ."),"radio",w.cfg("radio"))
+	if rows.size()<maximum: w.button(794,139,216,"+   Dodaj sieć","w:add")
+	else: w.label(805,163,"Osiągnięto limit SSID",16,w.DIM)
+	for j in 4: w.label([45,99,493,688][j],210,["Nr","Nazwa sieci (SSID)","Zabezpieczenia","VLAN"][j],16,w.DIM)
+	for i in rows.size():
+		var p: Dictionary = rows[i]
+		var y := 219+i*43
+		w.view.draw_rect(Rect2(30,y,980,40),w.CARD)
+		w.label(45,y+26,str(i+1),16,w.DIM)
+		w.label(99,y+26,p.ssid,17,w.WHITE,380)
+		w.label(493,y+26,Wifi.LABEL[p.mode],16,w.WARN if p.mode=="open" else w.ON)
+		w.label(688,y+26,Wifi.vlan_name(p.vid),17,w.accent)
+		w.button(796,y+2,91,"Edytuj","w:edit"+str(i))
+		if rows.size()>1: w.button(897,y+2,101,"Potwierdź" if removing==i else "Usuń","w:remove"+str(i))
+	if rows.size()<7:
+		w.label(44,531,"Ten model korzysta z VLAN-u portu access." if maximum==1 else "Port switcha do AP   •   trunk z dozwolonymi VLAN-ami sieci Wi-Fi i natywnym VLAN-em zarządzania.",16,w.DIM)
+
+func action(w: RefCounted,key: String) -> void:
+	var rows := Wifi.profiles(w.unit)
+	if not key.begins_with("remove"): removing = -1
+	if key=="add" and rows.size()<Wifi.limit(w.unit):
+		index = rows.size()
+		draft = {"ssid":"","vid":1,"password":"","mode":"wpa2"}
+	elif key.begins_with("edit"):
+		index = key.to_int()
+		if index>=rows.size(): return
+		draft = rows[index].duplicate()
+		draft.password = ""
+	elif key.begins_with("remove"):
+		var i := key.to_int()
+		if removing!=i:
+			removing = i
+			return
+		removing = -1
+		w.note = Wifi.remove(w.unit,i)
+		if not w.note: w.changed("Usunięto sieć Wi-Fi")
+	elif key=="cancel": draft = {}
+	elif key=="save":
+		w.note = Wifi.save(w.unit,index,draft.ssid,draft.vid,draft.mode,draft.password)
+		if not w.note:
+			w.changed("Zapisano sieć Wi-Fi • "+draft.ssid)
+			draft = {}
+	elif key.begins_with("mode"): draft.mode = key.trim_prefix("mode")
+	elif key in FIELDS:
+		field = key
+		w.buffer = draft.ssid if key=="name" else (str(draft.vid) if key=="vid" else "")
+		w.edit = "wifi"
+
+func dialog(w: RefCounted) -> void:
+	w.label(229,247,FIELDS[field][0],22)
+	w.view.draw_rect(Rect2(229,270,580,46),w.INK)
+	var text: String = "•".repeat(w.buffer.length()) if field=="password" else w.buffer
+	w.label(244,301,text.right(40)+"│",19,w.accent,550)
+	w.label(229,353,FIELDS[field][1],15,w.DIM,593)
+	w.label(229,386,"Enter   zatwierdź     •     Esc   anuluj     •     Delete   wyczyść",15,w.DIM)
+
+func submit(w: RefCounted) -> void:
+	match field:
+		"vid": draft.vid = w.buffer.to_int() if w.buffer.is_valid_int() and w.buffer.length()<=4 else 0
+		"name": draft.ssid = w.buffer.strip_edges()
+		"password": draft.password = w.buffer
+	w.buffer = ""
+	w.edit = ""

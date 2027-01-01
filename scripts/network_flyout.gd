@@ -6,6 +6,10 @@ var networks := {}
 var offset := 0
 var state := ""
 var associated := false
+var pending := ""
+var password := ""
+var error := ""
+var security := {}
 
 func setup(manager: Control) -> void:
 	shell = manager
@@ -19,13 +23,19 @@ func update() -> void:
 	var card := Media.has_radio(ui.host)
 	var lan := Media.lan_up(ui.host)
 	var found := Media.networks(ui.host) if config.wifi and card else {}
-	associated = config.ssid in found
+	associated = card and not Media.Wifi.active(ui.host).is_empty()
+	if pending and pending not in found: cancel()
+	security.clear()
+	if visible and card and config.wifi:
+		for p in Media.Wifi.visible(ui.host):
+			if p.ssid not in security: security[p.ssid] = Media.Wifi.LABEL[p.mode]
 	var list := found if visible else {}
-	var key := str([card,lan,config.wifi,config.ssid,list,associated,shell.home.net])
+	var key := str([card,lan,config.wifi,config.ssid,list,associated,shell.home.net,security,pending])
 	if state!=key:
 		state = key
 		networks = list
 		size.y = 165+mini(4,list.size())*59 if list else 338
+		if pending: size.y = 338
 		position.y = 56 if unix else 649-size.y
 		offset = clampi(offset,0,maxi(0,networks.size()-4))
 		queue_redraw()
@@ -36,6 +46,7 @@ func update() -> void:
 		shell.redraw()
 
 func toggle() -> void:
+	cancel()
 	visible = not visible
 	shell.menu = false
 	shell.context = Rect2()
@@ -67,6 +78,15 @@ func _draw() -> void:
 	if card:
 		chip(toggle_rect(),"Wi-Fi   "+("Wł." if config.wifi else "Wył."),config.wifi)
 	label(22,70,("Ethernet   •   "+("Internet" if shell.home.net=="Ethernet" else "Sieć lokalna")) if lan else "Ethernet   •   Kabel odłączony",16,muted,354)
+	if pending:
+		label(23,110,pending,20,ink,355,true)
+		label(23,140,"Hasło sieci    •    "+security.get(pending,""),16,muted,350)
+		box(Rect2(21,151,350,43),panel,7,tint)
+		label(32,179,"•".repeat(mini(28,password.length()))+"│",17,ink,327)
+		label(23,218,error if error else "Użyj tylko hasła z gry.",15,muted,350)
+		chip(Rect2(21,239,164,43),"Anuluj")
+		chip(Rect2(199,239,172,43),"Połącz",true)
+		return
 	if not card or not config.wifi:
 		icon("Sieć",Vector2(197,162),50)
 		label(15,228,"Wi-Fi wyłączone" if card else "Brak sprawnej karty Wi-Fi",19,ink,364,true,HORIZONTAL_ALIGNMENT_CENTER)
@@ -74,15 +94,14 @@ func _draw() -> void:
 	else:
 		for i in mini(4,networks.size()-offset):
 			var name_text: String = networks.keys()[offset+i]
-			var selected: bool = config.ssid==name_text
+			var selected: bool = associated and config.ssid==name_text
 			var rect := network_rect(i)
 			var y := rect.get_center().y
 			box(rect,panel,8,tint if selected else rule)
 			icon("Sieć",Vector2(43,y),31)
 			label(68,y-2,name_text,17,ink,181,true)
-			var status := "Połączono" if selected else "Dostępna"
-			if not networks[name_text]:
-				status += " • Sieć lokalna"
+			var status: String = security.get(name_text,"")
+			if selected: status += " • Połączono" if networks[name_text] else " • Lokalna"
 			label(68,y+19,status,14,muted,182)
 			chip(Rect2(254,y-18,114,36),"Rozłącz" if selected else "Połącz",selected)
 		if networks.size()>4:
@@ -92,6 +111,14 @@ func _draw() -> void:
 func press(p: Vector2) -> void:
 	update()
 	var config: Dictionary = shell.home.config
+	if pending:
+		if toggle_rect().has_point(p):
+			cancel()
+			config.wifi = false
+			refresh_link()
+		elif Rect2(21,239,164,43).has_point(p): cancel()
+		elif Rect2(199,239,172,43).has_point(p): submit()
+		return
 	if settings_rect().has_point(p):
 		toggle()
 		shell.launch(3)
@@ -104,9 +131,44 @@ func press(p: Vector2) -> void:
 		for i in mini(4,networks.size()-offset):
 			if network_rect(i).has_point(p):
 				var ssid: String = networks.keys()[offset+i]
-				config.ssid = "" if config.ssid==ssid else ssid
+				if associated and config.ssid==ssid: config.ssid = ""
+				elif Media.Wifi.lookup(ui.host,ssid).get("mode")!="open":
+					pending = ssid
+					update()
+					return
+				else: Media.Wifi.join(ui.host,ssid)
 				break
-	if config.dhcp and not Media.lan_up(ui.host) and (config.has("vlan_binding") or Media.VL.edges(ui.host,"wlan0")):
+	refresh_link()
+
+func cancel() -> void:
+	pending = ""
+	password = ""
+	error = ""
+	queue_redraw()
+
+func key(event: InputEventKey) -> void:
+	if not pending: return
+	match event.keycode:
+		KEY_ESCAPE: cancel()
+		KEY_ENTER,KEY_KP_ENTER: submit()
+		KEY_BACKSPACE: password = password.left(-1)
+		_:
+			if event.unicode>=32 and event.unicode!=127 and password.length()<63: password += String.chr(event.unicode)
+	queue_redraw()
+
+func submit() -> void:
+	error = Media.Wifi.join(ui.host,pending,password)
+	password = ""
+	if error:
+		queue_redraw()
+		return
+	cancel()
+	refresh_link()
+
+func refresh_link() -> void:
+	var config: Dictionary = shell.home.config
+	var adapter := Media.adapter(ui.host,"wlan0")
+	if adapter.dhcp and (Media.managed(ui.host) or not Media.lan_up(ui.host)) and (adapter.has("vlan_binding") or Media.VL.edges(ui.host,"wlan0")):
 		preload("res://scripts/server_roles.gd").renew(ui.host,"wlan0")
 	shell.home.net = Media.uplink(ui.host,config)
 	update()

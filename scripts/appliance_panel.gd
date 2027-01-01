@@ -26,6 +26,7 @@ var edit := ""
 var buffer := ""
 var note := ""
 var reset_pending := false
+var wireless := preload("res://scripts/wireless_panel.gd").new()
 var vlan := preload("res://scripts/vlan_panel.gd").new()
 
 func begin(owner: Control,target: Node) -> void:
@@ -119,8 +120,9 @@ func draw() -> void:
 	if edit:
 		view.draw_rect(Rect2(0,75,1040,555),Color("060c17eb"))
 		view.draw_rect(Rect2(194,197,652,215),CARD)
-		if edit=="vlan":
-			vlan.dialog(self)
+		if edit in ["vlan","wifi"]:
+			if edit=="wifi": wireless.dialog(self)
+			else: vlan.dialog(self)
 			view.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 			return
 		label(229,247,{"ssid":"Nazwa sieci Wi-Fi (SSID)","hostname":"Nazwa urządzenia","address":"Adres IPv4 i maska","password":"Nowe hasło admin • tylko do gry"}[edit],22)
@@ -207,7 +209,9 @@ func policy(i: int,title: String,detail: String,key: String) -> void:
 	row(i,title,detail,key,"Zezwalaj" if cfg(key) else "Blokuj",cfg(key))
 
 func services() -> void:
-	if kind=="ups":
+	if kind=="ap":
+		wireless.draw(self)
+	elif kind=="ups":
 		row(0,"Zasilanie wyjść","Odłączenie wyjść wyłączy zasilane przez nie urządzenia.","outputs","Włączone" if cfg("outputs") else "Wyłączone",cfg("outputs"))
 		row(1,"Alarm niskiego poziomu baterii","Próg ostrzeżenia na wyświetlaczu podczas pracy bateryjnej.","alarm","%d%%" % cfg("alarm",20))
 		var charge := Power.percent(unit)
@@ -229,10 +233,10 @@ func services() -> void:
 			policy(0,"Uplink WAN","Połączenie z symulowanym operatorem.","wan")
 			row(1,"Limit pobierania","Łączna przepustowość dla klientów korzystających z tego routera.","wan_rate",HW.link_label(OSConfig.wan(unit)))
 			start = 2
-		if kind=="ap" or unit.is_in_group("wireless_routers"):
+		if unit.is_in_group("wireless_routers"):
 			row(start,"Radio Wi-Fi","Rozgłaszanie sieci bezprzewodowej.","radio","Włączone" if cfg("radio") else "Wyłączone",cfg("radio"))
 			row(start+1,"Nazwa sieci",OSConfig.ssid(unit),"ssid","Zmień SSID")
-		policy(start+2 if kind=="ap" or unit.is_in_group("wireless_routers") else start,"Komunikacja lokalna","Ruch pomiędzy klientami.","lan")
+		policy(start+2 if unit.is_in_group("wireless_routers") else start,"Komunikacja lokalna","Ruch pomiędzy klientami.","lan")
 
 
 	if kind in ["router","firewall"]:
@@ -249,8 +253,12 @@ func action(key: String) -> void:
 	if not Power.online(unit): return
 	if key!="reset": reset_pending = false
 	if key=="v:rules": tab = 5
-	if key.begins_with("v:"): vlan.action(self,key.trim_prefix("v:"))
-	elif key.begins_with("tab"): tab = key.right(1).to_int()
+	if key.begins_with("w:") and kind=="ap": wireless.action(self,key.trim_prefix("w:"))
+	elif key.begins_with("v:"): vlan.action(self,key.trim_prefix("v:"))
+	elif key.begins_with("tab"):
+		wireless.draft = {}
+		wireless.removing = -1
+		tab = key.right(1).to_int()
 	elif key.begins_with("port"):
 		tab = 1
 		page = key.trim_prefix("port").to_int()/6
@@ -300,11 +308,20 @@ func handle(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.keycode
 		if edit:
-			if key==KEY_ESCAPE: edit = ""
+			if key==KEY_ESCAPE:
+				edit = ""
+				buffer = ""
 			elif key==KEY_BACKSPACE: buffer = buffer.left(-1)
 			elif key==KEY_DELETE: buffer = ""
 			elif key in [KEY_ENTER,KEY_KP_ENTER]:
-				if edit=="vlan": vlan.submit(self)
+				if edit=="wifi": wireless.submit(self)
+				elif edit=="vlan": vlan.submit(self)
+				elif edit=="ssid" and kind=="ap":
+					var p: Dictionary = Net.Media.Wifi.profiles(unit)[0]
+					note = Net.Media.Wifi.save(unit,0,buffer,p.vid,p.mode)
+					if not note:
+						edit = ""
+						changed("Zmieniono nazwę sieci")
 				elif edit=="address":
 					if not OSConfig.management_error(unit,buffer):
 						var address := OSConfig.Subnet.parse(buffer)
@@ -319,7 +336,7 @@ func handle(event: InputEvent) -> void:
 				elif buffer.strip_edges() and not (edit=="ssid" and buffer.strip_edges()=="Office"):
 					apply(edit,buffer.strip_edges(),"Zmieniono "+("SSID" if edit=="ssid" else "nazwę urządzenia"))
 					edit = ""
-			elif event.unicode>=32 and buffer.length()<(180 if edit=="vlan" else (32 if edit in ["password","address"] else 28)): buffer += String.chr(event.unicode)
+			elif event.unicode>=32 and buffer.length()<(180 if edit in ["vlan","wifi"] else (32 if edit in ["password","address"] else 28)): buffer += String.chr(event.unicode)
 			view.queue_redraw()
 		elif key==KEY_ESCAPE: action("close")
 		elif key==KEY_6 and Net.VL.supported(unit): action("tab5")

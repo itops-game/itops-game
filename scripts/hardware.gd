@@ -239,7 +239,7 @@ static func label_of(id: String) -> String:
 		return Kit.ITEMS[id]
 	if id in ACCESS_POINTS:
 		var ap: Dictionary = ACCESS_POINTS[id]
-		return "AP %s · %s · %s Gb/s PoE" % [ap.model, ap.wifi, ap.speed] + (" · CONSOLE" if has_console(id) else "")
+		return "AP %s · %s · %s Gb/s PoE · %d SSID" % [ap.model, ap.wifi, ap.speed,1<<ap.tier] + (" · VLAN" if ap.tier else "") + (" · WPA3" if ap.tier>=2 else "") + (" · CONSOLE" if has_console(id) else "")
 	if id in NETWORK:
 		var spec: Dictionary = NETWORK[id]
 		return "%s %s · %s" % [NET_NAMES[spec.kind], spec.model, network_specs(id)]

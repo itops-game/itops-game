@@ -12,7 +12,7 @@ static func association(host: Node) -> String:
 	if host.startup.get("mode")!="system":
 		return ""
 	var config: Dictionary = host.startup.disk.config
-	if config.wifi and config.ssid!="" and config.ssid in Media.networks(host):
+	if Media.carrier(host,"wlan0"):
 		return config.ssid
 	return ""
 
@@ -114,25 +114,25 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 	var result := []
 	if not host.is_inside_tree():
 		return result
-	var ssid := association(host)
-	if ssid=="" and not Media.lan_up(host):
+	if not association(host) and not Media.lan_up(host):
 		return result
 	var source := address(host)
-	var tree := host.get_tree()
-	var wifi := {}
-	for device in tree.get_nodes_in_group("system_hosts"):
-		var name := association(device)
-		if name!="":
-			if not wifi.has(name):
-				wifi[name] = []
-			wifi[name].append(device)
-	for device in tree.get_nodes_in_group("wireless_routers")+tree.get_nodes_in_group("ap_mounts"):
-		if Appliance.radio(device) and Appliance.kind(device) in ["ap","router"]:
-			var name := Appliance.ssid(device)
-			if name!="":
-				if not wifi.has(name):
-					wifi[name] = []
-				wifi[name].append(device)
+	# AP clients enter a specific local VID. Never join clients just because
+	# their SSID strings match on unrelated physical devices.
+	var stations := {}
+	var office := []
+	var connected := {}
+	for station in host.get_tree().get_nodes_in_group("system_hosts"):
+		if station.startup.get("mode")!="system" or not Media.has_radio(station): continue
+		var profile := Media.Wifi.active(station)
+		if not profile: continue
+		if station==host: connected = profile
+		if not profile.device:
+			office.append(station)
+			continue
+		var key := [profile.device,profile.vid]
+		if not stations.has(key): stations[key] = []
+		stations[key].append(station)
 	# Walk each originating interface separately. A computer terminates the path.
 	var queue := [[host,"","",40000,false,1,"","",{}]]
 	var seen := {}
@@ -154,8 +154,8 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 		seen[token] = true
 		if device==host and src: continue
 		var info := describe(device,source)
-		var bridge := VL.supported(device)
-		var expose := (not bridge and not (via and device.is_in_group("ap_mounts"))) or (vlan==1 and not via)
+		var bridge := VL.supported(device) or Appliance.kind(device)=="ap"
+		var expose := not bridge or (vlan==1 and not via)
 		if expose and info and Appliance.kind(device) in Appliance.SYSTEMS and device.get_meta("powered",false):
 			info.management_id = device.get_instance_id()
 			info.info = Appliance.ip(device)
@@ -204,13 +204,15 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 					if n!=vlan and segments[n].gateway:
 						var hop := {"id":device.get_instance_id(),"src":vlan,"dst":n,"prefix":segments[n].get("prefix",24)}
 						queue.append([device,src,dst,mbps,wireless,n,gw,segments[n].gateway,hop])
-		var radio: String = ssid if device==host else ""
-		if vlan==1 and (device.is_in_group("ap_mounts") or device.is_in_group("wireless_routers")) and Appliance.radio(device):
-			radio = Appliance.ssid(device)
-		for neighbor in wifi.get(radio,[]):
+		var clients: Array = stations.get([device,vlan],[])
+		var destination := 1
+		if device==host and connected:
+			clients = [connected.device] if connected.device else office
+			destination = connected.vid
+		for neighbor in clients:
 			if neighbor!=host and neighbor!=device:
 				var speed := hop_mbps(device,neighbor,"wlan0","wlan0","radio")
-				queue.append([neighbor,"wlan0" if device==host else src,"wlan0",mini(mbps,speed),true,1,via,return_gw,route])
+				queue.append([neighbor,"wlan0" if device==host else src,"wlan0",mini(mbps,speed),true,destination,via,return_gw,route])
 		if device!=host or Media.lan_up(device):
 			var paths: Array = device.get_meta("lan_paths",[])
 			if paths:
@@ -296,8 +298,8 @@ static func shared_uplink(host: Node,target: String) -> String:
 	return "Wi-Fi • "+host.startup.disk.config.ssid if gateway.path.src=="wlan0" else "Ethernet"
 
 # Trace the active uplink to an ISP router, never forwarding through a workstation.
-static func wired_internet(start: Node,dev: String,limit: int,wireless: bool) -> Dictionary:
-	var queue := [[start,limit,1]]
+static func wired_internet(start: Node,dev: String,limit: int,wireless: bool,start_vlan := 1) -> Dictionary:
+	var queue := [[start,limit,start_vlan]]
 	var seen := {}
 	while queue:
 		var step: Array = queue.pop_front()
@@ -332,12 +334,9 @@ static func direct_internet(host: Node,uplink: String) -> Dictionary:
 	var ssid := association(host)
 	var radio := port_mbps(host,"wlan0")
 	if ssid=="Office": return {"isp":0,"wan":Hardware.OFFICE_MBPS,"mbps":radio,"wireless":true}
-	for group in ["wireless_routers","ap_mounts"]:
-		for device in host.get_tree().get_nodes_in_group(group):
-			if not Appliance.radio(device) or Appliance.kind(device) not in ["ap","router"] or Appliance.ssid(device)!=ssid: continue
-			var route := wired_internet(device,"",mini(radio,port_mbps(device,"wlan0")),true)
-			if route: return route
-	return {}
+	var p := Media.Wifi.active(host)
+	if not p or not p.device: return {}
+	return wired_internet(p.device,"",mini(radio,port_mbps(p.device,"wlan0")),true,p.vid)
 
 static func internet_path(host: Node) -> Dictionary:
 	var config: Dictionary = host.startup.disk.config

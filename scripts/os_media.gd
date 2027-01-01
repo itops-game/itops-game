@@ -1,4 +1,5 @@
 extends RefCounted
+const Wifi := preload("res://scripts/wireless.gd")
 const VL := preload("res://scripts/vlan.gd")
 const Appliance := preload("res://scripts/appliance.gd")
 ## Simulated disk contents. Each dictionary travels with one physical item.
@@ -165,16 +166,9 @@ static func lan_up(unit: Node) -> bool:
 static func networks(unit: Node) -> Dictionary:
 	if not has_radio(unit):
 		return {}
-	var available := {"Office":true}
-	if unit.is_inside_tree():
-		for router in unit.get_tree().get_nodes_in_group("wireless_routers"):
-			if Appliance.radio(router):
-				var name := Appliance.ssid(router)
-				available[name] = available.get(name,false) or Appliance.value(router,"wan")
-		for ap in unit.get_tree().get_nodes_in_group("ap_mounts"):
-			if Appliance.radio(ap) and ap.device_type in Hardware.ACCESS_POINTS:
-				var ssid := Appliance.ssid(ap)
-				available[ssid] = available.get(ssid,false) or ap.get_meta("internet",false)
+	var available := {}
+	for p in Wifi.visible(unit):
+		available[p.ssid] = available.get(p.ssid,false) or Wifi.online(p)
 	return available
 
 static func interfaces(host: Node) -> Array:
@@ -196,8 +190,7 @@ static func interfaces(host: Node) -> Array:
 
 static func carrier(unit: Node,dev: String) -> bool:
 	if dev=="wlan0":
-		var cfg: Dictionary = unit.startup.disk.config
-		return cfg.wifi and cfg.ssid in networks(unit)
+		return has_radio(unit) and not Wifi.active(unit).is_empty()
 	var paths: Array = unit.get_meta("lan_paths",[])
 	if paths: return paths.any(func(link):return link.dev==dev and path_up(unit,link))
 	return dev=="eth0" and lan_up(unit)
@@ -206,7 +199,7 @@ static func has_wan(unit: Node,dev: String) -> bool:
 	if not carrier(unit,dev): return false
 	if dev=="wlan0":
 		if VL.edges(unit,dev): return VL.internet(unit,dev,adapter(unit,dev))
-		return networks(unit).get(unit.startup.disk.config.ssid,false)
+		return Wifi.online(Wifi.active(unit))
 	if unit.has_meta("vlan_edges") and unit.get_meta("lan_paths",[]): return VL.internet(unit,dev,adapter(unit,dev))
 	if not unit.get_meta("internet",false): return false
 	var paths: Array = unit.get_meta("lan_paths",[])
@@ -264,7 +257,11 @@ static func install_plan(disk: Dictionary,profiles: Dictionary,files: Dictionary
 	for dev in profiles:
 		if dev=="wlan0":
 			disk.config.wifi = true
-			if profiles[dev].has("ssid"): disk.config.ssid = profiles[dev].ssid
+			if profiles[dev].has("ssid"):
+				disk.config.ssid = profiles[dev].ssid
+				if not disk.config.has("wifi_keys"): disk.config.wifi_keys = {}
+				disk.config.wifi_keys[disk.config.ssid] = profiles[dev].get("wifi_key","")
+				disk.config.get("wifi_modes",{}).erase(disk.config.ssid)
 		else: disk.config.get("ports_down",[]).erase(dev)
 
 static func uplink(unit: Node,config: Dictionary,target := "203.0.113.10") -> String:
@@ -295,7 +292,8 @@ static func physical_uplink(unit: Node, config: Dictionary) -> String:
 		var paths: Array = unit.get_meta("lan_paths",[])
 		if not paths or paths.any(func(link):return path_up(unit,link) and instance_from_id(link.id).get_meta("internet",false)): return "Ethernet"
 	if config.wifi and config.ssid!="" and has_radio(unit):
-		if config.ssid=="Office" or networks(unit).get(config.ssid,false):
+		var profile := Wifi.active(unit)
+		if profile and Wifi.online(profile):
 			return "Wi-Fi • "+config.ssid
 	return ""
 

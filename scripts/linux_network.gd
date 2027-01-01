@@ -197,12 +197,15 @@ static func run(host: Node,a: Array) -> String:
 		return "\n".join(lines)
 	if a[2]=="wifi":
 		if not "wlan0" in devices: return "Brak karty Wi-Fi."
-		if a.size()==3 or a[3]=="list": return "\n".join(Media.networks(host).keys())
-		if a.size()==5 and a[3]=="connect":
-			if a[4] not in Media.networks(host): return "Nie znaleziono sieci."
-			cfg.ssid = a[4]
+		if a.size()==3 or a[3]=="list":
+			for p in Media.Wifi.visible(host):
+				lines.append("%-32s %s" % [p.ssid,Media.Wifi.LABEL[p.mode]])
+			return "\n".join(lines)
+		if a[3]=="connect" and (a.size()==5 or a.size()==7 and a[5]=="password"):
+			var error := Media.Wifi.join(host,a[4],a[6] if a.size()==7 else "")
+			if error: return error
 			return link(host,"wlan0",true)
-		return "nmcli dev wifi connect SSID"
+		return "nmcli dev wifi connect SSID [password HASŁO]"
 	if a.size()<4 or a[3] not in devices: return "Nieznany interfejs."
 	var dev: String = a[3]
 	if a[2] in ["up","down","connect","disconnect"]: return link(host,dev,a[2] in ["up","connect"])

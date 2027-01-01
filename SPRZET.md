@@ -914,7 +914,7 @@ Ustawienia, skróty, pliki i zainstalowane programy pozostają na dysku po resta
 
 Aktywne połączenie przewodowe zmienia ikonę na pasku na symbol Ethernetu, nawet gdy podłączony switch zapewnia tylko sieć lokalną. Kliknij ikonę, żeby sprawdzić stan łącza.
 
-Lista sieci wymaga sprawnej karty Wi-Fi PCIe albo adaptera Wi-Fi USB i włączonego Wi-Fi. Wybierz **Połącz** przy nazwie sieci lub **Rozłącz** przy bieżącym połączeniu. Na liście znajdziesz sieć **Office** oraz zasilane punkty dostępowe i routery bezprzewodowe w grze. Punkt dostępowy bez łącza do Internetu pojawi się jako sieć lokalna. Po wypięciu jedynego adaptera lista znika.
+Lista sieci wymaga sprawnej karty Wi-Fi PCIe albo adaptera Wi-Fi USB i włączonego Wi-Fi. Wybierz **Połącz** przy nazwie sieci lub **Rozłącz** przy bieżącym połączeniu. Na liście znajdziesz sieć **Office** oraz zasilane punkty dostępowe i routery bezprzewodowe w grze. Punkt dostępowy bez łącza do Internetu pojawi się jako sieć lokalna. Po wypięciu jedynego adaptera lista znika. Zobacz, jak [ustawić sieć pracowników i gości](#wi-fi-dla-pracowników-i-gości).
 
 ![Sieci dostępne w Fenorze z kartą Wi-Fi](docs/pc/network-wifi.jpg)
 
@@ -1629,14 +1629,58 @@ Dyski M.2 NVMe montuje się bez sanek i adapterów 2,5″.
 
 Na szóstej półce regału **A** znajdziesz cztery modele z wejściem PoE.
 
-| Model | Wi-Fi | Port RJ45 |
-|---|---|---|
-| Nuvio Halo | 6 | 1 Gb/s |
-| Klynt Wall | 6 | 2,5 Gb/s |
-| Lunera Arc | 6E | 2,5 Gb/s |
-| Straton AX7 | 7 | 10 Gb/s |
+| Model | Wi-Fi | Port RJ45 | Liczba SSID | Przypisanie VLAN | Tryby zabezpieczeń |
+|---|---|---|---|---|---|
+| Nuvio Halo | 6 | 1 Gb/s | 1 | Według portu switcha | Otwarta, WPA2 |
+| Klynt Wall | 6 | 2,5 Gb/s | 2 | Osobno dla każdej sieci | Otwarta, WPA2 |
+| Lunera Arc | 6E | 2,5 Gb/s | 4 | Osobno dla każdej sieci | Otwarta, WPA2, WPA3, WPA2/WPA3 |
+| Straton AX7 | 7 | 10 Gb/s | 8 | Osobno dla każdej sieci | Otwarta, WPA2, WPA3, WPA2/WPA3 |
 
 Uchwyty z napisem **AP** pojawiają się po wzięciu urządzenia do ręki. Wyceluj w wybrany uchwyt. Dwa uchwyty są na zewnętrznych ścianach serwerowni i magazynu, a dwa na suficie biura. Naciśnij **E**, żeby zatrzasnąć urządzenie w uchwycie. Aby je zdjąć, zwolnij ręce i naciśnij **R**.
+
+### Wi-Fi dla pracowników i gości
+
+1. Podłącz Lunera Arc lub Straton AX7 do switcha PoE. Do konfiguracji użyj komputera podłączonego kablem w VLAN-ie 1. Nowy AP nadaje jedną otwartą sieć o nazwie modelu. Najpierw ją zabezpiecz.
+2. Na switchu i routerze lub firewallu utwórz VLAN-y 10 i 20 oraz [osobne pule DHCP](#vlan-routing-i-dhcp). Na porcie switcha prowadzącym do AP i po obu stronach połączenia switcha z bramą ustaw **trunk**. Wybierz natywny VLAN 1 i listę `1,10,20`. Ruch zarządzania AP przechodzi bez znacznika.
+3. Zaloguj się do [panelu AirOS](#logowanie-przez-przeglądarkę). W **Sieć Wi-Fi → Edytuj** zmień pierwszą sieć na `Pracownicy`, wpisz VLAN `10` i wybierz **WPA3**. Ustaw hasło złożone z 8–63 znaków i kliknij **Zapisz**. W polach edycji klawisz **Delete** czyści wartość, a **Enter** ją zatwierdza.
+4. Kliknij **Dodaj sieć** i wpisz `Goscie`, VLAN `20`, **WPA2** oraz inne hasło. Zapisz. Na Klynt Wall dla obu sieci wybierz WPA2.
+5. Na komputerze z kartą Wi-Fi otwórz listę sieci i wybierz **Połącz**. Wpisz hasło wybranej sieci. Sprawdź adres przez `ipconfig` lub `ip addr`. Podczas testu odłącz kabel Ethernet od klienta, żeby korzystał z Wi-Fi.
+6. Jeśli routing między VLAN-ami jest włączony, ustaw na bramie [regułę](#reguły-między-vlan-ami) `rule add deny 20 10 * any *` przed ewentualnymi zezwoleniami dla gości. Goście zachowają dostęp do internetu i nie rozpoczną połączenia z komputerami pracowników. Jeżeli serwery mają oddzielny VLAN, dodaj dla niego osobną regułę.
+
+![Dwie sieci na Straton AX7 z osobnymi VLAN-ami](docs/pc/air-os.jpg)
+
+[Edytor sieci](docs/pc/wifi-edit.jpg) · [Lista sieci na komputerze](docs/pc/wifi-client.jpg)
+
+**Native** w AirOS oznacza ramki bez znacznika. W edytorze wpisz `1`, aby wybrać ten tryb. Na porcie access sieć korzysta wtedy z VLAN-u portu. Do tagowania wybierz ID 2–4094. Kilka nazw w tym samym VLAN-ie daje wspólną sieć lokalną. Jeśli klient widzi SSID i przyjmuje hasło, ale nie dostaje adresu IP, sprawdź listę VLAN-ów na trunku oraz pulę DHCP.
+
+### Konfiguracja Wi-Fi w konsoli
+
+Zaloguj się do AP przez [konsolę szeregową](#konsola-szeregowa). Wpisuj polecenia pojedynczo. Po każdym `wifi set` dla zabezpieczonej sieci konsola poprosi o hasło. Używaj wyłącznie haseł wymyślonych do gry.
+
+```text
+configure terminal
+wifi set 1 10 wpa3 Pracownicy
+wifi set 2 20 wpa2 Goscie
+end
+show wifi
+```
+
+Numer po `set` wskazuje sieć na liście. Kolejny wolny numer dodaje nową. Polecenie `wifi delete 2` w trybie konfiguracji usuwa drugą sieć. Urządzenie zachowuje co najmniej jedną sieć. Polecenie `radio off` wyłącza wszystkie sieci AP. Tryby `open`, `wpa2`, `wpa3` i `mixed` zależą od modelu. Zmiana hasła rozłącza tylko klientów danej sieci.
+
+Na kliencie **Lunaris** polecenie `nmcli dev wifi list` wyświetla zabezpieczenia. Wpisz `sudo nmcli --ask dev wifi connect Pracownicy` i podaj hasło po wyświetleniu pytania. Na Lunaris Server możesz też ustawić sieć w Netplanie. Poniższy przykład zapisuje hasło w pliku YAML w symulowanym systemie.
+
+```yaml
+network:
+  version: 2
+  wifis:
+    wlan0:
+      dhcp4: true
+      access-points:
+        Pracownicy:
+          password: "HasloDoGry"
+```
+
+Po zapisaniu użyj `sudo netplan apply`. Gra symuluje uwierzytelnianie i zgodność trybów osobistych WPA. Sieć otwarta nie wymaga hasła.
 
 ## Regał C · sprzęt sieciowy i UPS-y
 
@@ -1723,7 +1767,7 @@ Obie metody zmieniają tę samą konfigurację. Konsola obsługuje zestaw polece
 | Router | [RouteOS](docs/pc/route-os.jpg) | Dostęp do internetu, wspólny limit pobierania i ruch lokalny. Modele Nuvio Air i Mesh mają też radio Wi-Fi i nazwę sieci |
 | Firewall | [GuardOS](docs/pc/guard-os.jpg) | Osobne reguły dla dostępu do internetu, komunikacji lokalnej oraz wykrywania komputerów i drukarek |
 | UPS | [ReserveOS](docs/pc/reserve-os.jpg) | Zasilanie wszystkich wyjść lub pojedynczych gniazd, próg alarmu baterii, podgląd źródła zasilania i szacowanego czasu podtrzymania |
-| Punkt dostępowy | [AirOS](docs/pc/air-os.jpg) | Nazwa sieci bezprzewodowej, radio i komunikacja lokalna. Do pracy potrzebuje zasilania PoE |
+| Punkt dostępowy | [AirOS](docs/pc/air-os.jpg) | Sieci Wi-Fi, hasła i zabezpieczenia, przypisania VLAN zależnie od modelu, radio i komunikacja lokalna. Do pracy potrzebuje zasilania PoE |
 
 **Klawisze 1–5** przełączają przegląd, interfejsy, ustawienia urządzenia, dziennik i system. W przeglądzie kliknij numer portu, aby otworzyć odpowiednią stronę listy. Strzałki w lewo i w prawo przełączają strony. Kliknij stan, by włączyć lub wyłączyć port. Kolejne kliknięcia limitu zmieniają prędkość. Tryb **Auto** uwzględnia urządzenia po obu stronach, kategorię przewodu i stan żył.
 

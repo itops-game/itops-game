@@ -270,6 +270,7 @@ func toggle_wifi() -> void:
 	if not Session.Media.has_radio(ui.host):
 		return
 	session.config.wifi = not session.config.wifi
+	shell.network.refresh_link()
 	session.refresh()
 	changed()
 

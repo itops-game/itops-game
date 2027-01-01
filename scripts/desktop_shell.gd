@@ -1212,6 +1212,7 @@ func key(event: InputEventKey) -> void:
 	if network.visible:
 		if event.keycode in [KEY_TAB,KEY_F4]:
 			network.toggle()
+		else: network.key(event)
 		return
 	if context.has_area():
 		context = Rect2()

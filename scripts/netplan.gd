@@ -117,8 +117,13 @@ static func settings(dev: String,opts: Dictionary) -> Dictionary:
 		p.dns = p.servers[0]
 	if opts.has("access-points"):
 		var aps = opts["access-points"]
-		if dev!="wlan0" or not aps is Dictionary or aps.size()!=1 or not aps.values()[0] is Dictionary or aps.values()[0]: return fail("Podaj jedną sieć gry, np. Office: {}")
+		if dev!="wlan0" or not aps is Dictionary or aps.size()!=1 or not aps.values()[0] is Dictionary: return fail("Podaj jedną sieć gry, np. Office: {}")
 		p.ssid = aps.keys()[0]
+		var auth: Dictionary = aps[p.ssid]
+		if auth:
+			if auth.size()!=1 or not auth.get("password") is String: return fail("Obsługiwane pole Wi-Fi to password.")
+			if auth.password.length()<8 or auth.password.length()>63: return fail("Hasło Wi-Fi musi mieć 8–63 znaki.")
+			p.wifi_key = auth.password.sha256_text()
 	var issue := validate(p)
 	return fail(issue) if issue else p
 

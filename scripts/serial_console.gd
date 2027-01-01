@@ -6,6 +6,8 @@ const Config := preload("res://scripts/appliance.gd")
 const Power := preload("res://scripts/device_power.gd")
 const HW := Ports.Hardware
 const VL := preload("res://scripts/vlan.gd")
+const Wifi := VL.Wifi
+var wifi_edit := {}
 var vlan_id := 0
 var field: Node
 var unit: Node
@@ -21,9 +23,10 @@ var ports := []
 var selected := -1
 
 func secret() -> bool:
-	return state in ["password","new"]
+	return state in ["password","new","wifi_key"]
 
 func prompt() -> String:
+	if state=="wifi_key": return "Hasło sieci Wi-Fi (8–63 znaki)> "
 	if state=="user": return "Login: "
 	if state=="password": return "Hasło: "
 	if state=="new": return "Nowe hasło do gry: "
@@ -89,6 +92,7 @@ func services() -> Array:
 func help() -> String:
 	if state!="config":
 		var more := "\nshow vlan brief   •   show interfaces trunk" if VL.supported(unit) else ""
+		if kind=="ap": more += "\nshow wifi"
 		if VL.l3(unit): more += "\nshow ip route   •   show ip dhcp binding   •   show rules"
 		return "show running-config   •   show interfaces [N]   •   show ip\nshow log   •   configure terminal   •   exit"+more
 	if vlan_id:
@@ -101,6 +105,7 @@ func help() -> String:
 	if VL.l3(unit): text += "interface vlan ID   •   ip routing   •   no ip routing\n"+Rules.HELP+"\n"
 	if kind=="ups": text += "outlet N on|off   •   alarm 10|20|30|40|50\n"
 	else: text += "interface N   •   shutdown / no shutdown w trybie portu\n"
+	if kind=="ap": text += "wifi set NR native|VLAN TRYB NAZWA   •   wifi delete NR\nTryby   "+", ".join(Wifi.modes(unit))+"\n"
 	if "radio" in services(): text += "ssid NAZWA\n"
 	if kind=="router": text += "wan-rate Mb/s\n"
 	return text+"on|off dla: "+", ".join(services())+"   np. "+services()[0]+" on\nend   •   exit   •   zmiany zapisują się automatycznie"
@@ -108,7 +113,8 @@ func help() -> String:
 func show_config() -> String:
 	var report := ["hostname "+Config.hostname(unit),"ip address "+Config.cidr(unit)]
 	for key in services(): report.append(key+(" on" if Config.value(unit,key) else " off"))
-	if "radio" in services(): report.append("ssid "+Config.ssid(unit))
+	if kind=="ap": report.append(Wifi.report(unit))
+	elif "radio" in services(): report.append("ssid "+Config.ssid(unit))
 	if kind=="router": report.append("wan-rate "+str(Config.wan(unit)))
 	if kind=="ups": report.append("alarm %d    •    bateria %d%%" % [Config.value(unit,"alarm",20),Power.percent(unit)])
 	for i in ports.size():
@@ -152,6 +158,12 @@ func run(line: String) -> String:
 			return "Nieprawidłowy login lub hasło."
 		state = "exec"
 		return help()
+	if state=="wifi_key":
+		var edit := wifi_edit
+		wifi_edit = {}
+		state = "config"
+		if line.length()<8 or line.length()>63: return "Hasło musi mieć 8–63 znaki. Powtórz wifi set."
+		return vlan_result(Wifi.save(unit,edit.index,edit.ssid,edit.vid,edit.mode,line),"Wi-Fi • "+edit.ssid)
 	if state=="new":
 		if line.strip_edges().length()<4 or line.length()>32: return "Wpisz 4–32 znaki."
 		Config.change_password(unit,line)
@@ -159,6 +171,8 @@ func run(line: String) -> String:
 		return "Zmieniono hasło. Zaloguj się ponownie."
 	var cmd := line.strip_edges().to_lower()
 	var args := cmd.split(" ",false)
+	if kind=="ap" and cmd=="show wifi": return Wifi.report(unit)
+	if kind=="ap" and state=="config" and cmd.begins_with("wifi "): return wifi_command(line.strip_edges(),args)
 	if VL.supported(unit):
 		if cmd in ["show vlan","show vlan brief","show interfaces trunk","show interfaces switchport"]: return vlan_report(cmd)
 		if VL.l3(unit) and cmd=="show rules": return Rules.report(unit)
@@ -224,6 +238,9 @@ func run(line: String) -> String:
 	if args.size()>=2 and (args[0]=="hostname" or args[0]=="ssid" and "radio" in services()):
 		var text := line.strip_edges().substr(args[0].length()).strip_edges()
 		if text.length()>28 or args[0]=="ssid" and text=="Office": return "Nieprawidłowa nazwa."
+		if args[0]=="ssid" and kind=="ap":
+			var p: Dictionary = Wifi.profiles(unit)[0]
+			return vlan_result(Wifi.save(unit,0,text,p.vid,p.mode),"SSID • "+text)
 		return setting(args[0],text,args[0]+" "+text)
 	if kind=="ups" and args.size()==3 and args[0]=="outlet" and args[2] in ["on","off"]:
 		var n := int(args[1])
@@ -301,4 +318,21 @@ func vlan_command(a: PackedStringArray,line: String) -> String:
 		return vlan_result(VL.save(unit,vlan_id,"gateway","" if a[0]=="no" else " ".join(a.slice(2))),cmd)
 	if cmd=="no dhcp pool" or cmd.begins_with("dhcp pool "):
 		return vlan_result(VL.save(unit,vlan_id,"pool","off" if a[0]=="no" else " ".join(a.slice(2))),cmd)
+	return ""
+
+func wifi_command(line: String,args: PackedStringArray) -> String:
+	if args.size()<3 or not args[2].is_valid_int(): return help()
+	var index := int(args[2])-1
+	if index<0 or index>=Wifi.limit(unit) or index>Wifi.profiles(unit).size(): return "Numer SSID poza zakresem."
+	if args[1]=="delete" and args.size()==3:
+		return vlan_result(Wifi.remove(unit,index),"Usunięto SSID "+args[2])
+	if args[1]!="set" or args.size()<6: return help()
+	var vid := 1 if args[3]=="native" else VL.vid(args[3])
+	if not vid or vid!=1 and not Wifi.tier(unit): return "Ten VLAN jest niedostępny."
+	var mode := args[4]
+	if mode not in Wifi.modes(unit): return "Dostępne tryby • "+", ".join(Wifi.modes(unit))
+	var ssid := " ".join(line.split(" ",false).slice(5))
+	if mode=="open": return vlan_result(Wifi.save(unit,index,ssid,vid,mode),"Wi-Fi • "+ssid)
+	wifi_edit = {"index":index,"ssid":ssid,"vid":vid,"mode":mode}
+	state = "wifi_key"
 	return ""

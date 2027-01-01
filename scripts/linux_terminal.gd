@@ -36,6 +36,7 @@ func _init(machine: Node) -> void:
 
 func prompt() -> String:
 	if editor.mode: return editor.mode
+	if request.has("wifi"): return "Hasło Wi-Fi • "+request.wifi+"> "
 	if request: return "Hasło do gry • "+request.login+"@"+request.name+"> "
 	if link: return link.login+"@"+link.name+":~$ " if link.kind=="ssh" else link.kind+"> "
 	return ""
@@ -177,6 +178,11 @@ static func inspect(machine: Node,a: Array) -> String:
 
 func run(session: RefCounted,line: String) -> bool:
 	if editor.mode: return true
+	if request.has("wifi"):
+		var ssid: String = request.wifi
+		request = {}
+		result(session,Network.run(host,["nmcli","dev","wifi","connect",ssid,"password",line]))
+		return true
 	if request:
 		result(session,login(line))
 		return true
@@ -203,7 +209,9 @@ func run(session: RefCounted,line: String) -> bool:
 		result(session,"Wymagane sudo.")
 		return true
 	if cmd in ["getfacl","setfacl"] or cmd in Network.VERBS or cmd in ShellFiles.COMMANDS and not (cmd=="tail" and a.back()=="/var/log/syslog"):
-		if sudo: host.desktop.authorize("sudo • "+" ".join(a).left(80),utility.bind(session,a,true))
+		if sudo:
+			var title := "nmcli • Wi-Fi" if cmd=="nmcli" and "password" in a else " ".join(a).left(80)
+			host.desktop.authorize("sudo • "+title,utility.bind(session,a,true))
 		elif cmd in Network.VERBS and Network.needs_root(a): result(session,"Wymagane sudo.")
 		else: utility(session,a,false)
 		return true
@@ -261,6 +269,11 @@ func utility(session: RefCounted,a: Array,root: bool) -> void:
 	if a[0] in ["getfacl","setfacl"]:
 		message = ACL.run(editor,a,root)
 		if message.begins_with("Zapisano ACL"): Media.log_event(session.disk,message)
+	elif a.size()==6 and a.slice(0,2)==["nmcli","--ask"] and a[2] in ["dev","device"] and a.slice(3,5)==["wifi","connect"]:
+		if Media.has_radio(host) and Media.Wifi.lookup(host,a[5]).get("mode","open")!="open":
+			request = {"wifi":a[5]}
+			return
+		message = Network.run(host,["nmcli","dev","wifi","connect",a[5]])
 	elif a[0] in Network.VERBS: message = Network.run(host,a)
 	else: message = ShellFiles.run(editor,a,root)
 	if message: result(session,message)

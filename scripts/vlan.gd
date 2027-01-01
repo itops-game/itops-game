@@ -1,5 +1,6 @@
 extends RefCounted
 ## Simulated 802.1Q. Internally frames carry a local VID, zero on a wire means untagged.
+const Wifi := preload("res://scripts/wireless.gd")
 const Config := preload("res://scripts/appliance.gd")
 const DEFAULT := {1:{"name":"Default","gateway":"","pool":{}}}
 const PORT := {"mode":"access","access":1,"native":1,"allowed":"all"}
@@ -14,6 +15,10 @@ static func networks(unit: Node) -> Dictionary:
 	return Config.value(unit,"vlans",DEFAULT)
 
 static func port(unit: Node,dev: String) -> Dictionary:
+	if Config.kind(unit)=="ap":
+		var tags := [1]
+		for row in Wifi.profiles(unit): tags.append(row.vid)
+		return {"mode":"trunk","native":1,"allowed":"list","ids":tags}
 	return Config.value(unit,"switchports",{}).get(dev,PORT)
 
 static func vid(text: String) -> int:
@@ -46,7 +51,7 @@ static func hop(unit: Node,dev: String,n: int,peer: Node,other: String) -> int:
 	if b.mode=="access": return 0 if tag else b.access
 	if tag and tag==b.native: return 0
 	var received: int = tag if tag else b.native
-	return received if networks(peer).has(received) and permits(b,received) else 0
+	return received if permits(b,received) and (Config.kind(peer)=="ap" or networks(peer).has(received)) else 0
 
 static func pool_text(segment: Dictionary) -> String:
 	var p: Dictionary = segment.pool
@@ -176,6 +181,7 @@ static func flood(source: Node,n: int,wan: bool) -> void:
 				var edges: Dictionary = peer.get_meta("vlan_edges",{})
 				if not edges.has(link.other): edges[link.other] = []
 				var edge := {"id":source.get_instance_id(),"vid":n,"gateway":gw,"prefix":networks(source)[n].get("prefix",24),"wan":wan}
+				if Config.kind(peer)=="ap": edge.local_vid = next
 				if edge not in edges[link.other]: edges[link.other].append(edge)
 				peer.set_meta("vlan_edges",edges)
 
@@ -194,12 +200,10 @@ static func rebuild(peers: Dictionary) -> void:
 
 static func edges(host: Node,dev: String) -> Array:
 	if dev=="wlan0" and host.is_inside_tree() and host.get("startup"):
-		var cfg: Dictionary = host.startup.disk.config
-		if not cfg.wifi or cfg.ssid in ["","Office"]: return []
-		for ap in host.get_tree().get_nodes_in_group("ap_mounts"):
-			if Config.kind(ap)=="ap" and Config.radio(ap) and Config.ssid(ap)==cfg.ssid:
-				return edges(ap,"")
-		return []
+		var profile := Wifi.active(host)
+		var ap: Node = profile.get("device")
+		if not ap or Config.kind(ap)!="ap" or not Config.value(ap,"lan"): return []
+		return edges(ap,"").filter(func(edge): return edge.local_vid==profile.vid)
 	var links: Dictionary = host.get_meta("vlan_edges",{})
 	if dev: return links.get(dev,[])
 	var result := []

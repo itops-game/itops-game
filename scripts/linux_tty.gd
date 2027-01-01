@@ -29,8 +29,8 @@ func _draw() -> void:
 		return
 	var prompt := session.prompt()
 	if account: prompt = "Powtórz hasło: " if account.has("first") else "Nowe hasło: "
-	var input := prompt+("" if account or session.linux_cli.request or session.serial.secret() else session.command)
-	var caret := input.length()-offset
+	var input := prompt+("" if account or session.linux_cli.request or session.serial.secret() or session.wifi_secret() else session.command)
+	var caret := maxi(0,input.length()-offset)
 	var lines := []
 	for item in session.history:
 		for i in range(0,maxi(1,item.length()),COLS): lines.append(item.substr(i,COLS))
@@ -107,7 +107,7 @@ func key(event: InputEventKey) -> void:
 			password(session.command)
 			session.command = ""
 		else:
-			if not secret and not session.linux_cli.link and session.command.strip_edges():
+			if not secret and not session.wifi_secret() and not session.linux_cli.link and session.command.strip_edges():
 				commands.append(session.command)
 				if commands.size()>100: commands.pop_front()
 			session.key(event)
@@ -132,5 +132,5 @@ func key(event: InputEventKey) -> void:
 				session.command = session.command.erase(pos)
 				offset -= 1
 		_:
-			if event.unicode>=32 and event.unicode!=127 and session.command.length()<(48 if secret else 384):
+			if event.unicode>=32 and event.unicode!=127 and session.command.length()<(63 if secret else 384):
 				session.command = session.command.insert(pos,String.chr(event.unicode))
