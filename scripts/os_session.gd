@@ -142,7 +142,7 @@ func address() -> String:
 	if not config.dhcp:
 		return config.ip+"/"+config.prefix
 	var ip := Discovery.address(host)
-	return ip+"/24" if ip else "Brak dzierżawy DHCP"
+	return ip+"/"+str(Media.prefix(config)) if ip else "Brak dzierżawy DHCP"
 
 # Parse only these in-game commands. Never execute a shell or accept passwords
 # on the command line. Creation and removal use the same forms as Settings.
@@ -320,7 +320,7 @@ func _execute(line: String) -> void:
 		if line.strip_edges().to_lower().begins_with("ping "):
 			var target_name := line.strip_edges().substr(5).strip_edges().to_lower()
 			var resolved := Server.resolve(host,target_name)
-			history.append(Discovery.ping(host,Discovery.address(resolved) if resolved else target_name))
+			history.append(Discovery.ping(host,Discovery.remote_ip(host,resolved) if resolved and Media.ipv4(target_name)<0 else target_name))
 			history = history.slice(-200)
 			return
 		var msc := MSC.command(line,image.server)

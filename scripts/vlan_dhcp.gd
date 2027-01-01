@@ -46,8 +46,11 @@ static func request(host: Node,dev: String,cfg: Dictionary) -> bool:
 		if not ip or ip in busy:
 			ip = ""
 			for entry in leases.values(): busy[entry.ip] = true
-			for i in range(int(pool.first.get_extension()),int(pool.last.get_extension())+1):
-				var candidate: String = edge.gateway.get_basename()+"."+str(i)
+			var i := VL.Subnet.number(pool.first)
+			var last := VL.Subnet.number(pool.last)
+			while i<=last:
+				var candidate := VL.Subnet.format_ip(i)
+				i += 1
 				if candidate not in busy:
 					ip = candidate
 					break
@@ -59,7 +62,7 @@ static func request(host: Node,dev: String,cfg: Dictionary) -> bool:
 		cfg.lease_server = edge.gateway
 		cfg.gateway = edge.gateway
 		cfg.dns = pool.dns
-		cfg.prefix = "24"
+		cfg.prefix = str(edge.prefix)
 		return true
 	return false
 

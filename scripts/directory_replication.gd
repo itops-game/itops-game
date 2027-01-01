@@ -31,7 +31,7 @@ static func prepare(dc: Dictionary) -> void:
 	dc.partners[dc.realm] = dc.config.host
 
 static func reachable(host: Node,peer: Node) -> bool:
-	return Roles.available(host,peer,"directory") and peer.startup.disk.config.dns_service and Roles.FW.service(peer,"dns_service",Roles.Net.address(host)) and Roles.FW.permits(host,true,6,"UDP",53,Roles.Net.address(peer),false)
+	return Roles.available(host,peer,"directory") and peer.startup.disk.config.dns_service and Roles.Net.allowed(host,peer,"UDP",53) and Roles.FW.service(peer,"dns_service",Roles.Net.address(host)) and Roles.FW.permits(host,true,6,"UDP",53,Roles.Net.address(peer),false)
 
 static func partners(host: Node) -> Array:
 	var result := []

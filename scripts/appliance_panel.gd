@@ -107,13 +107,14 @@ func draw() -> void:
 				label(38,216+i*39,events[i],17,WHITE if i==0 else DIM)
 		4:
 			row(0,"Nazwa urządzenia",cfg("hostname",id.to_upper().replace("_","-")),"hostname","Zmień")
-			row(1,"Adres zarządzania IPv4",OSConfig.ip(unit)+" /24   •   Zmiana rozłączy przeglądarkę.","address","Zmień IP")
+			row(1,"Adres zarządzania IPv4",OSConfig.cidr(unit)+"   •   Zmiana rozłączy przeglądarkę.","address","Zmień IP")
 			row(2,"Konto admin","Hasło wspólne dla HTTPS i konsoli szeregowej.","password","Zmień hasło")
 			row(3,"Ustawienia fabryczne","Usuwa lokalną konfigurację tego urządzenia.","reset","Potwierdź" if reset_pending else "Przywróć")
 			label(38,503,"Zmiany działają od razu i pozostają w urządzeniu po odłączeniu zasilania.",17,DIM)
 	view.draw_line(Vector2(30,572),Vector2(1010,572),CARD,2)
 	var hint := "HTTPS    /    admin     •     1–%d   widoki     •     ← →   strony portów" % tabs.size()
-	if tab==5: hint = "Kliknij wartość, aby ją zmienić. Zmiana VLAN-u portu zarządzania może przerwać sesję."
+	if tab==5 and vlan.section==3: hint = "Reguły dotyczą nowych połączeń między VLAN-ami. Odpowiedzi wracają automatycznie."
+	elif tab==5: hint = "Kliknij wartość, aby ją zmienić. Zmiana VLAN-u portu zarządzania może przerwać sesję."
 	label(32,606,note if note else hint,16,accent)
 	if edit:
 		view.draw_rect(Rect2(0,75,1040,555),Color("060c17eb"))
@@ -122,13 +123,13 @@ func draw() -> void:
 			vlan.dialog(self)
 			view.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 			return
-		label(229,247,{"ssid":"Nazwa sieci Wi-Fi (SSID)","hostname":"Nazwa urządzenia","address":"Adres IPv4 /24","password":"Nowe hasło admin • tylko do gry"}[edit],22)
+		label(229,247,{"ssid":"Nazwa sieci Wi-Fi (SSID)","hostname":"Nazwa urządzenia","address":"Adres IPv4 i maska","password":"Nowe hasło admin • tylko do gry"}[edit],22)
 		view.draw_rect(Rect2(229,270,580,46),INK)
 		label(244,301,("•".repeat(buffer.length()) if edit=="password" else buffer)+"│",19,accent)
 		var message := "Enter   zapisz     •     Esc   anuluj     •     Delete   wyczyść"
 		if edit=="ssid" and buffer.strip_edges()=="Office": message = "Office to nazwa wbudowanej sieci. Wybierz inną nazwę."
 		if not buffer.strip_edges(): message = "Wpisz wartość. Esc anuluje zmianę."
-		if edit=="address" and not OSConfig.valid_ip(buffer): message = "Podaj adres hosta IPv4, np. 192.168.10.12"
+		if edit=="address" and OSConfig.management_error(unit,buffer): message = OSConfig.management_error(unit,buffer)
 		if edit=="password" and buffer.strip_edges().length()<4: message = "Wpisz 4–32 znaki. Po zmianie zaloguj się ponownie."
 		label(229,368,message,16,DIM)
 	view.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
@@ -234,6 +235,9 @@ func services() -> void:
 		policy(start+2 if kind=="ap" or unit.is_in_group("wireless_routers") else start,"Komunikacja lokalna","Ruch pomiędzy klientami.","lan")
 
 
+	if kind in ["router","firewall"]:
+		button(779,524,208,"Reguły między VLAN-ami","v:rules")
+
 func cycle(key: String,values: Array,initial: int) -> int:
 	return values[(values.find(cfg(key,initial))+1)%values.size()]
 
@@ -244,6 +248,7 @@ func action(key: String) -> void:
 		return
 	if not Power.online(unit): return
 	if key!="reset": reset_pending = false
+	if key=="v:rules": tab = 5
 	if key.begins_with("v:"): vlan.action(self,key.trim_prefix("v:"))
 	elif key.begins_with("tab"): tab = key.right(1).to_int()
 	elif key.begins_with("port"):
@@ -252,7 +257,7 @@ func action(key: String) -> void:
 	elif key in ["prev","next"]: page = posmod(page+(1 if key=="next" else -1),maxi(1,ceili(ports.size()/6.0)))
 	elif key in ["password","address"]:
 		edit = key
-		buffer = OSConfig.ip(unit) if key=="address" else ""
+		buffer = OSConfig.cidr(unit) if key=="address" else ""
 	elif key in ["hostname","ssid"]:
 		edit = key
 		buffer = OSConfig.ssid(unit) if key=="ssid" else cfg(key,id.to_upper().replace("_","-"))
@@ -301,8 +306,10 @@ func handle(event: InputEvent) -> void:
 			elif key in [KEY_ENTER,KEY_KP_ENTER]:
 				if edit=="vlan": vlan.submit(self)
 				elif edit=="address":
-					if OSConfig.valid_ip(buffer):
-						apply("address",buffer,"Adres IPv4 • "+buffer)
+					if not OSConfig.management_error(unit,buffer):
+						var address := OSConfig.Subnet.parse(buffer)
+						OSConfig.set_option(unit,"management_prefix",address.prefix)
+						apply("address",address.ip,"Adres IPv4 • "+buffer)
 						edit = ""
 				elif edit=="password":
 					if buffer.strip_edges().length()>=4:
@@ -312,7 +319,7 @@ func handle(event: InputEvent) -> void:
 				elif buffer.strip_edges() and not (edit=="ssid" and buffer.strip_edges()=="Office"):
 					apply(edit,buffer.strip_edges(),"Zmieniono "+("SSID" if edit=="ssid" else "nazwę urządzenia"))
 					edit = ""
-			elif event.unicode>=32 and buffer.length()<(180 if edit=="vlan" else (32 if edit=="password" else 28)): buffer += String.chr(event.unicode)
+			elif event.unicode>=32 and buffer.length()<(180 if edit=="vlan" else (32 if edit in ["password","address"] else 28)): buffer += String.chr(event.unicode)
 			view.queue_redraw()
 		elif key==KEY_ESCAPE: action("close")
 		elif key==KEY_6 and Net.VL.supported(unit): action("tab5")

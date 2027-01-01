@@ -320,6 +320,7 @@ func available(peer: Node,unit: String,target := "") -> bool:
 	var number := Linux.number(disk,unit)
 	var source := Net.source_ip(host,peer,target)
 	if unit=="chrony" and not Config.contains_ip(disk.lunaris.live.chrony.get("allow",""),source): return false
+	if not Net.allowed(host,peer,spec[1],number,target): return false
 	return Net.Firewall.permits(host,true,0,spec[1],number,Net.address(peer)) and Net.Firewall.permits(peer,false,0,spec[1],number,source)
 
 func network(a: Array) -> String:

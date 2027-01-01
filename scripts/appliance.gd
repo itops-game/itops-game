@@ -88,9 +88,17 @@ static func change_password(unit: Node,password: String) -> void:
 	invalidate(unit)
 	record(unit,"Zmieniono hasło administratora")
 
-static func valid_ip(text: String) -> bool:
-	if not text.is_valid_ip_address() or ":" in text or text.count(".")!=3: return false
-	var parts := text.split(".")
-	for part in parts:
-		if str(int(part))!=part: return false
-	return int(parts[0])>0 and int(parts[0])<224 and parts[0]!="127" and parts[3] not in ["0","255"]
+const Subnet := preload("res://scripts/subnet.gd")
+
+static func cidr(unit: Node) -> String:
+	return ip(unit)+"/"+str(value(unit,"management_prefix",24))
+
+static func management_error(unit: Node,text: String) -> String:
+	var address := Subnet.parse(text)
+	if not address: return "Wpisz IPv4 z maską, np. 192.168.10.12/25."
+	var number := Subnet.number(address.ip)
+	for s in value(unit,"vlans",{}).values():
+		if s.gateway==address.ip: return "Adres zajęty przez bramę VLAN."
+		if s.pool and Subnet.number(s.pool.first)<=number and number<=Subnet.number(s.pool.last):
+			return "Adres w puli DHCP. Zmień zakres lub adres."
+	return ""

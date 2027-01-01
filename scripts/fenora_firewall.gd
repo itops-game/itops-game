@@ -167,7 +167,7 @@ static func permits(host: Node,outbound: bool,app: int,protocol: String,port: in
 	if not profile.enabled:
 		return true
 	var local := local_address(host)
-	var bits := 24 if cfg.dhcp else int(cfg.prefix)
+	var bits := Media.prefix(cfg)
 	var allowed: bool = profile.outbound if outbound else profile.inbound
 	var reason := "Zasada domyślna"
 	if not outbound and profile.block_all:

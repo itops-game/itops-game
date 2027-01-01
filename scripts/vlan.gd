@@ -52,8 +52,13 @@ static func pool_text(segment: Dictionary) -> String:
 	var p: Dictionary = segment.pool
 	return "%s – %s" % [p.first,p.last] if p else "Wyłączony"
 
-static func in_subnet(ip: String,gw: String) -> bool:
-	return gw!="" and Config.valid_ip(ip) and ip!=gw and ip.get_basename()==gw.get_basename()
+const Subnet := preload("res://scripts/subnet.gd")
+
+static func cidr(s: Dictionary) -> String:
+	return s.gateway+"/"+str(s.get("prefix",24)) if s.gateway else ""
+
+static func in_subnet(ip: String,gw: String,bits := 24) -> bool:
+	return ip!=gw and Subnet.host(ip,bits) and Subnet.same(ip,gw,bits)
 
 static func save_port(unit: Node,dev: String,key: String,text: String) -> String:
 	var ports: Dictionary = Config.value(unit,"switchports",{}).duplicate(true)
@@ -96,18 +101,28 @@ static func save(unit: Node,n: int,key: String,text := "") -> String:
 			for p in Config.value(unit,"switchports",{}).values():
 				if p.access==n or p.native==n or n in p.get("ids",[]):
 					return "Usuń VLAN z konfiguracji portów przed skasowaniem."
+			for rule in Config.value(unit,"vlan_rules",[]):
+				if n in [rule.src,rule.dst]: return "Usuń najpierw reguły dotyczące VLAN-u."
 			table.erase(n)
 		"gateway":
-			var gw := text.trim_suffix("/24")
-			if not l3(unit) or gw and not Config.valid_ip(gw): return "Podaj adres bramy IPv4 /24."
+			var parsed := Subnet.parse(text)
+			if not l3(unit) or text and not parsed: return "Wpisz adres hosta z maską /1–30 lub maską dziesiętną."
+			var gw: String = parsed.get("ip","")
+			var bits: int = parsed.get("prefix",24)
 			if gw==Config.ip(unit): return "Adres zajęty przez interfejs zarządzania."
 			for index in table:
-				if index!=n and gw and table[index].gateway.get_basename()==gw.get_basename():
-					return "Podsieć zajęta przez VLAN "+str(index)+"."
-			if s.gateway!=gw and s.pool: return "Najpierw wyłącz pulę DHCP w tym VLAN-ie."
+				var other: Dictionary = table[index]
+				if index!=n and gw and other.gateway and Subnet.same(gw,other.gateway,mini(bits,other.get("prefix",24))):
+					return "Podsieć nakłada się na VLAN "+str(index)+"."
+			if s.pool and (s.gateway!=gw or not in_subnet(s.pool.first,gw,bits) or not in_subnet(s.pool.last,gw,bits)):
+				return "Najpierw wyłącz lub dostosuj pulę DHCP w tym VLAN-ie."
+			for rule in Config.value(unit,"vlan_rules",[]):
+				if rule.dst==n and rule.target!="*" and not in_subnet(rule.target,gw,bits):
+					return "Najpierw zmień regułę dla "+rule.target+"."
 			s.gateway = gw
+			s.prefix = bits
 		"pool":
-			if not l3(unit) or not s.gateway: return "Najpierw ustaw bramę VLAN /24."
+			if not l3(unit) or not s.gateway: return "Najpierw ustaw bramę VLAN."
 			if text in ["","off"]: s.pool = {}
 			else:
 				var args := text.replace("-"," ").split(" ",false)
@@ -116,13 +131,14 @@ static func save(unit: Node,n: int,key: String,text := "") -> String:
 				var first := base+args[0] if args[0].is_valid_int() else args[0]
 				var last := base+args[1] if args[1].is_valid_int() else args[1]
 				var dns: String = args[2] if args.size()==3 else s.gateway
-				if not in_subnet(first,s.gateway) or not in_subnet(last,s.gateway) or not Config.valid_ip(dns):
+				var bits: int = s.get("prefix",24)
+				if not in_subnet(first,s.gateway,bits) or not in_subnet(last,s.gateway,bits) or not Subnet.unicast(dns):
 					return "Sprawdź zakres w podsieci bramy i adres DNS."
-				var a := int(first.get_extension())
-				var b := int(last.get_extension())
+				var a := Subnet.number(first)
+				var b := Subnet.number(last)
 				if a>b: return "Początek puli musi poprzedzać jej koniec."
 				for ip in [s.gateway,Config.ip(unit)]:
-					if ip.begins_with(base) and int(ip.get_extension()) in range(a,b+1): return "Zakres obejmuje adres urządzenia."
+					if a<=Subnet.number(ip) and Subnet.number(ip)<=b: return "Zakres obejmuje adres urządzenia."
 				s.pool = {"first":first,"last":last,"dns":dns}
 		_: return "Nieznane ustawienie VLAN."
 	if key in ["pool","delete","gateway"]:
@@ -159,7 +175,7 @@ static func flood(source: Node,n: int,wan: bool) -> void:
 			else:
 				var edges: Dictionary = peer.get_meta("vlan_edges",{})
 				if not edges.has(link.other): edges[link.other] = []
-				var edge := {"id":source.get_instance_id(),"vid":n,"gateway":gw,"wan":wan}
+				var edge := {"id":source.get_instance_id(),"vid":n,"gateway":gw,"prefix":networks(source)[n].get("prefix",24),"wan":wan}
 				if edge not in edges[link.other]: edges[link.other].append(edge)
 				peer.set_meta("vlan_edges",edges)
 
@@ -195,6 +211,6 @@ static func internet(host: Node,dev: String,cfg: Dictionary) -> bool:
 	for edge in edges(host,dev):
 		if not edge.wan: continue
 		if edge.gateway:
-			if cfg.gateway==edge.gateway and in_subnet(ip,edge.gateway): return true
+			if cfg.gateway==edge.gateway and in_subnet(ip,edge.gateway,edge.prefix): return true
 		elif (cfg.dhcp and not ip) or (cfg.gateway=="192.168.10.1" and ip.begins_with("192.168.10.")): return true
 	return false

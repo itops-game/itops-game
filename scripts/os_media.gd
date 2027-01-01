@@ -113,6 +113,9 @@ static func ipv4(raw: String) -> int:
 		value = (value<<8)+int(part)
 	return value
 
+static func prefix(cfg: Dictionary) -> int:
+	return 24 if cfg.dhcp and not cfg.get("lease") else int(cfg.get("prefix",24))
+
 static func network_error(config: Dictionary) -> String:
 	if config.dhcp:
 		return ""

@@ -151,7 +151,7 @@ func enter(kind: String,secret: String) -> String:
 	if kind=="directory":
 		if not user.admin:
 			return "Wymagany administrator domeny."
-		if not disk.config.dns_service or not Roles.FW.service(peer,"dns_service",Roles.Net.address(ui.host)):
+		if not disk.config.dns_service or not Roles.Net.allowed(ui.host,peer,"UDP",53) or not Roles.FW.service(peer,"dns_service",Roles.Net.address(ui.host)):
 			return "Włącz DNS na kontrolerze domeny."
 		ui.authorize("Dołącz komputer do domeny "+Roles.option(disk,"directory"),join_domain.bind(peer,disk.realm,user.identity))
 		return ""

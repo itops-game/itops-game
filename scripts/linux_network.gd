@@ -141,7 +141,7 @@ static func run(host: Node,a: Array) -> String:
 					var p := Media.adapter(host,dev)
 					var addr := Media.device_ip(host,dev)
 					if not addr or not up(cfg,dev): continue
-					var bits := 24 if p.dhcp else int(p.prefix)
+					var bits := Media.prefix(p)
 					var net := Media.ipv4(addr) & (-1<<(32-bits))
 					var prefix := "%d.%d.%d.%d/%d" % [(net>>24)&255,(net>>16)&255,(net>>8)&255,net&255,bits]
 					lines.append(prefix+" dev "+dev+" src "+addr)
@@ -176,7 +176,7 @@ static func run(host: Node,a: Array) -> String:
 			var p := Media.adapter(host,dev)
 			var addr := Media.device_ip(host,dev)
 			if a[1]!="link" and addr and (Media.managed(host) or dev==active):
-				lines.append("    inet "+addr+"/"+("24" if p.dhcp else p.prefix)+(" dynamic" if p.dhcp else " static"))
+				lines.append("    inet "+addr+"/"+str(Media.prefix(p))+(" dynamic" if p.dhcp else " static"))
 		return "\n".join(lines) if lines else "Nieznany interfejs."
 	if a.size()==1: a.append("device")
 	if a[1] in ["d","dev"]: a[1] = "device"

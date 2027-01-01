@@ -77,7 +77,8 @@ static func endpoint(host: Node,info: Dictionary) -> Dictionary:
 		if not is_instance_id_valid(id): return {}
 		machine = instance_from_id(id)
 		link = Net.path_to(host,machine)
-		if not link: return {}
+		var port: int = {"ftp":21,"iscsi":3260}.get(info.get("protocol",""),445)
+		if not link or not Net.Rules.allows(link,"TCP",port): return {}
 		# The simulated FTP site and iSCSI file are backed by the server's boot drive.
 		if info.get("protocol","") in ["ftp","iscsi"]: slot = machine.startup.slot
 	if slot not in machine._slots: return {}

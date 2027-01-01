@@ -91,6 +91,8 @@ func endpoint_error(machine: Node) -> String:
 		return "Sprawdź adresy IPv4 i maski podsieci obu komputerów."
 	if not config.files:
 		return "Na tym komputerze usługa udostępniania plików jest wyłączona."
+	if not Discovery.Rules.allows(path,"TCP",445):
+		return "Reguła między VLAN-ami blokuje SMB (TCP 445)."
 	if not Discovery.Firewall.permits(client,true,1,"TCP",445,path.to_ip):
 		return "Zapora klienta blokuje wychodzący ruch SMB (TCP 445)."
 	if not Discovery.Firewall.permits(machine,false,1,"TCP",445,path.get("translated",path.from_ip)):
@@ -109,7 +111,7 @@ static func same_network(a: Node,b: Node,path := {}) -> bool:
 	var y := Media.ipv4(second)
 	for host in [a,b]:
 		var config: Dictionary = host.startup.disk.config
-		var bits := 24 if config.dhcp else int(config.prefix)
+		var bits := Media.prefix(config)
 		if (x>>(32-bits))!=(y>>(32-bits)):
 			return false
 	return x!=y or (a.startup.disk.config.dhcp and b.startup.disk.config.dhcp)

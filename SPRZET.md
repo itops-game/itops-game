@@ -1668,7 +1668,7 @@ Każdy switch, router, firewall, UPS i punkt dostępowy ma niebieskie złącze *
 1. Włącz zasilanie i podłącz urządzenie do sieci. Punkt dostępowy wymaga PoE. Do UPS-a wepnij patchcord w **MGMT**.
 2. Wyceluj w urządzenie i naciśnij **T**, następnie **M** lub kliknij **Adres IP**. Zobaczysz adres zarządzania oraz wskazówkę dotyczącą logowania. Zamknij widok złączy.
 3. Na komputerze w tej samej podsieci otwórz **Przeglądarkę**, naciśnij **Ctrl+L**, wpisz odczytany adres, np. `192.168.10.3`, i zatwierdź Enterem. Przy bezpośrednim połączeniu bez DHCP ustaw komputerowi wolny adres z tej samej sieci, np. `192.168.10.20/24`. Internet nie jest potrzebny.
-4. Fabryczny login i hasło to **admin / admin**. Klawisz **Tab** przełącza pola. W zakładce **System** możesz ustawić własne hasło do gry i zmienić IP. Gra używa podsieci zarządzania /24. Po zmianie adresu otwórz nowy adres, a po zmianie hasła zaloguj się ponownie.
+4. Fabryczny login i hasło to **admin / admin**. Klawisz **Tab** przełącza pola. W zakładce **System** możesz ustawić własne hasło do gry i zmienić IP. Adres zarządzania przyjmuje również maskę, np. `192.168.10.12/25`. Domyślna maska to /24. Po zmianie adresu otwórz nowy adres, a po zmianie hasła zaloguj się ponownie.
 
 ![Logowanie do FabricOS w przeglądarce Fenory](docs/pc/mgmt-login.jpg)
 
@@ -1747,7 +1747,7 @@ Podłącz dwa komputery do portów 1 i 2 switcha, a port 3 połącz z portem 1 r
 1. Na obu urządzeniach wybierz **Sieci → Utwórz VLAN**. Wpisz `10 Biuro`, zatwierdź Enterem i dodaj `20 Magazyn`. Gra obsługuje ID od 1 do 4094. W polu edycji **Delete** czyści poprzednią wartość.
 2. Na switchu w **Porty 802.1Q** ustaw porty access zgodnie z tabelą. Komputer wysyła zwykłe ramki bez znacznika. Punkt dostępowy podłączony do portu access przypisuje swoich klientów do tej samej sieci.
 3. Na porcie 3 switcha i porcie 1 routera lub firewalla kliknij **ACCESS**, aby przełączyć tryb na **TRUNK**. Ustaw po obu stronach natywny VLAN 1 i listę `1,10,20`. Ramki natywnego VLAN-u przechodzą bez znacznika, pozostałe z tagiem 802.1Q. Wartość `all` przepuszcza wszystkie utworzone VLAN-y. Możesz również podać zakres, np. `1,10-12`. Przy kolejnym switchu utwórz te same sieci i skonfiguruj trunk na obu końcach połączenia.
-4. Na routerze lub firewallu otwórz **Sieci**, wybierz VLAN i kliknij **Ustaw bramę**, następnie **Dodaj pulę**. Dla Biura wpisz `100 149`, a dla Magazynu `60 99`. Możesz podać pełne adresy i opcjonalnie trzeci adres jako DNS, np. `10.10.0.100 10.10.0.149 10.10.0.53`. Domyślnie klient otrzymuje adres bramy również jako DNS. Każda sieć wymaga osobnej podsieci /24. Uruchom jeden serwer DHCP w danym VLAN-ie.
+4. Na routerze lub firewallu otwórz **Sieci**, wybierz VLAN i kliknij **Ustaw bramę**, następnie **Dodaj pulę**. Dla Biura wpisz `100 149`, a dla Magazynu `60 99`. Możesz podać pełne adresy i opcjonalnie trzeci adres jako DNS, np. `10.10.0.100 10.10.0.149 10.10.0.53`. Domyślnie klient otrzymuje adres bramy również jako DNS. Każdy VLAN może mieć inną maskę. Podsieci na jednym urządzeniu nie mogą się nakładać. Uruchom jeden serwer DHCP w danym VLAN-ie.
 5. Ustaw na komputerach DHCP. Sprawdź **Dzierżawy** na urządzeniu, `ipconfig` w Fenorze lub `ip addr` i `ip route` w Lunarisie. Aby ponowić żądanie, użyj `ipconfig /renew` lub `sudo dhclient eth0`.
 6. Sprawdź `ping` do adresu komputera w drugiej sieci. Włącz **Routing między VLAN** i powtórz próbę. Do połączenia potrzebne są poprawne bramy po obu stronach i zezwolenie na ruch lokalny. Zapora komputera może też blokować ICMP. Wykrywanie komputerów i rozgłoszenia DHCP pozostają lokalne nawet przy włączonym routingu.
 
@@ -1797,6 +1797,54 @@ show ip dhcp binding
 ```
 
 Polecenie `no ip routing` wyłącza komunikację między sieciami, zachowując obie pule. W trybie `interface vlan 20` polecenie `no dhcp pool` wyłącza DHCP tylko dla Magazynu. Przed usunięciem VLAN-u przez `no vlan 20` usuń przypisania portów oraz jawne wpisy na listach trunków.
+
+## Reguły między VLAN-ami
+
+Na **routerze lub firewallu** włącz routing między VLAN-ami i ruch lokalny. Otwórz **VLAN / DHCP → Reguły ruchu → Dodaj regułę**. Reguły działają na urządzeniu, które przekazuje ruch między sieciami. Połączenia w obrębie tego samego VLAN-u omijają tę listę.
+
+### Maski i adresacja
+
+W widoku **Sieci → Ustaw bramę** wpisz adres z prefiksem od /1 do /30 albo maskę dziesiętną po spacji. Zapisy `10.10.0.129/26` i `10.10.0.129 255.255.255.192` są równoważne. Sam adres oznacza /24. DHCP przekazuje klientom maskę wybranego VLAN-u. Przy adresacji ręcznej ustaw ją też na komputerze.
+
+Poniższy przykład dzieli sieć /24 na mniejsze podsieci i dodaje sieć serwerową. Jeśli zmieniasz poprzedni przykład, najpierw wyłącz stare pule DHCP. Dodaj VLAN 30 na switchu i bramie, dopuść go na obu końcach trunku i podłącz serwer do portu access w VLAN-ie 30.
+
+| VLAN | Brama | Maska | Przykładowe adresy |
+|---|---|---|---|
+| 10 Biuro | `10.10.0.1/25` | `255.255.255.128` | DHCP od `10.10.0.100` do `10.10.0.110` |
+| 20 Magazyn | `10.10.0.129/26` | `255.255.255.192` | DHCP od `10.10.0.140` do `10.10.0.150` |
+| 30 Serwery | `10.30.0.1/23` | `255.255.254.0` | Serwer WWW ze stałym IP `10.30.0.10` |
+
+W sieci /23 możesz wpisać pełny zakres DHCP przechodzący przez granicę oktetu, np. `10.30.0.100 10.30.1.50`. Zostaw stałe adresy poza pulą. Polecenie `show ip route` pokazuje adresy sieci z prefiksami.
+
+### Dostęp do serwera tylko z Biura
+
+Dodaj reguły w kolejności z tabeli. **Decyduje pierwsza pasująca reguła**. Domyślnie urządzenie przepuszcza pozostały ruch, aby zachować działanie istniejących sieci. Przycisk **Bez dopasowania** pozwala przełączyć domyślną akcję na blokowanie.
+
+| Akcja | Z VLAN-u | Do VLAN-u | Cel | Protokół | Porty |
+|---|---|---|---|---|---|
+| Zezwól | 10 | 30 | `10.30.0.10` | TCP | `80,443` |
+| Blokuj | 10 | 30 | `*` | ANY | `*` |
+| Blokuj | 20 | 30 | `*` | ANY | `*` |
+
+Gwiazdka oznacza dowolny adres w docelowym VLAN-ie lub wszystkie porty. TCP i UDP obsługują listy i zakresy, np. `80,443,8000-8090`. Dla ICMP i ANY pozostaw `*`. Odpowiedzi na dozwolone połączenia wracają automatycznie. Osobna reguła w drugą stronę dotyczy nowych połączeń inicjowanych przez serwer.
+
+W konsoli tego samego urządzenia możesz uzyskać identyczne ustawienia na pustej liście.
+
+```text
+configure terminal
+rule default allow
+rule add allow 10 30 10.30.0.10 tcp 80,443
+rule add deny 10 30 * any *
+rule add deny 20 30 * any *
+end
+show rules
+```
+
+W trybie konfiguracji `rule move 2 1` przesuwa drugą regułę na początek, a `rule delete 2` usuwa bieżącą drugą regułę. W panelu użyj strzałek lub przycisków **Edytuj** i **Usuń**.
+
+Włącz usługę WWW na serwerze i dopuść TCP 80 w jego lokalnej zaporze. Otwórz `http://10.30.0.10` z obu sieci. Strona powinna działać tylko w Biurze. SMB, pulpit zdalny i ping do serwera pozostaną zablokowane w obu sieciach. Zezwolenie na port 443 samo nie uruchamia usługi HTTPS.
+
+[Brama i maska](docs/pc/vlan-router.jpg) · [Formularz reguły](docs/pc/vlan-editor.jpg) · [Kolejność reguł](docs/pc/vlan-rules.jpg)
 
 ## Układanie przewodów w szafie rack
 

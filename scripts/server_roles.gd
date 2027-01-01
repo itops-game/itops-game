@@ -170,7 +170,7 @@ static func resolve(host: Node,target: String) -> Node:
 	var domains := []
 	for controller in nearby:
 		var directory: Dictionary = controller.startup.disk
-		if directory.config.directory and directory.config.dns_service and FW.service(controller,"dns_service",Net.source_ip(host,controller)) and FW.permits(host,true,6,"UDP",53,Net.address(controller),false):
+		if directory.config.directory and directory.config.dns_service and Net.allowed(host,controller,"UDP",53) and FW.service(controller,"dns_service",Net.source_ip(host,controller)) and FW.permits(host,true,6,"UDP",53,Net.address(controller),false):
 			domains.append(directory.get("replica",directory).get("forest",directory.realm)+"@"+option(directory,"directory").to_lower())
 	for peer in nearby:
 		var disk: Dictionary = peer.startup.disk
@@ -178,7 +178,7 @@ static func resolve(host: Node,target: String) -> Node:
 		var match_name: bool = name==cfg.host.to_lower() or (Media.ipv4(name)>=0 and not Net.path_to(host,peer,name).is_empty())
 		if not match_name and (cfg.get("domain_id","")+"@"+cfg.get("domain","")) in domains:
 			match_name = name==cfg.host.to_lower()+"."+cfg.domain
-		if not match_name and cfg.dns_service and FW.service(peer,"dns_service",Net.source_ip(host,peer)) and FW.permits(host,true,6,"UDP",53,Net.address(peer),false):
+		if not match_name and cfg.dns_service and Net.allowed(host,peer,"UDP",53) and FW.service(peer,"dns_service",Net.source_ip(host,peer)) and FW.permits(host,true,6,"UDP",53,Net.address(peer),false):
 			match_name = name==option(disk,"dns_service").to_lower() or (cfg.directory and name==cfg.host.to_lower()+"."+option(disk,"directory").to_lower())
 			if match_name and Media.Accounts.is_unix(disk):
 				var address: String = disk.lunaris.live.dnsmasq.get("address","")
@@ -202,14 +202,14 @@ static func tunnel(host: Node,peer: Node) -> String:
 	if vpn.get("id")==peer.get_instance_id() and is_same(vpn.boot,peer.startup) and Media.Linux.active(remote,"openvpn") and vpn.generation==remote.lunaris.generation.get("openvpn",0):
 		var user: Dictionary = remote.users.get(vpn.login,{})
 		var port := Media.Linux.number(remote,"openvpn")
-		if user.get("salt")==vpn.salt and not user.get("disabled",false) and not Media.Accounts.locked(remote,user) and FW.permits(host,true,13,"UDP",port,b,false) and FW.permits(peer,false,13,"UDP",port,a,false):
+		if user.get("salt")==vpn.salt and not user.get("disabled",false) and not Media.Accounts.locked(remote,user) and Net.allowed(host,peer,"UDP",port) and FW.permits(host,true,13,"UDP",port,b,false) and FW.permits(peer,false,13,"UDP",port,a,false):
 			return "tun0"
 	if Media.Linux.active(disk,"wg-quick@wg0") and Media.Linux.active(remote,"wg-quick@wg0"):
 		var left: Dictionary = disk.lunaris.live["wg-quick@wg0"]
 		var right: Dictionary = remote.lunaris.live["wg-quick@wg0"]
 		if left.peers.get(remote.config.host.to_lower(),left.peers.get(b))!=right.port: return ""
 		if right.peers.get(disk.config.host.to_lower(),right.peers.get(a))!=left.port: return ""
-		if FW.permits(host,true,13,"UDP",right.port,b,false) and FW.permits(peer,false,13,"UDP",right.port,a,false): return "wg0"
+		if Net.allowed(host,peer,"UDP",right.port) and FW.permits(host,true,13,"UDP",right.port,b,false) and FW.permits(peer,false,13,"UDP",right.port,a,false): return "wg0"
 	return ""
 
 static func routed(host: Node,peer: Node,nearby: Array,target := "") -> bool:
@@ -230,7 +230,7 @@ static func routed(host: Node,peer: Node,nearby: Array,target := "") -> bool:
 		return false
 	var same := true
 	for cfg in [from_cfg,to_cfg]:
-		var shift := 32-(24 if cfg.dhcp else int(cfg.prefix))
+		var shift := 32-Media.prefix(cfg)
 		if Media.ipv4(a)>>shift!=Media.ipv4(b)>>shift:
 			same = false
 	if same:
@@ -256,7 +256,9 @@ static func available(host: Node,peer: Node,key: String) -> bool:
 	var vpn: bool = key!="vpn" and host.get_meta("vpn_peer",0)==peer.get_instance_id() and peer.startup.disk.config.get("vpn",false) and FW.service(peer,"vpn",Net.address(host))
 	if key!="vpn" and not vpn and not routed(host,peer,nearby):
 		return false
-	return FW.permits(host,true,spec[0],"TCP",spec[1],Net.address(peer),false) and FW.service(peer,key,Net.source_ip(host,peer))
+	var proto := "UDP" if key in ["dns_service","dhcp_service","routing"] else "TCP"
+	if not Net.allowed(host,peer,proto,spec[1]): return false
+	return FW.permits(host,true,spec[0],proto,spec[1],Net.address(peer),false) and FW.service(peer,key,Net.source_ip(host,peer))
 
 static func site(host: Node,url: String) -> Dictionary:
 	var target := url.trim_prefix("http://").trim_suffix("/")
@@ -275,6 +277,6 @@ static func site(host: Node,url: String) -> Dictionary:
 				matched = true
 				title = Media.Linux.Config.web_title(disk,unit)
 		if not matched: return {}
-		if not own and (not routed(host,peer,peers(host),target) or not FW.permits(host,true,FW.SERVICES.web[0],"TCP",port,Net.address(peer),false) or not FW.permits(peer,false,FW.SERVICES.web[0],"TCP",port,Net.source_ip(host,peer,target),false)): return {}
+		if not own and (not routed(host,peer,peers(host),target) or not Net.allowed(host,peer,"TCP",port,target) or not FW.permits(host,true,FW.SERVICES.web[0],"TCP",port,Net.address(peer),false) or not FW.permits(peer,false,FW.SERVICES.web[0],"TCP",port,Net.source_ip(host,peer,target),false)): return {}
 	elif port!=80 or not own and not available(host,peer,"web"): return {}
 	return {"title":title,"name":disk.config.host,"ip":"127.0.0.1" if own else Net.remote_ip(host,peer)}
