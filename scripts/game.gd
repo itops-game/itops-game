@@ -294,6 +294,8 @@ func _process(delta: float) -> void:
 	channel_scan_time += delta
 	if channel_scan_time>=5.0:
 		channel_scan_time = 0.0
+		if preload("res://scripts/wifi_controller.gd").sync(get_tree()):
+			preload("res://scripts/device_power.gd").refresh(field.occupied)
 		preload("res://scripts/wifi_bands.gd").rescan(get_tree())
 	radio_time += delta
 	if radio_time>=0.4:

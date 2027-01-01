@@ -169,6 +169,11 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 				var cable: String = path.cable
 				unit.get_meta("lan_neighbors").append(peer.unit.get_instance_id())
 				unit.get_meta("lan_paths").append({"limit":path.limit,"cable":cable,"dev":ends[i].get("interface_name","eth0"),"other":peer.get("interface_name","eth0"),"id":peer.unit.get_instance_id()})
+	# Apply wireless profiles before computing VLAN advertisements and DHCP.
+	for node in devices:
+		if node.is_inside_tree():
+			preload("res://scripts/wifi_controller.gd").sync(node.get_tree())
+			break
 	preload("res://scripts/vlan.gd").rebuild(peers)
 	for node in devices:
 		if node.is_inside_tree():

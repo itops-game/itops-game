@@ -50,6 +50,10 @@ static func settings(ap: Node,band: String) -> Dictionary:
 		"power":cfg.get("power",20),"width":20,"auto":false}
 
 static func configure(ap: Node,band: String,enabled: bool,channel: int,power: int,width := 20,automatic := false) -> String:
+	if Config.wifi_managed(ap): return Config.wifi_lock(ap)
+	if band=="5" and width==160:
+		for member in Config.value(ap,"wifi_members",{}).values():
+			if Config.Hardware.ACCESS_POINTS[member.model].tier<2: return "Jeden z zarządzanych AP obsługuje maks. 80 MHz."
 	if band not in supported(ap): return "Ten model nie obsługuje wybranego pasma."
 	if width not in widths(ap,band): return "Dostępne szerokości w MHz • "+", ".join(widths(ap,band))
 	if power<1 or power>20: return "Moc nadajnika musi wynosić od 1 do 20 dBm."

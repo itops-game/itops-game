@@ -76,6 +76,7 @@ func open(machine: Node,args: PackedStringArray,unix: bool) -> String:
 	return Config.SYSTEMS[kind]+"    /    "+Config.model(unit)+"    •    9600 8N1    •    Ctrl+C rozłącz"
 
 func setting(key: String,v: Variant,detail: String) -> String:
+	if key=="radio" and Config.wifi_managed(unit): return Config.wifi_lock(unit)
 	Config.set_option(unit,key,v)
 	Config.record(unit,"COM • "+detail)
 	Power.refresh(field.occupied)

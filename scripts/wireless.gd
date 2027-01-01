@@ -20,7 +20,17 @@ static func profiles(ap: Node) -> Array:
 static func vlan_name(vid: int) -> String:
 	return "Native" if vid==NATIVE else str(vid)
 
+static func profile_error(model: String,rows: Array) -> String:
+	var spec: Dictionary = Config.Hardware.ACCESS_POINTS[model]
+	var max_ssids := 1<<int(spec.tier)
+	if rows.size()>max_ssids: return "%s obsługuje maks. %d SSID." % [spec.model,max_ssids]
+	for row in rows:
+		if row.vid!=NATIVE and spec.tier==0: return spec.model+" nie obsługuje tagowania VLAN."
+		if row.mode in ["wpa3","mixed"] and spec.tier<2: return spec.model+" nie obsługuje WPA3."
+	return ""
+
 static func save(ap: Node,index: int,ssid: String,vid: int,mode: String,password := "") -> String:
+	if Config.wifi_managed(ap): return Config.wifi_lock(ap)
 	if not Config.has_wifi(ap): return "Wymagany punkt dostępowy."
 	var rows := profiles(ap).duplicate()
 	if index<0 or index>rows.size() or index>=limit(ap): return "Ten model obsługuje maks. %d SSID." % limit(ap)
@@ -43,11 +53,15 @@ static func save(ap: Node,index: int,ssid: String,vid: int,mode: String,password
 	else:
 		if rows[index].has("limits"): profile.limits = rows[index].limits
 		rows[index] = profile
+	for member in Config.value(ap,"wifi_members",{}).values():
+		var error := profile_error(member.model,rows)
+		if error: return error
 	Config.set_option(ap,"wifi_profiles",rows)
 	Config.set_option(ap,"ssid",rows[0].ssid)
 	return ""
 
 static func remove(ap: Node,index: int) -> String:
+	if Config.wifi_managed(ap): return Config.wifi_lock(ap)
 	var rows := profiles(ap).duplicate()
 	if rows.size()==1: return "Pozostaw jedno SSID lub wyłącz radio."
 	if index<0 or index>=rows.size(): return "Nie ma takiej sieci."

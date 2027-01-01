@@ -36,6 +36,12 @@ static func restore(unit: Node,state: Dictionary) -> void:
 	for key in ["firmware","events","charge","factory_ip"]:
 		if state.has(key): unit.set_meta(key,state[key])
 
+static func wifi_managed(unit: Node) -> bool:
+	return value(unit,"wifi_owner","")!=""
+
+static func wifi_lock(unit: Node) -> String:
+	return "Zmień ustawienia Wi-Fi na kontrolerze "+str(value(unit,"controller_ip",""))+"."
+
 static func has_wifi(unit: Node) -> bool:
 	return kind(unit)=="ap" or model_id(unit) in ["router_home","mesh"]
 

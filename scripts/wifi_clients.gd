@@ -6,6 +6,14 @@ const Traffic := preload("res://scripts/wifi_traffic.gd")
 static func mac(host: Node) -> String:
 	return Media.Wifi.Policy.mac(host)
 
+static func group_list(ap: Node) -> Array:
+	var result := []
+	for device in preload("res://scripts/wifi_controller.gd").connected(ap):
+		for row in list(device):
+			row.ap = Media.Appliance.hostname(device)
+			result.append(row)
+	return result
+
 static func list(ap: Node) -> Array:
 	var rows := []
 	if not Media.Appliance.radio(ap): return rows
@@ -28,9 +36,9 @@ static func list(ap: Node) -> Array:
 	return rows
 
 static func report(ap: Node) -> String:
-	var rows := list(ap)
+	var rows := group_list(ap)
 	var lines := ["Klienci Wi-Fi   %d" % rows.size()]
 	for r in rows:
 		lines.append("%s   %s   %s   %s   %s" % [r.name,r.ip,r.mac,r.ssid,r.band])
-		lines.append("  %d dBm   łącze %d Mb/s   transfer %.2f Mb/s" % [r.dbm,r.speed,r.traffic])
+		lines.append("  %d dBm   łącze %d Mb/s   transfer %.2f Mb/s   %s" % [r.dbm,r.speed,r.traffic,r.ap])
 	return "\n".join(lines)

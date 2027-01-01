@@ -26,6 +26,7 @@ var edit := ""
 var buffer := ""
 var note := ""
 var reset_pending := false
+var controller := preload("res://scripts/controller_panel.gd").new()
 var wireless := preload("res://scripts/wireless_panel.gd").new()
 var vlan := preload("res://scripts/vlan_panel.gd").new()
 
@@ -96,6 +97,7 @@ func draw() -> void:
 	if kind=="ap": tabs.append("Pasma i kanały")
 	if Net.VL.supported(unit): tabs.append("VLAN / DHCP" if kind!="switch" else "VLAN")
 	if OSConfig.has_wifi(unit): tabs.append("Klienci")
+	if kind=="ap": tabs.append("Kontroler")
 	if unit.is_in_group("wireless_routers"):
 		tabs[2] = "LAN / WAN"
 		tabs.append_array(["Wi-Fi","Radio"])
@@ -107,7 +109,9 @@ func draw() -> void:
 			if kind=="ap": wireless.draw_bands(self)
 			else: vlan.draw(self)
 		6: wireless.draw_clients(self)
-		7: wireless.draw(self)
+		7:
+			if kind=="ap": controller.draw(self)
+			else: wireless.draw(self)
 		8: wireless.draw_bands(self)
 		1: interfaces()
 		2: services()
@@ -124,7 +128,10 @@ func draw() -> void:
 			label(38,503,"Zmiany działają od razu i pozostają w urządzeniu po odłączeniu zasilania.",17,DIM)
 	view.draw_line(Vector2(30,572),Vector2(1010,572),CARD,2)
 	var hint := "HTTPS    /    admin     •     1–%d   widoki     •     ← →   strony portów" % tabs.size()
-	if tab==6: hint = "Reguły obowiązują na tym urządzeniu. Limity sieci obejmują wszystkie jej pasma i wszystkich klientów."
+	if kind=="ap" and OSConfig.wifi_managed(unit): hint = OSConfig.wifi_lock(unit)
+	elif kind=="ap" and tab==7: hint = "Dołączaj AP w tej samej podsieci i sieci VLAN zarządzania."
+	elif tab==6 and cfg("wifi_members",{}): hint = "Reguły dotyczą wszystkich AP grupy. Limity sieci są wspólne dla połączonych AP."
+	elif tab==6: hint = "Reguły obowiązują na tym urządzeniu. Limity sieci obejmują wszystkie jej pasma i wszystkich klientów."
 	elif tab==8 or tab==5 and kind=="ap": hint = "Zmiany działają od razu. Pomarańczowy pasek pod kanałem oznacza większe zakłócenia."
 	elif tab==5 and vlan.section==3: hint = "Reguły dotyczą nowych połączeń między VLAN-ami. Odpowiedzi wracają automatycznie."
 	elif tab==5: hint = "Kliknij wartość, aby ją zmienić. Zmiana VLAN-u portu zarządzania może przerwać sesję."
@@ -132,8 +139,9 @@ func draw() -> void:
 	if edit:
 		view.draw_rect(Rect2(0,75,1040,555),Color("060c17eb"))
 		view.draw_rect(Rect2(194,197,652,215),CARD)
-		if edit in ["vlan","wifi"]:
-			if edit=="wifi": wireless.dialog(self)
+		if edit in ["vlan","wifi","controller"]:
+			if edit=="controller": controller.dialog(self)
+			elif edit=="wifi": wireless.dialog(self)
 			else: vlan.dialog(self)
 			view.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 			return
@@ -265,7 +273,13 @@ func action(key: String) -> void:
 	if not Power.online(unit): return
 	if key!="reset": reset_pending = false
 	if key=="v:rules": tab = 5
-	if key.begins_with("w:") and OSConfig.has_wifi(unit): wireless.action(self,key.trim_prefix("w:"))
+	if not key.begins_with("c:forget/") and key!="c:leave": controller.pending = ""
+	if OSConfig.wifi_managed(unit) and (key=="radio" or key.begins_with("w:") and key not in ["w:live","w:devices","w:networks","w:prev","w:next"] and not key.begins_with("w:band")):
+		note = OSConfig.wifi_lock(unit)
+		view.queue_redraw()
+		return
+	if key.begins_with("c:") and kind=="ap": controller.action(self,key.trim_prefix("c:"))
+	elif key.begins_with("w:") and OSConfig.has_wifi(unit): wireless.action(self,key.trim_prefix("w:"))
 	elif key.begins_with("v:"): vlan.action(self,key.trim_prefix("v:"))
 	elif key.begins_with("tab"):
 		wireless.draft = {}
@@ -284,6 +298,7 @@ func action(key: String) -> void:
 		buffer = OSConfig.ssid(unit) if key=="ssid" else cfg(key,id.to_upper().replace("_","-"))
 	elif key=="reset":
 		if reset_pending:
+			controller.Controller.reset(unit)
 			unit.set_meta("firmware",{})
 			unit.set_meta("vlan_leases",{})
 			OSConfig.invalidate(unit)
@@ -327,7 +342,8 @@ func handle(event: InputEvent) -> void:
 			elif key==KEY_BACKSPACE: buffer = buffer.left(-1)
 			elif key==KEY_DELETE: buffer = ""
 			elif key in [KEY_ENTER,KEY_KP_ENTER]:
-				if edit=="wifi": wireless.submit(self)
+				if edit=="controller": controller.submit(self)
+				elif edit=="wifi": wireless.submit(self)
 				elif edit=="vlan": vlan.submit(self)
 				elif edit=="ssid" and OSConfig.has_wifi(unit):
 					var p: Dictionary = Net.Media.Wifi.profiles(unit)[0]
@@ -349,9 +365,10 @@ func handle(event: InputEvent) -> void:
 				elif buffer.strip_edges() and not (edit=="ssid" and buffer.strip_edges()=="Office"):
 					apply(edit,buffer.strip_edges(),"Zmieniono "+("SSID" if edit=="ssid" else "nazwę urządzenia"))
 					edit = ""
-			elif event.unicode>=32 and buffer.length()<(180 if edit in ["vlan","wifi"] else (32 if edit in ["password","address"] else 28)): buffer += String.chr(event.unicode)
+			elif event.unicode>=32 and buffer.length()<(180 if edit in ["vlan","wifi"] else (32 if edit in ["password","address","controller"] else 28)): buffer += String.chr(event.unicode)
 			view.queue_redraw()
 		elif key==KEY_ESCAPE: action("close")
+		elif key==KEY_8 and kind=="ap": action("tab7")
 		elif key==KEY_7 and OSConfig.has_wifi(unit): action("tab6")
 		elif key in [KEY_8,KEY_9] and unit.is_in_group("wireless_routers"): action("tab"+str(key-KEY_1))
 		elif key in [KEY_RIGHT,KEY_LEFT] and tab==6: action("w:next" if key==KEY_RIGHT else "w:prev")

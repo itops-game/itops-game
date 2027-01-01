@@ -1653,6 +1653,29 @@ Uchwyty z napisem **AP** pojawiają się po wzięciu urządzenia do ręki. Wycel
 
 **Native** w AirOS oznacza ramki bez znacznika. W edytorze wpisz `1`, aby wybrać ten tryb. Na porcie access sieć korzysta wtedy z VLAN-u portu. Do tagowania wybierz ID 2–4094. Kilka nazw w tym samym VLAN-ie daje wspólną sieć lokalną. Jeśli klient widzi SSID i przyjmuje hasło, ale nie dostaje adresu IP, sprawdź listę VLAN-ów na trunku oraz pulę DHCP.
 
+### Kontroler Wi-Fi
+
+Wybierz **Lunera Arc** lub **Straton AX7** jako kontroler. Ten AP nadal nadaje Wi-Fi i wlicza się do liczby urządzeń online. Do zarządzania grupą wystarczy przeglądarka w grze.
+
+1. Podłącz AP do zasilania PoE. Ustaw różne adresy IP w tej samej podsieci i zapewnij im łączność w tym samym VLAN-ie zarządzania. Nadaj urządzeniom nazwy odpowiadające lokalizacji, np. `Magazyn` i `Recepcja`.
+2. Zaloguj się do AirOS wybranego kontrolera. W **Sieć Wi-Fi** przygotuj nazwy sieci, zabezpieczenia, hasła i przypisania do VLAN-ów. Na przełącznikach skonfiguruj trunki, a na bramie pule DHCP dla tych VLAN-ów.
+3. Otwórz **Kontroler** klawiszem **8**. Przy wykrytym urządzeniu kliknij **Dołącz AP** i wpisz hasło administratora dołączanego AP. **Enter zastąpi jego dotychczasowe ustawienia Wi-Fi konfiguracją kontrolera.** Adres IP, nazwa urządzenia i hasło administratora pozostaną lokalne.
+4. Na kontrolerze użyj skrótów **Sieci Wi-Fi**, **Pasma** lub **Klienci i limity**. Po zapisaniu ustawienia trafią do wszystkich połączonych AP. Możesz też zmieniać je z konsoli kontrolera. W trybie **Auto** każdy AP wybiera kanał według zakłóceń w swojej lokalizacji.
+
+![Panel kontrolera z dwoma dołączonymi AP oraz jednym dostępnym](docs/pc/wifi-controller.jpg)
+
+**Klienci → Połączeni** pokazuje klientów całej grupy. Pod pasmem widać nazwę AP. Blokada MAC obowiązuje też po zmianie nadajnika. Limity pobierania i wysyłania ustawisz osobno dla klienta i całego SSID. Przy limicie 40 Mb/s dla sieci `Goscie` dwa komputery pobierające przez różne AP mogą dostać po 20 Mb/s.
+
+![Klienci sieci gościnnej dzielą 40 Mb/s między biurem i magazynem](docs/pc/wifi-group.jpg)
+
+**Gdy AP jest offline**, kontroler zachowuje go na liście. Zasilany AP bez łączności z kontrolerem korzysta z ostatniej konfiguracji i rozlicza limit SSID lokalnie. Po odzyskaniu łączności automatycznie pobiera zmiany i wraca do wspólnego limitu.
+
+[Widok po utracie łączności z magazynem](docs/pc/controller-offline.jpg)
+
+**Zgodność sprzętu.** Kontroler sprawdza liczbę SSID, tagowanie VLAN, zabezpieczenia i szerokość kanału. Przykładowo Klynt Wall wymaga maksymalnie dwóch sieci, zabezpieczeń otwartych lub WPA2 i szerokości do 80 MHz w paśmie 5 GHz. Radio 6 GHz działa tylko na modelach, które je obsługują. Kontroler uwzględnia ograniczenia dołączonych AP również podczas ich nieobecności.
+
+Aby przywrócić lokalną edycję, kliknij **Odłącz** i potwierdź. Przy niedostępnym kontrolerze możesz zalogować się do samego AP i wybrać **Kontroler → Odłącz od kontrolera**. AP zachowa ostatnią konfigurację.
+
 ### Zasięg i roaming Wi-Fi
 
 W menu **Sieć i Internet** kreski i wartość w dBm pokazują sygnał przy komputerze. Im bliżej zera, tym lepiej. Przy −52 dBm połączenie jest mocniejsze niż przy −69 dBm. Pod listą znajdziesz nazwę i adres IP aktualnego AP. W terminalu Lunaris polecenie `nmcli dev wifi list` pokazuje każdy nadajnik osobno. Gwiazdka oznacza bieżące połączenie.
@@ -1715,7 +1738,7 @@ Gra szacuje wpływ sąsiednich AP na podstawie siły sygnału i części wspóln
 
 ### Klienci Wi-Fi i podział przepustowości
 
-Zaloguj się do punktu dostępowego w **AirOS** albo do domowego routera w **RouteOS** i otwórz **Klienci**. Widać tu komputery połączone przez Wi-Fi z tym urządzeniem. Przy zmianie AP komputer znika z poprzedniej listy i pojawia się na nowej. Na urządzeniach ze złączem konsolowym możesz też użyć polecenia `show wifi clients`.
+Zaloguj się do punktu dostępowego w **AirOS** albo do domowego routera w **RouteOS** i otwórz **Klienci**. Na samodzielnym urządzeniu widać jego klientów. Na kontrolerze widać klientów wszystkich połączonych AP wraz z nazwą bieżącego nadajnika. Na urządzeniach ze złączem konsolowym możesz też użyć polecenia `show wifi clients`.
 
 ![Dwa aktywne komputery i jeden bezczynny w AirOS](docs/pc/wifi-clients.jpg)
 
@@ -1730,12 +1753,12 @@ W przykładzie dwa komputery mają łącza 286 Mb/s. Po uwzględnieniu narzutu W
 
 ### Blokowanie po MAC i limity Wi-Fi
 
-W AirOS i RouteOS otwórz **Klienci**. Reguły obowiązują na konfigurowanym AP lub routerze. W biurze z kilkoma nadajnikami tej samej sieci skonfiguruj reguły na każdym z nich. Blokada Wi-Fi nie odcina dostępu przez Ethernet.
+W AirOS i RouteOS otwórz **Klienci**. Na [kontrolerze Wi-Fi](#kontroler-wi-fi) wystarczy skonfigurować reguły raz dla całej grupy. Na samodzielnych AP i routerach ustaw je oddzielnie. Blokada Wi-Fi nie odcina dostępu przez Ethernet.
 
 **Blokowanie i odblokowywanie komputera**
 
 1. W **Połączeni** znajdź komputer i kliknij **Ustaw**. Możesz też wybrać **Reguły MAC → Dodaj MAC** i wpisać adres odłączonego urządzenia.
-2. Kliknij **Zablokuj** i **Zapisz**. Klient traci dostęp do wszystkich sieci Wi-Fi tego nadajnika. Nawet przy znajomości hasła nie połączy się ponownie, dopóki blokada jest aktywna.
+2. Kliknij **Zablokuj** i **Zapisz**. Klient traci dostęp do wszystkich sieci Wi-Fi tego nadajnika lub całej zarządzanej grupy. Nawet przy znajomości hasła nie połączy się ponownie, dopóki blokada jest aktywna.
 3. Aby przywrócić dostęp, otwórz **Reguły MAC → Edytuj → Odblokuj → Zapisz**. Pozostawione limity prędkości nadal obowiązują.
 
 ![Lista zapisanych adresów z limitem lub blokadą](docs/pc/wifi-mac.jpg)
@@ -1744,7 +1767,7 @@ W AirOS i RouteOS otwórz **Klienci**. Reguły obowiązują na konfigurowanym AP
 
 Wybierz **Połączeni → Ustaw** dla jednego urządzenia albo **Limity SSID → Edytuj** dla całej sieci. Kliknij wartość, wpisz liczbę całkowitą w Mb/s, zatwierdź klawiszem **Enter** i zapisz. Wartość **0** wyłącza limit w danym kierunku. Aby usunąć regułę MAC, odblokuj adres i ustaw obie wartości na 0.
 
-Limit SSID jest wspólny dla klientów na wszystkich pasmach danego nadajnika. Limit urządzenia obejmuje łącznie wszystkie jego transfery w danym kierunku. Kilka równoległych pobrań na jednym komputerze dzieli jego przydział. Przy kopiowaniu przez SMB odczyt z serwera obciąża pobieranie klienta, a zapis na serwer obciąża wysyłanie.
+Limit SSID obejmuje wszystkie pasma nadajnika, a w zarządzanej grupie także wszystkie AP połączone z kontrolerem. Limit urządzenia obejmuje łącznie wszystkie jego transfery w danym kierunku. Kilka równoległych pobrań na jednym komputerze dzieli jego przydział. Przy kopiowaniu przez SMB odczyt z serwera obciąża pobieranie klienta, a zapis na serwer obciąża wysyłanie.
 
 | Sieć Goscie z limitem 40 Mb/s pobierania i 8 Mb/s wysyłania | Dwa komputery pobierają jednocześnie |
 |---|---|

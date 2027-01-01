@@ -87,7 +87,7 @@ static func rebalance(host: Node,caller = null) -> void:
 			var client := Policy.client(ap,hop.mac)
 			var network := Policy.network(ap,hop.ssid)
 			add_limit(devices,[hop.ap,hop.mac,hop.direction],client[hop.direction],hop,item)
-			add_limit(networks,[hop.ap,hop.ssid,hop.direction],network[hop.direction],hop,item)
+			add_limit(networks,[ap.get_meta("wifi_budget",hop.ap),hop.ssid,hop.direction],network[hop.direction],hop,item)
 			var key := [hop.ap,hop.band]
 			if key not in radios: radios[key] = {}
 			var stations: Dictionary = radios[key]

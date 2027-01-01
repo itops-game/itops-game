@@ -43,6 +43,7 @@ static func valid_rate(value: String) -> bool:
 	return value.length()<=5 and value.is_valid_int() and int(value)>=0 and int(value)<=10000
 
 static func save(ap: Node,address: String,ssid: String,down: String,up: String,deny := false) -> String:
+	if Config.wifi_managed(ap): return Config.wifi_lock(ap)
 	if not Config.has_wifi(ap): return "Urządzenie nie ma Wi-Fi."
 	if not valid_rate(down) or not valid_rate(up): return "Podaj całkowite limity 0–10 000 Mb/s. 0 oznacza brak limitu."
 	var limits := {"down":int(down),"up":int(up)}

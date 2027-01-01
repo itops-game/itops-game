@@ -219,9 +219,9 @@ func draw_rule(w: RefCounted) -> void:
 		var value: String = rule[key]
 		w.button(55 if key=="down" else 535,317,442,"Bez limitu" if value=="0" else value,"w:"+key)
 	w.label(55,397,"Wpisz 0, aby wyłączyć limit dla danego kierunku.",16,w.DIM)
-	var hint := "Oba limity dotyczą wszystkich połączeń tego adresu MAC na tym urządzeniu."
+	var hint := "Oba limity dotyczą wszystkich połączeń tego adresu MAC na zarządzanych urządzeniach."
 	if network: hint = "Klienci tej sieci dzielą wspólny limit. Nadal obowiązują ich indywidualne ograniczenia."
-	elif rule.blocked: hint = "Po zapisaniu blokada rozłączy urządzenie ze wszystkimi sieciami Wi-Fi tego nadajnika."
+	elif rule.blocked: hint = "Po zapisaniu blokada rozłączy klienta ze wszystkimi zarządzanymi sieciami Wi-Fi."
 	w.label(55,436,hint,16,w.WARN if rule.blocked else w.DIM,913)
 	w.button(624,484,159,"Anuluj","w:back")
 	w.button(797,484,180,"Zapisz","w:apply",true)
@@ -233,7 +233,7 @@ func draw_clients(w: RefCounted) -> void:
 	var live := section=="live"
 	var networks := section=="networks"
 	var rows := []
-	if live: rows = preload("res://scripts/wifi_clients.gd").list(w.unit)
+	if live: rows = preload("res://scripts/wifi_clients.gd").group_list(w.unit)
 	elif networks: rows = Wifi.profiles(w.unit)
 	else: rows = Policy.rules(w.unit).keys()
 	var pages := maxi(1,ceili(rows.size()/6.0))
@@ -266,7 +266,10 @@ func draw_clients(w: RefCounted) -> void:
 			w.label(44,y+44,r.ssid,15,w.DIM,185)
 			w.label(241,y+22,r.ip,17,w.WHITE,183)
 			w.label(241,y+44,r.mac,15,w.DIM,183)
-			w.label(433,y+33,r.band,16)
+			if w.cfg("wifi_members",{}):
+				w.label(433,y+22,r.band,16)
+				w.label(433,y+44,r.ap,13,w.DIM,98)
+			else: w.label(433,y+33,r.band,16)
 			w.label(532,y+33,"%d dBm" % r.dbm,16,w.ON if r.dbm>=-65 else w.WARN)
 			w.label(637,y+33,"%d Mb/s" % r.speed,16)
 			w.label(753,y+33,("%.2f Mb/s" % r.traffic).replace(".",","),16,w.accent if r.traffic else w.DIM)
