@@ -99,3 +99,25 @@ static func reconcile(tree: SceneTree,devices: Dictionary) -> void:
 	for item in waiting: request(item[0],item[1],item[2])
 	for host in changed:
 		if Media.managed(host): Media.sync_primary(host,host.startup.disk)
+
+# Movement and door animation do not rebuild the cable graph. Keep an existing
+# lease across a handoff on the same VLAN and renew only on a scope change.
+static func poll_radios(tree: SceneTree) -> void:
+	for host in tree.get_nodes_in_group("system_hosts"):
+		if host.startup.get("mode")!="system": continue
+		var disk: Dictionary = host.startup.disk
+		var managed := Media.managed(host)
+		if managed and not disk.lunaris.adapters.has("wlan0"): continue
+		if not managed and Media.lan_up(host): continue
+		var cfg := Media.adapter(host,"wlan0")
+		if not cfg.dhcp: continue
+		var p := Media.Wifi.active(host) if Media.has_radio(host) else {}
+		var link := [disk.realm,p.get("ssid",""),p.device.get_instance_id() if p and p.device else 0,p.get("vid",0)]
+		if host.get_meta("last_radio_link",[])==link: continue
+		var initial := not host.has_meta("last_radio_link")
+		host.set_meta("last_radio_link",link)
+		if initial and not cfg.has("vlan_binding") and (not p or not p.device): continue
+		if cfg.has("vlan_binding"):
+			var old: Dictionary = cfg.vlan_binding
+			if local_edges(host,"wlan0").any(func(e): return not e.wan and e.id==old.id and e.vid==old.vid): continue
+		load("res://scripts/server_roles.gd").renew(host,"wlan0")

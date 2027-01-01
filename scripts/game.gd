@@ -139,6 +139,7 @@ var _rails_supply: Node
 var _mon_var := 0
 var mat_carpet: StandardMaterial3D
 var mat_wall: StandardMaterial3D
+var radio_time := 0.0
 var mat_ceiling: StandardMaterial3D
 
 var tex_screens: Array = []
@@ -289,6 +290,10 @@ func shutdown(exit_code := 0) -> void:
 
 func _process(delta: float) -> void:
 	_update_clock(delta)
+	radio_time += delta
+	if radio_time>=0.4:
+		radio_time = 0.0
+		preload("res://scripts/vlan_dhcp.gd").poll_radios(get_tree())
 	if service_active:
 		_service_process(delta)
 	if not mount_active or not _screwing or (mount_kind != "rails" and mount_kind != "ears"):
@@ -1553,6 +1558,9 @@ func _box_mat(size: Vector3, pos: Vector3, mat: StandardMaterial3D) -> StaticBod
 	var bs := BoxShape3D.new()
 	bs.size = size
 	col.shape = bs
+	if mat==mat_wall:
+		col.add_to_group("radio_obstacles")
+		col.set_meta("loss_db",14 if minf(size.x,size.z)>=0.2 else 10)
 	body.add_child(col)
 	add_child(body)
 	return body
@@ -1576,6 +1584,8 @@ func _glass(size: Vector3, pos: Vector3) -> void:
 	var bs := BoxShape3D.new()
 	bs.size = size
 	col.shape = bs
+	col.add_to_group("radio_obstacles")
+	col.set_meta("loss_db",3)
 	body.add_child(col)
 	add_child(body)
 

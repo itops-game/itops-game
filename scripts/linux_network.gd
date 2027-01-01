@@ -198,9 +198,12 @@ static func run(host: Node,a: Array) -> String:
 	if a[2]=="wifi":
 		if not "wlan0" in devices: return "Brak karty Wi-Fi."
 		if a.size()==3 or a[3]=="list":
+			var current := Media.Wifi.active(host)
+			lines.append("  SSID                     RSSI      SECURITY    AP")
 			for p in Media.Wifi.visible(host):
-				lines.append("%-32s %s" % [p.ssid,Media.Wifi.LABEL[p.mode]])
-			return "\n".join(lines)
+				var selected: bool = current and current.device==p.device and current.ssid==p.ssid
+				lines.append("%s %-24s %d dBm   %-10s  %s" % ["*" if selected else " ",p.ssid,p.dbm,Media.Wifi.LABEL[p.mode],Media.Wifi.station_label(p)])
+			return "\n".join(lines) if lines.size()>1 else "Brak sieci w zasięgu."
 		if a[3]=="connect" and (a.size()==5 or a.size()==7 and a[5]=="password"):
 			var error := Media.Wifi.join(host,a[4],a[6] if a.size()==7 else "")
 			if error: return error

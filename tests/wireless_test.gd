@@ -34,7 +34,7 @@ func limits():
 		check(Wifi.save(mount,0,"Test",1,"wpa2","short")!="","Short passphrase")
 	mount.queue_free()
 
-func run():
+func setup_air():
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	current_scene = game
@@ -96,6 +96,17 @@ func run():
 	check(Wifi.profiles(ap).size()==2 and Config.ssid(ap)=="Pracownicy","AP editor")
 	check(Wifi.save(ap,1,"Pracownicy",20,"open")!="","Duplicate blocked")
 	check("Praca123" not in str(Config.snapshot(ap)),"No raw key in firmware")
+	return [a,router,office,guest,ap]
+
+func run():
+	var setup = await setup_air()
+	var a = setup[0]
+	var router = setup[1]
+	var office = setup[2]
+	var guest = setup[3]
+	var ap = setup[4]
+	var sh = pc.desktop.shell
+	var panel
 	var laptop = station("technik","fen")
 	var visitor = station("visitor","luna_srv")
 	var cfg = laptop.startup.disk.config

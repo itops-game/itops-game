@@ -59,35 +59,67 @@ static func report(ap: Node) -> String:
 		lines.append("%d   %s   %s   %s" % [lines.size(),vlan_name(p.vid),LABEL[p.mode],p.ssid])
 	return "\n".join(lines)
 
-# A single radio associates to one physical AP, even when several share an SSID.
+const Radio := preload("res://scripts/radio_signal.gd")
+
+static func office(host: Node) -> Dictionary:
+	var dbm := Radio.measure(host,null,-36)
+	if dbm<Radio.FLOOR_DBM: return {}
+	return {"ssid":"Office","vid":NATIVE,"mode":"open","key":"","device":null,"dbm":dbm}
+
 static func visible(host: Node) -> Array:
-	var result := [{"ssid":"Office","vid":NATIVE,"mode":"open","key":"","device":null}]
+	var result := []
 	if not host.is_inside_tree(): return result
 	for unit in host.get_tree().get_nodes_in_group("wireless_routers")+host.get_tree().get_nodes_in_group("ap_mounts"):
 		if not Config.radio(unit) or Config.kind(unit) not in ["ap","router"]: continue
+		var level := tier(unit) if Config.kind(unit)=="ap" else 0
+		var dbm := Radio.measure(host,unit,-44+level*2)
+		if dbm<Radio.FLOOR_DBM: continue
 		for row in profiles(unit):
 			var item: Dictionary = row.duplicate()
 			item.device = unit
+			item.dbm = dbm
 			result.append(item)
+	result.sort_custom(func(a,b): return a.dbm>b.dbm)
+	var built_in := office(host)
+	if built_in: result.push_front(built_in)
 	return result
 
 static func lookup(host: Node,ssid: String,authenticated := false) -> Dictionary:
 	if not ssid: return {}
+	if ssid=="Office": return office(host)
 	var cfg: Dictionary = host.startup.disk.config
 	var saved: String = cfg.get("wifi_keys",{}).get(ssid,"")
 	var mode: String = cfg.get("wifi_modes",{}).get(ssid,"")
+	var previous: int = host.get_meta("wifi_ap_id",0)
+	var best := {}
 	for p in visible(host):
 		if p.ssid!=ssid: continue
 		if not authenticated: return p
 		if saved!=p.key: continue
-		if not mode or mode==p.mode or p.mode=="mixed" and mode in ["wpa2","wpa3"]: return p
-	return {}
+		if mode and mode!=p.mode and not (p.mode=="mixed" and mode in ["wpa2","wpa3"]): continue
+		if not best: best = p
+		if p.device.get_instance_id()==previous and best.dbm-p.dbm<Radio.ROAM_MARGIN:
+			return p
+	return best
 
 static func active(host: Node) -> Dictionary:
 	var cfg: Dictionary = host.startup.disk.config
-	if not cfg.wifi: return {}
-	if cfg.ssid=="Office": return {"ssid":"Office","vid":NATIVE,"device":null,"mode":"open"}
-	return lookup(host,cfg.ssid,true)
+	var p := lookup(host,cfg.ssid,true) if cfg.wifi else {}
+	var id: int = p.device.get_instance_id() if p and p.device else 0
+	if host.get_meta("wifi_ap_id",0)!=id: host.set_meta("wifi_ap_id",id)
+	return p
+
+# Desktops show one row per SSID. The connected row describes the current
+# radio even if another AP advertises the same name with an incompatible key.
+static func summary(host: Node,current: Dictionary) -> Dictionary:
+	var rows := {}
+	for p in visible(host):
+		if not rows.has(p.ssid): rows[p.ssid] = p
+	if current: rows[current.ssid] = current
+	return rows
+
+static func station_label(p: Dictionary) -> String:
+	return Config.hostname(p.device)+"  •  "+Config.ip(p.device) if p.device else "Office"
 
 static func join(host: Node,ssid: String,password := "") -> String:
 	var cfg: Dictionary = host.startup.disk.config
@@ -101,6 +133,7 @@ static func join(host: Node,ssid: String,password := "") -> String:
 		cfg.wifi_keys[ssid] = key
 		if not cfg.has("wifi_modes"): cfg.wifi_modes = {}
 		cfg.wifi_modes[ssid] = "wpa3" if p.mode=="mixed" else p.mode
+		host.set_meta("wifi_ap_id",p.device.get_instance_id() if p.device else 0)
 		cfg.ssid = ssid
 		cfg.wifi = true
 		return ""

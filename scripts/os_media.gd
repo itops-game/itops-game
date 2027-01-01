@@ -167,8 +167,8 @@ static func networks(unit: Node) -> Dictionary:
 	if not has_radio(unit):
 		return {}
 	var available := {}
-	for p in Wifi.visible(unit):
-		available[p.ssid] = available.get(p.ssid,false) or Wifi.online(p)
+	for p in Wifi.summary(unit,Wifi.active(unit)).values():
+		available[p.ssid] = Wifi.online(p)
 	return available
 
 static func interfaces(host: Node) -> Array:
@@ -219,7 +219,24 @@ static func device_ip(unit: Node,dev: String) -> String:
 	if p.get("lease",""): return p.lease
 	if not has_wan(unit,dev): return ""
 	var index := (11 if dev=="wlan0" else int(dev.trim_prefix("eth"))) if managed(unit) else 0
-	return "192.168.10.%d" % (30+(unit.get_instance_id()+index*17)%210)
+	return office_ip(unit,index)
+
+# The built-in office gateway hands out stable leases. Instance IDs alone
+# are not unique after folding them into the available address pool.
+static func office_ip(unit: Node,index := 0) -> String:
+	var leases: Dictionary = unit.get_meta("office_leases",{})
+	if leases.has(index): return leases[index]
+	var used := {}
+	if unit.is_inside_tree():
+		for peer in unit.get_tree().get_nodes_in_group("system_hosts"):
+			for ip in peer.get_meta("office_leases",{}).values(): used[ip] = true
+	for offset in 210:
+		var candidate := "192.168.10.%d" % (30+(unit.get_instance_id()+index*17+offset)%210)
+		if used.has(candidate): continue
+		leases[index] = candidate
+		unit.set_meta("office_leases",leases)
+		return candidate
+	return ""
 
 static func primary(unit: Node,disk: Dictionary,live := true) -> String:
 	var chosen := ""

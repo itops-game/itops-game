@@ -430,7 +430,7 @@ func _bar() -> void:
 			draw_circle(Vector2(x+12,y+6),4,Color("25bd81") if home.net=="Ethernet" else Color("ea982d"))
 	else:
 		for i in 3:
-			draw_arc(Vector2(x,y+9),6+i*6,PI*1.24,PI*1.76,22,ink if home.net!="" else muted,2.4,true)
+			draw_arc(Vector2(x,y+9),6+i*6,PI*1.24,PI*1.76,22,ink if i+1<network.bars else rule,2.4,true)
 		draw_circle(Vector2(x,y+9),2.6,ink)
 	if associated and home.net=="":
 		draw_circle(Vector2(x+13,y+8),4,Color("ea982d"))

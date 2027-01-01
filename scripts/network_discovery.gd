@@ -119,6 +119,7 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 	var source := address(host)
 	# AP clients enter a specific local VID. Never join clients just because
 	# their SSID strings match on unrelated physical devices.
+	var strengths := {}
 	var stations := {}
 	var office := []
 	var connected := {}
@@ -126,6 +127,7 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 		if station.startup.get("mode")!="system" or not Media.has_radio(station): continue
 		var profile := Media.Wifi.active(station)
 		if not profile: continue
+		strengths[station] = profile.dbm
 		if station==host: connected = profile
 		if not profile.device:
 			office.append(station)
@@ -212,6 +214,8 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 		for neighbor in clients:
 			if neighbor!=host and neighbor!=device:
 				var speed := hop_mbps(device,neighbor,"wlan0","wlan0","radio")
+				var dbm := mini(strengths.get(device,0),strengths.get(neighbor,0))
+				speed = Media.Wifi.Radio.rate(dbm,speed)
 				queue.append([neighbor,"wlan0" if device==host else src,"wlan0",mini(mbps,speed),true,destination,via,return_gw,route])
 		if device!=host or Media.lan_up(device):
 			var paths: Array = device.get_meta("lan_paths",[])
@@ -331,11 +335,10 @@ static func direct_internet(host: Node,uplink: String) -> Dictionary:
 		if not host.get_meta("lan_paths",[]):
 			return {"isp":0,"wan":Hardware.OFFICE_MBPS,"mbps":port_mbps(host,"eth0"),"wireless":false}
 		return wired_internet(host,dev,40000,false)
-	var ssid := association(host)
-	var radio := port_mbps(host,"wlan0")
-	if ssid=="Office": return {"isp":0,"wan":Hardware.OFFICE_MBPS,"mbps":radio,"wireless":true}
 	var p := Media.Wifi.active(host)
-	if not p or not p.device: return {}
+	if not p: return {}
+	var radio := Media.Wifi.Radio.rate(p.dbm,port_mbps(host,"wlan0"))
+	if not p.device: return {"isp":0,"wan":Hardware.OFFICE_MBPS,"mbps":radio,"wireless":true}
 	return wired_internet(p.device,"",mini(radio,port_mbps(p.device,"wlan0")),true,p.vid)
 
 static func internet_path(host: Node) -> Dictionary:

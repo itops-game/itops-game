@@ -154,7 +154,7 @@ static func local_address(host: Node) -> String:
 		return cfg.lease
 	if Media.physical_uplink(host,cfg)=="":
 		return ""
-	return "192.168.10.%d" % (30+host.get_instance_id()%210)
+	return Media.office_ip(host)
 
 static func permits(host: Node,outbound: bool,app: int,protocol: String,port: int,peer: String,record := true) -> bool:
 	var disk: Dictionary = host.startup.disk

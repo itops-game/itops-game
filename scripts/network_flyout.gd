@@ -10,6 +10,9 @@ var pending := ""
 var password := ""
 var error := ""
 var security := {}
+var strength := {}
+var bars := 0
+var station := ""
 
 func setup(manager: Control) -> void:
 	shell = manager
@@ -22,19 +25,27 @@ func update() -> void:
 	var config: Dictionary = shell.home.config
 	var card := Media.has_radio(ui.host)
 	var lan := Media.lan_up(ui.host)
-	var found := Media.networks(ui.host) if config.wifi and card else {}
-	associated = card and not Media.Wifi.active(ui.host).is_empty()
-	if pending and pending not in found: cancel()
+	var current := Media.Wifi.active(ui.host) if card else {}
+	associated = not current.is_empty()
+	bars = Media.Wifi.Radio.bars(current.dbm) if associated else 0
+	station = ""
+	var list := {}
 	security.clear()
+	strength.clear()
 	if visible and card and config.wifi:
-		for p in Media.Wifi.visible(ui.host):
-			if p.ssid not in security: security[p.ssid] = Media.Wifi.LABEL[p.mode]
-	var list := found if visible else {}
-	var key := str([card,lan,config.wifi,config.ssid,list,associated,shell.home.net,security,pending])
+		if associated: station = Media.Wifi.station_label(current)
+		for p in Media.Wifi.summary(ui.host,current).values():
+			list[p.ssid] = Media.Wifi.online(p)
+			security[p.ssid] = Media.Wifi.LABEL[p.mode]
+			strength[p.ssid] = p.dbm
+	if pending and pending not in list: cancel()
+	var key := str([card,lan,config.wifi,config.ssid,list,associated,shell.home.net,security,pending,strength,bars,station])
 	if state!=key:
 		state = key
 		networks = list
 		size.y = 165+mini(4,list.size())*59 if list else 338
+		if station: size.y += 52
+		if list.size()>4: size.y += 20
 		if pending: size.y = 338
 		position.y = 56 if unix else 649-size.y
 		offset = clampi(offset,0,maxi(0,networks.size()-4))
@@ -91,6 +102,8 @@ func _draw() -> void:
 		icon("Sieć",Vector2(197,162),50)
 		label(15,228,"Wi-Fi wyłączone" if card else "Brak sprawnej karty Wi-Fi",19,ink,364,true,HORIZONTAL_ALIGNMENT_CENTER)
 		label(15,258,"Włącz Wi-Fi, aby zobaczyć sieci." if card else "Zamontuj kartę PCIe lub adapter USB.",16,muted,364,false,HORIZONTAL_ALIGNMENT_CENTER)
+	elif not networks:
+		label(15,176,"Brak sieci w zasięgu",19,ink,364,true,HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		for i in mini(4,networks.size()-offset):
 			var name_text: String = networks.keys()[offset+i]
@@ -98,14 +111,20 @@ func _draw() -> void:
 			var rect := network_rect(i)
 			var y := rect.get_center().y
 			box(rect,panel,8,tint if selected else rule)
-			icon("Sieć",Vector2(43,y),31)
+			var dbm: int = strength[name_text]
+			for level in 4:
+				var h := 6+level*6
+				box(Rect2(27+level*8,y+12-h,6,h),tint if level<Media.Wifi.Radio.bars(dbm) else rule,2)
 			label(68,y-2,name_text,17,ink,181,true)
-			var status: String = security.get(name_text,"")
-			if selected: status += " • Połączono" if networks[name_text] else " • Lokalna"
+			var status := "%s   •   %d dBm" % [security[name_text],dbm]
 			label(68,y+19,status,14,muted,182)
 			chip(Rect2(254,y-18,114,36),"Rozłącz" if selected else "Połącz",selected)
 		if networks.size()>4:
 			label(20,337,"Przewiń listę kółkiem myszy",14,muted,350)
+		if station:
+			var status := "Połączono" if networks.get(config.ssid,false) else "Połączono • sieć lokalna"
+			label(22,size.y-102,status,15,tint,350,true)
+			label(22,size.y-79,"AP   "+station,15,ink,350)
 	chip(settings_rect(),"Ustawienia sieci i Internetu   ›")
 
 func press(p: Vector2) -> void:

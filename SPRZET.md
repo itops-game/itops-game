@@ -1653,6 +1653,28 @@ Uchwyty z napisem **AP** pojawiają się po wzięciu urządzenia do ręki. Wycel
 
 **Native** w AirOS oznacza ramki bez znacznika. W edytorze wpisz `1`, aby wybrać ten tryb. Na porcie access sieć korzysta wtedy z VLAN-u portu. Do tagowania wybierz ID 2–4094. Kilka nazw w tym samym VLAN-ie daje wspólną sieć lokalną. Jeśli klient widzi SSID i przyjmuje hasło, ale nie dostaje adresu IP, sprawdź listę VLAN-ów na trunku oraz pulę DHCP.
 
+### Zasięg i roaming Wi-Fi
+
+W menu **Sieć i Internet** kreski i wartość w dBm pokazują sygnał przy komputerze. Im bliżej zera, tym lepiej. Przy −52 dBm połączenie jest mocniejsze niż przy −69 dBm. Pod listą znajdziesz nazwę i adres IP aktualnego AP. W terminalu Lunaris polecenie `nmcli dev wifi list` pokazuje każdy nadajnik osobno. Gwiazdka oznacza bieżące połączenie.
+
+**Jak sprawdzić roaming w biurze**
+
+1. Zamontuj dwa AP w różnych częściach biura i podłącz je do switcha. Nadaj im różne nazwy urządzeń, np. `AP-Biuro` i `AP-Magazyn`.
+2. Na obu ustaw tę samą nazwę sieci `Pracownicy`, hasło i tryb zabezpieczeń. Skonfiguruj VLAN 10 na obu AP i przepuść go przez oba porty switcha do tej samej bramy.
+3. Połącz komputer z siecią Wi-Fi i odłącz Ethernet. Przenieś komputer w pobliże drugiego AP. Nazwa sieci na liście pozostanie taka sama. Pod listą zobaczysz, który AP obsługuje komputer.
+
+| Przy biurku | W magazynie |
+|---|---|
+| ![Połączenie z AP-Biuro przy −52 dBm](docs/pc/wifi-biuro.jpg) | ![Ta sama sieć przez AP-Magazyn przy −69 dBm](docs/pc/wifi-magazyn.jpg) |
+
+Komputer przełącza się, gdy drugi zgodny AP ma sygnał mocniejszy o co najmniej **3 dB**. Ten próg ogranicza ciągłe zmiany przy podobnym zasięgu. Gdy bieżący AP zniknie, komputer wybierze najlepszy dostępny punkt z pasującymi danymi. Po powrocie w zasięg połączy się automatycznie. Przy wspólnej bramie i tym samym VLAN-ie zachowa adres z DHCP. Przejście do innego VLAN-u wymaga pobrania adresu z jego puli i może przerwać trwające połączenia.
+
+**Co wpływa na sygnał**
+
+Gra mierzy odległość od komputera do nadajnika i sprawdza przeszkody na linii między nimi. W tym modelu szkło tłumi sygnał o 3 dB, pełne drzwi o 7 dB, ścianka działowa o 10 dB, a gruba ściana o 14 dB. Otwarcie drzwi może poprawić zasięg. Moc zależy też od modelu AP. Wbudowana sieć `Office` ma wirtualny nadajnik pod sufitem pośrodku biura.
+
+Poniżej −55 dBm maleje maksymalna przepustowość Wi-Fi przy kopiowaniu w sieci lokalnej i pobieraniu z internetu. Poniżej −84 dBm komputer traci zasięg danego nadajnika.
+
 ### Konfiguracja Wi-Fi w konsoli
 
 Zaloguj się do AP przez [konsolę szeregową](#konsola-szeregowa). Wpisuj polecenia pojedynczo. Po każdym `wifi set` dla zabezpieczonej sieci konsola poprosi o hasło. Używaj wyłącznie haseł wymyślonych do gry.

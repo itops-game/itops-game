@@ -62,6 +62,9 @@ func _build_leaf() -> void:
 	bs.size = Vector3(width, height, thickness)
 	col.shape = bs
 	col.position = Vector3(width * 0.5, height * 0.5, 0.0)
+	if not is_rack:
+		col.add_to_group("radio_obstacles")
+		col.set_meta("loss_db",3 if is_glass else 7)
 	add_child(col)
 
 func _leaf_material() -> StandardMaterial3D:
