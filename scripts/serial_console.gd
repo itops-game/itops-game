@@ -92,7 +92,7 @@ func services() -> Array:
 func help() -> String:
 	if state!="config":
 		var more := "\nshow vlan brief   •   show interfaces trunk" if VL.supported(unit) else ""
-		if kind=="ap": more += "\nshow wifi"
+		if Config.has_wifi(unit): more += "\nshow wifi   •   show wifi clients"
 		if VL.l3(unit): more += "\nshow ip route   •   show ip dhcp binding   •   show rules"
 		return "show running-config   •   show interfaces [N]   •   show ip\nshow log   •   configure terminal   •   exit"+more
 	if vlan_id:
@@ -105,7 +105,7 @@ func help() -> String:
 	if VL.l3(unit): text += "interface vlan ID   •   ip routing   •   no ip routing\n"+Rules.HELP+"\n"
 	if kind=="ups": text += "outlet N on|off   •   alarm 10|20|30|40|50\n"
 	else: text += "interface N   •   shutdown / no shutdown w trybie portu\n"
-	if kind=="ap": text += "wifi radio PASMO KANAŁ|auto MOC [MHz]   •   wifi radio PASMO off\nwifi set NR native|VLAN TRYB NAZWA   •   wifi delete NR\nTryby   "+", ".join(Wifi.modes(unit))+"\n"
+	if Config.has_wifi(unit): text += "wifi radio PASMO KANAŁ|auto MOC [MHz]   •   wifi radio PASMO off\nwifi set NR native|VLAN TRYB NAZWA   •   wifi delete NR\nTryby   "+", ".join(Wifi.modes(unit))+"\n"
 	if "radio" in services(): text += "ssid NAZWA\n"
 	if kind=="router": text += "wan-rate Mb/s\n"
 	return text+"on|off dla: "+", ".join(services())+"   np. "+services()[0]+" on\nend   •   exit   •   zmiany zapisują się automatycznie"
@@ -113,8 +113,7 @@ func help() -> String:
 func show_config() -> String:
 	var report := ["hostname "+Config.hostname(unit),"ip address "+Config.cidr(unit)]
 	for key in services(): report.append(key+(" on" if Config.value(unit,key) else " off"))
-	if kind=="ap": report.append(Wifi.report(unit))
-	elif "radio" in services(): report.append("ssid "+Config.ssid(unit))
+	if Config.has_wifi(unit): report.append(Wifi.report(unit))
 	if kind=="router": report.append("wan-rate "+str(Config.wan(unit)))
 	if kind=="ups": report.append("alarm %d    •    bateria %d%%" % [Config.value(unit,"alarm",20),Power.percent(unit)])
 	for i in ports.size():
@@ -171,8 +170,9 @@ func run(line: String) -> String:
 		return "Zmieniono hasło. Zaloguj się ponownie."
 	var cmd := line.strip_edges().to_lower()
 	var args := cmd.split(" ",false)
-	if kind=="ap" and cmd=="show wifi": return Wifi.report(unit)
-	if kind=="ap" and state=="config" and cmd.begins_with("wifi "): return wifi_command(line.strip_edges(),args)
+	if Config.has_wifi(unit) and cmd=="show wifi clients": return preload("res://scripts/wifi_clients.gd").report(unit)
+	if Config.has_wifi(unit) and cmd=="show wifi": return Wifi.report(unit)
+	if Config.has_wifi(unit) and state=="config" and cmd.begins_with("wifi "): return wifi_command(line.strip_edges(),args)
 	if VL.supported(unit):
 		if cmd in ["show vlan","show vlan brief","show interfaces trunk","show interfaces switchport"]: return vlan_report(cmd)
 		if VL.l3(unit) and cmd=="show rules": return Rules.report(unit)
@@ -238,7 +238,7 @@ func run(line: String) -> String:
 	if args.size()>=2 and (args[0]=="hostname" or args[0]=="ssid" and "radio" in services()):
 		var text := line.strip_edges().substr(args[0].length()).strip_edges()
 		if text.length()>28 or args[0]=="ssid" and text=="Office": return "Nieprawidłowa nazwa."
-		if args[0]=="ssid" and kind=="ap":
+		if args[0]=="ssid" and Config.has_wifi(unit):
 			var p: Dictionary = Wifi.profiles(unit)[0]
 			return vlan_result(Wifi.save(unit,0,text,p.vid,p.mode),"SSID • "+text)
 		return setting(args[0],text,args[0]+" "+text)

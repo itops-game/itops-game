@@ -1713,6 +1713,33 @@ Szerszy kanał może zwiększyć prędkość, ale zajmuje większy zakres częst
 
 Gra szacuje wpływ sąsiednich AP na podstawie siły sygnału i części wspólnej zajmowanych zakresów częstotliwości. Liczy każde radio raz, nawet jeśli nadaje kilka SSID. Budynek, odległość i niższa moc sąsiada mogą ograniczyć zakłócenia. Auto korzysta z pomiaru przy AP. Transfer uwzględnia też zakłócenia przy komputerze. Model zakłada stałe obciążenie nadających AP i niezależne pasma.
 
+### Klienci Wi-Fi i podział przepustowości
+
+Zaloguj się do punktu dostępowego w **AirOS** albo do domowego routera w **RouteOS** i otwórz **Klienci**. Widać tu komputery połączone przez Wi-Fi z tym urządzeniem. Przy zmianie AP komputer znika z poprzedniej listy i pojawia się na nowej. Na urządzeniach ze złączem konsolowym możesz też użyć polecenia `show wifi clients`.
+
+![Dwa aktywne komputery i jeden bezczynny w AirOS](docs/pc/wifi-clients.jpg)
+
+- **Urządzenie / SSID** wskazuje nazwę komputera i sieć, z którą się połączył.
+- **IPv4 / MAC** pokazuje adres IP oraz symulowany adres MAC karty Wi-Fi. Jeśli widzisz „Brak IP”, sprawdź konfigurację DHCP i VLAN.
+- **Pasmo i sygnał** pomagają sprawdzić, czy komputer korzysta z właściwego radia i ma dobry zasięg.
+- **Łącze** podaje szacowaną prędkość połączenia radiowego. **Transfer** pokazuje sumę bieżących pobrań i kopiowania przez sieć w Mb/s. W oknie kopiowania prędkość jest w MB/s, więc podziel wynik przez osiem.
+
+Komputery korzystające z tego samego pasma jednego AP dzielą czas nadawania, nawet gdy należą do różnych SSID i VLAN-ów. Jeśli komputer pobiera kilka plików, dzielą one przydział tego komputera. Bezczynne urządzenia i wstrzymane pobrania zwalniają zasoby. Pasma mają oddzielne przydziały, a ruch do internetu nadal podlega wspólnemu limitowi operatora.
+
+W przykładzie dwa komputery mają łącza 286 Mb/s. Po uwzględnieniu narzutu Wi-Fi każdy pobiera po 85,8 Mb/s, czyli około 10,7 MB/s. Po wstrzymaniu pobierania na jednym komputerze drugi może osiągnąć 171,6 Mb/s, jeśli pozwalają na to pozostałe elementy sieci i dysk.
+
+### Wi-Fi w routerach domowych
+
+**Nuvio Air i Nuvio Mesh** łączą router, switch i punkt dostępowy. Podłącz zasilacz DC i zaloguj się do RouteOS przez adres IP routera. Do pierwszej konfiguracji możesz użyć kabla Ethernet.
+
+1. W **Wi-Fi → Edytuj** ustaw nazwę sieci, wybierz WPA2, podaj hasło do gry i zapisz. Oba modele obsługują jedną sieć w lokalnym LAN.
+2. W **Radio** włącz wybrane pasma. W 2,4 GHz możesz wybrać 20 lub 40 MHz, a w 5 GHz także 80 MHz. Ustaw moc i kanał lub wybierz **Auto**. Routery uwzględniają zakłócenia od pozostałych AP i odwrotnie.
+3. Połącz komputer z nową siecią i otwórz **Klienci**. W **LAN / WAN** możesz zmienić limit operatora.
+
+![Wybór pasma, kanału i mocy w Nuvio Air](docs/pc/home-radio.jpg)
+
+[Ustawienia sieci domowej](docs/pc/home-wifi.jpg) · [Lista klientów routera](docs/pc/home-clients.jpg)
+
 ### Konfiguracja Wi-Fi w konsoli
 
 Zaloguj się do AP przez [konsolę szeregową](#konsola-szeregowa). Wpisuj polecenia pojedynczo. Po każdym `wifi set` dla zabezpieczonej sieci konsola poprosi o hasło. Używaj wyłącznie haseł wymyślonych do gry.
@@ -1829,7 +1856,7 @@ Obie metody zmieniają tę samą konfigurację. Konsola obsługuje zestaw polece
 | Urządzenie | System i podgląd | Co można zmienić |
 |---|---|---|
 | Switch | [FabricOS](docs/pc/fabric-ports.jpg) | Włączanie portów RJ45, limit prędkości, zasilanie PoE w obsługiwanych modelach, komunikacja między hostami i wykrywanie urządzeń |
-| Router | [RouteOS](docs/pc/route-os.jpg) | Dostęp do internetu, wspólny limit pobierania i ruch lokalny. Modele Nuvio Air i Mesh mają też radio Wi-Fi i nazwę sieci |
+| Router | [RouteOS](docs/pc/route-os.jpg) | Dostęp do internetu, wspólny limit pobierania i ruch lokalny. Modele Nuvio Air i Mesh mają też [ustawienia Wi-Fi i listę klientów](#wi-fi-w-routerach-domowych) |
 | Firewall | [GuardOS](docs/pc/guard-os.jpg) | Osobne reguły dla dostępu do internetu, komunikacji lokalnej oraz wykrywania komputerów i drukarek |
 | UPS | [ReserveOS](docs/pc/reserve-os.jpg) | Zasilanie wszystkich wyjść lub pojedynczych gniazd, próg alarmu baterii, podgląd źródła zasilania i szacowanego czasu podtrzymania |
 | Punkt dostępowy | [AirOS](docs/pc/air-os.jpg) | Sieci Wi-Fi, hasła i zabezpieczenia, przypisania VLAN zależnie od modelu, radio i komunikacja lokalna. Do pracy potrzebuje zasilania PoE |

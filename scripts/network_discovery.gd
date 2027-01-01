@@ -108,6 +108,13 @@ static func hop_mbps(a: Node,b: Node,dev: String,other: String,cable: String) ->
 	var limit: int = Hardware.CABLE_MBPS.get(cable,2400 if cable=="radio" else 1000)
 	return mini(limit,mini(port_mbps(a,dev),port_mbps(b,other)))
 
+# Record only wireless hops used by this route. Having a radio while
+# downloading over Ethernet must not reserve airtime on the AP.
+static func radio_path(host: Node,p: Dictionary) -> Array:
+	if not p.has("band"): return []
+	var mbps := Media.Wifi.Bands.throughput(host,p,Media.Wifi.Bands.adapter_speed(host))
+	return [{"station":host.get_instance_id(),"ap":p.device.get_instance_id(),"band":p.band,"mbps":mbps}]
+
 static func scan(host: Node,discovery := true,forward := true) -> Array:
 	var result := []
 	if not host.is_inside_tree():
@@ -177,6 +184,10 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 					pair.same = false
 				pair.mbps = mbps
 				pair.wireless = wireless
+				if wireless:
+					pair.radios = []
+					if src=="wlan0": pair.radios.append_array(radio_path(host,connected))
+					if dst=="wlan0": pair.radios.append_array(radio_path(device,associations.get(device,{})))
 				info.info = pair.to_ip if pair.to_ip else "Brak DHCP"
 				info.pair = pair
 				if discovery and not Firewall.permits(device,false,5,"UDP",3702,pair.from_ip,false): continue
@@ -341,7 +352,9 @@ static func direct_internet(host: Node,uplink: String) -> Dictionary:
 	if p.device: peak = mini(peak,port_mbps(p.device,"wlan0"))
 	var radio := Media.Wifi.Bands.throughput(host,p,peak)
 	if not p.device: return {"isp":0,"wan":Hardware.OFFICE_MBPS,"mbps":radio,"wireless":true}
-	return wired_internet(p.device,"",radio,true,p.vid)
+	var route := wired_internet(p.device,"",radio,true,p.vid)
+	if route: route.radios = radio_path(host,p)
+	return route
 
 static func internet_path(host: Node) -> Dictionary:
 	var config: Dictionary = host.startup.disk.config
@@ -353,6 +366,7 @@ static func internet_path(host: Node) -> Dictionary:
 	var router: Node = gateway.router
 	var route := direct_internet(router,Media.physical_uplink(router,router.startup.disk.config))
 	if route:
+		route.radios = route.get("radios",[])+gateway.path.get("radios",[])
 		route.mbps = mini(route.mbps,gateway.path.mbps)
 		route.wireless = route.wireless or gateway.path.wireless
 	return route
@@ -372,6 +386,7 @@ static func append_routes(host: Node,result: Array,indexed: Dictionary) -> void:
 				var nat := Routing.masquerade(data,outgoing.src,incoming.from_ip,outgoing.to_ip)
 				if not nat and Media.adapter(peer,outgoing.dst).gateway!=outgoing.from_ip: continue
 				var path := {"src":incoming.src,"dst":outgoing.dst,"from_ip":incoming.from_ip,"to_ip":outgoing.to_ip,"same":false,"via":incoming.to_ip}
+				path.radios = incoming.get("radios",[])+outgoing.get("radios",[])
 				path.mbps = mini(incoming.mbps,outgoing.mbps)
 				path.wireless = incoming.wireless or outgoing.wireless
 				if nat: path.translated = outgoing.from_ip

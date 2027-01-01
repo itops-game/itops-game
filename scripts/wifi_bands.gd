@@ -10,7 +10,11 @@ const CHANNELS := {
 }
 const GAIN := {"2.4":5,"5":0,"6":-2}
 
+static func radios(tree: SceneTree) -> Array:
+	return tree.get_nodes_in_group("ap_mounts")+tree.get_nodes_in_group("wireless_routers")
+
 static func supported(ap: Node) -> Array:
+	if ap.is_in_group("wireless_routers") and Config.has_wifi(ap): return ["2.4","5"]
 	var spec: Dictionary = Config.Hardware.ACCESS_POINTS.get(Config.model_id(ap),{})
 	if not spec: return []
 	return ["2.4","5","6"] if spec.tier>=2 else ["2.4","5"]
@@ -21,7 +25,7 @@ static func label(band: String) -> String:
 static func widths(ap: Node,band: String) -> Array:
 	if band not in supported(ap): return []
 	if band=="2.4": return [20,40]
-	return [20,40,80,160] if Config.Hardware.ACCESS_POINTS[Config.model_id(ap)].tier>=2 else [20,40,80]
+	return [20,40,80,160] if "6" in supported(ap) else [20,40,80]
 
 # Locate the first 20 MHz channel in the bonded block. The two 5 GHz
 # ranges cannot be bonded across the gap between channels 64 and 100.
@@ -70,7 +74,7 @@ static func best_channel(ap: Node,band: String,width: int,current: int) -> int:
 # Update one AP at a time so neighboring automatic radios see earlier
 # decisions in the same scan. Keep the current channel on a tie.
 static func rescan(tree: SceneTree) -> void:
-	for ap in tree.get_nodes_in_group("ap_mounts"):
+	for ap in radios(tree):
 		if not Config.radio(ap): continue
 		for band in supported(ap):
 			var cfg := settings(ap,band)
@@ -90,7 +94,7 @@ static func broadcasts(ap: Node,band: String) -> bool:
 	return rows.any(func(p): return p.mode=="wpa3")
 
 static func signal_at_meter(ap: Node,band: String) -> int:
-	var tier: int = Config.Hardware.ACCESS_POINTS[Config.model_id(ap)].tier
+	var tier: int = Config.Hardware.ACCESS_POINTS.get(Config.model_id(ap),{}).get("tier",0)
 	return -44+2*tier+GAIN[band]+settings(ap,band).power-20
 
 static func supports_6ghz(host: Node) -> bool:
@@ -112,7 +116,7 @@ static func contention(ap: Node,band: String,channel: int,client: Node = null,wi
 	if not ap.is_inside_tree(): return 0.0
 	if not width: width = settings(ap,band).width
 	var load_factor := 0.0
-	for other in ap.get_tree().get_nodes_in_group("ap_mounts"):
+	for other in radios(ap.get_tree()):
 		if other==ap or not broadcasts(other,band): continue
 		var fraction := overlap(band,channel,width,settings(other,band))
 		if fraction==0.0: continue

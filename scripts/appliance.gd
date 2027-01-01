@@ -36,6 +36,9 @@ static func restore(unit: Node,state: Dictionary) -> void:
 	for key in ["firmware","events","charge","factory_ip"]:
 		if state.has(key): unit.set_meta(key,state[key])
 
+static func has_wifi(unit: Node) -> bool:
+	return kind(unit)=="ap" or model_id(unit) in ["router_home","mesh"]
+
 static func radio(unit: Node) -> bool:
 	return unit.get_meta("powered",false) and value(unit,"radio")
 

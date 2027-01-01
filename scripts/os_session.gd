@@ -886,53 +886,8 @@ func download_action(index: int,cancel := false) -> void:
 	share_downloads()
 	refresh()
 
-# Divide each router subscription between active computers first, then files.
-# Slow writers release unused capacity to the remaining consumers.
-static func fair_share(limits: Array,budget: int) -> int:
-	limits.sort()
-	for i in limits.size():
-		var share := floori(float(budget)/(limits.size()-i))
-		if limits[i]>=share: return maxi(1,share)
-		budget -= limits[i]
-	return int(limits.back()) if limits else 0
-
 func share_downloads() -> void:
-	var sessions := [self]
-	if host.is_inside_tree():
-		for machine in host.get_tree().get_nodes_in_group("system_hosts"):
-			if machine==host or not machine.desktop or not machine.desktop.shell: continue
-			var shell: Control = machine.desktop.shell
-			if shell.windows.has(2) and shell.windows[2].session.downloads:
-				sessions.append(shell.windows[2].session)
-	var providers := {}
-	for browser in sessions:
-		for item in browser.downloads:
-			if item.paused: continue
-			var isp: int = item.speed.isp
-			if isp not in providers: providers[isp] = {}
-			if browser not in providers[isp]: providers[isp][browser] = []
-			providers[isp][browser].append(item)
-	for group in providers.values():
-		var demands := []
-		var wan := 0
-		for files in group.values():
-			var total := 0
-			var disks := {}
-			for item in files:
-				var spec: Dictionary = item.speed
-				wan = spec.wan
-				disks[spec.drive] = disks.get(spec.drive,0)+1
-			for item in files:
-				var spec: Dictionary = item.speed
-				item.cap = mini(spec.rate,floori(float(spec.write)/disks[spec.drive]))
-				total += item.cap
-			demands.append(mini(total,files[0].speed.nic))
-		var allowed := fair_share(demands,wan)
-		for files in group.values():
-			var cap := fair_share(files.map(func(f):return f.cap),mini(allowed,files[0].speed.nic))
-			for item in files:
-				item.rate = mini(item.cap,cap)
-				item.duration = item.elapsed+(item.bytes-item.done)/item.rate
+	Operations.Traffic.rebalance(host,self)
 
 func _downloads_tick(delta: float) -> void:
 	var recheck := false

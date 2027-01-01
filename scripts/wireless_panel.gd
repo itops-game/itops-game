@@ -7,6 +7,7 @@ const FIELDS := {
 }
 const Bands := Wifi.Bands
 var band := "5"
+var client_page := 0
 var draft := {}
 var index := 0
 var removing := -1
@@ -16,6 +17,7 @@ func draw(w: RefCounted) -> void:
 	var ap: Node = w.unit
 	var rows := Wifi.profiles(ap)
 	var maximum := Wifi.limit(ap)
+	var home := ap.is_in_group("wireless_routers")
 	if draft:
 		w.view.draw_rect(Rect2(30,143,980,415),w.CARD)
 		w.label(55,185,"Nowa sieć Wi-Fi" if index==rows.size() else "Edycja sieci Wi-Fi",23,w.accent)
@@ -35,7 +37,7 @@ func draw(w: RefCounted) -> void:
 			w.label(55,424,"Hasło sieci",17)
 			var message := "Zachowaj obecne hasło" if draft.get("key","") else "Ustaw hasło"
 			w.button(210,400,440,"••••••••    /    Zmień hasło" if draft.password else message,"w:password")
-		w.label(55,476,"Native wysyła ruch bez znacznika. Dla pozostałych VLAN-ów ustaw trunk na switchu." if maximum>1 else "Ten model korzysta z VLAN-u portu access na switchu.",16,w.DIM,919)
+		w.label(55,476,"Native wysyła ruch bez znacznika. Dla pozostałych VLAN-ów ustaw trunk na switchu." if maximum>1 else ("Sieć Wi-Fi korzysta z lokalnej sieci LAN routera." if home else "Ten model korzysta z VLAN-u portu access na switchu."),16,w.DIM,919)
 		w.button(651,503,153,"Anuluj","w:cancel")
 		w.button(819,503,161,"Zapisz","w:save",true)
 		return
@@ -56,12 +58,13 @@ func draw(w: RefCounted) -> void:
 		w.button(796,y+2,91,"Edytuj","w:edit"+str(i))
 		if rows.size()>1: w.button(897,y+2,101,"Potwierdź" if removing==i else "Usuń","w:remove"+str(i))
 	if rows.size()<7:
-		w.label(44,531,"Ten model korzysta z VLAN-u portu access." if maximum==1 else "Port switcha do AP   •   trunk z dozwolonymi VLAN-ami sieci Wi-Fi i natywnym VLAN-em zarządzania.",16,w.DIM)
+		w.label(44,531,("Kanał, szerokość i moc ustawisz w zakładce Radio." if home else "Ten model korzysta z VLAN-u portu access.") if maximum==1 else "Port switcha do AP   •   trunk z dozwolonymi VLAN-ami sieci Wi-Fi i natywnym VLAN-em zarządzania.",16,w.DIM)
 
 func action(w: RefCounted,key: String) -> void:
 	var rows := Wifi.profiles(w.unit)
 	if not key.begins_with("remove"): removing = -1
-	if key.begins_with("band"):
+	if key in ["prev","next"]: client_page = maxi(0,client_page+(1 if key=="next" else -1))
+	elif key.begins_with("band"):
 		var selected := key.trim_prefix("band")
 		if selected in Bands.supported(w.unit): band = selected
 	elif key in ["toggle","auto"] or key.begins_with("channel") or key.begins_with("power") or key.begins_with("width"):
@@ -156,3 +159,31 @@ func draw_bands(w: RefCounted) -> void:
 	w.label(493,481,"Niższa moc ogranicza zasięg i zakłócenia u sąsiadów.",16,w.DIM)
 	for i in 20:
 		w.button(30+i*49,502,44,str(i+1),"w:power"+str(i+1),cfg.power==i+1)
+
+func draw_clients(w: RefCounted) -> void:
+	var rows := preload("res://scripts/wifi_clients.gd").list(w.unit)
+	var pages := maxi(1,ceili(rows.size()/6.0))
+	client_page = clampi(client_page,0,pages-1)
+	w.label(32,165,"Klienci Wi-Fi    %d" % rows.size(),22,w.accent)
+	if pages>1:
+		w.button(654,139,112,"Wstecz","w:prev")
+		w.label(795,162,"%d / %d" % [client_page+1,pages],16)
+		w.button(882,139,127,"Dalej","w:next")
+	if not rows:
+		w.label(33,233,"Brak podłączonych urządzeń." if w.cfg("radio") else "Radio Wi-Fi jest wyłączone.",18,w.DIM)
+		return
+	var headers := ["Urządzenie / SSID","IPv4 / MAC","Pasmo","Sygnał","Łącze","Transfer"]
+	var columns := [44,280,522,635,754,884]
+	for i in headers.size(): w.label(columns[i],203,headers[i],16,w.DIM)
+	for i in mini(6,rows.size()-client_page*6):
+		var r: Dictionary = rows[client_page*6+i]
+		var y := 213+i*58
+		w.view.draw_rect(Rect2(30,y,980,54),w.CARD)
+		w.label(44,y+22,r.name,17,w.WHITE,222)
+		w.label(44,y+44,r.ssid,15,w.DIM,222)
+		w.label(280,y+22,r.ip,17,w.WHITE,229)
+		w.label(280,y+44,r.mac,15,w.DIM,229)
+		w.label(522,y+33,r.band,16)
+		w.label(635,y+33,"%d dBm" % r.dbm,16,w.ON if r.dbm>=-65 else w.WARN)
+		w.label(754,y+33,"%d Mb/s" % r.speed,16)
+		w.label(884,y+33,("%.2f Mb/s" % r.traffic).replace(".",","),16,w.accent if r.traffic else w.DIM)

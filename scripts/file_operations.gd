@@ -64,6 +64,7 @@ static func change_bin(host: Node,items: Array,restore: bool) -> String:
 	return ""
 
 # Guest sequential read/write rates in decimal MB/s.
+const Traffic := preload("res://scripts/wifi_traffic.gd")
 const Net := preload("res://scripts/network_discovery.gd")
 const Hardware := Net.Hardware
 const DRIVES := {"HDD":[170,140],"SSD":[550,480],"NVMe":[3000,2200],"USB":[320,250]}
@@ -107,6 +108,7 @@ static func download_speed(host: Node,dest: Dictionary,file: Dictionary) -> Dict
 		route.append("Sieć "+Hardware.link_label(target.link.mbps))
 	route.append(target.name)
 	return {"rate":roundi(rate*1e6),"route":" → ".join(route),"isp":path.isp,
+		"radios":path.get("radios",[])+target.link.get("radios",[]),
 		"wan":path.wan*117500,"nic":roundi(link_rate(path)*1e6),
 		"drive":str(target.id)+"/"+target.slot,"write":int(DRIVES[target.name][1])*1000000}
 
@@ -123,7 +125,8 @@ static func speeds(src: Dictionary,dst: Dictionary) -> Dictionary:
 		rate = minf(rate,link_rate(end.link))
 		route.append(("Wi-Fi " if wireless else "LAN ")+Hardware.link_label(end.link.mbps))
 	route.append(dst.name)
-	return {"rate":roundi(rate*1e6),"route":" → ".join(route)}
+	return {"rate":roundi(rate*1e6),"route":" → ".join(route),
+		"radios":src.link.get("radios",[])+dst.link.get("radios",[])}
 
 static func rate_text(rate: int) -> String:
 	return ("%.1f MB/s" % (rate/1e6)).replace(".",",")
@@ -140,8 +143,10 @@ static func advance(host: Node,job: Dictionary,delta: float) -> String:
 		var dst := endpoint(host,target)
 		if not src or not dst: return "Przerwano połączenie z dyskiem sieciowym."
 		var speed := speeds(src,dst)
+		job.speed = speed
 		job.rate = speed.rate
 		job.route = speed.route
+		Traffic.rebalance(host)
 	job.done = minf(job.bytes,job.done+delta*job.rate)
 	job.duration = job.elapsed+(job.bytes-job.done)/job.rate
 	return ""
@@ -176,7 +181,7 @@ static func prepare(host: Node,dest: Dictionary,sources: Array,cut: bool) -> Dic
 	if Files._count(target.media.root)+count>Files.MAX_ENTRIES: return {"error":"Za dużo elementów na nośniku."}
 	var rate: int = speed.get("rate",0)
 	var duration := 0.0 if bytes<8000000 else float(bytes)/rate
-	return {"files":sources.duplicate(),"dest":dest,"cut":cut,"bytes":bytes,"rate":rate,"duration":duration,"elapsed":0.0,"done":0.0,"network":network,"check_at":0.5,"route":speed.get("route",""),"sizes":sizes,"origins":origins}
+	return {"files":sources.duplicate(),"dest":dest,"cut":cut,"bytes":bytes,"rate":rate,"duration":duration,"elapsed":0.0,"done":0.0,"network":network,"speed":speed,"check_at":0.5,"route":speed.get("route",""),"sizes":sizes,"origins":origins}
 
 static func finish(host: Node,job: Dictionary) -> String:
 	var now := prepare(host,job.dest,job.files,job.cut)

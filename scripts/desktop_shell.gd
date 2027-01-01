@@ -562,6 +562,7 @@ func start_copy(view: Control,sources: Array,cut: bool,from_clipboard: bool) -> 
 	plan.view = view
 	if plan.duration>0:
 		copying = plan
+		if copying.network: Operations.Traffic.rebalance(ui.host)
 		redraw()
 	else: complete_copy(plan)
 
@@ -587,10 +588,12 @@ func tick(delta: float) -> void:
 		var error := Operations.advance(ui.host,copying,delta)
 		if error:
 			copying = {}
+			Operations.Traffic.rebalance(ui.host)
 			permissions.alert(error)
 		elif copying.done>=copying.bytes and copying.elapsed>=0.65:
 			var plan := copying
 			copying = {}
+			Operations.Traffic.rebalance(ui.host)
 			complete_copy(plan)
 		redraw()
 	if home.config.has("domain_id") or home.config.directory:
@@ -1071,6 +1074,7 @@ func press(p: Vector2,ctrl := false,shift := false) -> bool:
 	if copying:
 		if copy_cancel().has_point(p):
 			copying = {}
+			Operations.Traffic.rebalance(ui.host)
 			redraw()
 		return true
 	mouse_ctrl = ctrl
@@ -1198,6 +1202,7 @@ func key(event: InputEventKey) -> void:
 	if copying:
 		if event.keycode in [KEY_ESCAPE,KEY_TAB]:
 			copying = {}
+			Operations.Traffic.rebalance(ui.host)
 			redraw()
 		return
 	if printing.visible:

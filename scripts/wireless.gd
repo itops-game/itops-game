@@ -5,7 +5,7 @@ const LABEL := {"open":"Otwarta","wpa2":"WPA2","wpa3":"WPA3","mixed":"WPA2/WPA3"
 const NATIVE := 1
 
 static func tier(ap: Node) -> int:
-	return Config.Hardware.ACCESS_POINTS[Config.model_id(ap)].tier
+	return Config.Hardware.ACCESS_POINTS.get(Config.model_id(ap),{}).get("tier",0)
 
 static func limit(ap: Node) -> int:
 	return 1<<tier(ap)
@@ -20,7 +20,7 @@ static func vlan_name(vid: int) -> String:
 	return "Native" if vid==NATIVE else str(vid)
 
 static func save(ap: Node,index: int,ssid: String,vid: int,mode: String,password := "") -> String:
-	if Config.kind(ap)!="ap": return "Wymagany punkt dostępowy."
+	if not Config.has_wifi(ap): return "Wymagany punkt dostępowy."
 	var rows := profiles(ap).duplicate()
 	if index<0 or index>rows.size() or index>=limit(ap): return "Ten model obsługuje maks. %d SSID." % limit(ap)
 	ssid = ssid.strip_edges()
@@ -84,12 +84,8 @@ static func append_profiles(result: Array,unit: Node,dbm: int,band := "") -> voi
 static func visible(host: Node) -> Array:
 	var result := []
 	if not host.is_inside_tree(): return result
-	for unit in host.get_tree().get_nodes_in_group("wireless_routers"):
-		if not Config.radio(unit) or Config.kind(unit)!="router": continue
-		var dbm := Radio.measure(host,unit,-44)
-		if dbm>=Radio.FLOOR_DBM: append_profiles(result,unit,dbm)
 	var six := Bands.supports_6ghz(host)
-	for ap in host.get_tree().get_nodes_in_group("ap_mounts"):
+	for ap in Bands.radios(host.get_tree()):
 		if not Config.radio(ap): continue
 		for band in Bands.supported(ap):
 			if band=="6" and not six: continue
