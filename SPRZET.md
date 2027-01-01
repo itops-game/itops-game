@@ -1731,6 +1731,73 @@ Obie metody zmieniają tę samą konfigurację. Konsola obsługuje zestaw polece
 
 Ustawienia działają od razu. W ramach sesji pozostają z urządzeniem także po odłączeniu zasilania i przeniesieniu. W zakładce **System** można zmienić nazwę urządzenia i przywrócić ustawienia fabryczne. Przywracanie wymaga drugiego kliknięcia. Wyłączenie portu, PoE albo wyjścia UPS może przerwać pracę podłączonych urządzeń.
 
+## VLAN, routing i DHCP
+
+Zaloguj się do urządzenia przez przeglądarkę. **Klawisz 6** otwiera zakładkę **VLAN** na switchu oraz **VLAN / DHCP** na routerze i firewallu. Domyślnie wszystkie porty pracują w trybie access w VLAN-ie 1. Ten VLAN służy też do zarządzania. Zachowaj jeden port dla komputera administratora. W razie utraty dostępu możesz poprawić konfigurację przez kabel konsolowy.
+
+### Przykład z dwiema sieciami
+
+Podłącz dwa komputery do portów 1 i 2 switcha, a port 3 połącz z portem 1 routera lub firewalla. Do testu wyłącz na komputerach dodatkowe połączenia, np. Wi-Fi Office.
+
+| VLAN | Nazwa | Port switcha | Brama IPv4 | Pula DHCP |
+|---|---|---|---|---|
+| 10 | Biuro | 1, access | `10.10.0.1/24` | `10.10.0.100` do `10.10.0.149` |
+| 20 | Magazyn | 2, access | `10.20.0.1/24` | `10.20.0.60` do `10.20.0.99` |
+
+1. Na obu urządzeniach wybierz **Sieci → Utwórz VLAN**. Wpisz `10 Biuro`, zatwierdź Enterem i dodaj `20 Magazyn`. Gra obsługuje ID od 1 do 4094. W polu edycji **Delete** czyści poprzednią wartość.
+2. Na switchu w **Porty 802.1Q** ustaw porty access zgodnie z tabelą. Komputer wysyła zwykłe ramki bez znacznika. Punkt dostępowy podłączony do portu access przypisuje swoich klientów do tej samej sieci.
+3. Na porcie 3 switcha i porcie 1 routera lub firewalla kliknij **ACCESS**, aby przełączyć tryb na **TRUNK**. Ustaw po obu stronach natywny VLAN 1 i listę `1,10,20`. Ramki natywnego VLAN-u przechodzą bez znacznika, pozostałe z tagiem 802.1Q. Wartość `all` przepuszcza wszystkie utworzone VLAN-y. Możesz również podać zakres, np. `1,10-12`. Przy kolejnym switchu utwórz te same sieci i skonfiguruj trunk na obu końcach połączenia.
+4. Na routerze lub firewallu otwórz **Sieci**, wybierz VLAN i kliknij **Ustaw bramę**, następnie **Dodaj pulę**. Dla Biura wpisz `100 149`, a dla Magazynu `60 99`. Możesz podać pełne adresy i opcjonalnie trzeci adres jako DNS, np. `10.10.0.100 10.10.0.149 10.10.0.53`. Domyślnie klient otrzymuje adres bramy również jako DNS. Każda sieć wymaga osobnej podsieci /24. Uruchom jeden serwer DHCP w danym VLAN-ie.
+5. Ustaw na komputerach DHCP. Sprawdź **Dzierżawy** na urządzeniu, `ipconfig` w Fenorze lub `ip addr` i `ip route` w Lunarisie. Aby ponowić żądanie, użyj `ipconfig /renew` lub `sudo dhclient eth0`.
+6. Sprawdź `ping` do adresu komputera w drugiej sieci. Włącz **Routing między VLAN** i powtórz próbę. Do połączenia potrzebne są poprawne bramy po obu stronach i zezwolenie na ruch lokalny. Zapora komputera może też blokować ICMP. Wykrywanie komputerów i rozgłoszenia DHCP pozostają lokalne nawet przy włączonym routingu.
+
+[Porty access i trunk](docs/pc/vlan-ports.jpg) · [Brama i pula DHCP](docs/pc/vlan-router.jpg) · [Lista dzierżaw](docs/pc/vlan-leases.jpg)
+
+### Konfiguracja przez konsolę szeregową
+
+Na switchu po zalogowaniu wpisz kolejno
+
+```text
+configure terminal
+vlan 10 name Biuro
+vlan 20 name Magazyn
+interface 1
+switchport mode access
+switchport access vlan 10
+interface 2
+switchport mode access
+switchport access vlan 20
+interface 3
+switchport mode trunk
+switchport trunk native vlan 1
+switchport trunk allowed vlan 1,10,20
+end
+show vlan brief
+show interfaces trunk
+```
+
+Na routerze lub firewallu po zalogowaniu skonfiguruj drugi koniec trunku, bramy i pule
+
+```text
+configure terminal
+interface vlan 10
+ip address 10.10.0.1/24
+dhcp pool 100 149
+interface vlan 20
+ip address 10.20.0.1/24
+dhcp pool 60 99
+interface 1
+switchport mode trunk
+switchport trunk allowed vlan 1,10,20
+exit
+ip routing
+end
+show ip route
+show ip dhcp binding
+```
+
+Polecenie `no ip routing` wyłącza komunikację między sieciami, zachowując obie pule. W trybie `interface vlan 20` polecenie `no dhcp pool` wyłącza DHCP tylko dla Magazynu. Przed usunięciem VLAN-u przez `no vlan 20` usuń przypisania portów oraz jawne wpisy na listach trunków.
+
 ## Układanie przewodów w szafie rack
 
 Zapas luźnego przewodu tworzy zwis zależny od długości kabla i położenia złączy. Przy dużym zapasie przewód układa się w pętle. Na końcu górnej półki regału **B** znajdziesz dwa organizery 19″. Otwarty **Keystone Ring 5** zajmuje 1U i mieści pięć przewodów. **Keystone Duct 12** zajmuje 2U i ma dwanaście torów z osłoną.

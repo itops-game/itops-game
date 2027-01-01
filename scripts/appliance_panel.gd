@@ -26,6 +26,7 @@ var edit := ""
 var buffer := ""
 var note := ""
 var reset_pending := false
+var vlan := preload("res://scripts/vlan_panel.gd").new()
 
 func begin(owner: Control,target: Node) -> void:
 	view = owner
@@ -91,9 +92,12 @@ func draw() -> void:
 		return
 	var special: String = {"switch":"Przełączanie","router":"Internet i LAN","firewall":"Reguły zapory","ups":"Zasilanie","ap":"Sieć Wi-Fi"}[kind]
 	var tabs := ["Przegląd","Wyjścia" if kind=="ups" else "Interfejsy",special,"Dziennik","System"]
-	for i in 5: button(30+198*i,83,188,tabs[i],"tab"+str(i),tab==i)
+	if Net.VL.supported(unit): tabs.append("VLAN / DHCP" if kind!="switch" else "VLAN")
+	var span := 990.0/tabs.size()
+	for i in tabs.size(): button(30+span*i,83,span-10,tabs[i],"tab"+str(i),tab==i)
 	match tab:
 		0: overview()
+		5: vlan.draw(self)
 		1: interfaces()
 		2: services()
 		3:
@@ -108,10 +112,16 @@ func draw() -> void:
 			row(3,"Ustawienia fabryczne","Usuwa lokalną konfigurację tego urządzenia.","reset","Potwierdź" if reset_pending else "Przywróć")
 			label(38,503,"Zmiany działają od razu i pozostają w urządzeniu po odłączeniu zasilania.",17,DIM)
 	view.draw_line(Vector2(30,572),Vector2(1010,572),CARD,2)
-	label(32,606,note if note else "HTTPS    /    admin     •     1–5   widoki     •     ← →   strony portów",16,accent)
+	var hint := "HTTPS    /    admin     •     1–%d   widoki     •     ← →   strony portów" % tabs.size()
+	if tab==5: hint = "Kliknij wartość, aby ją zmienić. Zmiana VLAN-u portu zarządzania może przerwać sesję."
+	label(32,606,note if note else hint,16,accent)
 	if edit:
 		view.draw_rect(Rect2(0,75,1040,555),Color("060c17eb"))
 		view.draw_rect(Rect2(194,197,652,215),CARD)
+		if edit=="vlan":
+			vlan.dialog(self)
+			view.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+			return
 		label(229,247,{"ssid":"Nazwa sieci Wi-Fi (SSID)","hostname":"Nazwa urządzenia","address":"Adres IPv4 /24","password":"Nowe hasło admin • tylko do gry"}[edit],22)
 		view.draw_rect(Rect2(229,270,580,46),INK)
 		label(244,301,("•".repeat(buffer.length()) if edit=="password" else buffer)+"│",19,accent)
@@ -234,7 +244,8 @@ func action(key: String) -> void:
 		return
 	if not Power.online(unit): return
 	if key!="reset": reset_pending = false
-	if key.begins_with("tab"): tab = key.right(1).to_int()
+	if key.begins_with("v:"): vlan.action(self,key.trim_prefix("v:"))
+	elif key.begins_with("tab"): tab = key.right(1).to_int()
 	elif key.begins_with("port"):
 		tab = 1
 		page = key.trim_prefix("port").to_int()/6
@@ -248,6 +259,7 @@ func action(key: String) -> void:
 	elif key=="reset":
 		if reset_pending:
 			unit.set_meta("firmware",{})
+			unit.set_meta("vlan_leases",{})
 			OSConfig.invalidate(unit)
 			reset_pending = false
 			changed("Przywrócono ustawienia fabryczne")
@@ -287,7 +299,8 @@ func handle(event: InputEvent) -> void:
 			elif key==KEY_BACKSPACE: buffer = buffer.left(-1)
 			elif key==KEY_DELETE: buffer = ""
 			elif key in [KEY_ENTER,KEY_KP_ENTER]:
-				if edit=="address":
+				if edit=="vlan": vlan.submit(self)
+				elif edit=="address":
 					if OSConfig.valid_ip(buffer):
 						apply("address",buffer,"Adres IPv4 • "+buffer)
 						edit = ""
@@ -299,9 +312,11 @@ func handle(event: InputEvent) -> void:
 				elif buffer.strip_edges() and not (edit=="ssid" and buffer.strip_edges()=="Office"):
 					apply(edit,buffer.strip_edges(),"Zmieniono "+("SSID" if edit=="ssid" else "nazwę urządzenia"))
 					edit = ""
-			elif event.unicode>=32 and buffer.length()<(32 if edit=="password" else 28): buffer += String.chr(event.unicode)
+			elif event.unicode>=32 and buffer.length()<(180 if edit=="vlan" else (32 if edit=="password" else 28)): buffer += String.chr(event.unicode)
 			view.queue_redraw()
 		elif key==KEY_ESCAPE: action("close")
+		elif key==KEY_6 and Net.VL.supported(unit): action("tab5")
+		elif key in [KEY_RIGHT,KEY_LEFT] and tab==5: action("v:next" if key==KEY_RIGHT else "v:prev")
 		elif key>=KEY_1 and key<=KEY_5: action("tab"+str(key-KEY_1))
 		elif key in [KEY_RIGHT,KEY_LEFT] and tab==1: action("next" if key==KEY_RIGHT else "prev")
 	elif not edit and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:

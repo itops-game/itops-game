@@ -81,6 +81,8 @@ static func link(host: Node,dev: String,enabled: bool) -> String:
 			cfg.ports_down.erase(dev)
 		elif dev not in cfg.ports_down: cfg.ports_down.append(dev)
 	if enabled and disk.lunaris.profiles.has(dev): return apply(host,dev,disk.lunaris.profiles[dev],true)
+	if cfg.dhcp and not Media.managed(host) and (cfg.has("vlan_binding") or Media.VL.edges(host,dev)):
+		Server.renew(host)
 	if Media.managed(host): Media.sync_primary(host,disk)
 	return dev+(" UP" if enabled else " DOWN")
 

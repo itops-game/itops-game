@@ -216,4 +216,4 @@ static func web(host: Node,record := true) -> bool:
 	if host.startup.get("mode")!="system":
 		return false
 	var cfg: Dictionary = host.startup.disk.config
-	return permits(host,true,6,"UDP",53,"192.168.10.1" if cfg.dhcp else cfg.dns,record) and permits(host,true,3,"TCP",443,WEB_IP,record)
+	return permits(host,true,6,"UDP",53,cfg.dns,record) and permits(host,true,3,"TCP",443,WEB_IP,record)

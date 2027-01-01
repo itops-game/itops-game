@@ -1,4 +1,5 @@
 extends RefCounted
+const VL := preload("res://scripts/vlan.gd")
 const Appliance := preload("res://scripts/appliance.gd")
 ## Simulated disk contents. Each dictionary travels with one physical item.
 const Accounts := preload("res://scripts/os_accounts.gd")
@@ -200,7 +201,10 @@ static func carrier(unit: Node,dev: String) -> bool:
 
 static func has_wan(unit: Node,dev: String) -> bool:
 	if not carrier(unit,dev): return false
-	if dev=="wlan0": return networks(unit).get(unit.startup.disk.config.ssid,false)
+	if dev=="wlan0":
+		if VL.edges(unit,dev): return VL.internet(unit,dev,adapter(unit,dev))
+		return networks(unit).get(unit.startup.disk.config.ssid,false)
+	if unit.has_meta("vlan_edges") and unit.get_meta("lan_paths",[]): return VL.internet(unit,dev,adapter(unit,dev))
 	if not unit.get_meta("internet",false): return false
 	var paths: Array = unit.get_meta("lan_paths",[])
 	return not paths or paths.any(func(link):return link.dev==dev and path_up(unit,link) and instance_from_id(link.id).get_meta("internet",false))
@@ -273,12 +277,18 @@ static func physical_uplink(unit: Node, config: Dictionary) -> String:
 		var dev := primary(unit,unit.startup.disk)
 		if not dev or not has_wan(unit,dev): return ""
 		var p := adapter(unit,dev)
+		if VL.internet(unit,dev,p): return "Wi-Fi • "+config.ssid if dev=="wlan0" else "Ethernet"
 		if p.gateway!="192.168.10.1" or not device_ip(unit,dev).begins_with("192.168.10."): return ""
 		return "Wi-Fi • "+config.ssid if dev=="wlan0" else "Ethernet"
+	if lan_up(unit):
+		for dev in unit.get_meta("vlan_edges",{}):
+			if carrier(unit,dev) and VL.internet(unit,dev,config): return "Ethernet"
+	if config.wifi and config.ssid and config.ssid!="Office" and has_radio(unit) and VL.edges(unit,"wlan0"):
+		return "Wi-Fi • "+config.ssid if VL.internet(unit,"wlan0",config) else ""
 	if config.dhcp and config.get("lease","") and not config.lease.begins_with("192.168.10."): return ""
 	if not config.dhcp and (config.gateway!="192.168.10.1" or not config.ip.begins_with("192.168.10.")):
 		return ""
-	if lan_up(unit) and unit.get_meta("internet",false):
+	if lan_up(unit) and not unit.has_meta("vlan_edges") and unit.get_meta("internet",false):
 		var paths: Array = unit.get_meta("lan_paths",[])
 		if not paths or paths.any(func(link):return path_up(unit,link) and instance_from_id(link.id).get_meta("internet",false)): return "Ethernet"
 	if config.wifi and config.ssid!="" and has_radio(unit):

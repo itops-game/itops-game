@@ -128,6 +128,8 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 		device.set_meta("link_limits",{})
 		device.set_meta("lan_neighbors",[])
 		device.set_meta("lan_paths",[])
+		device.set_meta("native_wan",false)
+		device.set_meta("vlan_edges",{})
 		device.set_meta("internet",false)
 		device.set_meta("poe_ports",{})
 		if live(device):
@@ -167,7 +169,11 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 				var cable: String = path.cable
 				unit.get_meta("lan_neighbors").append(peer.unit.get_instance_id())
 				unit.get_meta("lan_paths").append({"limit":path.limit,"cable":cable,"dev":ends[i].get("interface_name","eth0"),"other":peer.get("interface_name","eth0"),"id":peer.unit.get_instance_id()})
-	_internet(peers)
+	preload("res://scripts/vlan.gd").rebuild(peers)
+	for node in devices:
+		if node.is_inside_tree():
+			preload("res://scripts/vlan_dhcp.gd").reconcile(node.get_tree(),devices)
+			break
 	for device in devices:
 		_update_lights(device)
 		if not monitor.has(device): continue
@@ -180,25 +186,6 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 			Appliance.record(device,"Zasilanie sieciowe" if device.get_meta("grid") else "Praca na baterii")
 		if live(device) and prev[1]!=device.get_meta("links").size():
 			Appliance.record(device,"Aktywne łącza • %d" % device.get_meta("links").size())
-
-# In-game routers provide the simulated ISP. Endpoints never forward traffic.
-static func _internet(peers: Dictionary) -> void:
-	var models := preload("res://scripts/hardware.gd").NETWORK
-	var queue := []
-	for unit in peers:
-		var model: String = unit.get_meta("network_id","")
-		if models.get(model,{}).get("kind")=="router" and Appliance.value(unit,"wan"):
-			unit.set_meta("internet",true)
-			queue.append(unit)
-	while queue:
-		var source: Node = queue.pop_back()
-		for neighbor in peers[source]:
-			if neighbor.get_meta("internet",false):
-				continue
-			neighbor.set_meta("internet",true)
-			var model: String = neighbor.get_meta("network_id","")
-			if models.get(model,{}).get("kind") in ["switch","firewall"] and Appliance.value(neighbor,"wan"):
-				queue.append(neighbor)
 
 static func _propagate(queue: Array[Node], outputs: Dictionary) -> void:
 	while not queue.is_empty():

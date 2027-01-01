@@ -106,6 +106,8 @@ func press(p: Vector2) -> void:
 				var ssid: String = networks.keys()[offset+i]
 				config.ssid = "" if config.ssid==ssid else ssid
 				break
+	if config.dhcp and not Media.lan_up(ui.host) and (config.has("vlan_binding") or Media.VL.edges(ui.host,"wlan0")):
+		preload("res://scripts/server_roles.gd").renew(ui.host,"wlan0")
 	shell.home.net = Media.uplink(ui.host,config)
 	update()
 	shell.files_changed()

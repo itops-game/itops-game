@@ -1,5 +1,6 @@
 extends RefCounted
 ## Simulated Fenora services. No host networking or physical disks.
+const VlanDhcp := preload("res://scripts/vlan_dhcp.gd")
 const Storage := preload("res://scripts/domain_storage.gd")
 const Net := preload("res://scripts/network_discovery.gd")
 const FW := Net.Firewall
@@ -119,12 +120,16 @@ static func renew(host: Node,dev := "") -> String:
 	if not dev and managed: dev = Media.primary(host,host.startup.disk)
 	var cfg := Media.adapter(host,dev)
 	if managed and not host.startup.disk.lunaris.adapters.has(dev): host.startup.disk.lunaris.adapters[dev] = cfg
+	VlanDhcp.clear(cfg)
 	cfg.erase("lease")
 	cfg.erase("lease_server")
 	if cfg.has("pre_lease_gateway"):
 		cfg.gateway = cfg.pre_lease_gateway
 		cfg.erase("pre_lease_gateway")
 	if not cfg.dhcp: return cfg.ip
+	if VlanDhcp.request(host,dev,cfg):
+		if managed: Media.sync_primary(host,host.startup.disk)
+		return cfg.get("lease","")
 	var nearby := peers(host,false)
 	for peer in nearby:
 		var disk: Dictionary = peer.startup.disk

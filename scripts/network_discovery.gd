@@ -4,6 +4,7 @@ const Appliance := preload("res://scripts/appliance.gd")
 const Media := preload("res://scripts/os_media.gd")
 const Firewall := preload("res://scripts/fenora_firewall.gd")
 const Hardware := Media.Hardware
+const VL := Media.VL
 const Routing := Media.Linux.Routing
 
 static func association(host: Node) -> String:
@@ -20,6 +21,12 @@ static func address(host: Node) -> String:
 static func ping(host: Node,target: String) -> String:
 	if target in ["1.1.1.1","8.8.8.8","8.8.4.4","9.9.9.9","192.168.10.1"] and Media.uplink(host,host.startup.disk.config,target) and Firewall.permits(host,true,11,"ICMPv4",0,target):
 		return "Odpowiedź z "+target+"    bajtów=32    czas=16 ms"
+	for dev in Media.interfaces(host):
+		if not Media.carrier(host,dev): continue
+		var ip := Media.device_ip(host,dev) if Media.managed(host) else address(host)
+		for edge in VL.edges(host,dev):
+			if edge.gateway==target and VL.in_subnet(ip,target) and Firewall.permits(host,true,11,"ICMPv4",0,target):
+				return "Odpowiedź z "+target+"    bajtów=32    czas<1 ms"
 	if target in ["127.0.0.1","localhost"]:
 		return "Odpowiedź z 127.0.0.1    <1 ms"
 	for entry in scan(host,false):
@@ -125,7 +132,7 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 					wifi[name] = []
 				wifi[name].append(device)
 	# Walk each originating interface separately. A computer terminates the path.
-	var queue := [[host,"","",40000,false]]
+	var queue := [[host,"","",40000,false,1,"",""]]
 	var seen := {}
 	var indexed := {}
 	while queue:
@@ -135,21 +142,31 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 		var dst: String = step[2]
 		var mbps: int = step[3]
 		var wireless: bool = step[4]
+		var vlan: int = step[5]
+		var via: String = step[6]
+		var return_gw: String = step[7]
 		if not is_instance_valid(device): continue
-		var token := str(device.get_instance_id())+"/"+src+("/"+dst if device.is_in_group("system_hosts") else "")
+		var token := "%d/%d/%s/%s/%s" % [device.get_instance_id(),vlan,via,return_gw,src]+("/"+dst if device.is_in_group("system_hosts") else "")
 		if seen.has(token): continue
 		seen[token] = true
 		if device==host and src: continue
 		var info := describe(device,source)
-		if info and Appliance.kind(device) in Appliance.SYSTEMS and device.get_meta("powered",false):
+		var bridge := VL.supported(device)
+		var expose := (not bridge and not (via and device.is_in_group("ap_mounts"))) or (vlan==1 and not via)
+		if expose and info and Appliance.kind(device) in Appliance.SYSTEMS and device.get_meta("powered",false):
 			info.management_id = device.get_instance_id()
 			info.info = Appliance.ip(device)
 			info.sources = [src]
 			if indexed.has(device): indexed[device].sources.append(src)
-		if device!=host:
+		if device!=host and expose:
 			if not info: continue
+			if via and not info.has("id"): continue
 			if info.has("id"):
 				var pair := pair_info(host,device,src,dst)
+				if via:
+					if not VL.in_subnet(pair.to_ip,return_gw) or Media.adapter(device,dst).gateway!=return_gw: continue
+					pair.via = via
+					pair.same = false
 				pair.mbps = mbps
 				pair.wireless = wireless
 				info.info = pair.to_ip if pair.to_ip else "Brak DHCP"
@@ -168,24 +185,37 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 					existing.pair = info.pair
 			if device.is_in_group("system_hosts") or device.is_in_group("office_printers"): continue
 		if device!=host and (not Appliance.value(device,"lan") or (discovery and not Appliance.value(device,"discovery"))): continue
+		# A router may emit the packet on another local VID, even on the
+		# same trunk. Never forward broadcast discovery or DHCP this way.
+		if bridge and forward and not discovery and not via and VL.l3(device) and Appliance.value(device,"ip_routing",false):
+			var segments := VL.networks(device)
+			var gw: String = segments[vlan].gateway
+			var from_ip := Media.device_ip(host,src) if Media.managed(host) else source
+			if gw and VL.in_subnet(from_ip,gw) and Media.adapter(host,src).gateway==gw:
+				for n in segments:
+					if n!=vlan and segments[n].gateway:
+						queue.append([device,src,dst,mbps,wireless,n,gw,segments[n].gateway])
 		var radio: String = ssid if device==host else ""
-		if (device.is_in_group("ap_mounts") or device.is_in_group("wireless_routers")) and Appliance.radio(device):
+		if vlan==1 and (device.is_in_group("ap_mounts") or device.is_in_group("wireless_routers")) and Appliance.radio(device):
 			radio = Appliance.ssid(device)
 		for neighbor in wifi.get(radio,[]):
 			if neighbor!=host and neighbor!=device:
 				var speed := hop_mbps(device,neighbor,"wlan0","wlan0","radio")
-				queue.append([neighbor,"wlan0" if device==host else src,"wlan0",mini(mbps,speed),true])
+				queue.append([neighbor,"wlan0" if device==host else src,"wlan0",mini(mbps,speed),true,1,via,return_gw])
 		if device!=host or Media.lan_up(device):
 			var paths: Array = device.get_meta("lan_paths",[])
 			if paths:
 				for link in paths:
 					if not Media.path_up(device,link): continue
 					var peer: Node = instance_from_id(link.id)
+					var next := VL.hop(device,link.dev,vlan,peer,link.other)
+					if not next: continue
 					var speed := mini(link.get("limit",40000),hop_mbps(device,peer,link.dev,link.other,link.get("cable","")))
-					queue.append([peer,link.dev if device==host else src,link.other,mini(mbps,speed),wireless])
+					queue.append([peer,link.dev if device==host else src,link.other,mini(mbps,speed),wireless,next,via,return_gw])
 				continue
+			if vlan!=1: continue
 			for id in device.get_meta("lan_neighbors",[]):
-				if is_instance_id_valid(id): queue.append([instance_from_id(id),"eth0" if device==host else src,"eth0",mini(mbps,1000),wireless])
+				if is_instance_id_valid(id): queue.append([instance_from_id(id),"eth0" if device==host else src,"eth0",mini(mbps,1000),wireless,1,via,return_gw])
 	if forward and not discovery: append_routes(host,result,indexed)
 	result.sort_custom(func(a,b):return a.name.naturalnocasecmp_to(b.name)<0)
 	return result
@@ -254,25 +284,30 @@ static func shared_uplink(host: Node,target: String) -> String:
 
 # Trace the active uplink to an ISP router, never forwarding through a workstation.
 static func wired_internet(start: Node,dev: String,limit: int,wireless: bool) -> Dictionary:
-	var queue := [[start,limit]]
+	var queue := [[start,limit,1]]
 	var seen := {}
 	while queue:
 		var step: Array = queue.pop_front()
 		var unit: Node = step[0]
-		if unit in seen: continue
-		seen[unit] = true
+		var vlan: int = step[2]
+		if seen.has([unit,vlan]): continue
+		seen[[unit,vlan]] = true
 		var spec: Dictionary = Hardware.NETWORK.get(unit.get_meta("network_id",""),{})
 		if not Appliance.value(unit,"wan"): continue
 		if spec.get("kind")=="router":
+			if vlan!=1 and not VL.networks(unit)[vlan].gateway: continue
 			return {"isp":unit.get_instance_id(),"wan":Appliance.wan(unit),"mbps":step[1],"wireless":wireless}
 		if unit!=start and spec.get("kind") not in ["switch","firewall"]: continue
+		if spec.get("kind")=="firewall" and vlan!=1 and VL.networks(unit)[vlan].gateway:
+			queue.append([unit,step[1],1])
 		for link in unit.get_meta("lan_paths",[]):
 			if unit==start and dev and link.dev!=dev: continue
 			if not Media.path_up(unit,link): continue
 			var peer: Node = instance_from_id(link.id)
-			if peer in seen: continue
+			var next := VL.hop(unit,link.dev,vlan,peer,link.other)
+			if not next: continue
 			var speed := mini(link.get("limit",40000),hop_mbps(unit,peer,link.dev,link.other,link.get("cable","")))
-			queue.append([peer,mini(step[1],speed)])
+			queue.append([peer,mini(step[1],speed),next])
 	return {}
 
 static func direct_internet(host: Node,uplink: String) -> Dictionary:

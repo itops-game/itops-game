@@ -381,8 +381,9 @@ func _execute(line: String) -> void:
 				result = "    ".join(disk.users.keys().filter(func(k):return not admins_only or disk.users[k].admin))
 		"ip addr","ipconfig":
 			result = ("DHCP" if config.dhcp else "IPv4")+"   "+address()+"    "+("Offline" if net=="" else net)
-			if net!="":
-				result += "\nGW   "+("192.168.10.1" if config.dhcp else config.gateway)+"    DNS   "+("192.168.10.1" if config.dhcp else config.dns)
+			if net!="" or config.get("lease",""):
+				result += "\nGW   "+config.gateway+"    DNS   "+config.dns
+				if config.get("lease_server",""): result += "\nDHCP   "+config.lease_server
 		"lsblk","disklist":
 			var units := PackedStringArray()
 			for id in Media.disks(host):
@@ -623,7 +624,7 @@ func _network() -> void:
 	_add("Konfiguracja IPv4","DHCP" if draft.dhcp else "Ręczna","dhcp")
 	if draft.dhcp:
 		_add("Adres IPv4",address() if config.dhcp else "Oczekiwanie na zastosowanie","")
-		_add("Brama  /  DNS","192.168.10.1" if net!="" else "—","")
+		_add("Brama  /  DNS",config.gateway+" / "+config.dns if net!="" or config.get("lease","") else "—","")
 		_add("Zdalny dostęp",service_state(true),"")
 	else:
 		for key in ["ip","prefix","gateway","dns"]:
@@ -668,7 +669,7 @@ func hint() -> String:
 	if mode=="error":
 		return "Enter   /   Restart"
 	if heading=="Sieć":
-		return ("W    Wi-Fi    •    " if Media.has_radio(host) else "")+"Sieć biura   192.168.10.0/24    •    Brama i DNS   192.168.10.1"
+		return ("W    Wi-Fi    •    " if Media.has_radio(host) else "")+("Serwer DHCP   "+config.lease_server if config.get("lease_server","") else "IPv4    •    "+("DHCP" if config.dhcp else config.ip+"/"+config.prefix))
 	if mode=="install":
 		if plan.page!="":
 			return "EFI zajmuje 1 GB. Wybierz partycję, aby ją usunąć lub wskazać jako systemową (min. 32 GB)."
