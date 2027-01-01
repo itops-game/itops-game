@@ -1973,6 +1973,60 @@ show ip dhcp binding
 
 Polecenie `no ip routing` w trybie konfiguracji wyłącza przekazywanie ruchu między VLAN-ami. Przełączanie L2 i pule DHCP nadal działają. Switch L2/L3 sam nie zapewnia dostępu do internetu. Do połączenia z operatorem nadal potrzebujesz routera.
 
+### Trasy statyczne i domyślne
+
+**Cel ćwiczenia** — komputery z VLAN-ów 10 i 20 korzystają ze wspólnego łącza internetowego. Switch L2/L3 jest ich bramą. Router łączy się z operatorem i odsyła odpowiedzi do switcha.
+
+1. Na switchu L2/L3 utwórz VLAN-y 10 i 20 z adresami interfejsów `10.10.0.1/24` i `10.20.0.1/24`. W tym przykładzie obie sieci mają maskę `/24`. Przypisz porty 1 i 2 w trybie access, podłącz komputery i ustaw ich bramy na adresy odpowiednich interfejsów. Możesz użyć DHCP na switchu.
+2. Połącz port 3 switcha z portem 1 routera. Na obu urządzeniach utwórz VLAN 99 i dla tego połączenia wybierz trunk z natywnym VLAN-em 1 oraz listą `1,99`. W **Sieci → Ustaw bramę** przypisz interfejsowi VLAN 99 na switchu `172.16.0.2/29`, a na routerze `172.16.0.1/29`.
+3. Na switchu włącz **Routing między VLAN**. W **VLAN / L3 → Trasy IPv4 → Trasa domyślna** po wpisanym już `0.0.0.0/0` dopisz adres routera `172.16.0.1`. Zatwierdź Enterem.
+4. Na routerze włącz WAN i ruch lokalny. W **VLAN / DHCP → Trasy IPv4 → Dodaj trasę** dodaj osobno obie trasy powrotne z tabeli. Adres następnej bramy to adres switcha w VLAN-ie 99.
+5. Na obu komputerach wyłącz na czas testu dodatkowe połączenia. Sprawdź kolejno ping do bramy swojego VLAN-u, `ping 172.16.0.1` i `ping 8.8.8.8`. Rozpocznij pobieranie w przeglądarkach. Komputery dzielą łącze operatora, a przepustowość każdego połączenia ograniczają także porty i kable na jego trasie.
+
+| Urządzenie | Sieć docelowa | Następna brama |
+|---|---|---|
+| Switch L2/L3 | `0.0.0.0/0` | `172.16.0.1` |
+| Router | `10.10.0.0/24` | `172.16.0.2` |
+| Router | `10.20.0.0/24` | `172.16.0.2` |
+
+| FabricOS · trasa domyślna | RouteOS · trasy powrotne |
+|---|---|
+| ![Trasa do routera przez VLAN 99](docs/pc/route-switch.jpg) | ![Dwie trasy do klientów przez switch](docs/pc/route-return.jpg) |
+
+**Konfiguracja z konsoli** po przygotowaniu interfejsów i portów
+
+Na switchu wpisz
+
+```text
+configure terminal
+ip routing
+ip route 0.0.0.0 0.0.0.0 172.16.0.1
+end
+show ip route
+```
+
+Na routerze wpisz
+
+```text
+configure terminal
+ip route 10.10.0.0/24 172.16.0.2
+ip route 10.20.0.0/24 172.16.0.2
+end
+show ip route
+```
+
+Wynik `show ip route` oznacza sieci podłączone bezpośrednio literą `C`, trasy statyczne literą `S`, a trasę domyślną symbolem `S*`. Wygrywa najdłuższy pasujący prefiks. Żeby sprawdzić działanie trasy powrotnej, w trybie konfiguracji routera wpisz `no ip route 10.20.0.0/24`. Komputery z VLAN-u 20 stracą odpowiedzi z internetu, a VLAN 10 nadal będzie działał. Przywróć wpis poleceniem `ip route 10.20.0.0/24 172.16.0.2`.
+
+**Stan bramy** pokazuje, czy następne urządzenie jest osiągalne w podsieci tranzytowej. Jeśli widzisz „Niedostępna”, sprawdź zasilanie, porty, listę VLAN-ów na trunku i adresy interfejsów. Jeśli brama jest dostępna, sprawdź jeszcze trasy powrotne, routing na urządzeniach pośrednich, reguły ruchu i stan WAN. Wpisy pozostają w konfiguracji po odłączeniu kabla.
+
+**Wariant z firewallem** — między switchem a routerem wstaw firewall. Po stronie switcha pozostaw VLAN 99 z adresem `172.16.0.3/29` na firewallu. Po stronie routera użyj VLAN-u 100 z adresami `172.16.1.2/30` na firewallu i `172.16.1.1/30` na routerze. Włącz routing na firewallu i zezwól na ruch do internetu.
+
+- Na switchu zmień bramę domyślną na `172.16.0.3`.
+- W GuardOS otwórz **VLAN / DHCP → Trasy IPv4**. Dodaj trasę domyślną przez `172.16.1.1` oraz obie trasy powrotne przez `172.16.0.2`. W wydzielonej sieci testowej można je zastąpić szerszą trasą `10.0.0.0/8`, jeśli cały ten zakres leży za switchem.
+- Na routerze zmień następną bramę obu tras powrotnych na `172.16.1.2`.
+
+![GuardOS z trasą domyślną i zbiorczą trasą powrotną](docs/pc/route-firewall.jpg)
+
 ### Przykład z dwiema sieciami
 
 Podłącz dwa komputery do portów 1 i 2 switcha, a port 3 połącz z portem 1 routera lub firewalla. Do testu wyłącz na komputerach dodatkowe połączenia, np. Wi-Fi Office.

@@ -1,5 +1,6 @@
 extends RefCounted
 const Wifi := preload("res://scripts/wireless.gd")
+const Routes := preload("res://scripts/static_routes.gd")
 const VL := preload("res://scripts/vlan.gd")
 const Appliance := preload("res://scripts/appliance.gd")
 ## Simulated disk contents. Each dictionary travels with one physical item.
@@ -195,12 +196,16 @@ static func carrier(unit: Node,dev: String) -> bool:
 	if paths: return paths.any(func(link):return link.dev==dev and path_up(unit,link))
 	return dev=="eth0" and lan_up(unit)
 
-static func has_wan(unit: Node,dev: String) -> bool:
+static func internet_on(unit: Node,dev: String,cfg: Dictionary,target := "203.0.113.10") -> bool:
+	var route := Routes.internet(unit,dev,cfg,target)
+	return route.has("isp") if route else VL.internet(unit,dev,cfg)
+
+static func has_wan(unit: Node,dev: String,target := "203.0.113.10") -> bool:
 	if not carrier(unit,dev): return false
 	if dev=="wlan0":
-		if VL.edges(unit,dev): return VL.internet(unit,dev,adapter(unit,dev))
+		if VL.edges(unit,dev): return internet_on(unit,dev,adapter(unit,dev),target)
 		return Wifi.online(Wifi.active(unit))
-	if unit.has_meta("vlan_edges") and unit.get_meta("lan_paths",[]): return VL.internet(unit,dev,adapter(unit,dev))
+	if unit.has_meta("vlan_edges") and unit.get_meta("lan_paths",[]): return internet_on(unit,dev,adapter(unit,dev),target)
 	if not unit.get_meta("internet",false): return false
 	var paths: Array = unit.get_meta("lan_paths",[])
 	return not paths or paths.any(func(link):return link.dev==dev and path_up(unit,link) and instance_from_id(link.id).get_meta("internet",false))
@@ -282,26 +287,26 @@ static func install_plan(disk: Dictionary,profiles: Dictionary,files: Dictionary
 		else: disk.config.get("ports_down",[]).erase(dev)
 
 static func uplink(unit: Node,config: Dictionary,target := "203.0.113.10") -> String:
-	var direct := physical_uplink(unit,config)
+	var direct := physical_uplink(unit,config,target)
 	if direct or not unit.get("startup") or unit.startup.get("mode")!="system": return direct
 	if not managed(unit) and config.dhcp and not config.get("lease",""): return ""
 	if not unit.is_inside_tree() or not (lan_up(unit) or config.wifi): return ""
 	# Discovery also uses Media to read the physical links. Resolve it only here.
 	return load("res://scripts/network_discovery.gd").shared_uplink(unit,target)
 
-static func physical_uplink(unit: Node, config: Dictionary) -> String:
+static func physical_uplink(unit: Node, config: Dictionary,target := "203.0.113.10") -> String:
 	if unit.get("startup") and unit.startup.get("mode")=="system" and managed(unit):
 		var dev := primary(unit,unit.startup.disk)
-		if not dev or not has_wan(unit,dev): return ""
+		if not dev or not has_wan(unit,dev,target): return ""
 		var p := adapter(unit,dev)
-		if VL.internet(unit,dev,p): return "Wi-Fi • "+config.ssid if dev=="wlan0" else "Ethernet"
+		if internet_on(unit,dev,p,target): return "Wi-Fi • "+config.ssid if dev=="wlan0" else "Ethernet"
 		if p.gateway!="192.168.10.1" or not device_ip(unit,dev).begins_with("192.168.10."): return ""
 		return "Wi-Fi • "+config.ssid if dev=="wlan0" else "Ethernet"
 	if lan_up(unit):
 		for dev in unit.get_meta("vlan_edges",{}):
-			if carrier(unit,dev) and VL.internet(unit,dev,config): return "Ethernet"
+			if carrier(unit,dev) and internet_on(unit,dev,config,target): return "Ethernet"
 	if config.wifi and config.ssid and config.ssid!="Office" and has_radio(unit) and VL.edges(unit,"wlan0"):
-		return "Wi-Fi • "+config.ssid if VL.internet(unit,"wlan0",config) else ""
+		return "Wi-Fi • "+config.ssid if internet_on(unit,"wlan0",config,target) else ""
 	if config.dhcp and config.get("lease","") and not config.lease.begins_with("192.168.10."): return ""
 	if not config.dhcp and (config.gateway!="192.168.10.1" or not config.ip.begins_with("192.168.10.")):
 		return ""

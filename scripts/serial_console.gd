@@ -1,4 +1,5 @@
 extends RefCounted
+const Routes := preload("res://scripts/static_routes.gd")
 const Rules := preload("res://scripts/vlan_rules.gd")
 ## Virtual USB serial adapter. Commands operate only on the appliance at the other plug.
 const Ports := preload("res://scripts/port_map.gd")
@@ -104,7 +105,7 @@ func help() -> String:
 		return "shutdown   •   no shutdown   •   speed auto|100|1000\n"+("power inline auto|never   •   " if HW.has_poe(model) else "")+"exit   •   end"+more
 	var text := "hostname NAZWA   •   ip address IPv4/prefiks   •   password\n"
 	if VL.supported(unit): text += "vlan ID [name NAZWA]   •   no vlan ID\n"
-	if VL.l3(unit): text += "interface vlan ID   •   ip routing   •   no ip routing\n"+Rules.HELP+"\n"
+	if VL.l3(unit): text += "interface vlan ID   •   ip routing   •   no ip routing\n"+Routes.HELP+"\n"+Rules.HELP+"\n"
 	if kind=="ups": text += "outlet N on|off   •   alarm 10|20|30|40|50\n"
 	else: text += "interface N   •   shutdown / no shutdown w trybie portu\n"
 	if Config.has_wifi(unit): text += "wifi radio PASMO KANAŁ|auto MOC [MHz]   •   wifi radio PASMO off\nwifi block|unblock MAC   •   wifi limit mac MAC DL UL   •   wifi limit ssid NR DL UL\nwifi set NR native|VLAN TRYB NAZWA   •   wifi delete NR\nTryby   "+", ".join(Wifi.modes(unit))+"\n"
@@ -284,6 +285,8 @@ func vlan_report(cmd: String) -> String:
 			if cmd!="show ip dhcp pool":
 				report.append(prefix+s.name+("   "+VL.cidr(s) if s.gateway else "")+"   access: "+",".join(members))
 			if s.pool: report.append(prefix+"DHCP "+VL.pool_text(s)+"   DNS "+s.pool.dns)
+	if VL.l3(unit) and cmd in ["all","show ip route"]:
+		report.append_array(Routes.report(unit))
 	if cmd=="all" or cmd.begins_with("show interfaces"):
 		for i in ports.size():
 			var p := VL.port(unit,ports[i].interface_name)
@@ -299,6 +302,10 @@ func vlan_result(error: String,detail: String) -> String:
 
 func vlan_command(a: PackedStringArray,line: String) -> String:
 	var cmd := " ".join(a)
+	if cmd.begins_with("ip route ") or cmd.begins_with("no ip route "):
+		var remove := a[0]=="no"
+		var text := " ".join(a.slice(3 if remove else 2))
+		return vlan_result(Routes.save(unit,text,"",remove),cmd)
 	if not VL.l3(unit):
 		if cmd in ["ip routing","no ip routing"] or cmd.begins_with("interface vlan ") or a[0]=="rule": return VL.L2_ONLY
 		if vlan_id and (cmd.begins_with("ip address ") or cmd.begins_with("dhcp pool ") or cmd in ["no ip address","no dhcp pool"]): return VL.L2_ONLY

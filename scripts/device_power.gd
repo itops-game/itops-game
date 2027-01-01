@@ -130,6 +130,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 		device.set_meta("lan_paths",[])
 		device.set_meta("native_wan",false)
 		device.set_meta("vlan_edges",{})
+		device.set_meta("vlan_peers",{})
 		device.set_meta("internet",false)
 		device.set_meta("poe_ports",{})
 		if live(device):

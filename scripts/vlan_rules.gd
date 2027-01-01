@@ -64,13 +64,18 @@ static func change(unit: Node,args: PackedStringArray) -> String:
 	return ""
 
 static func allows(path: Dictionary,proto: String,port: int) -> bool:
-	if not path.has("route"): return true
-	var route: Dictionary = path.route
+	if path.has("hops"):
+		for hop in path.hops:
+			if not permits(hop,path.to_ip,proto,port): return false
+		return true
+	return not path.has("route") or permits(path.route,path.to_ip,proto,port)
+
+static func permits(route: Dictionary,target: String,proto: String,port: int) -> bool:
 	if not is_instance_id_valid(route.id): return false
 	var unit: Node = instance_from_id(route.id)
 	for rule in entries(unit):
 		if rule.src!=route.src or rule.dst!=route.dst: continue
-		if rule.target!="*" and rule.target!=path.to_ip: continue
+		if rule.target!="*" and rule.target!=target: continue
 		if rule.proto!="ANY" and rule.proto!=proto: continue
 		if FW.matches_port(rule.ports,port): return rule.allow
 	return fallback(unit)

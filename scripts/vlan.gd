@@ -154,11 +154,17 @@ static func save(unit: Node,n: int,key: String,text := "") -> String:
 	Config.set_option(unit,"vlans",table)
 	return ""
 
+# The built-in office router has a native LAN gateway even before a custom SVI is set.
+static func interface_ip(unit: Node,n: int) -> String:
+	var address: String = networks(unit)[n].gateway
+	if not address and n==1 and Config.kind(unit)=="router": return "192.168.10.1"
+	return address
+
 # Advertise only along the local broadcast domain. An address or a trunk
 # alone never connects two VLANs. A client on a second NIC has a separate offer.
 static func flood(source: Node,n: int,wan: bool) -> void:
-	var gw: String = networks(source)[n].gateway
-	var queue := [[source,n]]
+	var gw: String = networks(source)[n].gateway if wan else interface_ip(source,n)
+	var queue := [[source,n,40000,true]]
 	var seen := {}
 	while queue:
 		var step: Array = queue.pop_front()
@@ -176,13 +182,27 @@ static func flood(source: Node,n: int,wan: bool) -> void:
 			var next := hop(unit,link.dev,local,peer,link.other)
 			if not next: continue
 			if wan: peer.set_meta("internet",true)
+			var speed := mini(step[2],link.get("limit",40000))
+			speed = mini(speed,Config.Hardware.CABLE_MBPS.get(link.get("cable",""),1000))
+			speed = mini(speed,Config.Hardware.network_mbps(Config.model_id(unit)))
+			var wan_pass: bool = step[3] and Config.value(peer,"wan")
 			if supported(peer):
 				if wan and next==1: peer.set_meta("native_wan",true)
-				queue.append([peer,next])
+				speed = mini(speed,Config.Hardware.network_mbps(Config.model_id(peer)))
+				# Next hops are visible only across a working L2 path, including trunks.
+				if not wan and l3(peer) and networks(peer).has(next):
+					var address := interface_ip(peer,next)
+					if address and in_subnet(gw,address,networks(peer)[next].get("prefix",24)):
+						var neighbors: Dictionary = source.get_meta("vlan_peers",{})
+						var key := [n,address]
+						if not neighbors.has(key): neighbors[key] = {"id":link.id,"vid":next,"mbps":speed,"wan":wan_pass}
+						elif neighbors[key].id!=link.id: neighbors[key].id = 0
+						source.set_meta("vlan_peers",neighbors)
+				queue.append([peer,next,speed,wan_pass])
 			else:
 				var edges: Dictionary = peer.get_meta("vlan_edges",{})
 				if not edges.has(link.other): edges[link.other] = []
-				var edge := {"id":source.get_instance_id(),"vid":n,"gateway":gw,"prefix":networks(source)[n].get("prefix",24),"wan":wan}
+				var edge := {"id":source.get_instance_id(),"vid":n,"gateway":gw,"prefix":networks(source)[n].get("prefix",24),"wan":wan,"mbps":speed,"wan_pass":wan_pass}
 				if Config.kind(peer)=="ap": edge.local_vid = next
 				if edge not in edges[link.other]: edges[link.other].append(edge)
 				peer.set_meta("vlan_edges",edges)
@@ -193,7 +213,8 @@ static func rebuild(peers: Dictionary) -> void:
 		var isp: bool = Config.kind(unit)=="router" and Config.value(unit,"wan")
 		if isp: unit.set_meta("internet",true)
 		for n in networks(unit):
-			if networks(unit)[n].gateway: flood(unit,n,false)
+			if networks(unit)[n].gateway or (n==1 and Config.kind(unit)=="router" and Config.value(unit,"static_routes",{})):
+				flood(unit,n,false)
 			if isp and (n==1 or networks(unit)[n].gateway): flood(unit,n,true)
 	for unit in peers:
 		if Config.kind(unit)=="firewall" and unit.get_meta("native_wan",false) and Config.value(unit,"wan"):

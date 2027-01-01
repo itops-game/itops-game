@@ -134,6 +134,7 @@ func draw() -> void:
 	elif tab==6 and cfg("wifi_members",{}): hint = "Reguły dotyczą wszystkich AP grupy. Limity sieci są wspólne dla połączonych AP."
 	elif tab==6: hint = "Reguły obowiązują na tym urządzeniu. Limity sieci obejmują wszystkie jej pasma i wszystkich klientów."
 	elif tab==8 or tab==5 and kind=="ap": hint = "Zmiany działają od razu. Pomarańczowy pasek pod kanałem oznacza większe zakłócenia."
+	elif tab==5 and vlan.section==4: hint = "Stan bramy pokazuje łączność lokalną. Sprawdź też trasę powrotną na kolejnej bramie."
 	elif tab==5 and vlan.section==3: hint = "Reguły dotyczą nowych połączeń między VLAN-ami. Odpowiedzi wracają automatycznie."
 	elif tab==5: hint = "Kliknij wartość, aby ją zmienić. Zmiana VLAN-u portu zarządzania może przerwać sesję."
 	label(32,606,note if note else hint,16,accent)

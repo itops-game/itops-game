@@ -6,6 +6,7 @@ const Firewall := preload("res://scripts/fenora_firewall.gd")
 const Hardware := Media.Hardware
 const VL := Media.VL
 const Rules := preload("res://scripts/vlan_rules.gd")
+const Routes := Media.Routes
 const Routing := Media.Linux.Routing
 
 static func association(host: Node) -> String:
@@ -28,6 +29,8 @@ static func ping(host: Node,target: String) -> String:
 		for edge in VL.edges(host,dev):
 			if edge.gateway==target and VL.in_subnet(ip,target,edge.prefix) and Firewall.permits(host,true,11,"ICMPv4",0,target):
 				return "Odpowiedź z "+target+"    bajtów=32    czas<1 ms"
+	if VL.Subnet.unicast(target) and ping_transit(host,target) and Firewall.permits(host,true,11,"ICMPv4",0,target):
+		return "Odpowiedź z "+target+"    bajtów=32    czas=2 ms"
 	if target in ["127.0.0.1","localhost"]:
 		return "Odpowiedź z 127.0.0.1    <1 ms"
 	for entry in scan(host,false):
@@ -48,6 +51,19 @@ static func ping(host: Node,target: String) -> String:
 		if entry.has("id") or entry.has("printer_id") or entry.has("management_id") and local_appliance(host,entry):
 			return "Odpowiedź z "+ip+"    bajtów=32    czas<1 ms"
 	return "Upłynął limit czasu żądania."
+
+# A transit interface answers only when the echo reply can reach the source.
+static func ping_transit(host: Node,target: String) -> bool:
+	for src in lan_edges(host):
+		var path := Routes.walk(src.unit,src.edge.vid,target,false)
+		if not path.has("id") or not Rules.allows({"hops":path.hops,"to_ip":target},"ICMP",0): continue
+		var last: Node = instance_from_id(path.id)
+		if VL.interface_ip(last,path.vid)==target:
+			if Routes.reaches(Routes.walk(last,0,src.ip,false),src.edge): return true
+		elif Routes.connected(last,target)==path.vid:
+			var peer := Routes.neighbor(last,target)
+			if peer and Routes.reaches(Routes.walk(instance_from_id(peer.id),0,src.ip,false),src.edge): return true
+	return false
 
 static func describe(unit: Node,peer := "") -> Dictionary:
 	if unit.is_in_group("office_printers"):
@@ -190,6 +206,8 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 					if not VL.in_subnet(pair.to_ip,return_gw,route.prefix) or remote.gateway!=return_gw: continue
 					if not VL.Subnet.same(pair.to_ip,return_gw,Media.prefix(remote)) or not VL.Subnet.same(pair.from_ip,via,Media.prefix(local)): continue
 					if VL.Subnet.same(pair.from_ip,pair.to_ip,mini(Media.prefix(local),Media.prefix(remote))): continue
+					var gateway: Node = instance_from_id(route.id)
+					if Routes.entries(gateway) and (Routes.lookup(gateway,pair.to_ip).has("via") or Routes.lookup(gateway,pair.from_ip).has("via")): continue
 					pair.route = route
 					pair.via = via
 					pair.same = false
@@ -253,7 +271,9 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 			if vlan!=1: continue
 			for id in device.get_meta("lan_neighbors",[]):
 				if is_instance_id_valid(id): queue.append([instance_from_id(id),"eth0" if device==host else src,"eth0",mini(mbps,1000),wireless,1,via,return_gw,route])
-	if forward and not discovery: append_routes(host,result,indexed)
+	if forward and not discovery:
+		append_static_paths(host,result,indexed)
+		append_routes(host,result,indexed)
 	result.sort_custom(func(a,b):return a.name.naturalnocasecmp_to(b.name)<0)
 	return result
 
@@ -356,6 +376,12 @@ static func direct_internet(host: Node,uplink: String) -> Dictionary:
 		var dev := Media.primary(host,host.startup.disk) if Media.managed(host) else ""
 		if not host.get_meta("lan_paths",[]):
 			return {"isp":0,"wan":Hardware.OFFICE_MBPS,"mbps":port_mbps(host,"eth0"),"wireless":false}
+		for nic in host.get_meta("vlan_edges",{}):
+			if dev and dev!=nic or not Media.carrier(host,nic): continue
+			var routed := Routes.internet(host,nic,Media.adapter(host,nic),"203.0.113.10")
+			if routed.has("isp"):
+				routed.mbps = mini(routed.mbps,port_mbps(host,nic))
+				return routed
 		return wired_internet(host,dev,40000,false)
 	var p := Media.Wifi.active(host)
 	if not p: return {}
@@ -363,7 +389,10 @@ static func direct_internet(host: Node,uplink: String) -> Dictionary:
 	if p.device: peak = mini(peak,port_mbps(p.device,"wlan0"))
 	var radio := Media.Wifi.Bands.throughput(host,p,peak)
 	if not p.device: return {"isp":0,"wan":Hardware.OFFICE_MBPS,"mbps":radio,"wireless":true}
-	var route := wired_internet(p.device,"",radio,true,p.vid)
+	var route := Routes.internet(host,"wlan0",Media.adapter(host,"wlan0"),"203.0.113.10")
+	if route.has("blocked"): return {}
+	if route: route.mbps = mini(route.mbps,radio)
+	else: route = wired_internet(p.device,"",radio,true,p.vid)
 	if route: route.radios = radio_path(host,p,"down")
 	return route
 
@@ -381,6 +410,53 @@ static func internet_path(host: Node) -> Dictionary:
 		route.mbps = mini(route.mbps,gateway.path.mbps)
 		route.wireless = route.wireless or gateway.path.wireless
 	return route
+
+# Only hosts with a reachable gateway participate in routed unicast.
+# A route never extends a broadcast domain or makes remote management local.
+static func lan_edges(host: Node) -> Array:
+	var result := []
+	for dev in Media.interfaces(host):
+		if not Media.carrier(host,dev): continue
+		var cfg := Media.adapter(host,dev)
+		var ip: String = cfg.get("lease","") if cfg.dhcp else cfg.ip
+		if not ip: continue
+		for edge in VL.edges(host,dev):
+			if not Routes.matches(edge,cfg,ip) or not is_instance_id_valid(edge.id): continue
+			var speed := mini(port_mbps(host,dev),edge.get("mbps",40000))
+			var radios := []
+			if dev=="wlan0":
+				var p := Media.Wifi.active(host)
+				radios = radio_path(host,p,"up")
+				if radios: speed = mini(speed,radios[0].mbps)
+			result.append({"edge":edge,"unit":instance_from_id(edge.id),"ip":ip,"dev":dev,
+				"bits":Media.prefix(cfg),"mbps":speed,"radios":radios})
+	return result
+
+static func append_static_paths(host: Node,result: Array,indexed: Dictionary) -> void:
+	var origins := lan_edges(host).filter(func(e): return not Routes.entries(e.unit).is_empty())
+	if not origins: return
+	for peer in host.get_tree().get_nodes_in_group("system_hosts"):
+		if peer==host or peer.startup.get("mode")!="system": continue
+		for dest in lan_edges(peer):
+			for src in origins:
+				if VL.Subnet.same(src.ip,dest.ip,src.bits) or VL.Subnet.same(src.ip,dest.ip,dest.bits): continue
+				if not Routes.lookup(src.unit,dest.ip).has("via"): continue
+				var path := Routes.walk(src.unit,src.edge.vid,dest.ip,false)
+				if not Routes.reaches(path,dest.edge): continue
+				var back := Routes.walk(dest.unit,dest.edge.vid,src.ip,false)
+				if not Routes.reaches(back,src.edge): continue
+				var pair := {"src":src.dev,"dst":dest.dev,"from_ip":src.ip,"to_ip":dest.ip,
+					"via":src.edge.gateway,"same":false,"hops":path.hops,"radios":src.radios+reverse_radios(dest),
+					"wireless":src.dev=="wlan0" or dest.dev=="wlan0",
+					"mbps":mini(mini(src.mbps,dest.mbps),mini(path.mbps,back.mbps))}
+				if not indexed.has(peer):
+					var entry := describe(peer,src.ip)
+					entry.pair = pair
+					entry.info = dest.ip
+					entry.paths = []
+					indexed[peer] = entry
+					result.append(entry)
+				indexed[peer].paths.append(pair)
 
 static func append_routes(host: Node,result: Array,indexed: Dictionary) -> void:
 	for gateway in gateways(host,result):

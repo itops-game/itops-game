@@ -1,8 +1,10 @@
 extends RefCounted
 ## The web editor and serial CLI validate changes through the same firmware model.
 const VL := preload("res://scripts/vlan.gd")
+const Routes := preload("res://scripts/static_routes.gd")
 const Rules := preload("res://scripts/vlan_rules.gd")
 const FIELDS := {
+	"route":["Sieć docelowa i następna brama","Np. 10.20.0.0/24 172.16.0.2   •   Domyślna 0.0.0.0/0 172.16.0.1"],
 	"src":["Źródłowy VLAN","Podaj ID sieci, z której rozpoczyna się połączenie."],
 	"dst":["Docelowy VLAN","Podaj ID innej sieci na tym urządzeniu."],
 	"target":["Adres docelowy","Wpisz IPv4 serwera lub * dla całego docelowego VLAN-u."],
@@ -15,6 +17,7 @@ const FIELDS := {
 	"native":["Natywny VLAN trunku","Ten VLAN przenosi ramki bez znacznika 802.1Q."],
 	"allowed":["Dozwolone VLAN-y","Podaj all lub listę, np. 1,10,20-22. Pamiętaj o VLAN 1 dla zarządzania."]
 }
+var editing_route := ""
 var section := 0
 var page := 0
 var selected := 1
@@ -32,15 +35,19 @@ func draw(w: RefCounted) -> void:
 	if not table.has(selected): selected = 1
 	var ids := table.keys()
 	ids.sort()
-	w.button(30,139,145,"Sieci","v:net",section==0)
-	w.button(182,139,148,"Porty 802.1Q","v:ports",section==1)
+	w.button(30,139,108,"Sieci","v:net",section==0)
+	w.button(145,139,142,"Porty 802.1Q","v:ports",section==1)
 	if l3:
-		w.button(337,139,154,"Dzierżawy","v:leases",section==2)
-		w.button(499,139,185,"Reguły ruchu","v:rules",section==3)
+		w.button(294,139,137,"Dzierżawy","v:leases",section==2)
+		w.button(438,139,154,"Reguły ruchu","v:rules",section==3)
+		w.button(599,139,154,"Trasy IPv4","v:routes",section==4)
 		var enabled: bool = w.cfg("ip_routing",false)
 		w.button(760,139,250,"Routing między VLAN  "+("WŁ." if enabled else "WYŁ."),"v:routing",enabled)
 	else:
 		w.label(476,163,"VLAN 1 obsługuje zarządzanie przez HTTPS.",16,w.DIM)
+	if section==4 and l3:
+		draw_routes(w)
+		return
 	if section==3 and l3:
 		draw_rules(w)
 		return
@@ -132,7 +139,7 @@ func draw_ports(w: RefCounted) -> void:
 		else: w.label(644,y+29,"Bez znacznika",16,w.DIM)
 
 func action(w: RefCounted,key: String) -> void:
-	if key in ["leases","rules","routing","gateway","pool","off"] and not VL.l3(w.unit):
+	if key in ["leases","rules","routes","routing","gateway","pool","off"] and not VL.l3(w.unit):
 		w.note = VL.L2_ONLY
 		return
 	var table := VL.networks(w.unit)
@@ -140,9 +147,9 @@ func action(w: RefCounted,key: String) -> void:
 	if key!="delete": confirm = false
 	error = ""
 	if not key.begins_with("remove"): removing = -1
-	if key in ["net","ports","leases","rules"]:
+	if key in ["net","ports","leases","rules","routes"]:
 		draft = {}
-		section = ["net","ports","leases","rules"].find(key)
+		section = ["net","ports","leases","rules","routes"].find(key)
 		page = 0
 	elif key in ["prev","next"]:
 		page += 1 if key=="next" else -1
@@ -150,6 +157,7 @@ func action(w: RefCounted,key: String) -> void:
 			var ids := table.keys()
 			ids.sort()
 			selected = ids[posmod(page,ceili(ids.size()/7.0))*7]
+	elif section==4 and key!="routing": route_action(w,key)
 	elif section==3 and key!="routing": rule_action(w,key)
 	elif key.begins_with("pick"): selected = key.to_int()
 	elif key=="routing": w.apply("ip_routing",not w.cfg("ip_routing",false),"Zmieniono routing między VLAN-ami")
@@ -185,6 +193,12 @@ func submit(w: RefCounted) -> void:
 	if field in ["src","dst","target","ports_edit"]:
 		draft["ports" if field=="ports_edit" else field] = text
 		w.edit = ""
+		return
+	if field=="route":
+		error = Routes.save(w.unit,text,editing_route)
+		if not error:
+			w.edit = ""
+			w.changed("Zapisano trasę IPv4 • "+text)
 		return
 	if field=="add":
 		var parts := text.split(" ",false,1)
@@ -301,3 +315,54 @@ func rule_action(w: RefCounted,key: String) -> void:
 		if not w.note:
 			page = dest/5
 			w.changed("Zmieniono kolejność reguł.")
+
+func draw_routes(w: RefCounted) -> void:
+	var table := Routes.entries(w.unit)
+	w.button(30,194,182,"+   Dodaj trasę","v:new")
+	w.button(222,194,198,"Trasa domyślna","v:default")
+	w.label(443,218,"Najdłuższy pasujący prefiks ma pierwszeństwo.",16,w.DIM)
+	for j in 4:
+		w.label([45,281,510,627][j],266,["Sieć docelowa","Następna brama","Interfejs","Stan bramy"][j],16,w.DIM)
+	if not table:
+		w.label(44,323,"Brak tras statycznych. Dodaj trasę domyślną do routera lub trasę do wybranej podsieci.",17)
+		w.label(44,367,"Najpierw ustaw adresy obu urządzeń w tej samej podsieci tranzytowej.",16,w.DIM)
+		w.label(44,398,"Na routerze dodaj trasy powrotne do podsieci klientów.",16,w.DIM)
+	paging(w,table.size(),5)
+	for row in 5:
+		var i := page*5+row
+		if i>=table.size(): break
+		var dest: String = table.keys()[i]
+		var via: String = table[dest]
+		var vid := Routes.connected(w.unit,via)
+		var up := not Routes.neighbor(w.unit,via).is_empty()
+		var y := 275+row*49
+		w.view.draw_rect(Rect2(30,y,980,44),w.CARD)
+		w.label(45,y+28,dest+("   domyślna" if dest==Routes.DEFAULT else ""),16,w.accent)
+		w.label(281,y+28,via,17)
+		w.label(510,y+28,"VLAN "+str(vid) if vid else "—",16)
+		w.label(627,y+28,"Dostępna" if up else "Niedostępna",16,w.ON if up else w.WARN)
+		w.button(804,y+4,88,"Edytuj","v:edit"+str(i))
+		w.button(900,y+4,103,"Potwierdź" if removing==i else "Usuń","v:remove"+str(i))
+
+func route_action(w: RefCounted,key: String) -> void:
+	var table := Routes.entries(w.unit)
+	var i := key.to_int()
+	if key.begins_with("remove") and i<table.size():
+		if removing!=i:
+			removing = i
+			return
+		removing = -1
+		var dest: String = table.keys()[i]
+		w.note = Routes.save(w.unit,dest,"",true)
+		if not w.note:
+			page = mini(page,maxi(0,table.size()-2)/5)
+			w.changed("Usunięto trasę "+dest)
+		return
+	if key=="default": editing_route = Routes.DEFAULT
+	elif key=="new": editing_route = ""
+	elif key.begins_with("edit") and i<table.size(): editing_route = table.keys()[i]
+	else: return
+	w.buffer = editing_route+" "+table.get(editing_route,"") if editing_route else ""
+	if not table.has(editing_route): editing_route = ""
+	field = "route"
+	w.edit = "vlan"
