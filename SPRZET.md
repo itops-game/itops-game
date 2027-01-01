@@ -1675,6 +1675,30 @@ Gra mierzy odległość od komputera do nadajnika i sprawdza przeszkody na linii
 
 Poniżej −55 dBm maleje maksymalna przepustowość Wi-Fi przy kopiowaniu w sieci lokalnej i pobieraniu z internetu. Poniżej −84 dBm komputer traci zasięg danego nadajnika.
 
+### Pasma, kanały i moc nadawania
+
+W przeglądarce otwórz panel AP i wybierz **AirOS → Pasma i kanały**. Fabrycznie działa 5 GHz na kanale 36 z mocą 20 dBm. Wybierz pasmo i kliknij **Włącz pasmo**, aby uruchomić kolejne radio. Każde pasmo ma własny kanał i moc od 1 do 20 dBm. Zmiany zapisują się od razu. Przy konfiguracji przez Wi-Fi możesz stracić połączenie po wyłączeniu ostatniego zgodnego pasma.
+
+| Pasmo | Modele AP | Karty w komputerze | Wskazówki |
+|---|---|---|---|
+| 2,4 GHz | Wszystkie | USB i PCIe | Największy zasięg. Dla trzech bliskich AP wypróbuj kanały 1, 6 i 11. |
+| 5 GHz | Wszystkie | USB i PCIe | Dla dwóch sąsiednich AP wypróbuj kanały 36 i 44. |
+| 6 GHz | Lunera Arc i Straton AX7 | PCIe Wi-Fi 6E | Ustaw sieć w trybie WPA3. Sieci w trybie mieszanym, WPA2 i otwarte pozostają na pozostałych pasmach. |
+
+Komputer wybiera na swoim AP zgodne pasmo o największej szacowanej przepustowości. W menu **Sieć i Internet** sprawdzisz bieżące pasmo, kanał i prędkość łącza w Mb/s. W Lunaris użyj `nmcli dev wifi list`. Ten sam SSID może się pojawić kilka razy, a gwiazdka oznacza używane radio.
+
+**Jak sprawdzić zakłócenia**
+
+1. Ustaw dwa bliskie AP na kanale 36 w paśmie 5 GHz. Na czas próby wyłącz pozostałe pasma. Nazwy sieci mogą być różne.
+2. W AirOS sprawdź procentowy spadek prędkości szacowany przy AP. Dłuższy pomarańczowy pasek pod kanałem oznacza większe zakłócenia.
+3. Na jednym AP zmień kanał na 44. Porównaj prędkość łącza na komputerze i skopiuj plik z serwera. Transfer może nadal ograniczać dysk, port Ethernet lub łącze internetowe.
+
+![Dwa punkty dostępowe blisko siebie na kanale 36](docs/pc/radio-5.jpg)
+
+[Nachodzące na siebie kanały 2,4 GHz](docs/pc/radio-24.jpg) · [Prędkość łącza na komputerze po zmianie kanału](docs/pc/radio-client.jpg)
+
+Gra szacuje wpływ sąsiednich AP na podstawie siły ich sygnału przy obu końcach połączenia. Liczy każde radio raz, nawet jeśli nadaje kilka SSID. Budynek, odległość i niższa moc sąsiada mogą ograniczyć zakłócenia. W pasmach 5 i 6 GHz model uwzględnia ten sam kanał główny, a w 2,4 GHz także częściowe nakładanie się kanałów. Osobne pasma nie zakłócają się wzajemnie. Model zakłada stałe obciążenie nadających AP i nie symuluje szerokości kanałów.
+
 ### Konfiguracja Wi-Fi w konsoli
 
 Zaloguj się do AP przez [konsolę szeregową](#konsola-szeregowa). Wpisuj polecenia pojedynczo. Po każdym `wifi set` dla zabezpieczonej sieci konsola poprosi o hasło. Używaj wyłącznie haseł wymyślonych do gry.
@@ -1683,9 +1707,14 @@ Zaloguj się do AP przez [konsolę szeregową](#konsola-szeregowa). Wpisuj polec
 configure terminal
 wifi set 1 10 wpa3 Pracownicy
 wifi set 2 20 wpa2 Goscie
+wifi radio 2.4 1 15
+wifi radio 5 44 20
+wifi radio 6 37 18
 end
 show wifi
 ```
+
+Po `wifi radio` wpisz kolejno pasmo w GHz, kanał i moc w dBm. Przykład powyżej dotyczy Lunera Arc lub Straton AX7. Polecenie `wifi radio 6 off` wyłącza samo pasmo 6 GHz. Polecenie `show wifi` pokazuje ustawienia pasm i szacowany wpływ zakłóceń.
 
 Numer po `set` wskazuje sieć na liście. Kolejny wolny numer dodaje nową. Polecenie `wifi delete 2` w trybie konfiguracji usuwa drugą sieć. Urządzenie zachowuje co najmniej jedną sieć. Polecenie `radio off` wyłącza wszystkie sieci AP. Tryby `open`, `wpa2`, `wpa3` i `mixed` zależą od modelu. Zmiana hasła rozłącza tylko klientów danej sieci.
 

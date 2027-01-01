@@ -55,10 +55,12 @@ static func remove(ap: Node,index: int) -> String:
 
 static func report(ap: Node) -> String:
 	var lines := ["SSID %d/%d   •   %s" % [profiles(ap).size(),limit(ap),", ".join(modes(ap))]]
+	for band in Bands.supported(ap): lines.append(Bands.status(ap,band))
 	for p in profiles(ap):
 		lines.append("%d   %s   %s   %s" % [lines.size(),vlan_name(p.vid),LABEL[p.mode],p.ssid])
 	return "\n".join(lines)
 
+const Bands := preload("res://scripts/wifi_bands.gd")
 const Radio := preload("res://scripts/radio_signal.gd")
 
 static func office(host: Node) -> Dictionary:
@@ -66,19 +68,32 @@ static func office(host: Node) -> Dictionary:
 	if dbm<Radio.FLOOR_DBM: return {}
 	return {"ssid":"Office","vid":NATIVE,"mode":"open","key":"","device":null,"dbm":dbm}
 
+static func append_profiles(result: Array,unit: Node,dbm: int,band := "") -> void:
+	for row in profiles(unit):
+		if band=="6" and row.mode!="wpa3": continue
+		var item: Dictionary = row.duplicate()
+		item.device = unit
+		item.dbm = dbm
+		if band:
+			item.band = band
+			item.channel = Bands.settings(unit,band).channel
+		result.append(item)
+
 static func visible(host: Node) -> Array:
 	var result := []
 	if not host.is_inside_tree(): return result
-	for unit in host.get_tree().get_nodes_in_group("wireless_routers")+host.get_tree().get_nodes_in_group("ap_mounts"):
-		if not Config.radio(unit) or Config.kind(unit) not in ["ap","router"]: continue
-		var level := tier(unit) if Config.kind(unit)=="ap" else 0
-		var dbm := Radio.measure(host,unit,-44+level*2)
-		if dbm<Radio.FLOOR_DBM: continue
-		for row in profiles(unit):
-			var item: Dictionary = row.duplicate()
-			item.device = unit
-			item.dbm = dbm
-			result.append(item)
+	for unit in host.get_tree().get_nodes_in_group("wireless_routers"):
+		if not Config.radio(unit) or Config.kind(unit)!="router": continue
+		var dbm := Radio.measure(host,unit,-44)
+		if dbm>=Radio.FLOOR_DBM: append_profiles(result,unit,dbm)
+	var six := Bands.supports_6ghz(host)
+	for ap in host.get_tree().get_nodes_in_group("ap_mounts"):
+		if not Config.radio(ap): continue
+		for band in Bands.supported(ap):
+			if band=="6" and not six: continue
+			if not Bands.broadcasts(ap,band): continue
+			var dbm := Radio.measure(host,ap,Bands.signal_at_meter(ap,band))
+			if dbm>=Radio.FLOOR_DBM: append_profiles(result,ap,dbm,band)
 	result.sort_custom(func(a,b): return a.dbm>b.dbm)
 	var built_in := office(host)
 	if built_in: result.push_front(built_in)
@@ -92,14 +107,26 @@ static func lookup(host: Node,ssid: String,authenticated := false) -> Dictionary
 	var mode: String = cfg.get("wifi_modes",{}).get(ssid,"")
 	var previous: int = host.get_meta("wifi_ap_id",0)
 	var best := {}
+	var options := []
 	for p in visible(host):
 		if p.ssid!=ssid: continue
 		if not authenticated: return p
 		if saved!=p.key: continue
 		if mode and mode!=p.mode and not (p.mode=="mixed" and mode in ["wpa2","wpa3"]): continue
-		if not best: best = p
-		if p.device.get_instance_id()==previous and best.dbm-p.dbm<Radio.ROAM_MARGIN:
-			return p
+		options.append(p)
+		if not best or (p.device.get_instance_id()==previous and best.device!=p.device and best.dbm-p.dbm<Radio.ROAM_MARGIN):
+			best = p
+	# Roam by signal between APs, then choose the fastest compatible
+	# radio on that AP. A strong 2.4 GHz beacon need not force a slow link.
+	var speed := -1
+	for p in options:
+		if p.device!=best.device or p==best: continue
+		var peak := Bands.adapter_speed(host)
+		if speed<0: speed = Bands.throughput(host,best,peak)
+		var candidate := Bands.throughput(host,p,peak)
+		if candidate>speed:
+			best = p
+			speed = candidate
 	return best
 
 static func active(host: Node) -> Dictionary:

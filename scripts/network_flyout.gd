@@ -13,6 +13,7 @@ var security := {}
 var strength := {}
 var bars := 0
 var station := ""
+var channel_info := ""
 
 func setup(manager: Control) -> void:
 	shell = manager
@@ -29,22 +30,28 @@ func update() -> void:
 	associated = not current.is_empty()
 	bars = Media.Wifi.Radio.bars(current.dbm) if associated else 0
 	station = ""
+	channel_info = ""
 	var list := {}
 	security.clear()
 	strength.clear()
 	if visible and card and config.wifi:
-		if associated: station = Media.Wifi.station_label(current)
+		if associated:
+			station = Media.Wifi.station_label(current)
+			if current.has("band"):
+				var speed := Media.Wifi.Bands.throughput(ui.host,current,Media.Wifi.Bands.adapter_speed(ui.host))
+				channel_info = "%s   •   Kanał %d   •   %d Mb/s" % [Media.Wifi.Bands.label(current.band),current.channel,speed]
 		for p in Media.Wifi.summary(ui.host,current).values():
 			list[p.ssid] = Media.Wifi.online(p)
 			security[p.ssid] = Media.Wifi.LABEL[p.mode]
 			strength[p.ssid] = p.dbm
 	if pending and pending not in list: cancel()
-	var key := str([card,lan,config.wifi,config.ssid,list,associated,shell.home.net,security,pending,strength,bars,station])
+	var key := str([card,lan,config.wifi,config.ssid,list,associated,shell.home.net,security,pending,strength,bars,station,channel_info])
 	if state!=key:
 		state = key
 		networks = list
 		size.y = 165+mini(4,list.size())*59 if list else 338
 		if station: size.y += 52
+		if channel_info: size.y += 23
 		if list.size()>4: size.y += 20
 		if pending: size.y = 338
 		position.y = 56 if unix else 649-size.y
@@ -123,8 +130,10 @@ func _draw() -> void:
 			label(20,337,"Przewiń listę kółkiem myszy",14,muted,350)
 		if station:
 			var status := "Połączono" if networks.get(config.ssid,false) else "Połączono • sieć lokalna"
-			label(22,size.y-102,status,15,tint,350,true)
-			label(22,size.y-79,"AP   "+station,15,ink,350)
+			var y := size.y-79 if not channel_info else size.y-102
+			label(22,y-23,status,15,tint,350,true)
+			label(22,y,"AP   "+station,15,ink,350)
+			if channel_info: label(22,y+23,channel_info,15,muted,350)
 	chip(settings_rect(),"Ustawienia sieci i Internetu   ›")
 
 func press(p: Vector2) -> void:

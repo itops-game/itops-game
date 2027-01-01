@@ -5,6 +5,8 @@ const FIELDS := {
 	"vid":["VLAN sieci Wi-Fi","Wpisz numer 2–4094 lub 1 dla ramek bez znacznika (Native)."],
 	"password":["Hasło Wi-Fi do gry","Wpisz 8–63 znaki. Nie używaj prawdziwego hasła."]
 }
+const Bands := Wifi.Bands
+var band := "5"
 var draft := {}
 var index := 0
 var removing := -1
@@ -59,7 +61,17 @@ func draw(w: RefCounted) -> void:
 func action(w: RefCounted,key: String) -> void:
 	var rows := Wifi.profiles(w.unit)
 	if not key.begins_with("remove"): removing = -1
-	if key=="add" and rows.size()<Wifi.limit(w.unit):
+	if key.begins_with("band"):
+		var selected := key.trim_prefix("band")
+		if selected in Bands.supported(w.unit): band = selected
+	elif key=="toggle" or key.begins_with("channel") or key.begins_with("power"):
+		var cfg := Bands.settings(w.unit,band)
+		var enabled: bool = not cfg.enabled if key=="toggle" else cfg.enabled
+		var channel: int = key.to_int() if key.begins_with("channel") else cfg.channel
+		var power: int = key.to_int() if key.begins_with("power") else cfg.power
+		w.note = Bands.configure(w.unit,band,enabled,channel,power)
+		if not w.note: w.changed("Zapisano ustawienia pasma "+Bands.label(band))
+	elif key=="add" and rows.size()<Wifi.limit(w.unit):
 		index = rows.size()
 		draft = {"ssid":"","vid":1,"password":"","mode":"wpa2"}
 	elif key.begins_with("edit"):
@@ -102,3 +114,37 @@ func submit(w: RefCounted) -> void:
 		"password": draft.password = w.buffer
 	w.buffer = ""
 	w.edit = ""
+
+func draw_bands(w: RefCounted) -> void:
+	var ap: Node = w.unit
+	var cfg := Bands.settings(ap,band)
+	var x := 30
+	for b in Bands.supported(ap):
+		var state := "WŁ." if Bands.settings(ap,b).enabled else "WYŁ."
+		w.button(x,145,176,Bands.label(b)+"    "+state,"w:band"+b,b==band)
+		x += 186
+	w.button(810,145,200,"Wyłącz pasmo" if cfg.enabled else "Włącz pasmo","w:toggle")
+	w.view.draw_rect(Rect2(30,198,980,240),w.CARD)
+	w.label(52,235,"Kanał    %d" % cfg.channel,22,w.accent)
+	var interference := Bands.contention(ap,band,cfg.channel)
+	var loss := roundi(100.0*interference/(1.0+interference))
+	w.label(422,233,"Szacowany spadek prędkości przy AP",17,w.DIM)
+	w.label(903,235,"%d%%" % loss,22,w.WARN if loss else w.ON)
+	var channels: Array = Bands.CHANNELS[band]
+	for i in channels.size():
+		var channel: int = channels[i]
+		var left := 52+(i%12)*78
+		var top := 255+floori(i/12.0)*57
+		w.button(left,top,70,str(channel),"w:channel"+str(channel),channel==cfg.channel)
+		var busy := Bands.contention(ap,band,channel)
+		w.view.draw_rect(Rect2(left,top+38,70,4),w.INK)
+		w.view.draw_rect(Rect2(left,top+38,70*busy/(1.0+busy),4),w.WARN)
+	var hint := "Każde pasmo działa niezależnie. Wszystkie sieci na tym paśmie używają tego samego kanału."
+	if not w.cfg("radio"): hint = "Radio wyłączone. Włącz je w zakładce Sieć Wi-Fi, aby rozpocząć nadawanie."
+	elif band=="6": hint = "6 GHz wymaga karty Wi-Fi 6E lub 7. Nadawane są tylko sieci w trybie WPA3."
+	elif band=="2.4": hint = "Sąsiednie kanały mogą się nakładać. Dla trzech AP wypróbuj kanały 1, 6 i 11."
+	w.label(52,411,hint,16,w.DIM,942)
+	w.label(33,482,"Moc nadajnika    %d dBm" % cfg.power,20,w.accent)
+	w.label(493,481,"Niższa moc ogranicza zasięg i zakłócenia u sąsiadów.",16,w.DIM)
+	for i in 20:
+		w.button(30+i*49,502,44,str(i+1),"w:power"+str(i+1),cfg.power==i+1)

@@ -93,12 +93,15 @@ func draw() -> void:
 		return
 	var special: String = {"switch":"Przełączanie","router":"Internet i LAN","firewall":"Reguły zapory","ups":"Zasilanie","ap":"Sieć Wi-Fi"}[kind]
 	var tabs := ["Przegląd","Wyjścia" if kind=="ups" else "Interfejsy",special,"Dziennik","System"]
+	if kind=="ap": tabs.append("Pasma i kanały")
 	if Net.VL.supported(unit): tabs.append("VLAN / DHCP" if kind!="switch" else "VLAN")
 	var span := 990.0/tabs.size()
 	for i in tabs.size(): button(30+span*i,83,span-10,tabs[i],"tab"+str(i),tab==i)
 	match tab:
 		0: overview()
-		5: vlan.draw(self)
+		5:
+			if kind=="ap": wireless.draw_bands(self)
+			else: vlan.draw(self)
 		1: interfaces()
 		2: services()
 		3:
@@ -114,7 +117,8 @@ func draw() -> void:
 			label(38,503,"Zmiany działają od razu i pozostają w urządzeniu po odłączeniu zasilania.",17,DIM)
 	view.draw_line(Vector2(30,572),Vector2(1010,572),CARD,2)
 	var hint := "HTTPS    /    admin     •     1–%d   widoki     •     ← →   strony portów" % tabs.size()
-	if tab==5 and vlan.section==3: hint = "Reguły dotyczą nowych połączeń między VLAN-ami. Odpowiedzi wracają automatycznie."
+	if tab==5 and kind=="ap": hint = "Zmiany działają od razu. Pomarańczowy pasek pod kanałem oznacza większe zakłócenia."
+	elif tab==5 and vlan.section==3: hint = "Reguły dotyczą nowych połączeń między VLAN-ami. Odpowiedzi wracają automatycznie."
 	elif tab==5: hint = "Kliknij wartość, aby ją zmienić. Zmiana VLAN-u portu zarządzania może przerwać sesję."
 	label(32,606,note if note else hint,16,accent)
 	if edit:
@@ -339,8 +343,8 @@ func handle(event: InputEvent) -> void:
 			elif event.unicode>=32 and buffer.length()<(180 if edit in ["vlan","wifi"] else (32 if edit in ["password","address"] else 28)): buffer += String.chr(event.unicode)
 			view.queue_redraw()
 		elif key==KEY_ESCAPE: action("close")
-		elif key==KEY_6 and Net.VL.supported(unit): action("tab5")
-		elif key in [KEY_RIGHT,KEY_LEFT] and tab==5: action("v:next" if key==KEY_RIGHT else "v:prev")
+		elif key==KEY_6 and (kind=="ap" or Net.VL.supported(unit)): action("tab5")
+		elif key in [KEY_RIGHT,KEY_LEFT] and tab==5 and kind!="ap": action("v:next" if key==KEY_RIGHT else "v:prev")
 		elif key>=KEY_1 and key<=KEY_5: action("tab"+str(key-KEY_1))
 		elif key in [KEY_RIGHT,KEY_LEFT] and tab==1: action("next" if key==KEY_RIGHT else "prev")
 	elif not edit and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
