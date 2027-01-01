@@ -75,7 +75,7 @@ func draw(w: RefCounted) -> void:
 	w.label(356,235,"VLAN %d    /    %s" % [selected,current.name],21,w.accent,440)
 	w.button(832,209,158,"Zmień nazwę","v:name")
 	if l3:
-		w.label(357,282,"Brama IPv4 / prefiks",16,w.DIM)
+		w.label(357,282,"Interfejs VLAN (SVI)   /   IPv4 i prefiks" if w.kind=="switch" else "Brama IPv4 / prefiks",16,w.DIM)
 		w.label(357,310,VL.cidr(current) if current.gateway else "Brak adresu",19)
 		if current.gateway: w.label(589,310,VL.Subnet.format_ip(VL.Subnet.mask(current.get("prefix",24))),17,w.DIM)
 		w.button(832,270,158,"Ustaw bramę","v:gateway")
@@ -85,20 +85,27 @@ func draw(w: RefCounted) -> void:
 		if current.pool:
 			w.label(357,430,"DNS    "+current.pool.dns,17,w.DIM)
 			w.button(832,405,158,"Wyłącz DHCP","v:off")
-	else:
+	if not l3 or w.kind=="switch":
 		var access := []
 		var trunk := []
 		for i in w.ports.size():
 			var p := VL.port(unit,w.ports[i].interface_name)
 			if p.mode=="access" and p.access==selected: access.append(i+1)
 			elif p.mode=="trunk" and VL.permits(p,selected): trunk.append(i+1)
-		w.label(356,290,"Access    /    %d" % access.size(),17,w.DIM)
-		w.label(356,321,", ".join(access) if access else "—",17,w.WHITE,622)
-		w.label(356,381,"Trunk    /    %d" % trunk.size(),17,w.DIM)
-		w.label(356,413,", ".join(trunk) if trunk else "—",17,w.WHITE,622)
-		w.button(356,464,187,"Przypisz porty","v:ports")
+		if l3:
+			w.label(357,478,"Porty access    %d        /        Trunk    %d" % [access.size(),trunk.size()],16,w.DIM)
+			w.button(832,452,158,"Przypisz porty","v:ports")
+		else:
+			draw_members(w,access,trunk)
 	if selected!=1: w.button(832,500,158,"Potwierdź" if confirm else "Usuń VLAN","v:delete")
 	else: w.label(356,538,"VLAN domyślny   •   zarządzanie",15,w.DIM)
+
+func draw_members(w: RefCounted,access: Array,trunk: Array) -> void:
+	w.label(356,290,"Access    /    %d" % access.size(),17,w.DIM)
+	w.label(356,321,", ".join(access) if access else "—",17,w.WHITE,622)
+	w.label(356,381,"Trunk    /    %d" % trunk.size(),17,w.DIM)
+	w.label(356,413,", ".join(trunk) if trunk else "—",17,w.WHITE,622)
+	w.button(356,464,187,"Przypisz porty","v:ports")
 
 func paging(w: RefCounted,count: int,limit: int) -> void:
 	var total := maxi(1,ceili(float(count)/limit))
@@ -125,6 +132,9 @@ func draw_ports(w: RefCounted) -> void:
 		else: w.label(644,y+29,"Bez znacznika",16,w.DIM)
 
 func action(w: RefCounted,key: String) -> void:
+	if key in ["leases","rules","routing","gateway","pool","off"] and not VL.l3(w.unit):
+		w.note = VL.L2_ONLY
+		return
 	var table := VL.networks(w.unit)
 	if not table.has(selected): selected = 1
 	if key!="delete": confirm = false

@@ -1916,7 +1916,7 @@ Obie metody zmieniają tę samą konfigurację. Konsola obsługuje zestaw polece
 
 | Urządzenie | System i podgląd | Co można zmienić |
 |---|---|---|
-| Switch | [FabricOS](docs/pc/fabric-ports.jpg) | Włączanie portów RJ45, limit prędkości, zasilanie PoE w obsługiwanych modelach, komunikacja między hostami i wykrywanie urządzeń |
+| Switch | [FabricOS](docs/pc/fabric-ports.jpg) | Porty RJ45, prędkość, PoE w obsługiwanych modelach, komunikacja lokalna, wykrywanie urządzeń i VLAN-y. [Modele L2/L3](#switche-l2-i-l2l3) obsługują też routing, DHCP i reguły ruchu |
 | Router | [RouteOS](docs/pc/route-os.jpg) | Dostęp do internetu, wspólny limit pobierania i ruch lokalny. Modele Nuvio Air i Mesh mają też [ustawienia Wi-Fi i listę klientów](#wi-fi-w-routerach-domowych) |
 | Firewall | [GuardOS](docs/pc/guard-os.jpg) | Osobne reguły dla dostępu do internetu, komunikacji lokalnej oraz wykrywania komputerów i drukarek |
 | UPS | [ReserveOS](docs/pc/reserve-os.jpg) | Zasilanie wszystkich wyjść lub pojedynczych gniazd, próg alarmu baterii, podgląd źródła zasilania i szacowanego czasu podtrzymania |
@@ -1930,7 +1930,48 @@ Ustawienia działają od razu. W ramach sesji pozostają z urządzeniem także p
 
 ## VLAN, routing i DHCP
 
-Zaloguj się do urządzenia przez przeglądarkę. **Klawisz 6** otwiera zakładkę **VLAN** na switchu oraz **VLAN / DHCP** na routerze i firewallu. Domyślnie wszystkie porty pracują w trybie access w VLAN-ie 1. Ten VLAN służy też do zarządzania. Zachowaj jeden port dla komputera administratora. W razie utraty dostępu możesz poprawić konfigurację przez kabel konsolowy.
+Zaloguj się do urządzenia przez przeglądarkę. **Klawisz 6** otwiera zakładkę **VLAN** na switchu L2, **VLAN / L3** na switchu L2/L3 oraz **VLAN / DHCP** na routerze i firewallu. Domyślnie wszystkie porty pracują w trybie access w VLAN-ie 1. Ten VLAN służy też do zarządzania. Zachowaj jeden port dla komputera administratora. W razie utraty dostępu możesz poprawić konfigurację przez kabel konsolowy.
+
+### Switche L2 i L2/L3
+
+Warstwy obsługiwane przez switch sprawdzisz w opisie sprzętu, w nagłówku FabricOS i po podłączeniu konsoli.
+
+| Warstwy | Modele | Funkcje |
+|---|---|---|
+| L2 | Nuvio S5 i S8, Tevora P8 i P16, Klynt S10, Lunera S12 | VLAN-y, porty access i trunk, natywny VLAN i lista dozwolonych VLAN-ów. Do połączenia różnych podsieci potrzebna jest zewnętrzna brama. |
+| L2/L3 | Klynt S16, Lunera S24, Tevora P24 i P48, Straton X24, X48 i X16F | Wszystkie funkcje L2 oraz interfejsy VLAN (SVI), routing IPv4 między bezpośrednio podłączonymi podsieciami, pule DHCP i reguły ruchu. |
+
+| Tevora P16 · L2 | Straton X24 · L2/L3 |
+|---|---|
+| ![Porty VLAN-u 20 na P16](docs/pc/switch-l2.jpg) | ![Adres interfejsu VLAN 10, pula DHCP i routing na X24](docs/pc/switch-l3.jpg) |
+
+**Jak połączyć dwa VLAN-y na jednym switchu L2/L3**
+
+1. Podłącz komputery do portów 1 i 2. Pozostaw komputer administratora na innym porcie w VLAN-ie 1.
+2. W **VLAN / L3 → Sieci** dodaj `10 Biuro` oraz `20 Magazyn`. W **Porty 802.1Q** przypisz port 1 do VLAN-u 10 i port 2 do VLAN-u 20 w trybie access.
+3. Dla każdej sieci wybierz **Ustaw bramę**. Wpisz `10.10.0.1/24` dla Biura i `10.20.0.1/26` dla Magazynu. To adresy interfejsów SVI na tym switchu. W **Dodaj pulę** wpisz odpowiednio `100 149` i `20 40`. Włącz DHCP na komputerach albo wpisz ręcznie adres, maskę i bramę odpowiednią dla VLAN-u.
+4. Domyślnie routing jest wyłączony. Włącz go przyciskiem **Routing między VLAN** i sprawdź `ping` między komputerami. Jeśli pakiety nie przechodzą, sprawdź bramy po obu stronach, reguły ruchu i zapory komputerów.
+
+W konsoli po skonfigurowaniu VLAN-ów i portów możesz wykonać kroki 3 i 4 następującymi poleceniami.
+
+```text
+configure terminal
+interface vlan 10
+ip address 10.10.0.1/24
+dhcp pool 100 149
+exit
+interface vlan 20
+ip address 10.20.0.1/26
+dhcp pool 20 40
+exit
+ip routing
+end
+show ip interface brief
+show ip route
+show ip dhcp binding
+```
+
+Polecenie `no ip routing` w trybie konfiguracji wyłącza przekazywanie ruchu między VLAN-ami. Przełączanie L2 i pule DHCP nadal działają. Switch L2/L3 sam nie zapewnia dostępu do internetu. Do połączenia z operatorem nadal potrzebujesz routera.
 
 ### Przykład z dwiema sieciami
 
@@ -1997,7 +2038,7 @@ Polecenie `no ip routing` wyłącza komunikację między sieciami, zachowując o
 
 ## Reguły między VLAN-ami
 
-Na **routerze lub firewallu** włącz routing między VLAN-ami i ruch lokalny. Otwórz **VLAN / DHCP → Reguły ruchu → Dodaj regułę**. Reguły działają na urządzeniu, które przekazuje ruch między sieciami. Połączenia w obrębie tego samego VLAN-u omijają tę listę.
+Na **switchu L2/L3, routerze lub firewallu** włącz routing między VLAN-ami i ruch lokalny. W zakładce **VLAN / L3** lub **VLAN / DHCP** otwórz **Reguły ruchu → Dodaj regułę**. Reguły działają na urządzeniu, które przekazuje ruch między sieciami. Połączenia w obrębie tego samego VLAN-u omijają tę listę.
 
 ### Maski i adresacja
 

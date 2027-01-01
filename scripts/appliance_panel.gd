@@ -87,6 +87,7 @@ func draw() -> void:
 	view.draw_rect(Rect2(0,0,1040,630),INK)
 	view.draw_rect(Rect2(0,0,1040,5),accent)
 	label(30,52,OSConfig.SYSTEMS[kind],29,accent)
+	if kind=="switch": label(174,49,HW.switch_layers(id),17,accent)
 	label(265,50,OSConfig.model(unit)+"    /    "+cfg("hostname",id.to_upper().replace("_","-")),19,WHITE,554)
 	button(842,24,168,"Wyloguj","close")
 	if not Power.online(unit):
@@ -95,7 +96,7 @@ func draw() -> void:
 	var special: String = {"switch":"Przełączanie","router":"Internet i LAN","firewall":"Reguły zapory","ups":"Zasilanie","ap":"Sieć Wi-Fi"}[kind]
 	var tabs := ["Przegląd","Wyjścia" if kind=="ups" else "Interfejsy",special,"Dziennik","System"]
 	if kind=="ap": tabs.append("Pasma i kanały")
-	if Net.VL.supported(unit): tabs.append("VLAN / DHCP" if kind!="switch" else "VLAN")
+	if Net.VL.supported(unit): tabs.append("VLAN / L3" if HW.is_l3_switch(id) else ("VLAN" if kind=="switch" else "VLAN / DHCP"))
 	if OSConfig.has_wifi(unit): tabs.append("Klienci")
 	if kind=="ap": tabs.append("Kontroler")
 	if unit.is_in_group("wireless_routers"):
@@ -167,6 +168,9 @@ func overview() -> void:
 	var data := [["Zasilanie",source],["Aktywne porty","%d / %d" % [linked,ports.size()]],["Podłączone kable",str(used)]]
 	if kind=="ups":
 		data = [["Źródło","Sieć 230 V" if unit.get_meta("grid",false) else "Akumulator"],["Akumulator","%d%%" % Power.percent(unit)],["Moc pozorna","%d VA" % spec.va]]
+	elif kind=="switch":
+		data[2] = ["Tryb pracy","L2"]
+		if Net.VL.l3(unit): data[2] = ["Routing między VLAN-ami","Włączony" if cfg("ip_routing",false) else "Wyłączony"]
 	elif kind=="router": data[2] = ["WAN",HW.link_label(OSConfig.wan(unit)) if cfg("wan") else "Wyłączony"]
 	elif kind=="firewall": data[2] = ["Ruch do internetu","Zezwalaj" if cfg("wan") else "Blokuj"]
 	elif kind=="ap": data[2] = ["Radio",HW.ACCESS_POINTS[id].wifi if cfg("radio") else "Wyłączone"]
@@ -245,8 +249,14 @@ func services() -> void:
 	elif kind=="switch":
 		policy(0,"Komunikacja między hostami","Blokada izoluje hosty lokalne i pozostawia ruch do internetu.","lan")
 		policy(1,"Wykrywanie urządzeń","Przekazywanie zapytań o komputery i drukarki.","discovery")
+		var next_row := 2
 		if HW.has_poe(id):
+			next_row = 3
 			row(2,"Zasilanie PoE","%d aktywnych odbiorników. Ustaw zasilanie dla każdego portu osobno." % unit.get_meta("poe_ports",{}).size(),"tab1","Interfejsy")
+		if Net.VL.l3(unit):
+			row(next_row,"Routing między VLAN-ami","Skonfiguruj adresy interfejsów VLAN (SVI) i bramy klientów w VLAN / L3.","v:routing","Włączony" if cfg("ip_routing",false) else "Wyłączony",cfg("ip_routing",false))
+		else:
+			row(next_row,"Przełączanie L2","Ruch między VLAN-ami wymaga zewnętrznej bramy.","tab5","Porty i VLAN-y")
 	else:
 		var start := 0
 		if kind=="router":
@@ -259,7 +269,7 @@ func services() -> void:
 		policy(start+2 if unit.is_in_group("wireless_routers") else start,"Komunikacja lokalna","Ruch pomiędzy klientami.","lan")
 
 
-	if kind in ["router","firewall"]:
+	if Net.VL.l3(unit):
 		button(779,524,208,"Reguły między VLAN-ami","v:rules")
 
 func cycle(key: String,values: Array,initial: int) -> int:

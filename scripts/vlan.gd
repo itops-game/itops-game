@@ -3,13 +3,14 @@ extends RefCounted
 const Wifi := preload("res://scripts/wireless.gd")
 const Config := preload("res://scripts/appliance.gd")
 const DEFAULT := {1:{"name":"Default","gateway":"","pool":{}}}
+const L2_ONLY := "Ten switch obsługuje tylko L2. Użyj switcha L2/L3, routera lub firewalla."
 const PORT := {"mode":"access","access":1,"native":1,"allowed":"all"}
 
 static func supported(unit: Node) -> bool:
 	return Config.kind(unit) in ["switch","router","firewall"]
 
 static func l3(unit: Node) -> bool:
-	return Config.kind(unit) in ["router","firewall"]
+	return Config.kind(unit) in ["router","firewall"] or Config.Hardware.is_l3_switch(Config.model_id(unit))
 
 static func networks(unit: Node) -> Dictionary:
 	return Config.value(unit,"vlans",DEFAULT)
@@ -90,6 +91,7 @@ static func save_port(unit: Node,dev: String,key: String,text: String) -> String
 
 static func save(unit: Node,n: int,key: String,text := "") -> String:
 	if not supported(unit) or n<1 or n>4094: return "Wpisz ID VLAN od 1 do 4094."
+	if key in ["gateway","pool"] and not l3(unit): return L2_ONLY
 	var table := networks(unit).duplicate(true)
 	if key=="add":
 		if n in table: return "Taki VLAN już istnieje."
@@ -111,7 +113,7 @@ static func save(unit: Node,n: int,key: String,text := "") -> String:
 			table.erase(n)
 		"gateway":
 			var parsed := Subnet.parse(text)
-			if not l3(unit) or text and not parsed: return "Wpisz adres hosta z maską /1–30 lub maską dziesiętną."
+			if text and not parsed: return "Wpisz adres hosta z maską /1–30 lub maską dziesiętną."
 			var gw: String = parsed.get("ip","")
 			var bits: int = parsed.get("prefix",24)
 			if gw==Config.ip(unit): return "Adres zajęty przez interfejs zarządzania."
@@ -127,7 +129,7 @@ static func save(unit: Node,n: int,key: String,text := "") -> String:
 			s.gateway = gw
 			s.prefix = bits
 		"pool":
-			if not l3(unit) or not s.gateway: return "Najpierw ustaw bramę VLAN."
+			if not s.gateway: return "Najpierw ustaw bramę VLAN."
 			if text in ["","off"]: s.pool = {}
 			else:
 				var args := text.replace("-"," ").split(" ",false)

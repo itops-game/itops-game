@@ -22,7 +22,7 @@ static func report(unit: Node) -> String:
 	return "\n".join(rows)
 
 static func save(unit: Node,text: String,index := -1) -> String:
-	if not VL.l3(unit): return "Wymagany router lub firewall."
+	if not VL.l3(unit): return VL.L2_ONLY
 	var fields := text.to_lower().split(" ",false)
 	if fields.size()!=6 or fields[0] not in ["allow","deny"]: return "Przykład kolejności pól: allow 10 30 10.30.0.5 tcp 80,443"
 	var table := VL.networks(unit)
@@ -46,7 +46,8 @@ static func save(unit: Node,text: String,index := -1) -> String:
 	return ""
 
 static func change(unit: Node,args: PackedStringArray) -> String:
-	if not VL.l3(unit) or args.size()<2: return HELP
+	if not VL.l3(unit): return VL.L2_ONLY
+	if args.size()<2: return HELP
 	if args[0]=="add": return save(unit," ".join(args.slice(1)))
 	if args[0]=="default" and args.size()==2 and args[1] in ["allow","deny"]:
 		Config.set_option(unit,"vlan_default",args[1]=="allow")

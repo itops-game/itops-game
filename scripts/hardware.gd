@@ -109,6 +109,16 @@ static func has_console(id: String) -> bool:
 	return id in ACCESS_POINTS or NETWORK.get(id,{}).get("kind") in ["switch","router","firewall","ups"]
 
 
+# Business and core switches can route directly connected VLANs.
+static func is_l3_switch(id: String) -> bool:
+	var spec: Dictionary = NETWORK.get(id,{})
+	return spec.get("kind")=="switch" and spec.tier>=2
+
+
+static func switch_layers(id: String) -> String:
+	return "L2/L3" if is_l3_switch(id) else "L2"
+
+
 static func has_poe(id: String) -> bool:
 	return id in ["switch_office", "switch", "p16", "p24", "p48", "s12"]
 
@@ -143,6 +153,7 @@ static func network_specs(id: String) -> String:
 		return "%d× %s · 230 V" % [spec.outlets, spec.socket]
 	var suffix := "%d VA · LAN" % spec.va if spec.va else "%d×RJ45" % spec.ports
 	if spec.kind in ["switch","router","firewall"]: suffix += " "+link_label(network_mbps(id))
+	if spec.kind=="switch": suffix = switch_layers(id)+" · "+suffix
 	if spec.kind=="router": suffix += " · WAN "+link_label(WAN_MBPS[spec.tier])
 	if spec.sfp:
 		suffix += " + %d×SFP%s" % [spec.sfp, "+" if spec.tier >= 2 else ""]

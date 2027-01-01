@@ -215,7 +215,7 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 					existing.pair = info.pair
 			if device.is_in_group("system_hosts") or device.is_in_group("office_printers"): continue
 		if device!=host and (not Appliance.value(device,"lan") or (discovery and not Appliance.value(device,"discovery"))): continue
-		# A router may emit the packet on another local VID, even on the
+		# An L3 device may emit the packet on another local VID, even on the
 		# same trunk. Never forward broadcast discovery or DHCP this way.
 		if bridge and forward and not discovery and not via and VL.l3(device) and Appliance.value(device,"ip_routing",false):
 			var segments := VL.networks(device)

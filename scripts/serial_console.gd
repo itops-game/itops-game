@@ -73,7 +73,8 @@ func open(machine: Node,args: PackedStringArray,unix: bool) -> String:
 	state = "user"
 	selected = -1
 	vlan_id = 0
-	return Config.SYSTEMS[kind]+"    /    "+Config.model(unit)+"    •    9600 8N1    •    Ctrl+C rozłącz"
+	var layers := "   "+HW.switch_layers(model) if kind=="switch" else ""
+	return Config.SYSTEMS[kind]+"    /    "+Config.model(unit)+layers+"    •    9600 8N1    •    Ctrl+C rozłącz"
 
 func setting(key: String,v: Variant,detail: String) -> String:
 	if key=="radio" and Config.wifi_managed(unit): return Config.wifi_lock(unit)
@@ -94,7 +95,7 @@ func help() -> String:
 	if state!="config":
 		var more := "\nshow vlan brief   •   show interfaces trunk" if VL.supported(unit) else ""
 		if Config.has_wifi(unit): more += "\nshow wifi   •   show wifi clients   •   show wifi policy"
-		if VL.l3(unit): more += "\nshow ip route   •   show ip dhcp binding   •   show rules"
+		if VL.l3(unit): more += "\nshow ip interface brief   •   show ip route   •   show ip dhcp binding   •   show rules"
 		return "show running-config   •   show interfaces [N]   •   show ip\nshow log   •   configure terminal   •   exit"+more
 	if vlan_id:
 		return "name NAZWA   •   exit"+("\nip address IP/prefiks lub IP MASKA   •   dhcp pool OD DO [DNS]   •   no dhcp pool" if VL.l3(unit) else "")
@@ -177,11 +178,18 @@ func run(line: String) -> String:
 	if Config.has_wifi(unit) and state=="config" and cmd.begins_with("wifi "): return wifi_command(line.strip_edges(),args)
 	if VL.supported(unit):
 		if cmd in ["show vlan","show vlan brief","show interfaces trunk","show interfaces switchport"]: return vlan_report(cmd)
-		if VL.l3(unit) and cmd=="show rules": return Rules.report(unit)
-		if VL.l3(unit) and cmd in ["show ip route","show ip dhcp binding","show ip dhcp pool"]: return vlan_report(cmd)
+		if cmd in ["show rules","show ip route","show ip dhcp binding","show ip dhcp pool"]:
+			if not VL.l3(unit): return VL.L2_ONLY
+			return Rules.report(unit) if cmd=="show rules" else vlan_report(cmd)
 	match cmd:
 		"?", "help": return help()
-		"show ip","show ip interface brief": return "MGMT   "+Config.cidr(unit)
+		"show ip","show ip interface brief":
+			var lines := ["MGMT   "+Config.cidr(unit)]
+			if cmd=="show ip interface brief" and VL.l3(unit):
+				var table := VL.networks(unit)
+				for n in table:
+					if table[n].gateway: lines.append("Vlan%d   %s" % [n,VL.cidr(table[n])])
+			return "\n".join(lines)
 		"show running-config","show run": return show_config()
 		"show log": return "\n".join(unit.get_meta("events",[]))
 		"show interfaces","show interfaces status": return interfaces(0)
@@ -291,7 +299,10 @@ func vlan_result(error: String,detail: String) -> String:
 
 func vlan_command(a: PackedStringArray,line: String) -> String:
 	var cmd := " ".join(a)
-	if VL.l3(unit) and a[0]=="rule": return vlan_result(Rules.change(unit,a.slice(1)),cmd)
+	if not VL.l3(unit):
+		if cmd in ["ip routing","no ip routing"] or cmd.begins_with("interface vlan ") or a[0]=="rule": return VL.L2_ONLY
+		if vlan_id and (cmd.begins_with("ip address ") or cmd.begins_with("dhcp pool ") or cmd in ["no ip address","no dhcp pool"]): return VL.L2_ONLY
+	if a[0]=="rule": return vlan_result(Rules.change(unit,a.slice(1)),cmd)
 	if selected>=0 and a[0]=="switchport":
 		var key: String = {"switchport mode":"mode","switchport access vlan":"access","switchport trunk allowed vlan":"allowed","switchport trunk native vlan":"native"}.get(" ".join(a.slice(0,a.size()-1)),"")
 		if not key: return help()
