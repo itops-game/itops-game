@@ -64,12 +64,14 @@ func action(w: RefCounted,key: String) -> void:
 	if key.begins_with("band"):
 		var selected := key.trim_prefix("band")
 		if selected in Bands.supported(w.unit): band = selected
-	elif key=="toggle" or key.begins_with("channel") or key.begins_with("power"):
+	elif key in ["toggle","auto"] or key.begins_with("channel") or key.begins_with("power") or key.begins_with("width"):
 		var cfg := Bands.settings(w.unit,band)
 		var enabled: bool = not cfg.enabled if key=="toggle" else cfg.enabled
 		var channel: int = key.to_int() if key.begins_with("channel") else cfg.channel
 		var power: int = key.to_int() if key.begins_with("power") else cfg.power
-		w.note = Bands.configure(w.unit,band,enabled,channel,power)
+		var width: int = key.to_int() if key.begins_with("width") else cfg.width
+		var automatic: bool = key=="auto" or (cfg.auto and not key.begins_with("channel"))
+		w.note = Bands.configure(w.unit,band,enabled,channel,power,width,automatic)
 		if not w.note: w.changed("Zapisano ustawienia pasma "+Bands.label(band))
 	elif key=="add" and rows.size()<Wifi.limit(w.unit):
 		index = rows.size()
@@ -125,25 +127,31 @@ func draw_bands(w: RefCounted) -> void:
 		x += 186
 	w.button(810,145,200,"Wyłącz pasmo" if cfg.enabled else "Włącz pasmo","w:toggle")
 	w.view.draw_rect(Rect2(30,198,980,240),w.CARD)
-	w.label(52,235,"Kanał    %d" % cfg.channel,22,w.accent)
+	w.label(52,234,"Kanał   %d" % cfg.channel,21,w.accent)
+	w.button(235,209,127,"Auto","w:auto",cfg.auto)
 	var interference := Bands.contention(ap,band,cfg.channel)
 	var loss := roundi(100.0*interference/(1.0+interference))
 	w.label(422,233,"Szacowany spadek prędkości przy AP",17,w.DIM)
 	w.label(903,235,"%d%%" % loss,22,w.WARN if loss else w.ON)
-	var channels: Array = Bands.CHANNELS[band]
+	var channels := Bands.channels(band,cfg.width)
 	for i in channels.size():
 		var channel: int = channels[i]
 		var left := 52+(i%12)*78
-		var top := 255+floori(i/12.0)*57
+		var top := 253+floori(i/12.0)*51
 		w.button(left,top,70,str(channel),"w:channel"+str(channel),channel==cfg.channel)
 		var busy := Bands.contention(ap,band,channel)
 		w.view.draw_rect(Rect2(left,top+38,70,4),w.INK)
 		w.view.draw_rect(Rect2(left,top+38,70*busy/(1.0+busy),4),w.WARN)
-	var hint := "Każde pasmo działa niezależnie. Wszystkie sieci na tym paśmie używają tego samego kanału."
+	w.label(52,391,"Szerokość kanału",18,w.WHITE)
+	var left := 265
+	for width in Bands.widths(ap,band):
+		w.button(left,367,131,"%d MHz" % width,"w:width"+str(width),cfg.width==width)
+		left += 145
+	var hint := "Auto wybiera najmniej zakłócony kanał. Kliknij numer kanału, aby ustawić go ręcznie."
 	if not w.cfg("radio"): hint = "Radio wyłączone. Włącz je w zakładce Sieć Wi-Fi, aby rozpocząć nadawanie."
-	elif band=="6": hint = "6 GHz wymaga karty Wi-Fi 6E lub 7. Nadawane są tylko sieci w trybie WPA3."
-	elif band=="2.4": hint = "Sąsiednie kanały mogą się nakładać. Dla trzech AP wypróbuj kanały 1, 6 i 11."
-	w.label(52,411,hint,16,w.DIM,942)
+	elif band=="6" and not Bands.broadcasts(ap,band): hint = "W paśmie 6 GHz wymagane są sieć WPA3 oraz karta Wi-Fi 6E lub 7."
+	elif cfg.auto: hint = "Auto sprawdza zakłócenia co 5 sekund. Kliknij numer kanału, aby wrócić do ustawień ręcznych."
+	w.label(52,426,hint,15,w.DIM,942)
 	w.label(33,482,"Moc nadajnika    %d dBm" % cfg.power,20,w.accent)
 	w.label(493,481,"Niższa moc ogranicza zasięg i zakłócenia u sąsiadów.",16,w.DIM)
 	for i in 20:

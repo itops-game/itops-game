@@ -105,7 +105,7 @@ func help() -> String:
 	if VL.l3(unit): text += "interface vlan ID   •   ip routing   •   no ip routing\n"+Rules.HELP+"\n"
 	if kind=="ups": text += "outlet N on|off   •   alarm 10|20|30|40|50\n"
 	else: text += "interface N   •   shutdown / no shutdown w trybie portu\n"
-	if kind=="ap": text += "wifi radio PASMO KANAŁ MOC   •   wifi radio PASMO off\nwifi set NR native|VLAN TRYB NAZWA   •   wifi delete NR\nTryby   "+", ".join(Wifi.modes(unit))+"\n"
+	if kind=="ap": text += "wifi radio PASMO KANAŁ|auto MOC [MHz]   •   wifi radio PASMO off\nwifi set NR native|VLAN TRYB NAZWA   •   wifi delete NR\nTryby   "+", ".join(Wifi.modes(unit))+"\n"
 	if "radio" in services(): text += "ssid NAZWA\n"
 	if kind=="router": text += "wan-rate Mb/s\n"
 	return text+"on|off dla: "+", ".join(services())+"   np. "+services()[0]+" on\nend   •   exit   •   zmiany zapisują się automatycznie"
@@ -325,9 +325,15 @@ func wifi_command(line: String,args: PackedStringArray) -> String:
 		var band := args[2].replace(",",".")
 		if band not in Wifi.Bands.supported(unit): return "Dostępne pasma • "+", ".join(Wifi.Bands.supported(unit))+" GHz"
 		var cfg := Wifi.Bands.settings(unit,band)
-		var enabled := args.size()==5 and args[3].is_valid_int() and args[4].is_valid_int()
-		if not enabled and not (args.size()==4 and args[3]=="off"): return "wifi radio PASMO KANAŁ MOC   •   wifi radio PASMO off"
-		var error := Wifi.Bands.configure(unit,band,enabled,int(args[3]) if enabled else cfg.channel,int(args[4]) if enabled else cfg.power)
+		var off := args.size()==4 and args[3]=="off"
+		if not off:
+			if args.size() not in [5,6] or (args[3]!="auto" and not args[3].is_valid_int()) or not args[4].is_valid_int() or (args.size()==6 and not args[5].is_valid_int()):
+				return "wifi radio PASMO KANAŁ|auto MOC [MHz]   •   wifi radio PASMO off"
+		var automatic: bool = cfg.auto if off else args[3]=="auto"
+		var channel: int = cfg.channel if off or automatic else int(args[3])
+		var width: int = int(args[5]) if args.size()==6 else cfg.width
+		var power: int = cfg.power if off else int(args[4])
+		var error := Wifi.Bands.configure(unit,band,not off,channel,power,width,automatic)
 		return vlan_result(error,Wifi.Bands.status(unit,band))
 	if args.size()<3 or not args[2].is_valid_int(): return help()
 	var index := int(args[2])-1

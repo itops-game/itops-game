@@ -202,7 +202,7 @@ static func run(host: Node,a: Array) -> String:
 			lines.append("  SSID                     RSSI      SECURITY    AP")
 			for p in Media.Wifi.visible(host):
 				var selected: bool = current and current.device==p.device and current.ssid==p.ssid and current.get("band")==p.get("band")
-				lines.append("%s %-24s %d dBm   %-10s  %s" % ["*" if selected else " ",p.ssid,p.dbm,Media.Wifi.LABEL[p.mode],Media.Wifi.station_label(p)+("  %s  kanał %d" % [Media.Wifi.Bands.label(p.band),p.channel] if p.has("band") else "")])
+				lines.append("%s %-24s %d dBm   %-10s  %s" % ["*" if selected else " ",p.ssid,p.dbm,Media.Wifi.LABEL[p.mode],Media.Wifi.station_label(p)+("  %s  kanał %d  %d MHz" % [Media.Wifi.Bands.label(p.band),p.channel,p.width] if p.has("band") else "")])
 			return "\n".join(lines) if lines.size()>1 else "Brak sieci w zasięgu."
 		if a[3]=="connect" and (a.size()==5 or a.size()==7 and a[5]=="password"):
 			var error := Media.Wifi.join(host,a[4],a[6] if a.size()==7 else "")

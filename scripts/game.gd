@@ -140,6 +140,7 @@ var _mon_var := 0
 var mat_carpet: StandardMaterial3D
 var mat_wall: StandardMaterial3D
 var radio_time := 0.0
+var channel_scan_time := 0.0
 var mat_ceiling: StandardMaterial3D
 
 var tex_screens: Array = []
@@ -290,6 +291,10 @@ func shutdown(exit_code := 0) -> void:
 
 func _process(delta: float) -> void:
 	_update_clock(delta)
+	channel_scan_time += delta
+	if channel_scan_time>=5.0:
+		channel_scan_time = 0.0
+		preload("res://scripts/wifi_bands.gd").rescan(get_tree())
 	radio_time += delta
 	if radio_time>=0.4:
 		radio_time = 0.0

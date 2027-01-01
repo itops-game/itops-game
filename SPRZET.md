@@ -1677,27 +1677,41 @@ Poniżej −55 dBm maleje maksymalna przepustowość Wi-Fi przy kopiowaniu w sie
 
 ### Pasma, kanały i moc nadawania
 
-W przeglądarce otwórz panel AP i wybierz **AirOS → Pasma i kanały**. Fabrycznie działa 5 GHz na kanale 36 z mocą 20 dBm. Wybierz pasmo i kliknij **Włącz pasmo**, aby uruchomić kolejne radio. Każde pasmo ma własny kanał i moc od 1 do 20 dBm. Zmiany zapisują się od razu. Przy konfiguracji przez Wi-Fi możesz stracić połączenie po wyłączeniu ostatniego zgodnego pasma.
+W przeglądarce otwórz panel AP i wybierz **AirOS → Pasma i kanały**. Fabrycznie działa 5 GHz na kanale 36 przy szerokości 20 MHz i mocy 20 dBm. Wybierz pasmo i kliknij **Włącz pasmo**, aby uruchomić kolejne radio. Każde pasmo ma własny kanał i moc od 1 do 20 dBm. Zmiany zapisują się od razu. Przy konfiguracji przez Wi-Fi możesz stracić połączenie po wyłączeniu ostatniego zgodnego pasma.
 
 | Pasmo | Modele AP | Karty w komputerze | Wskazówki |
 |---|---|---|---|
 | 2,4 GHz | Wszystkie | USB i PCIe | Największy zasięg. Dla trzech bliskich AP wypróbuj kanały 1, 6 i 11. |
-| 5 GHz | Wszystkie | USB i PCIe | Dla dwóch sąsiednich AP wypróbuj kanały 36 i 44. |
+| 5 GHz | Wszystkie | USB i PCIe | Przy 80 MHz wypróbuj kanały 36 i 52. |
 | 6 GHz | Lunera Arc i Straton AX7 | PCIe Wi-Fi 6E | Ustaw sieć w trybie WPA3. Sieci w trybie mieszanym, WPA2 i otwarte pozostają na pozostałych pasmach. |
 
-Komputer wybiera na swoim AP zgodne pasmo o największej szacowanej przepustowości. W menu **Sieć i Internet** sprawdzisz bieżące pasmo, kanał i prędkość łącza w Mb/s. W Lunaris użyj `nmcli dev wifi list`. Ten sam SSID może się pojawić kilka razy, a gwiazdka oznacza używane radio.
+Komputer wybiera na swoim AP zgodne pasmo o największej szacowanej przepustowości. W menu **Sieć i Internet** sprawdzisz bieżące pasmo, kanał, szerokość i prędkość łącza w Mb/s. W Lunaris użyj `nmcli dev wifi list`. Ten sam SSID może się pojawić kilka razy, a gwiazdka oznacza używane radio.
+
+### Szerokość kanału i tryb Auto
+
+W **AirOS → Pasma i kanały** wybierz pasmo i szerokość. Kliknij **Auto**, żeby AP od razu wyszukał najmniej zakłócony kanał. Ponawia pomiar co 5 sekund i zachowuje kanał przy remisie. Zmiany znajdziesz w zakładce **Dziennik**. Kliknięcie numeru kanału przywraca wybór ręczny. Każde pasmo ma osobne ustawienia.
+
+| Pasmo | Nuvio Halo i Klynt Wall | Lunera Arc i Straton AX7 |
+|---|---|---|
+| 2,4 GHz | 20, 40 MHz | 20, 40 MHz |
+| 5 GHz | 20, 40, 80 MHz | 20, 40, 80, 160 MHz |
+| 6 GHz | Brak | 20, 40, 80, 160 MHz |
+
+Szerszy kanał może zwiększyć prędkość, ale zajmuje większy zakres częstotliwości. Auto porównuje zakłócenia na całej wybranej szerokości. Jeśli brakuje wolnego miejsca, spróbuj zmniejszyć szerokość. Karta USB wykorzysta maksymalnie 80 MHz, a PCIe Wi-Fi 6E obsłuży 160 MHz. Starsze konfiguracje zachowują ręczny wybór kanału i otrzymują szerokość 20 MHz.
 
 **Jak sprawdzić zakłócenia**
 
-1. Ustaw dwa bliskie AP na kanale 36 w paśmie 5 GHz. Na czas próby wyłącz pozostałe pasma. Nazwy sieci mogą być różne.
-2. W AirOS sprawdź procentowy spadek prędkości szacowany przy AP. Dłuższy pomarańczowy pasek pod kanałem oznacza większe zakłócenia.
-3. Na jednym AP zmień kanał na 44. Porównaj prędkość łącza na komputerze i skopiuj plik z serwera. Transfer może nadal ograniczać dysk, port Ethernet lub łącze internetowe.
+1. Ustaw dwa bliskie AP na 5 GHz i 80 MHz. Na pierwszym wybierz kanał 36, a na drugim 44. Oba zajmują ten sam zakres obejmujący kanały 36, 40, 44 i 48.
+2. Sprawdź szacowany spadek prędkości w AirOS. Dłuższy pomarańczowy pasek pod kanałem oznacza większe zakłócenia.
+3. Na pierwszym AP kliknij **Auto**. W przykładzie AP przeszedł na kanał 52. Porównaj prędkość łącza w komputerze i skopiuj plik z serwera. Transfer może nadal ograniczać dysk, port Ethernet lub łącze internetowe.
 
-![Dwa punkty dostępowe blisko siebie na kanale 36](docs/pc/radio-5.jpg)
+| Ręcznie wybrany kanał 36 | Automatycznie wybrany kanał 52 |
+|---|---|
+| ![Wspólny zakres i 50% spadku prędkości](docs/pc/radio-5.jpg) | ![Auto wybrało wolny zakres o szerokości 80 MHz](docs/pc/radio-auto.jpg) |
 
-[Nachodzące na siebie kanały 2,4 GHz](docs/pc/radio-24.jpg) · [Prędkość łącza na komputerze po zmianie kanału](docs/pc/radio-client.jpg)
+[Nachodzące na siebie kanały 2,4 GHz](docs/pc/radio-24.jpg) · [Połączenie z kanałem o szerokości 160 MHz](docs/pc/radio-client.jpg)
 
-Gra szacuje wpływ sąsiednich AP na podstawie siły ich sygnału przy obu końcach połączenia. Liczy każde radio raz, nawet jeśli nadaje kilka SSID. Budynek, odległość i niższa moc sąsiada mogą ograniczyć zakłócenia. W pasmach 5 i 6 GHz model uwzględnia ten sam kanał główny, a w 2,4 GHz także częściowe nakładanie się kanałów. Osobne pasma nie zakłócają się wzajemnie. Model zakłada stałe obciążenie nadających AP i nie symuluje szerokości kanałów.
+Gra szacuje wpływ sąsiednich AP na podstawie siły sygnału i części wspólnej zajmowanych zakresów częstotliwości. Liczy każde radio raz, nawet jeśli nadaje kilka SSID. Budynek, odległość i niższa moc sąsiada mogą ograniczyć zakłócenia. Auto korzysta z pomiaru przy AP. Transfer uwzględnia też zakłócenia przy komputerze. Model zakłada stałe obciążenie nadających AP i niezależne pasma.
 
 ### Konfiguracja Wi-Fi w konsoli
 
@@ -1707,14 +1721,14 @@ Zaloguj się do AP przez [konsolę szeregową](#konsola-szeregowa). Wpisuj polec
 configure terminal
 wifi set 1 10 wpa3 Pracownicy
 wifi set 2 20 wpa2 Goscie
-wifi radio 2.4 1 15
-wifi radio 5 44 20
-wifi radio 6 37 18
+wifi radio 2.4 1 15 20
+wifi radio 5 auto 20 80
+wifi radio 6 auto 18 160
 end
 show wifi
 ```
 
-Po `wifi radio` wpisz kolejno pasmo w GHz, kanał i moc w dBm. Przykład powyżej dotyczy Lunera Arc lub Straton AX7. Polecenie `wifi radio 6 off` wyłącza samo pasmo 6 GHz. Polecenie `show wifi` pokazuje ustawienia pasm i szacowany wpływ zakłóceń.
+Po `wifi radio` wpisz kolejno pasmo w GHz, numer kanału lub `auto`, moc w dBm i opcjonalnie szerokość w MHz. Pominięcie szerokości zachowuje dotychczasową wartość. Przykład powyżej dotyczy Lunera Arc lub Straton AX7. Polecenie `wifi radio 6 off` wyłącza samo pasmo 6 GHz. Polecenie `show wifi` pokazuje ustawienia pasm i szacowany wpływ zakłóceń.
 
 Numer po `set` wskazuje sieć na liście. Kolejny wolny numer dodaje nową. Polecenie `wifi delete 2` w trybie konfiguracji usuwa drugą sieć. Urządzenie zachowuje co najmniej jedną sieć. Polecenie `radio off` wyłącza wszystkie sieci AP. Tryby `open`, `wpa2`, `wpa3` i `mixed` zależą od modelu. Zmiana hasła rozłącza tylko klientów danej sieci.
 

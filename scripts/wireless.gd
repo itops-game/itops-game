@@ -76,7 +76,9 @@ static func append_profiles(result: Array,unit: Node,dbm: int,band := "") -> voi
 		item.dbm = dbm
 		if band:
 			item.band = band
-			item.channel = Bands.settings(unit,band).channel
+			var cfg := Bands.settings(unit,band)
+			item.channel = cfg.channel
+			item.width = cfg.width
 		result.append(item)
 
 static func visible(host: Node) -> Array:

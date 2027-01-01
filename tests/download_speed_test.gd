@@ -70,12 +70,17 @@ func run():
 	ap.set_meta("powered",true)
 	ap.set_meta("internet",true)
 	app.config.ssid = "Straton AX7"
+	var bands = preload("res://scripts/wifi_bands.gd")
+	check(not bands.configure(ap,"5",true,36,20,80),"Use 1200 Mbps radio for uplink comparison")
 	connect_pair(ap,router,"eth0","eth1","patch5e")
 	app.download("luna")
 	check(app.job.rate==75000000,"AP limited by wired uplink")
 	ap.get_meta("lan_paths")[0].cable = "patch6a"
 	sh.tick(0.7)
 	check(app.job.rate==90000000,"Radio limits faster AP uplink")
+	check(not bands.configure(ap,"5",true,36,20,20),"Narrow live channel")
+	sh.tick(0.7)
+	check(app.job.rate==21450000,"Active download follows 20 MHz link")
 	app.activate(0)
 	for node in [pc,router,sw,ap]: node.queue_free()
 	await process_frame

@@ -105,7 +105,7 @@ static func port_mbps(unit: Node,dev: String) -> int:
 	return 1000
 
 static func hop_mbps(a: Node,b: Node,dev: String,other: String,cable: String) -> int:
-	var limit: int = Hardware.CABLE_MBPS.get(cable,1200 if cable=="radio" else 1000)
+	var limit: int = Hardware.CABLE_MBPS.get(cable,2400 if cable=="radio" else 1000)
 	return mini(limit,mini(port_mbps(a,dev),port_mbps(b,other)))
 
 static func scan(host: Node,discovery := true,forward := true) -> Array:

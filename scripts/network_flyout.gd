@@ -39,7 +39,8 @@ func update() -> void:
 			station = Media.Wifi.station_label(current)
 			if current.has("band"):
 				var speed := Media.Wifi.Bands.throughput(ui.host,current,Media.Wifi.Bands.adapter_speed(ui.host))
-				channel_info = "%s   •   Kanał %d   •   %d Mb/s" % [Media.Wifi.Bands.label(current.band),current.channel,speed]
+				var width := mini(current.width,160 if Media.Wifi.Bands.supports_6ghz(ui.host) else 80)
+				channel_info = "%s  •  K. %d  •  %d MHz  •  %d Mb/s" % [Media.Wifi.Bands.label(current.band),current.channel,width,speed]
 		for p in Media.Wifi.summary(ui.host,current).values():
 			list[p.ssid] = Media.Wifi.online(p)
 			security[p.ssid] = Media.Wifi.LABEL[p.mode]
