@@ -3,6 +3,17 @@ extends StaticBody3D
 signal toggled(open: bool)
 
 var length := 4.0
+var span: float:
+	get: return length
+var depth := 0.056
+var capacity := 12
+var runs := []
+var peer: Node3D
+func ready_for_wire() -> bool:
+	return true
+func duct_width() -> float:
+	return 0.125
+
 var sockets: Array = []
 var _open := false
 var _pivot: Node3D
@@ -10,6 +21,7 @@ var _cover: Node3D
 var _game: Node
 
 func _ready() -> void:
+	add_to_group("raceways")
 	collision_layer = 1
 	collision_mask = 0
 	_build()
@@ -29,9 +41,9 @@ func _build() -> void:
 
 	var base := MeshInstance3D.new()
 	var bb := BoxMesh.new()
-	bb.size = Vector3(length, 0.135, 0.052)
+	bb.size = Vector3(length, 0.135, 0.006)
 	base.mesh = bb
-	base.position = Vector3(0, 0, 0.026)
+	base.position = Vector3(0, 0, 0.003)
 	base.material_override = _mat(base_col, 0.25, 0.45)
 	add_child(base)
 
@@ -46,9 +58,9 @@ func _build() -> void:
 
 	var gutter := MeshInstance3D.new()
 	var gb := BoxMesh.new()
-	gb.size = Vector3(length - 0.06, 0.012, 0.044)
+	gb.size = Vector3(length - 0.06, 0.005, 0.044)
 	gutter.mesh = gb
-	gutter.position = Vector3(0, -0.062, 0.034)
+	gutter.position = Vector3(0, -0.065, 0.034)
 	gutter.material_override = _mat(inner, 0.1, 0.65)
 	add_child(gutter)
 
@@ -103,7 +115,7 @@ func is_open() -> bool:
 func toggle() -> void:
 	_open = not _open
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	var target := Vector3(0, -1.42, 0.09) if _open else Vector3.ZERO
+	var target := Vector3(0, -0.13, 0.09) if _open else Vector3.ZERO
 	tw.tween_property(_cover, "position", target, 0.5)
 	tw.parallel().tween_property(_cover, "rotation:x", deg_to_rad(84.0) if _open else 0.0, 0.5)
 	if _game and _game.has_method("set_trunking_open"):
@@ -125,11 +137,11 @@ func mount_socket(sock: Node3D) -> void:
 
 func detach_socket(sock: Node3D) -> void:
 	sockets.erase(sock)
-	for i in sockets.size():
-		sockets[i].position.x = socket_offset(i)
+
 
 func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
+	if g and g.held_device.begins_with("reel"): return "[E] Prowadź skrętkę tędy    [Q] anuluj trasę"
 	if g and g.held_device in ["lan_socket", "power_socket"]:
 		if sockets.size() < 4:
 			return "[E] Zamontuj " + g.device_label(g.held_device)
@@ -138,7 +150,11 @@ func get_prompt() -> String:
 
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")
+	if g and g.held_device.begins_with("reel"):
+		g.field.cabling.via(self)
+		return
 	if g and g.held_device in ["lan_socket", "power_socket"] and g.has_method("mount_socket_on"):
-		g.mount_socket_on(self)
+		if g.held_device=="lan_socket": g.field.cabling.mount_lan(self)
+		else: g.mount_socket_on(self)
 		return
 	toggle()

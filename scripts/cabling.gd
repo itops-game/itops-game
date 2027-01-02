@@ -1,4 +1,5 @@
 extends Node
+const Path := preload("res://scripts/duct_path.gd")
 const Fixture := preload("res://scripts/wall_fixture.gd")
 const Ports := preload("res://scripts/port_map.gd")
 const Hardware := Ports.Hardware
@@ -9,6 +10,24 @@ const Termination := preload("res://scripts/termination.gd")
 var game: Node
 var field: Node
 var vertical := false
+var preview: Node3D
+var working := false
+var was_locked := false
+
+func lock_work() -> void:
+	working = true
+	if is_instance_valid(game._held_visual): game._held_visual.hide()
+	was_locked = field.player.input_locked
+	field.player.input_locked = true
+	field.player.velocity = Vector3.ZERO
+
+func unlock_work() -> void:
+	working = false
+	if is_instance_valid(game._held_visual): game._held_visual.show()
+	field.player.input_locked = was_locked
+	field.player._interact_held = true
+
+
 var stored: Node3D
 var template: Node3D
 var start := {}
@@ -73,9 +92,13 @@ func context(body: Node,use: bool) -> String:
 			if use: plan(body,"rack")
 			return "[E / G] Wyznacz mocowania szafy • "+stored.rack_name
 		if held in Kit.DUCTS:
-			if use: plan(body,held)
-			return "[E] Przyłóż szablon    [V] kierunek • "+("pion" if vertical else "poziom")
-		if held=="drill":
+			if use:
+				preview = preload("res://scripts/duct_preview.gd").new()
+				add_child(preview)
+				preview.begin(self,body,held)
+				return preview.HELP
+			return "[E] Ustaw maskownicę na ścianie   [V] kierunek • "+("pion" if vertical else "poziom")
+		if held=="" and game.has_drill:
 			if use: plan(body,"bore")
 			return "[E] Wywierć przepust przez ściankę działową"+("    [G] szablon szafy" if stored and not template else "")
 	if specialty(held):
@@ -85,10 +108,14 @@ func context(body: Node,use: bool) -> String:
 			return "[E] Wybierz tor RJ45   •   "+Kit.ITEMS[held]
 	return ""
 
-func plan(wall: Node3D,id: String) -> void:
+func plan(wall: Node3D,id: String,position_override = null,normal_override = null) -> void:
 	var ray: RayCast3D = field.player.ray
 	var normal := ray.get_collision_normal()
 	var pos := ray.get_collision_point()
+	if position_override!=null:
+		pos = position_override
+		normal = normal_override
+	if id=="bore" and not game.has_drill: return
 	var size: Vector3 = wall.get_child(1).shape.size
 	var across := absf(normal.x)>0.9
 	var thickness := size.x if across else size.z
@@ -105,12 +132,21 @@ func plan(wall: Node3D,id: String) -> void:
 	elif thickness>0.25:
 		game._message("Przepust wykonasz tylko w ścianie działowej")
 		return
+	if id in Kit.DUCTS:
+		extent.y = maxf(extent.y,0.052) if not rotate else extent.y
+		extent.x = maxf(extent.x,0.052) if rotate else extent.x
+		extent -= Vector3(0.002,0.002,0)
 	if absf(normal.y)>0.01 or free.x<extent.x/2 or free.y<extent.y/2 or not field._clear(pos+normal*(0.003+extent.z/2),extent,angle):
 		game._message("Za mało wolnego miejsca na tym fragmencie ściany")
 		return
 	if id=="bore" and not field._clear(pos-normal*(thickness+0.02),extent,angle+PI):
 		game._message("Druga strona ściany jest zajęta")
 		return
+	if id=="bore":
+		game._message("Wiercenie przepustu…")
+		lock_work()
+		await preload("res://scripts/wall_action.gd").animate(self,pos,Basis(Vector3.UP,angle),false)
+		unlock_work()
 	var part := Fixture.new()
 	game.add_child(part)
 	part.global_transform = Transform3D(Basis(Vector3.UP,angle)*Basis(Vector3.BACK,PI/2 if rotate else 0.0),pos+normal*0.001)
@@ -142,16 +178,15 @@ func via(part: Node3D) -> void:
 	if not start:
 		game._message("Najpierw wybierz gniazdo LAN albo port patch panelu")
 		return
-	if part.cover and part.cover.visible:
+	if not part.is_open():
 		game._message("Najpierw otwórz maskownicę pustą ręką")
 		return
 	if part.runs.size()>=part.capacity or part in sections or part.peer in sections:
 		game._message("Odcinek pełny lub już wybrany")
 		return
-	var points := route_points()
-	var point: Vector3 = part.path_from(points.back())[0]
-	if not reachable(points.back(),point):
-		game._message("Uzupełnij trasę lub wywierć przepust")
+	var join := Path.join_parts(self,sections.back(),part) if sections else Path.tail(self,start,part)
+	if not join:
+		game._message("Brak ciągłości • dosuń maskownice lub użyj przepustu")
 		return
 	sections.append(part)
 	game._message("Odcinków w trasie • %d    [E] następny lub tor końcowy    [Q] anuluj" % sections.size())
@@ -164,12 +199,34 @@ func reachable(a: Vector3,b: Vector3,max_length := 2.0) -> bool:
 	return true
 
 func endpoint(p: Dictionary) -> Vector3:
-	return Ports.world(p)-Ports.direction(p)*(0.037 if p.unit.get("device_type")=="lan_socket" else 0.042)
+	if p.unit.get("device_type")=="lan_socket":
+		# Meet the bottom of the clamp on the backplate, behind the RJ45 face.
+		return p.unit.to_global(Vector3(p.pos.x,-0.036,0.013))
+	return Ports.world(p)-Ports.direction(p)*0.042
 
-func route_points() -> Array:
-	var result := [endpoint(start)]
-	for part in sections: result.append_array(part.path_from(result.back()))
-	return result
+func mount_lan(part: Node3D) -> void:
+	if not part.ready_for_wire() or game.held_device!="lan_socket": return
+	var aim: Vector3 = field.player.ray.get_collision_point()
+	var x := clampf(snappedf(part.to_local(aim).x,0.01),-part.span/2+0.115,part.span/2-0.115)
+	var point := part.to_global(Vector3(x,0,part.depth+0.013))
+	var yaw := atan2(part.global_basis.z.x,part.global_basis.z.z)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = BoxShape3D.new()
+	query.shape.size = Vector3(0.216,0.166,0.11)
+	query.transform = Transform3D(Basis(Vector3.UP,yaw),point+part.global_basis.z*0.05)
+	query.collision_mask = 1
+	query.exclude = [part.get_rid()]
+	if part.sockets.any(func(s):return s.global_position.distance_to(point)<0.22) or not part.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty():
+		game._message("Wybierz wolne miejsce na maskownicy")
+		return
+	var socket := preload("res://scripts/socket.gd").new()
+	socket.trunk = part
+	part.add_child(socket)
+	socket.global_transform = Transform3D(Basis(Vector3.UP,yaw),point)
+	part.sockets.append(socket)
+	game.held_device = ""
+	game._update_held()
+	game._message("Zamontowano gniazdo LAN • zdejmij osłonę przed ułożeniem skrętki")
 
 func choose(p: Dictionary,remove: bool) -> String:
 	var held: String = game.held_device
@@ -184,10 +241,11 @@ func choose(p: Dictionary,remove: bool) -> String:
 	if p.unit.get("device_type")=="lan_socket" and not p.unit.faceplate_off: return "Zdejmij osłonę gniazda pustą ręką [E]"
 	if held=="krone":
 		if not wire: return "Najpierw poprowadź skrętkę ze szpuli"
+		if wire.laying: return "Poczekaj na ułożenie przewodu"
 		var side := 0 if wire.ends[0].id==p.id else 1
 		if remove:
 			if wire.ends.any(func(end): return field.occupied.has(end.id)): return "Wypnij oba patchcordy"
-			if wire.sections.any(func(part): return part.cover and part.cover.visible): return "Otwórz pokrywy maskownic"
+			if wire.sections.any(func(part): return not part.is_open()): return "Otwórz pokrywy maskownic"
 			detach(wire)
 			return ""
 		show_board("lsa",wire,side)
@@ -195,41 +253,51 @@ func choose(p: Dictionary,remove: bool) -> String:
 	if not held.begins_with("reel"): return "Do zacisków LSA użyj noża Krone"
 	if wire: return "Ten tor ma już kabel"
 	if not start:
+		var nearby := false
+		for part in get_tree().get_nodes_in_group("raceways"):
+			if Path.available(part) and Path.tail(self,p,part):
+				nearby = true
+				break
+		if not nearby: return "Zamontuj i otwórz maskownicę przy tym porcie"
 		start = p
 		spool = held
-		game._message("Początek • "+p.label+"    [E] wybieraj otwarte maskownice i przepusty w kolejności")
+		game._message("Początek • "+p.label+"    [E] wybierz cel lub kolejne odcinki trasy")
 		return ""
 	if not is_instance_valid(start.unit) or held!=spool or start.unit.get_meta("permanent",{}).has(start.id) or field.occupied.has(start.id):
 		reset()
 		return "Początek trasy niedostępny • wybierz ponownie"
 	if start.unit==p.unit: return "Wybierz inne gniazdo lub panel"
-	if sections.any(func(part): return part.cover and part.cover.visible): return "Otwórz pokrywy na całej trasie"
-	if not sections: return "Wskaż przynajmniej jedną maskownicę lub przepust"
-	var points := route_points()
-	if not reachable(points.back(),endpoint(p)): return "Brak dojścia do celu • dodaj odcinek lub przepust"
-	points.append(endpoint(p))
-	var length := 0.6
-	for i in range(1,points.size()): length += points[i-1].distance_to(points[i])
-	var metres := ceili(length)
+	if sections.any(func(part): return not part.is_open()): return "Otwórz pokrywy na całej trasie"
+	if start.unit.get("device_type")=="lan_socket" and not start.unit.faceplate_off: return "Zdejmij osłonę pierwszego gniazda"
+	var path := Path.solve(self,p)
+	if not path: return "Brak ciągłej trasy • zamontuj i otwórz maskownice od początku do celu"
+	var metres := ceili(path.length+0.6)
 	if metres>90 or not game.use_cable(held,metres*100): return "Za długi tor lub za mało kabla na szpuli"
 	wire = Lead.new()
 	add_child(wire)
 	wire.cable = held.replace("reel","patch")
 	wire.ends = [start,p]
-	wire.sections = sections.duplicate()
-	wire.waypoints = points.slice(1,points.size()-1)
+	wire.sections = path.parts
+	wire.waypoints = path.points
 	wire.material_override = StandardMaterial3D.new()
 	wire.material_override.albedo_color = Lead.color(wire.cable)
-	wire._process(0)
+	wire.lay()
+	wire.laid.connect(func():
+		if p.unit.has_method("refresh_contacts"): p.unit.refresh_contacts()
+	,CONNECT_ONE_SHOT)
 	runs.append(wire)
 	for end in wire.ends:
 		var links: Dictionary = end.unit.get_meta("permanent",{})
 		links[end.id] = wire
 		end.unit.set_meta("permanent",links)
+		if end.unit.has_method("refresh_contacts"): end.unit.refresh_contacts()
 		end.unit.set_meta("wired",end.unit.get_meta("wired",0)+1)
-	for part in sections:
+	for part in wire.sections:
+		wire.lanes[part.get_instance_id()] = Path.lane(part)
 		part.runs.append(wire)
-		if part.peer: part.peer.runs.append(wire)
+		if part.peer:
+			wire.lanes[part.peer.get_instance_id()] = wire.lanes[part.get_instance_id()]
+			part.peer.runs.append(wire)
 	reset()
 	game._message("Odcięto %d m z zapasem • zarób oba końce nożem Krone" % metres)
 	return ""
@@ -237,6 +305,7 @@ func choose(p: Dictionary,remove: bool) -> String:
 func detach(wire: Node) -> void:
 	for end in wire.ends:
 		end.unit.get_meta("permanent").erase(end.id)
+		if end.unit.has_method("refresh_contacts"): end.unit.refresh_contacts()
 		end.unit.set_meta("wired",end.unit.get_meta("wired")-1)
 	for part in wire.sections:
 		part.runs.erase(wire)

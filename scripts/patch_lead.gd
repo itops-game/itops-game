@@ -7,6 +7,28 @@ var length_cm: int
 var previous: Array
 var waypoints := []
 var sections := []
+var lanes := {}
+signal laid
+var laying := false
+
+func lay() -> void:
+	laying = true
+	var path := _smooth(waypoints,0.008)
+	var length := span(path)
+	var tw := create_tween()
+	var reveal := func(distance: float):
+		var visible_path := PackedVector3Array([path[0]])
+		for i in range(1,path.size()):
+			var size := path[i].distance_to(path[i-1])
+			if distance<size:
+				if distance>0.00001: visible_path.append(path[i-1].move_toward(path[i],distance))
+				break
+			visible_path.append(path[i])
+			distance -= size
+		if visible_path.size()>1: draw_tube(visible_path)
+	tw.tween_method(reveal,0.001,length,clampf(length*0.34,0.55,2.4))
+	tw.tween_callback(func(): laying = false; draw_tube(path); laid.emit())
+
 var terminations := [[],[]]
 
 const Mapping := preload("res://scripts/wire_map.gd")
@@ -57,6 +79,7 @@ func build(id: String, first: Dictionary, second: Dictionary,layout := Mapping.F
 	_process(0)
 
 func _process(_delta: float) -> void:
+	if waypoints: return
 	var points := []
 	for p in ends:
 		var n := Ports.direction(p)
@@ -65,7 +88,9 @@ func _process(_delta: float) -> void:
 	if points == previous:
 		return
 	previous = points
-	var line := route(points) if not waypoints else _smooth([points[0]-Ports.direction(ends[0])*0.07]+waypoints+[points[2]-Ports.direction(ends[1])*0.07])
+	draw_tube(route(points))
+
+func draw_tube(line: PackedVector3Array) -> void:
 	var tube := SurfaceTool.new()
 	tube.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var axis := Vector3.RIGHT
@@ -88,13 +113,13 @@ func _process(_delta: float) -> void:
 
 
 # Round each bend locally. Keep a straight section through every layer of the desk.
-static func _smooth(route_points: Array) -> PackedVector3Array:
+static func _smooth(route_points: Array,bend := 0.048) -> PackedVector3Array:
 	var line := PackedVector3Array([route_points[0]])
 	for i in range(1,route_points.size()-1):
 		var center: Vector3 = route_points[i]
 		var before: Vector3 = route_points[i-1]
 		var after: Vector3 = route_points[i+1]
-		var radius := minf(0.048,0.42*minf(center.distance_to(before),center.distance_to(after)))
+		var radius := minf(bend,0.42*minf(center.distance_to(before),center.distance_to(after)))
 		if radius<0.0001:
 			continue
 		if (center-before).normalized().dot((after-center).normalized())>0.875:

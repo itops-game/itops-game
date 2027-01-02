@@ -28,13 +28,18 @@ func _ready() -> void:
 
 func get_prompt() -> String:
 	var g := get_tree().get_first_node_in_group("game")
+	if device_type=="drill": return "[E] Odłóż wiertarkę" if g.has_drill else "[E] Weź wiertarkę do narzędzi"
 	if tool.visible:
 		return "[E] Weź " + label.text if g.held_device == "" else "Najpierw odłóż trzymany przedmiot"
 	return "[E / Q] Odłóż " + label.text if g.held_device == device_type else "Miejsce na narzędzie · " + label.text
 
 func interact(_actor: Node) -> void:
 	var g := get_tree().get_first_node_in_group("game")
-	if tool.visible and g.held_device == "":
+	if device_type=="drill":
+		g.has_drill = not g.has_drill
+		tool.visible = not g.has_drill
+		label.modulate = Kit.ORANGE if g.has_drill else Color.WHITE
+	elif tool.visible and g.held_device == "":
 		g.held_device = device_type
 		tool.hide()
 		label.modulate = Kit.ORANGE

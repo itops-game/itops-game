@@ -5,6 +5,7 @@ var item := ""
 var cabinet: Node3D
 var tools: Node
 var markers := []
+var sockets := []
 var stage := 0
 var count := 0
 var cover: MeshInstance3D
@@ -55,6 +56,7 @@ func setup(controller: Node,kind: String,rack: Node3D = null) -> void:
 	collision_mask = 0
 	if kind=="bore":
 		stage = 3
+		add_to_group("raceways")
 		capacity = 6
 		ring(Vector3(0,0,0.004),0.065,Color("92a6b1"))
 		ring(Vector3(0,0,0.007),0.045,Color("172736"))
@@ -90,6 +92,7 @@ func finish() -> void:
 		tools.template = null
 		queue_free()
 		return
+	add_to_group("raceways")
 	var width: float = Kit.DUCTS[item].x/1000.0
 	var shell := Color("e1e6e9")
 	block(Vector3(span,width,0.004),Vector3(0,0,0.002),shell)
@@ -104,6 +107,7 @@ func finish() -> void:
 func get_prompt() -> String:
 	if stage<3:
 		return "%s   •   [E] %s   %d/%d    [R] anuluj" % [cabinet.rack_name if cabinet else Kit.ITEMS[item],["Wiertarka • wywierć otwór","Osadź kołek","Śrubokręt • dokręć mocowanie"][stage],count+1,markers.size()]
+	if not peer and tools.game.held_device=="lan_socket": return "[E] Zamontuj gniazdo LAN na maskownicy"
 	if tools.game.held_device.begins_with("reel"): return "[E] Prowadź skrętkę tędy    [Q] anuluj trasę"
 	if peer: return "Przepust między pokojami   •   użyj szpuli skrętki"
 	return "[E] %s maskownicę   •   %d/%d kabli   [R] demontaż" % ["Otwórz" if cover.visible else "Zamknij",runs.size(),capacity]
@@ -111,14 +115,23 @@ func get_prompt() -> String:
 func interact(_actor: Node) -> void:
 	var game: Node = tools.game
 	if stage==3:
-		if game.held_device.begins_with("reel"):
+		if not peer and game.held_device=="lan_socket":
+			tools.mount_lan(self)
+		elif game.held_device.begins_with("reel"):
 			tools.via(self)
 		elif cover:
 			cover.visible = not cover.visible
 		return
-	if (stage==0 and game.held_device!="drill") or (stage==1 and game.held_device!="anchors") or (stage==2 and (not game.has_screwdriver or game.held_device!="")):
-		game._message(["Weź wiertarkę ze stołu","Weź kołki z regału A","Zwolnij rękę i weź śrubokręt"][stage])
+	if tools.working: return
+	if (stage==0 and (not game.has_drill or game.held_device!="")) or (stage==1 and game.held_device!="anchors") or (stage==2 and (not game.has_screwdriver or game.held_device!="")):
+		game._message(["Zwolnij rękę i weź wiertarkę ze stołu","Weź kołki z regału A","Zwolnij rękę i weź śrubokręt"][stage])
 		return
+	if stage<2:
+		game._message("%s   •   %d/%d" % ["Osadzanie kołka" if stage==1 else "Wiercenie",count+1,markers.size()])
+		tools.lock_work()
+		var axes := Basis(Vector3.UP,atan2(global_basis.z.x,global_basis.z.z))
+		await preload("res://scripts/wall_action.gd").animate(self,markers[count].global_position,axes,stage==1)
+		tools.unlock_work()
 	markers[count].material_override = material([Color("22252a"),Color("b34338"),Color("768690")][stage])
 	count += 1
 	if count==markers.size():
@@ -133,7 +146,10 @@ func interact(_actor: Node) -> void:
 
 func remove_item(_actor: Node) -> void:
 	var game: Node = tools.game
-	if peer or runs or self in tools.sections or game.held_device!="": return
+	if tools.working or peer or game.held_device!="": return
+	if runs or sockets or self in tools.sections:
+		game._message("Najpierw usuń przewody i gniazda z maskownicy")
+		return
 	if (stage==3 or (stage==2 and count)) and not game.has_screwdriver:
 		game._message("Potrzebny śrubokręt")
 		return
@@ -143,10 +159,14 @@ func remove_item(_actor: Node) -> void:
 		game._update_held()
 	queue_free()
 
-func path_from(start: Vector3) -> Array:
-	if peer: return [to_global(Vector3(0,0,0.009)),peer.to_global(Vector3(0,0,0.009))]
-	var lane := runs.size()
-	var offset := 0.0 if lane==0 else (1 if lane%2 else -1)*ceili(lane/2.0)*0.007
-	var a := to_global(Vector3(-span/2,offset,depth*0.63))
-	var b := to_global(Vector3(span/2,offset,depth*0.63))
-	return [a,b] if a.distance_to(start)<b.distance_to(start) else [b,a]
+func ready_for_wire() -> bool:
+	return stage==3 and not peer and not is_queued_for_deletion()
+
+func duct_width() -> float:
+	return Kit.DUCTS[item].x/1000.0 if not peer else 0.045
+
+func detach_socket(socket: Node) -> void:
+	sockets.erase(socket)
+
+func is_open() -> bool:
+	return peer!=null or (cover!=null and not cover.visible)

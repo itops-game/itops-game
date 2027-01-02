@@ -102,6 +102,7 @@ var _svc_last_pct := -1
 var _svc_highlight: MeshInstance3D
 var _held_visual: Node3D
 var has_screwdriver := false
+var has_drill := false
 var mount_active := false
 var mount_removing := false
 var _mount_uses_held_server := false
@@ -3032,8 +3033,10 @@ func _update_held() -> void:
 			label = device_label(held_device)
 			if held_media.get("part_failed",false): label += " • USZKODZONY"
 			if held_media.has("part_usage"): label += " • %d min pracy" % int(held_media.part_usage.seconds/60)
-		var tool := "śrubokręt" if has_screwdriver else "—"
-		hud_held.text = "W ręku: %s   |   Narzędzie: %s" % [label, tool]
+		var equipment := []
+		if has_screwdriver: equipment.append("śrubokręt")
+		if has_drill: equipment.append("wiertarka")
+		hud_held.text = "W ręku: %s   |   Narzędzia: %s" % [label,", ".join(equipment) if equipment else "—"]
 	if held_device == "":
 		_clear_held_visual()
 	elif _held_visual == null or not is_instance_valid(_held_visual):

@@ -14,6 +14,7 @@ var tools: Node
 var target: Node
 var mode: String
 var index: int
+var lsa := preload("res://scripts/lsa_board.gd").new()
 var standard := 1
 var pins := []
 var stage := 0
@@ -223,6 +224,9 @@ func _draw() -> void:
 		draw_multiline_string(ThemeDB.fallback_font,Vector2(36,450),report.note,HORIZONTAL_ALIGNMENT_LEFT,860,15,3,MINT if ok else Color("ffb475"))
 		caption(36,532,"Górny rząd • nadajnik     /     dolny rząd • moduł zdalny     /     OL • przerwa",17,MUTED)
 		return
+	if mode=="lsa":
+		lsa.draw(self)
+		return
 	for i in 2: tile(36+i*144,78,132,["T568A","T568B"][i],standard==i)
 	caption(346,105,"Styki do góry, zatrzask od spodu" if mode!="lsa" else "Ułóż żyły według numerów i oznaczeń IDC",17,MUTED)
 	draw_rect(Rect2(72,144,796,147),Color("334962"))
@@ -254,6 +258,9 @@ func _draw() -> void:
 	tile(580,493,324,"Enter   •   "+action,true)
 
 func advance() -> void:
+	if mode=="lsa":
+		lsa.advance(self)
+		return
 	if stage==MEASURE:
 		if input_cm()<=0 or input_cm()>target.remaining_cm(index): return
 		length_cm = input_cm()
@@ -274,6 +281,8 @@ func advance() -> void:
 func secure() -> void:
 	if mode=="lsa":
 		target.terminations[index] = pins.duplicate()
+		var unit: Node = target.ends[index].unit
+		if unit.has_method("refresh_contacts"): unit.refresh_contacts()
 		tools.Power.refresh(tools.field.occupied)
 		tools.game._message("Zarobiono tor • sprawdź oba końce testerem")
 		close()
@@ -314,6 +323,7 @@ func handle(event: InputEvent) -> void:
 		if Rect2(806,24,100,42).has_point(point):
 			close()
 			return
+		if mode=="lsa" and lsa.busy: return
 		if stage<0:
 			for side in 2:
 				if Rect2(36+449*side,130,418,238).has_point(point): pick = side
@@ -328,7 +338,8 @@ func handle(event: InputEvent) -> void:
 		undo = Rect2(36,493,177,42).has_point(point)
 		submit = Rect2(580,493,324,42).has_point(point)
 	else: return
-	if report: return
+	if report or mode=="lsa" and lsa.busy: return
+	var old_size := pins.size()
 	warning = ""
 	if stage<0 and pick in [0,1]: end = pick
 	if undo and pins:
@@ -336,5 +347,6 @@ func handle(event: InputEvent) -> void:
 		stage = 1
 	if skip and stage==1 and pins.size()<8: pins.append(-1)
 	if pick>=0 and pins.size()<8 and stage==1 and DRAW_ORDER[pick] not in pins: pins.append(DRAW_ORDER[pick])
+	if mode=="lsa" and pins.size()>old_size: lsa.place(self)
 	if submit: advance()
 	queue_redraw()

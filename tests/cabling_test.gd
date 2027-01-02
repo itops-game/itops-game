@@ -5,7 +5,7 @@ const Power := preload("res://scripts/device_power.gd")
 func place(x,kind):
 	var body = aim(Vector3(x,1.96,1.1),Vector3(x,1.96,2.4))
 	check(body and body.get_meta("surface","")=="wall","Aim at partition")
-	field.cabling.plan(body,kind)
+	await field.cabling.plan(body,kind)
 	for node in game.get_children():
 		if node.get_script()==field.cabling.Fixture and node.item==kind: return node
 	return null
@@ -14,9 +14,17 @@ func fasten(part):
 	game.held_device = ""
 	part.interact(player)
 	check(part.count==0,"No drilling with bare hands")
-	for tool in ["drill","anchors",""]:
+	var before = player.cam.global_transform
+	var zoom = player.cam.fov
+	var dock = get_nodes_in_group("tool_docks").filter(func(t):return t.device_type=="drill")[0]
+	dock.interact(player)
+	check(game.has_drill and game.held_device=="" and not dock.tool.visible,"Drill on belt")
+	for tool in ["","anchors",""]:
 		game.held_device = tool
-		for i in part.markers.size(): part.interact(player)
+		for i in part.markers.size(): await part.interact(player)
+	dock.interact(player)
+	check(not game.has_drill and dock.tool.visible,"Drill returned")
+	check(before.is_equal_approx(player.cam.global_transform) and zoom==player.cam.fov,"Restore camera after fastening")
 	check(part.stage==3,"Drilled, anchored, fastened")
 
 func punch(port,order):
@@ -28,8 +36,21 @@ func punch(port,order):
 	var board = tools.board
 	board.standard = order
 	board.advance()
-	board.pins = board.ORDER[order].duplicate()
+	while board.lsa.busy: await process_frame
+	check(board.lsa.seated==1 and board.stage==0,"Seat cable before stripping")
 	board.advance()
+	while board.lsa.busy: await process_frame
+	check(board.stage==1,"Strip before punching")
+	var e = InputEventKey.new()
+	e.pressed = true
+	for color in board.ORDER[order]:
+		e.keycode = KEY_1+board.DRAW_ORDER.find(color)
+		field._input(e)
+	check(board.pins==board.ORDER[order],"Physical conductor keys select the requested order")
+	e.keycode = KEY_ENTER
+	field._input(e)
+	check(board.lsa.busy,"Punch animated before securing")
+	while tools.board: await process_frame
 	player.input_locked = true
 
 func run():
@@ -42,19 +63,21 @@ func run():
 	await physics_frame
 	await physics_frame
 	var tools = field.cabling
+	Engine.time_scale = 3.0
 	game.has_screwdriver = true
 	var rack = game._racks[7]
 	for i in 4: tools.unmount(rack)
 	check(tools.stored==rack and not rack.visible,"Take down cabinet")
-	var plate = place(4.2,"rack")
-	fasten(plate)
+	var plate = await place(4.2,"rack")
+	await fasten(plate)
 	check(not tools.stored and rack.visible and rack.position.x>4,"Reuse cabinet")
-	var duct = place(7.35,"duct40")
-	fasten(duct)
-	var hole = place(6.54,"bore")
+	var duct = await place(7.35,"duct40")
+	await fasten(duct)
+	game.has_drill = true
+	var hole = await place(6.80,"bore")
 	var socket = Socket.new()
 	game.add_child(socket)
-	socket.position = Vector3(8.1,1.96,2.315)
+	socket.position = Vector3(7.86,1.96,2.315)
 	socket.rotation.y = PI
 	var panel = rack.DeviceFactory.make("patch")
 	game.add_child(panel)
@@ -65,15 +88,20 @@ func run():
 	game.held_device = "reel5e"
 	check(tools.choose(p,false)=="","Select wall socket")
 	tools.via(duct)
-	check(tools.choose(q,false)!="","Solid wall blocks wire")
+	check(not tools.reachable(tools.endpoint(p),tools.endpoint(q)),"Solid wall blocks direct wire")
+	duct.cover.show()
+	check(tools.choose(q,false)!="","Closed duct blocks wire")
+	duct.cover.hide()
 	tools.via(hole)
 	check(tools.choose(q,false)=="" and tools.runs.size()==1,"Cross partition via bore")
 	var line = tools.runs[0]
+	check(line.sections==[duct,hole],"Only a connected duct and sleeve can cross the wall")
+	while line.laying: await process_frame
 	check(line.mesh and not line.valid_link() and game.reel_remaining("reel5e")<10000,"Unterminated line uses stock")
-	punch(p,0)
-	punch(q,1)
+	await punch(p,0)
+	await punch(q,1)
 	check(line.valid_link() and line.pin_map(0)==2,"Tester detects mixed A and B")
-	punch(p,1)
+	await punch(p,1)
 	check(line.valid_link(),"Matching ends")
 	game.held_device = "tester"
 	field.open(panel)

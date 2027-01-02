@@ -1465,7 +1465,7 @@ Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z
 
 ![Voltera P10 i P8 przykręcone w szafie ściennej](docs/pc/rack-pdu.jpg)
 
-**Nad stołem roboczym** wiszą wiertarka akumulatorowa, zaciskarka RJ45, nóż Krone i tester okablowania. Użyj **E**, żeby wziąć narzędzie. Wyceluj w jego podpisany uchwyt i naciśnij **E** lub **Q**, żeby je zwrócić.
+**Nad stołem roboczym** wiszą wiertarka akumulatorowa, zaciskarka RJ45, nóż Krone i tester okablowania. Naciśnij **E** na uchwycie wiertarki. Trafi do narzędzi obok śrubokrętu i zostawi rękę wolną. Kolejne **E** na uchwycie ją zwraca. Pozostałe narzędzia weź do ręki klawiszem **E** i oddaj na ich uchwyt przez **E** lub **Q**.
 
 ![Uchwyty z narzędziami przy stole roboczym](docs/pc/installation-tools.jpg)
 
@@ -1473,23 +1473,31 @@ Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z
 
 #### Maskownice i przejścia między pokojami
 
-1. Weź maskownicę z regału A. Wyceluj w wolny fragment ściany. **V** przełącza pion i poziom, **E** rezerwuje element i przykłada szablon. Żółty pasek pokazuje położenie, a znaczniki wskazują mocowania.
-2. Weź wiertarkę. Celując w szablon, naciskaj **E** dla każdego otworu. Odłóż wiertarkę na uchwyt. Weź zestaw kołków i osadź je kolejno klawiszem **E**. Jeden zestaw wystarcza do jednego szablonu.
-3. Z pustą ręką i śrubokrętem ze stołu dokręć mocowania klawiszem **E**. Nowa maskownica jest otwarta. Pustą ręką możesz zdejmować i zakładać pokrywę przez **E**. **R** zwraca pustą maskownicę do ręki lub anuluje szablon.
-4. Aby przejść do następnego pokoju, wyceluj wiertarką w wolny fragment ściany działowej i naciśnij **E**. Gra sprawdzi miejsce po obu stronach i utworzy przepust. Nie wykonasz go w ścianie zewnętrznej.
+1. Weź maskownicę z regału A. Wyceluj w ścianę i naciśnij **E**. **WASD** lub **strzałki** przesuwają podgląd o 1 cm, z **Shift** o 5 cm. **V** przełącza pion i poziom. Przy końcu zamontowanej maskownicy szablon dosuwa się do niej. Zielony kolor oznacza wolne miejsce, czerwony sygnalizuje przeszkodę.
+2. **E** lub **Enter** zatwierdza pozycję. **Esc** lub **Q** anuluje podgląd. Po zatwierdzeniu wyceluj w żółty szablon i z pustą ręką naciskaj **E** dla każdego otworu. Kamera pokazuje pracę wiertarki z bliska.
+3. Weź zestaw kołków i osadź je po kolei przez **E**. Jeden zestaw wystarcza do jednego szablonu. Z pustą ręką i śrubokrętem ze stołu dokręć mocowania przez **E**. Nowa maskownica jest otwarta. **E** zmienia położenie pokrywy, **R** anuluje szablon lub zdejmuje pusty kanał.
+4. Między pokojami wykonaj przepust. Z wiertarką w narzędziach i wolną ręką użyj **E** na ścianie działowej. Doprowadź kanały do przepustu. Gra sprawdza miejsce po obu stronach ściany.
 
-![Skrętka w otwartej maskownicy prowadzi od gniazda do przepustu](docs/pc/duct-wire.jpg)
+![Pozycjonowanie maskownicy na ścianie](docs/pc/mount-plan.jpg)
+
+| Wiercenie | Osadzanie kołka |
+| --- | --- |
+| ![Wiertło przy szablonie](docs/pc/mount-drill.jpg) | ![Kołek w otworze](docs/pc/mount-anchor.jpg) |
 
 #### Gniazdo LAN i patch panel
 
-1. Zamontuj gniazdo na ścianie i zdejmij osłonę pustą ręką przez **E**. W szafie zamontuj patch panel i otwórz drzwi. Zostaw wystarczająco dużo miejsca na kabel.
-2. Weź szpulę. **E** otwiera widok złączy. Wybierz numer gniazda myszą albo strzałkami i **E**. Od tej chwili wskazuj **E** kolejne otwarte maskownice i przepusty w kolejności prowadzenia kabla. Po wybraniu przepustu przejdź drzwiami do drugiego pomieszczenia. Nie wskazuj ponownie jego drugiej strony.
-3. Wybierz docelowy port panelu. Gra wykorzystuje numer z przodu do identyfikacji odpowiadających mu tylnych zacisków. Wymagany jest co najmniej jeden odcinek maskownicy lub przepust. Odstęp między odcinkami może wynosić najwyżej 2 m. Limit toru to 90 m z zapasem 60 cm. Gra zaokrągla zużycie do pełnych metrów. **Q** anuluje trasę przed odcięciem.
-4. Odłóż szpulę, weź nóż Krone i wybierz **E** pierwszy port. Zdejmij płaszcz. Wybierz T568A lub T568B, ułóż wszystkie osiem żył według kolorów i numerów, następnie wbij je w zaciski LSA i odetnij nadmiar. Powtórz na drugim końcu. **Backspace** cofa ostatnią żyłę. **Esc** zamyka widok.
-5. Weź tester, odłącz patchcordy i naciśnij **E** na wybranym porcie. Gra podłącza moduł zdalny do drugiego końca przewodu. Po pomiarze możesz poprawić zakończenie nożem Krone i zmierzyć tor ponownie.
-6. Załóż osłonę i pokrywy. Połącz komputer patchcordem z gniazdem, a właściwy port panelu ze switchem. Tylko odpowiadające sobie porty tworzą połączenie. Najwolniejszy odcinek ogranicza transfer, także przy zasilaniu PoE. Do demontażu wypnij patchcordy, otwórz maskownice i osłonę, następnie wybierz port z nożem Krone i użyj **R**. Odcięty przewód nie wraca na szpulę.
+1. Weź gniazdo LAN i naciśnij **E** w wybranym miejscu zamontowanej maskownicy albo na ścianie przy kanale. Pustą ręką zdejmij osłonę przez **E**. Otwórz pokrywy maskownic na całej trasie.
+2. Ze szpulą w ręce naciśnij **E** na gnieździe. Wybierz port myszą albo strzałkami i **E**. W ten sam sposób wybierz port drugiego gniazda lub patch panelu. Możesz po drodze wskazać przez **E** kolejne odcinki i przepust, aby wymusić początek trasy. **Q** anuluje wybór przed odcięciem.
+3. Gra wyszukuje najkrótszą ciągłą trasę. Przewód układa się od dołu na najniższym wolnym miejscu każdego odcinka. Poza kanałem może zostać krótki odcinek przy gnieździe (do 15 cm) lub panelu (do 70 cm). Brak przejścia nie zużywa skrętki. Limit wynosi 90 m z zapasem 60 cm, po zaokrągleniu do pełnych metrów.
+4. Po ułożeniu przewodu odłóż szpulę. Weź nóż Krone i wybierz **E** port. Naciśnij **Enter**, żeby osadzić kabel w uchwycie, a następnie ponownie **Enter**, żeby zdjąć płaszcz. Wybierz T568A lub T568B. Układaj żyły myszą lub klawiszami **1–8**. **Backspace** cofa ostatni wybór, **0** pomija styk. **Enter** uruchamia wbijanie i odcinanie żył. Powtórz na drugim końcu. **Esc** zamyka widok.
+5. Wypnij patchcordy, weź tester i wybierz port przez **E**. Moduł zdalny trafia na drugi koniec przewodu. Po pomiarze możesz poprawić zakończenie nożem Krone i zmierzyć tor ponownie.
+6. Załóż osłonę i pokrywy. Połącz komputer patchcordem z gniazdem, a właściwy port panelu ze switchem. Patchcordy nie wymagają maskownic. Do demontażu wypnij patchcordy, otwórz maskownice i osłonę, wybierz port z nożem Krone i użyj **R**. Odcięty przewód nie wraca na szpulę.
 
-![Układanie żył w listwie LSA](docs/pc/krone-board.jpg)
+![Dwa gniazda LAN na maskownicy z ułożoną skrętką](docs/pc/mount-wired.jpg)
+
+| Rozkładanie żył w gnieździe | Wbijanie nożem Krone |
+| --- | --- |
+| ![Styki w układzie T568B](docs/pc/mount-idc.jpg) | ![Odcinanie nadmiaru żyły](docs/pc/mount-punch.jpg) |
 
 #### Wtyki RJ45
 

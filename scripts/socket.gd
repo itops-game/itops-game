@@ -8,6 +8,7 @@ var trunk: Node = null
 
 var _game: Node
 var _face_pivot: Node3D
+var contacts: Node3D
 
 func _ready() -> void:
 	collision_layer = 1
@@ -22,6 +23,7 @@ func _build() -> void:
 	face.position.z = 0.03
 	_face_pivot.add_child(face)
 	Kit._box(self, 0, 0, 0, 190, 140, 16, Kit.SLATE)
+	refresh_contacts()
 
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -29,6 +31,34 @@ func _build() -> void:
 	col.shape = bs
 	col.position = Vector3(0, 0, 0.05)
 	add_child(col)
+
+func refresh_contacts() -> void:
+	if device_type!="lan_socket": return
+	if contacts: contacts.queue_free()
+	contacts = Node3D.new()
+	add_child(contacts)
+	for side in [-1,1]:
+		var x: int = side*44
+		var pins := []
+		var cable: Node
+		for wire in get_meta("permanent",{}).values():
+			for i in 2:
+				var p: Dictionary = wire.ends[i]
+				if i==1 and wire.laying: continue
+				if p.unit==self and signf(to_local(wire.Ports.world(p)).x)==side:
+					pins = wire.terminations[i]
+					cable = wire
+		Kit._box(contacts,x,19,13,78,32,9,Kit.INK)
+		if cable:
+			Kit._disc(contacts,x,-15,13,4,43,cable.color(cable.cable))
+			Kit._box(contacts,x,-23,18,19,6,6,Kit.METAL)
+		for j in 8:
+			var px := x+(j-3.5)*9
+			Kit._box(contacts,px,19,19,6,17,5,Kit.GOLD)
+			if pins and pins[j]>=0:
+				var id: int = pins[j]
+				var bar := Kit._box(contacts,px,12,23,3,25,3,Color(preload("res://scripts/termination.gd").PAIR[id]))
+				bar.rotation.z = -(j-3.5)*0.07
 
 func get_prompt() -> String:
 	var action := "Załóż" if faceplate_off else "Zdejmij"
@@ -61,7 +91,7 @@ func remove_item(_actor: Node = null) -> void:
 func _animate_face(open: bool) -> void:
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	if open:
-		tw.tween_property(_face_pivot, "position", Vector3(0, -0.06, 0.16), 0.32)
+		tw.tween_property(_face_pivot, "position", Vector3(0, -0.17, 0.065), 0.32)
 		tw.parallel().tween_property(_face_pivot, "rotation:x", deg_to_rad(-12.0), 0.32)
 	else:
 		tw.tween_property(_face_pivot, "position", Vector3.ZERO, 0.32)

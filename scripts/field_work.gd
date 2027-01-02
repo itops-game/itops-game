@@ -218,6 +218,13 @@ func open(unit: Node3D, side := Vector3.ZERO) -> void:
 	view.begin(self,unit,ports,side)
 
 func _input(event: InputEvent) -> void:
+	if cabling.preview:
+		cabling.preview.handle(event)
+		get_viewport().set_input_as_handled()
+		return
+	if cabling.working:
+		get_viewport().set_input_as_handled()
+		return
 	if cabling.board:
 		cabling.board.handle(event)
 		get_viewport().set_input_as_handled()
