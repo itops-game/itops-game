@@ -131,6 +131,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 		device.set_meta("native_wan",false)
 		device.set_meta("vlan_edges",{})
 		device.set_meta("vlan_peers",{})
+		device.set_meta("vlan_active",{})
 		device.set_meta("internet",false)
 		device.set_meta("poe_ports",{})
 		if live(device):
@@ -176,6 +177,7 @@ static func refresh(occupied: Dictionary, removed := []) -> void:
 			preload("res://scripts/wifi_controller.gd").sync(node.get_tree())
 			break
 	preload("res://scripts/vlan.gd").rebuild(peers)
+	preload("res://scripts/ospf.gd").rebuild(devices)
 	for node in devices:
 		if node.is_inside_tree():
 			preload("res://scripts/vlan_dhcp.gd").reconcile(node.get_tree(),devices)

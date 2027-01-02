@@ -1,4 +1,5 @@
 extends RefCounted
+const OspfCLI := preload("res://scripts/ospf_console.gd")
 const Routes := preload("res://scripts/static_routes.gd")
 const Rules := preload("res://scripts/vlan_rules.gd")
 ## Virtual USB serial adapter. Commands operate only on the appliance at the other plug.
@@ -9,6 +10,7 @@ const HW := Ports.Hardware
 const VL := preload("res://scripts/vlan.gd")
 const Wifi := VL.Wifi
 var wifi_edit := {}
+var ospf_context := false
 var vlan_id := 0
 var field: Node
 var unit: Node
@@ -33,6 +35,7 @@ func prompt() -> String:
 	if state=="new": return "Nowe hasło do gry: "
 	if not is_instance_valid(unit): return "COM> "
 	var name := Config.hostname(unit)
+	if ospf_context: return name+"(config-router)# "
 	if vlan_id: return name+"(config-vlan-"+str(vlan_id)+")# "
 	if selected>=0: return name+"(config-if-"+str(selected+1)+")# "
 	return name+("(config)# " if state=="config" else "# ")
@@ -72,6 +75,7 @@ func open(machine: Node,args: PackedStringArray,unix: bool) -> String:
 	kind = Config.kind(unit)
 	ports = Ports.ports_for(unit).filter(func(p): return p.kind in ["C13","C19"] if kind=="ups" else p.kind=="RJ45")
 	state = "user"
+	ospf_context = false
 	selected = -1
 	vlan_id = 0
 	var layers := "   "+HW.switch_layers(model) if kind=="switch" else ""
@@ -96,16 +100,17 @@ func help() -> String:
 	if state!="config":
 		var more := "\nshow vlan brief   •   show interfaces trunk" if VL.supported(unit) else ""
 		if Config.has_wifi(unit): more += "\nshow wifi   •   show wifi clients   •   show wifi policy"
-		if VL.l3(unit): more += "\nshow ip interface brief   •   show ip route   •   show ip dhcp binding   •   show rules"
+		if VL.l3(unit): more += "\nshow ip interface brief   •   show ip route   •   show ip dhcp binding   •   show rules\nshow ip ospf   •   show ip ospf neighbor   •   show ip route ospf"
 		return "show running-config   •   show interfaces [N]   •   show ip\nshow log   •   configure terminal   •   exit"+more
+	if ospf_context: return OspfCLI.HELP
 	if vlan_id:
-		return "name NAZWA   •   exit"+("\nip address IP/prefiks lub IP MASKA   •   dhcp pool OD DO [DNS]   •   no dhcp pool" if VL.l3(unit) else "")
+		return "name NAZWA   •   exit"+("\nip address IP/prefiks lub IP MASKA   •   dhcp pool OD DO [DNS]   •   no dhcp pool\nip ospf NR area NR   •   ip ospf cost KOSZT" if VL.l3(unit) else "")
 	if selected>=0:
 		var more := "\nswitchport mode access|trunk   •   switchport access vlan ID\nswitchport trunk allowed vlan 1,10,20   •   switchport trunk native vlan 1" if VL.supported(unit) else ""
 		return "shutdown   •   no shutdown   •   speed auto|100|1000\n"+("power inline auto|never   •   " if HW.has_poe(model) else "")+"exit   •   end"+more
 	var text := "hostname NAZWA   •   ip address IPv4/prefiks   •   password\n"
 	if VL.supported(unit): text += "vlan ID [name NAZWA]   •   no vlan ID\n"
-	if VL.l3(unit): text += "interface vlan ID   •   ip routing   •   no ip routing\n"+Routes.HELP+"\n"+Rules.HELP+"\n"
+	if VL.l3(unit): text += "interface vlan ID   •   ip routing   •   no ip routing\nrouter ospf NR   •   no router ospf NR\n"+Routes.HELP+"\n"+Rules.HELP+"\n"
 	if kind=="ups": text += "outlet N on|off   •   alarm 10|20|30|40|50\n"
 	else: text += "interface N   •   shutdown / no shutdown w trybie portu\n"
 	if Config.has_wifi(unit): text += "wifi radio PASMO KANAŁ|auto MOC [MHz]   •   wifi radio PASMO off\nwifi block|unblock MAC   •   wifi limit mac MAC DL UL   •   wifi limit ssid NR DL UL\nwifi set NR native|VLAN TRYB NAZWA   •   wifi delete NR\nTryby   "+", ".join(Wifi.modes(unit))+"\n"
@@ -127,6 +132,7 @@ func show_config() -> String:
 		if not Config.value(unit,"poe_"+key): report.append("interface %d power inline never" % (i+1))
 	if VL.supported(unit): report.append(vlan_report("all"))
 	if VL.l3(unit): report.append(Rules.report(unit))
+	if OspfCLI.O.enabled(unit): report.append(OspfCLI.report(unit,"show ip ospf"))
 	return "\n".join(report)
 
 func interfaces(index: int) -> String:
@@ -178,6 +184,9 @@ func run(line: String) -> String:
 	if Config.has_wifi(unit) and cmd=="show wifi": return Wifi.report(unit)
 	if Config.has_wifi(unit) and state=="config" and cmd.begins_with("wifi "): return wifi_command(line.strip_edges(),args)
 	if VL.supported(unit):
+		if cmd in ["show ip ospf","show ip ospf neighbor","show ip ospf interface","show ip route ospf"]:
+			var result := OspfCLI.report(unit,cmd)
+			return result if result else "Brak tras OSPF."
 		if cmd in ["show vlan","show vlan brief","show interfaces trunk","show interfaces switchport"]: return vlan_report(cmd)
 		if cmd in ["show rules","show ip route","show ip dhcp binding","show ip dhcp pool"]:
 			if not VL.l3(unit): return VL.L2_ONLY
@@ -195,17 +204,20 @@ func run(line: String) -> String:
 		"show log": return "\n".join(unit.get_meta("events",[]))
 		"show interfaces","show interfaces status": return interfaces(0)
 		"conf t","configure terminal":
+			ospf_context = false
 			state = "config"
 			selected = -1
 			vlan_id = 0
 			return help()
 		"end":
+			ospf_context = false
 			vlan_id = 0
 			selected = -1
 			state = "exec"
 			return ""
 		"exit","logout":
-			if cmd=="exit" and vlan_id: vlan_id = 0
+			if cmd=="exit" and ospf_context: ospf_context = false
+			elif cmd=="exit" and vlan_id: vlan_id = 0
 			elif cmd=="exit" and selected>=0: selected = -1
 			elif cmd=="exit" and state=="config": state = "exec"
 			else: state = ""
@@ -287,6 +299,9 @@ func vlan_report(cmd: String) -> String:
 			if s.pool: report.append(prefix+"DHCP "+VL.pool_text(s)+"   DNS "+s.pool.dns)
 	if VL.l3(unit) and cmd in ["all","show ip route"]:
 		report.append_array(Routes.report(unit))
+		if cmd=="show ip route":
+			var learned := OspfCLI.report(unit,"show ip route ospf")
+			if learned: report.append(learned)
 	if cmd=="all" or cmd.begins_with("show interfaces"):
 		for i in ports.size():
 			var p := VL.port(unit,ports[i].interface_name)
@@ -302,6 +317,15 @@ func vlan_result(error: String,detail: String) -> String:
 
 func vlan_command(a: PackedStringArray,line: String) -> String:
 	var cmd := " ".join(a)
+	var positive := cmd.trim_prefix("no ")
+	if positive.begins_with("router ospf") or positive.begins_with("ip ospf") or positive.get_slice(" ",0) in ["router-id","network","passive-interface","default-information"]:
+		var error := OspfCLI.change(unit,cmd,vlan_id)
+		if not error and positive.begins_with("router ospf"):
+			ospf_context = cmd==positive
+			selected = -1
+			vlan_id = 0
+		return vlan_result(error,cmd)
+	if a[0] in ["interface","vlan"]: ospf_context = false
 	if cmd.begins_with("ip route ") or cmd.begins_with("no ip route "):
 		var remove := a[0]=="no"
 		var text := " ".join(a.slice(3 if remove else 2))

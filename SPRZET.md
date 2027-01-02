@@ -2027,6 +2027,46 @@ Wynik `show ip route` oznacza sieci podłączone bezpośrednio literą `C`, tras
 
 ![GuardOS z trasą domyślną i zbiorczą trasą powrotną](docs/pc/route-firewall.jpg)
 
+### Routing dynamiczny OSPF
+
+Na switchu L2/L3 otwórz **VLAN / L3 → OSPF**, na routerze lub firewallu **VLAN / DHCP → OSPF**. Symulacja OSPFv2 obsługuje jeden obszar na urządzenie. Po zmianie połączenia gra od razu przelicza trasy według sumy kosztów. Przy równych kosztach wybiera jedną drogę.
+
+1. Przygotuj trzy połączenia między urządzeniami według tabeli. Dla każdej pary ustaw adresy interfejsów VLAN z maską `/30`. Na obu końcach użyj portów access w danym VLAN-ie albo trunków z dozwolonym VLAN-em tranzytowym.
+2. Włącz **Routing między VLAN** oraz **OSPFv2** na każdym urządzeniu. Wybierz ten sam obszar, np. 0, i różne identyfikatory Router ID. Przy pierwszym uruchomieniu z panelu wszystkie interfejsy z ustawionym adresem są aktywne.
+3. Na switchu dodaj interfejsy VLAN-ów klientów, np. 10 i 20, z adresami bram i pulami DHCP. W **OSPF → Interfejsy** kliknij tryb tych VLAN-ów, aby ustawić **Pasywny**. Podsieć będzie ogłaszana bez tworzenia sąsiedztw na porcie klienta. Tryb **Wyłączony** usuwa ją z OSPF.
+4. Na routerze z włączonym WAN włącz **Ogłaszaj trasę domyślną**. Usuń wcześniejsze trasy statyczne dla tych samych prefiksów, jeśli chcesz, aby OSPF przejął wybór drogi. Przy jednakowym prefiksie trasa statyczna ma pierwszeństwo.
+5. W **Sąsiedzi** sprawdź stan **FULL**. W **Trasy OSPF** sprawdź bramę dla `0.0.0.0/0` na switchu i trasy do VLAN-ów klientów na routerze. Rozpocznij pobieranie i odłącz kabel VLAN-u 99. Ruch powinien przejść przez firewall, jeśli jego reguły zezwalają na transmisję.
+
+| VLAN | Pierwszy interfejs | Drugi interfejs |
+|---|---|---|
+| 99 | Switch `172.16.0.2` | Router `172.16.0.1` |
+| 98 | Switch `172.16.1.1` | Firewall `172.16.1.2` |
+| 97 | Firewall `172.16.2.2` | Router `172.16.2.1` |
+
+**Auto** wylicza koszt według prędkości łącza przy wartości odniesienia 10 Gb/s. Możesz wpisać koszt 1–65535 lub 0, aby wrócić do Auto. Zmień koszt na obu końcach, jeśli chcesz uzyskać ten sam przebieg trasy w obu kierunkach.
+
+[Interfejsy OSPF](docs/pc/ospf-interfaces.jpg) · [Sąsiedzi](docs/pc/ospf-neighbors.jpg)
+
+| Bezpośrednio do routera | Po odłączeniu głównego kabla |
+|---|---|
+| ![Trasa domyślna przez VLAN 99](docs/pc/ospf-routes.jpg) | ![Trasa zapasowa przez VLAN 98 i firewall](docs/pc/ospf-failover.jpg) |
+
+**Konsola routera** przy pierwszej konfiguracji wymaga wskazania interfejsów poleceniem `network` z maską odwrotną. Numer procesu jest lokalny. Dla adresów z tabeli na routerze wpisz
+
+```text
+configure terminal
+ip routing
+router ospf 20
+router-id 2.2.2.2
+network 172.16.0.0 0.0.255.255 area 0
+default-information originate
+end
+show ip ospf neighbor
+show ip route ospf
+```
+
+Na switchu zamiast ogłaszania trasy domyślnej dodaj sieci klientów, np. `network 10.10.0.0 0.0.0.255 area 0` i `passive-interface Vlan10`. W trybie `interface vlan 99` możesz ustawić `ip ospf cost 50`. Polecenie `show ip route` oznacza trasy wewnętrzne przez `O`, a ogłoszoną trasę domyślną przez `O*E1`.
+
 ### Przykład z dwiema sieciami
 
 Podłącz dwa komputery do portów 1 i 2 switcha, a port 3 połącz z portem 1 routera lub firewalla. Do testu wyłącz na komputerach dodatkowe połączenia, np. Wi-Fi Office.

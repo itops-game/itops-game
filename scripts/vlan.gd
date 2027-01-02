@@ -111,6 +111,9 @@ static func save(unit: Node,n: int,key: String,text := "") -> String:
 			for rule in Config.value(unit,"vlan_rules",[]):
 				if n in [rule.src,rule.dst]: return "Usuń najpierw reguły dotyczące VLAN-u."
 			table.erase(n)
+			var ospf: Dictionary = Config.value(unit,"ospf_interfaces",{}).duplicate()
+			ospf.erase(n)
+			Config.set_option(unit,"ospf_interfaces",ospf)
 		"gateway":
 			var parsed := Subnet.parse(text)
 			if text and not parsed: return "Wpisz adres hosta z maską /1–30 lub maską dziesiętną."
@@ -185,6 +188,10 @@ static func flood(source: Node,n: int,wan: bool) -> void:
 			var speed := mini(step[2],link.get("limit",40000))
 			speed = mini(speed,Config.Hardware.CABLE_MBPS.get(link.get("cable",""),1000))
 			speed = mini(speed,Config.Hardware.network_mbps(Config.model_id(unit)))
+			if not wan and unit==source:
+				var active: Dictionary = source.get_meta("vlan_active",{})
+				active[n] = maxi(active.get(n,0),mini(speed,Config.Hardware.network_mbps(Config.model_id(peer))))
+				source.set_meta("vlan_active",active)
 			var wan_pass: bool = step[3] and Config.value(peer,"wan")
 			if supported(peer):
 				if wan and next==1: peer.set_meta("native_wan",true)

@@ -207,7 +207,7 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 					if not VL.Subnet.same(pair.to_ip,return_gw,Media.prefix(remote)) or not VL.Subnet.same(pair.from_ip,via,Media.prefix(local)): continue
 					if VL.Subnet.same(pair.from_ip,pair.to_ip,mini(Media.prefix(local),Media.prefix(remote))): continue
 					var gateway: Node = instance_from_id(route.id)
-					if Routes.entries(gateway) and (Routes.lookup(gateway,pair.to_ip).has("via") or Routes.lookup(gateway,pair.from_ip).has("via")): continue
+					if Routes.has_routes(gateway) and (Routes.lookup(gateway,pair.to_ip).has("via") or Routes.lookup(gateway,pair.from_ip).has("via")): continue
 					pair.route = route
 					pair.via = via
 					pair.same = false
@@ -272,7 +272,7 @@ static func scan(host: Node,discovery := true,forward := true) -> Array:
 			for id in device.get_meta("lan_neighbors",[]):
 				if is_instance_id_valid(id): queue.append([instance_from_id(id),"eth0" if device==host else src,"eth0",mini(mbps,1000),wireless,1,via,return_gw,route])
 	if forward and not discovery:
-		append_static_paths(host,result,indexed)
+		append_routed_paths(host,result,indexed)
 		append_routes(host,result,indexed)
 	result.sort_custom(func(a,b):return a.name.naturalnocasecmp_to(b.name)<0)
 	return result
@@ -432,8 +432,8 @@ static func lan_edges(host: Node) -> Array:
 				"bits":Media.prefix(cfg),"mbps":speed,"radios":radios})
 	return result
 
-static func append_static_paths(host: Node,result: Array,indexed: Dictionary) -> void:
-	var origins := lan_edges(host).filter(func(e): return not Routes.entries(e.unit).is_empty())
+static func append_routed_paths(host: Node,result: Array,indexed: Dictionary) -> void:
+	var origins := lan_edges(host).filter(func(e): return Routes.has_routes(e.unit))
 	if not origins: return
 	for peer in host.get_tree().get_nodes_in_group("system_hosts"):
 		if peer==host or peer.startup.get("mode")!="system": continue

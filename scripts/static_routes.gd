@@ -10,6 +10,12 @@ const HELP := "ip route SIEĆ/PREFIKS BRAMA   •   no ip route SIEĆ/PREFIKS"
 static func entries(unit: Node) -> Dictionary:
 	return Config.value(unit,"static_routes",{})
 
+static func learned(unit: Node) -> Dictionary:
+	return unit.get_meta("ospf_routes",{})
+
+static func has_routes(unit: Node) -> bool:
+	return not entries(unit).is_empty() or not learned(unit).is_empty()
+
 static func parse(raw: String) -> String:
 	if raw=="default": return DEFAULT
 	var parts := raw.replace(" ","/").split("/")
@@ -82,6 +88,11 @@ static func lookup(unit: Node,ip: String) -> Dictionary:
 		if bits>best and Subnet.same(parts[0],ip,bits):
 			best = bits
 			result = {"vid":connected(unit,table[dest]),"via":table[dest]}
+	for dest in learned(unit):
+		var route: Dictionary = learned(unit)[dest]
+		if route.bits>best and Subnet.same(route.network,ip,route.bits):
+			best = route.bits
+			result = {"vid":route.vid,"via":route.via,"cost":route.cost,"protocol":"ospf"}
 	return result
 
 static func report(unit: Node) -> Array:
@@ -134,7 +145,7 @@ static func internet(host: Node,dev: String,cfg: Dictionary,target: String) -> D
 	for edge in VL.edges(host,dev):
 		if not matches(edge,cfg,ip) or not is_instance_id_valid(edge.id): continue
 		var gateway: Node = instance_from_id(edge.id)
-		if not entries(gateway) or not lookup(gateway,target).has("via"): continue
+		if not has_routes(gateway) or not lookup(gateway,target).has("via"): continue
 		if not edge.get("wan_pass",true): return {"blocked":true}
 		var route := walk(gateway,edge.vid,target,true)
 		if not route.has("isp"): return {"blocked":true}

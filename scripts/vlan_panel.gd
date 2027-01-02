@@ -4,6 +4,9 @@ const VL := preload("res://scripts/vlan.gd")
 const Routes := preload("res://scripts/static_routes.gd")
 const Rules := preload("res://scripts/vlan_rules.gd")
 const FIELDS := {
+	"ospf_routerid":["Router ID","Unikalny identyfikator w formacie IPv4, np. 1.1.1.1."],
+	"ospf_area":["Obszar OSPF","Jeden obszar dla wszystkich interfejsów, np. 0 lub 0.0.0.0."],
+	"ospf_cost":["Koszt interfejsu OSPF","Wpisz 1–65535 lub 0, aby obliczać koszt z prędkości łącza."],
 	"route":["Sieć docelowa i następna brama","Np. 10.20.0.0/24 172.16.0.2   •   Domyślna 0.0.0.0/0 172.16.0.1"],
 	"src":["Źródłowy VLAN","Podaj ID sieci, z której rozpoczyna się połączenie."],
 	"dst":["Docelowy VLAN","Podaj ID innej sieci na tym urządzeniu."],
@@ -17,6 +20,7 @@ const FIELDS := {
 	"native":["Natywny VLAN trunku","Ten VLAN przenosi ramki bez znacznika 802.1Q."],
 	"allowed":["Dozwolone VLAN-y","Podaj all lub listę, np. 1,10,20-22. Pamiętaj o VLAN 1 dla zarządzania."]
 }
+var ospf := preload("res://scripts/ospf_panel.gd").new()
 var editing_route := ""
 var section := 0
 var page := 0
@@ -35,16 +39,20 @@ func draw(w: RefCounted) -> void:
 	if not table.has(selected): selected = 1
 	var ids := table.keys()
 	ids.sort()
-	w.button(30,139,108,"Sieci","v:net",section==0)
-	w.button(145,139,142,"Porty 802.1Q","v:ports",section==1)
+	w.button(30,139,85,"Sieci","v:net",section==0)
+	w.button(122,139,126,"Porty 802.1Q","v:ports",section==1)
 	if l3:
-		w.button(294,139,137,"Dzierżawy","v:leases",section==2)
-		w.button(438,139,154,"Reguły ruchu","v:rules",section==3)
-		w.button(599,139,154,"Trasy IPv4","v:routes",section==4)
+		w.button(255,139,112,"Dzierżawy","v:leases",section==2)
+		w.button(374,139,130,"Reguły ruchu","v:rules",section==3)
+		w.button(511,139,119,"Trasy IPv4","v:routes",section==4)
+		w.button(637,139,116,"OSPF","v:ospf",section==5)
 		var enabled: bool = w.cfg("ip_routing",false)
 		w.button(760,139,250,"Routing między VLAN  "+("WŁ." if enabled else "WYŁ."),"v:routing",enabled)
 	else:
 		w.label(476,163,"VLAN 1 obsługuje zarządzanie przez HTTPS.",16,w.DIM)
+	if section==5 and l3:
+		ospf.draw(w,self)
+		return
 	if section==4 and l3:
 		draw_routes(w)
 		return
@@ -139,7 +147,7 @@ func draw_ports(w: RefCounted) -> void:
 		else: w.label(644,y+29,"Bez znacznika",16,w.DIM)
 
 func action(w: RefCounted,key: String) -> void:
-	if key in ["leases","rules","routes","routing","gateway","pool","off"] and not VL.l3(w.unit):
+	if key in ["leases","rules","routes","ospf","routing","gateway","pool","off"] and not VL.l3(w.unit):
 		w.note = VL.L2_ONLY
 		return
 	var table := VL.networks(w.unit)
@@ -147,9 +155,9 @@ func action(w: RefCounted,key: String) -> void:
 	if key!="delete": confirm = false
 	error = ""
 	if not key.begins_with("remove"): removing = -1
-	if key in ["net","ports","leases","rules","routes"]:
+	if key in ["net","ports","leases","rules","routes","ospf"]:
 		draft = {}
-		section = ["net","ports","leases","rules","routes"].find(key)
+		section = ["net","ports","leases","rules","routes","ospf"].find(key)
 		page = 0
 	elif key in ["prev","next"]:
 		page += 1 if key=="next" else -1
@@ -157,6 +165,7 @@ func action(w: RefCounted,key: String) -> void:
 			var ids := table.keys()
 			ids.sort()
 			selected = ids[posmod(page,ceili(ids.size()/7.0))*7]
+	elif section==5 and key!="routing": ospf.action(w,self,key)
 	elif section==4 and key!="routing": route_action(w,key)
 	elif section==3 and key!="routing": rule_action(w,key)
 	elif key.begins_with("pick"): selected = key.to_int()
@@ -193,6 +202,13 @@ func submit(w: RefCounted) -> void:
 	if field in ["src","dst","target","ports_edit"]:
 		draft["ports" if field=="ports_edit" else field] = text
 		w.edit = ""
+		return
+	if field.begins_with("ospf_"):
+		var key := "id" if field=="ospf_routerid" else field.trim_prefix("ospf_")
+		error = ospf.O.configure(w.unit,key,text,index)
+		if not error:
+			w.edit = ""
+			w.changed("Zmieniono ustawienia OSPF.")
 		return
 	if field=="route":
 		error = Routes.save(w.unit,text,editing_route)
