@@ -1,4 +1,5 @@
 extends RefCounted
+const Joint := preload("res://scripts/duct_joint.gd")
 ## Physical paths are made of open raceways and paired wall sleeves.
 ## Every run reserves the lowest free lane until it is removed.
 static func lane(part: Node3D) -> int:
@@ -39,6 +40,10 @@ static func join_parts(tools: Node,left: Node3D,right: Node3D) -> Array:
 		p = pair[0]
 		q = pair[1]
 	if not left.peer and not right.peer:
+		if absf(left.global_basis.z.dot(right.global_basis.z))<0.01:
+			var corner := Joint.corner(left,right)
+			if not corner: return []
+			return Joint.bend(tools,corner,p,q)
 		# Test actual duct edges, independent of lane height. The narrowest
 		# pieces have a slightly wider 52 mm collision / mounting template.
 		for part in [left,right]:

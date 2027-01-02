@@ -36,7 +36,7 @@ const STOCK := {
 	"paper_a4": 48, "toner410": 12, "toner820_c": 12, "toner820_m": 12, "toner820_y": 12, "toner820_k": 12,
 	"cord_pc": 16, "cord_rack": 16, "cord_ups": 4, "cord_heavy": 4, "cord_dc": 8,
 	"console_usb": 8, "usb_ab": 8, "kvm": 2, "kvm16": 2, "kvm32": 2, "rack_shelf": 4, "vga": 4, "hdmi": 4, "monitor": 2, "keyboard": 2, "mouse": 2, "anchors": 20, "rj45": 24, "power_socket": 4, "usb": 2, "ram": 8, "cpu": 2, "nic": 2, "fan": 4, "nvme": 3,
-	"sata": 3, "hdd_sled": 12, "ssd_adapter": 12, "hdd": 4, "ssd": 4, "gpu": 6, "psu": 4, "cooler": 2, "paste": 12, "lan_socket": 2}
+	"sata": 3, "hdd_sled": 12, "ssd_adapter": 12, "hdd": 4, "ssd": 4, "gpu": 6, "psu": 4, "cooler": 2, "paste": 12, "lan_socket": 12}
 var row_step := 0.39
 var counts: Array[int] = []
 const Ports := preload("res://scripts/port_map.gd")
@@ -279,9 +279,9 @@ func _refresh_cell(i: int, highlight := false) -> void:
 	elif type in Hardware.Kit.ITEMS:
 		var extent := 0.355 if type in ["monitor","keyboard"] else (0.12 if type in ["receiver","flash","wifi_usb","rj45","mouse"] else 0.22)
 		if type in Hardware.Kit.DUCTS:
-			extent = 0.17 + Hardware.Kit.DUCTS[type].z * 0.000127
+			extent = 0.17 + Hardware.Kit.duct_cm(type,top_media(i)) * 0.00127
 		var cm := remaining_cm(i) if type in REELS else Hardware.Kit.FULL_REEL_CM
-		node = Hardware.Kit.display(type,extent,top_media(i).get("cut_end",-1),cm)
+		node = Hardware.Kit.display(type,extent,top_media(i).get("cut_end",-1),cm,top_media(i).get("duct_cm",0))
 		var size: Vector3 = node.get_meta("size")
 		node.position = pos + Vector3(0, 0.105, 0.08)
 		Hardware.Kit._box(node, 0, -67.5 - size.y * 250, 0, maxf(150, size.x * 1000), 135 - size.y * 500, 198, Hardware.Kit.INK)
@@ -557,6 +557,7 @@ func top_media(i: int) -> Dictionary:
 	return _media_stack.get(Vector2i(i,counts[i]),{})
 
 func stock_label(i: int) -> String:
+	if items[i] in Hardware.Kit.DUCTS: return Hardware.Kit.duct_label(items[i],top_media(i))
 	if items[i] in REELS: return _label(items[i])+" · "+Hardware.Kit.distance_text(remaining_cm(i))
 	return Ports.patch_label(items[i],top_media(i)) if items[i] in Hardware.CABLE_MBPS else _label(items[i])
 

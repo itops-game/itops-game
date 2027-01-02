@@ -120,6 +120,7 @@ func toggle() -> void:
 	tw.parallel().tween_property(_cover, "rotation:x", deg_to_rad(84.0) if _open else 0.0, 0.5)
 	if _game and _game.has_method("set_trunking_open"):
 		_game.set_trunking_open(self, _open)
+		_game.field.cabling.refresh_fittings()
 	toggled.emit(_open)
 
 func socket_offset(i: int) -> float:

@@ -9,6 +9,7 @@ const Lead := preload("res://scripts/patch_lead.gd")
 var game: Node
 var player: Node3D
 var pending := {}
+var pack := preload("res://scripts/backpack.gd").new()
 var cabling := preload("res://scripts/cabling.gd").new()
 var battery_time := 0.0
 var session := preload("res://scripts/screen_session.gd").new()
@@ -22,6 +23,7 @@ func _ready() -> void:
 	game = get_parent()
 	player = game.player
 	add_child(cabling)
+	pack.setup(self)
 	add_child(console)
 	add_child(session)
 	set_process(false)
@@ -218,6 +220,10 @@ func open(unit: Node3D, side := Vector3.ZERO) -> void:
 	view.begin(self,unit,ports,side)
 
 func _input(event: InputEvent) -> void:
+	if pack.visible or (not active and not player.input_locked and not game.mount_active and not game.service_active):
+		if pack.handle(event):
+			get_viewport().set_input_as_handled()
+			return
 	if cabling.preview:
 		cabling.preview.handle(event)
 		get_viewport().set_input_as_handled()

@@ -74,7 +74,13 @@ static func metres_text(cm: int) -> String:
 static func distance_text(cm: int) -> String:
 	return "%d cm" % cm if cm<100 else metres_text(cm)+" m"
 
-static func model(id: String, folded := false, cut_end := -1, reel_cm := FULL_REEL_CM) -> Node3D:
+static func duct_cm(id: String,media: Dictionary) -> int:
+	return media.get("duct_cm",roundi(DUCTS[id].z/10))
+
+static func duct_label(id: String,media: Dictionary) -> String:
+	return ITEMS[id].get_slice(" · ",0)+" · "+distance_text(duct_cm(id,media))
+
+static func model(id: String, folded := false, cut_end := -1, reel_cm := FULL_REEL_CM, piece_cm := 0) -> Node3D:
 	var root := Node3D.new()
 	root.name = id
 	if id=="paper_a4" or id in YIELD_PAGES:
@@ -97,7 +103,9 @@ static func model(id: String, folded := false, cut_end := -1, reel_cm := FULL_RE
 	elif id.begins_with("patch") or id.begins_with("cord_") or id in ["usb_ab","console_usb"]:
 		_cable(root, id, cut_end)
 	elif id in DUCTS:
-		_duct(root, DUCTS[id])
+		var dim: Vector3 = DUCTS[id]
+		if piece_cm: dim.z = piece_cm*10
+		_duct(root,dim)
 	elif id in TOOLS:
 		_tool(root, id)
 	elif id in DEVICES:
@@ -107,9 +115,9 @@ static func model(id: String, folded := false, cut_end := -1, reel_cm := FULL_RE
 	return root
 
 # Centre the model for preview, carrying or dropping. Installed parts keep their real pivots.
-static func display(id: String, extent: float, cut_end := -1, reel_cm := FULL_REEL_CM) -> Node3D:
+static func display(id: String, extent: float, cut_end := -1, reel_cm := FULL_REEL_CM, piece_cm := 0) -> Node3D:
 	var holder := Node3D.new()
-	var item := model(id, true, cut_end,reel_cm)
+	var item := model(id, true, cut_end,reel_cm,piece_cm)
 	holder.add_child(item)
 	if id in ["wifi_usb", "flash", "receiver"]:
 		item.rotation.x = -PI/2

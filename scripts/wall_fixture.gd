@@ -49,7 +49,7 @@ func ring(pos: Vector3,diameter: float,color: Color) -> MeshInstance3D:
 	add_child(part)
 	return part
 
-func setup(controller: Node,kind: String,rack: Node3D = null) -> void:
+func setup(controller: Node,kind: String,rack: Node3D = null,cm := 0) -> void:
 	tools = controller
 	item = kind
 	cabinet = rack
@@ -72,12 +72,13 @@ func setup(controller: Node,kind: String,rack: Node3D = null) -> void:
 			block(Vector3(0.68,0.022,0.003),Vector3(0,y*(cabinet.height/2-0.038),0.002),Color("eac966"))
 	else:
 		var dim: Vector3 = Kit.DUCTS[item]/1000.0
-		span = dim.z
+		span = cm*0.01 if cm else dim.z
 		depth = dim.y
 		capacity = maxi(1,int(dim.x*100))
 		collision(Vector3(span,maxf(dim.x,0.052),depth))
 		var holes := maxi(2,ceili(span/0.6)+1)
-		for i in holes: points.append(Vector3(lerpf(-span/2+0.045,span/2-0.045,float(i)/(holes-1)),0,0.005))
+		var margin := minf(0.045,span*0.2)
+		for i in holes: points.append(Vector3(lerpf(-span/2+margin,span/2-margin,float(i)/(holes-1)),0,0.005))
 		block(Vector3(span,0.012,0.003),Vector3(0,0,0.002),Color("eac966"))
 	for point in points: markers.append(ring(point,0.018,Color("e77b21")))
 
@@ -96,17 +97,16 @@ func finish() -> void:
 	var width: float = Kit.DUCTS[item].x/1000.0
 	var shell := Color("e1e6e9")
 	block(Vector3(span,width,0.004),Vector3(0,0,0.002),shell)
-	for side in [-1,1]:
-		block(Vector3(span,0.002,depth),Vector3(0,side*(width/2-0.001),depth/2),shell)
 	cover = block(Vector3(span,width+0.002,0.003),Vector3(0,0,depth+0.001),Color("f7f8fb"))
 	cover.hide()
+	tools.refresh_fittings()
 	for mark in markers:
 		mark.scale = Vector3(0.54,0.8,0.54)
 		mark.position.z = 0.005
 
 func get_prompt() -> String:
 	if stage<3:
-		return "%s   •   [E] %s   %d/%d    [R] anuluj" % [cabinet.rack_name if cabinet else Kit.ITEMS[item],["Wiertarka • wywierć otwór","Osadź kołek","Śrubokręt • dokręć mocowanie"][stage],count+1,markers.size()]
+		return "%s   •   [E] %s   %d/%d    [R] anuluj" % [cabinet.rack_name if cabinet else Kit.duct_label(item,{"duct_cm":roundi(span*100)}),["Wiertarka • wywierć otwór","Osadź kołek","Śrubokręt • dokręć mocowanie"][stage],count+1,markers.size()]
 	if not peer and tools.game.held_device=="lan_socket": return "[E] Zamontuj gniazdo LAN na maskownicy"
 	if tools.game.held_device.begins_with("reel"): return "[E] Prowadź skrętkę tędy    [Q] anuluj trasę"
 	if peer: return "Przepust między pokojami   •   użyj szpuli skrętki"
@@ -121,6 +121,7 @@ func interact(_actor: Node) -> void:
 			tools.via(self)
 		elif cover:
 			cover.visible = not cover.visible
+			tools.refresh_fittings()
 		return
 	if tools.working: return
 	if (stage==0 and (not game.has_drill or game.held_device!="")) or (stage==1 and game.held_device!="anchors") or (stage==2 and (not game.has_screwdriver or game.held_device!="")):
@@ -156,8 +157,29 @@ func remove_item(_actor: Node) -> void:
 	if cabinet: tools.template = null
 	else:
 		game.held_device = item
+		game.held_media = {"duct_cm":roundi(span*100)}
 		game._update_held()
 	queue_free()
+	if stage==3: tools.refresh_fittings()
+
+var walls := []
+
+func side_walls(cuts: Array) -> void:
+	for mesh in walls: mesh.queue_free()
+	walls.clear()
+	cuts.sort_custom(func(a,b):return a.x<b.x)
+	for side in [-1,1]:
+		var start := -span/2
+		for cut in cuts:
+			if cut.side!=side: continue
+			rail(side,start,cut.x-cut.b.duct_width()/2)
+			start = cut.x+cut.b.duct_width()/2
+		rail(side,start,span/2)
+
+func rail(side: int,left: float,right: float) -> void:
+	if right-left<=0.001: return
+	var pos := Vector3((left+right)/2,side*(duct_width()/2-0.001),depth/2)
+	walls.append(block(Vector3(right-left,0.002,depth),pos,Color("e1e6e9")))
 
 func ready_for_wire() -> bool:
 	return stage==3 and not peer and not is_queued_for_deletion()

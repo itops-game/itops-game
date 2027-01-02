@@ -270,7 +270,7 @@ static func needs_ears(id: String) -> bool:
 
 
 static func needs_tray(id: String) -> bool:
-	return id in NETWORK and NETWORK[id].mm.x < 438
+	return id in NETWORK and NETWORK[id].kind!="patch" and NETWORK[id].mm.x < 438
 
 
 static func units(id: String) -> int:

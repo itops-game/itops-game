@@ -112,12 +112,31 @@ Na **regale A** nad serwerami znajdziesz sześć półek z osprzętem.
 
 **Gniazda ścienne.** Weź podwójne gniazdo 230 V lub LAN. Wyceluj w wolne miejsce na pełnej ścianie i naciśnij **E**. Gniazdo zamontuj obok końca trasy. [Wykonaj okablowanie i przetestuj tor](#okablowanie-strukturalne). Po odłączeniu przewodów klawisz **E** zdejmuje lub zakłada osłonę, a **R** zabiera całe gniazdo.
 
+### Plecak technika
+
+Plecak ma **12 miejsc**. Na regale A znajdziesz teraz 12 podwójnych gniazd LAN. Możesz zabrać kilka gniazd, maskownic, kołków i przewodów, a także narzędzia, listwy zasilające, patch panele i drobne części. Komputery, serwery i ekrany przenosisz w rękach.
+
+| Klawisz | Działanie podczas chodzenia |
+| --- | --- |
+| **X** | Schowaj trzymaną rzecz w pierwszym wolnym miejscu. |
+| **I** | Otwórz lub zamknij plecak. W środku kliknij miejsce albo wybierz je strzałkami i naciśnij **Enter**. |
+| **1–9** | Odłóż, wyjmij lub zamień rzecz w wybranym miejscu bez otwierania plecaka. |
+| **Esc** | Zamknij plecak. |
+
+Zakończ podłączanie kabla albo anuluj je przez **Q**, zanim schowasz przewód. Każdy przedmiot zachowuje własne dane, w tym długość odcinka i stan wtyków.
+
+![Plecak z odcinkami maskownic, skrętką, gniazdem i nożem Krone](docs/pc/fit-pack.jpg)
+
 ### Półka i uszy montażowe
 
 1. Weź śrubokręt ze stołu w magazynie. W otwartej szafie wybierz wolne 1U i przykręć półkę Keystone S300. Zostaw miejsce powyżej, szczególnie na anteny routera.
 2. Trzymając mały router, switch lub inne urządzenie biurkowe, wyceluj w półkę i naciśnij **E**. Półka mieści jedno urządzenie. **R** na urządzeniu zdejmuje je bez odkręcania półki.
 3. Pełnowymiarowy router, switch lub firewall o głębokości do 300 mm możesz oprzeć bez uszu na krawędziach S300. Potrzebujesz wtedy dodatkowego wolnego 1U nad półką.
-4. Do montażu bezpośrednio w szafie wyceluj w wolną część szafy. Użyj **E**, żeby zamontować lewe ucho, potem prawe. Zatwierdź oba uchwyty, wybierz wysokość kółkiem i przykręć urządzenie do słupków. Małe modele wymagają półki.
+4. Do montażu bezpośrednio w szafie wyceluj w wolną część szafy. Użyj **E**, żeby zamontować lewe ucho, potem prawe. Zatwierdź oba uchwyty, wybierz wysokość kółkiem i przykręć urządzenie do słupków. Małe routery, switche i firewalle wymagają półki.
+
+**Patch panele Keystone K8, K12, K16, K24 i K48** montuj bezpośrednio na uszach według kroku 4. K8, K12 i K16 mają wydłużone uszy do szafy 19″. K48 zajmuje 2U, pozostałe modele 1U.
+
+![Keystone K8 z założonymi uszami 19″](docs/pc/fit-ears.jpg)
 
 ![Przewód między switchem i patch panelem oraz router na półce S300](docs/pc/rack-wiring.jpg)
 
@@ -1470,6 +1489,27 @@ Każda konsola ma ekran 17″ i obudowę o głębokości 530 mm. Weź konsolę z
 ![Uchwyty z narzędziami przy stole roboczym](docs/pc/installation-tools.jpg)
 
 ### Okablowanie strukturalne
+
+#### Przycinanie maskownic
+
+Po wybraniu ściany przez **E** wpisz długość w centymetrach. **Backspace** kasuje cyfrę, **+** i **−** zmieniają długość o 1 cm, a z **Shift** o 10 cm. Możesz przyciąć odcinek do 10 cm. Na gniazdo LAN zostaw co najmniej 23 cm.
+
+Cięcie następuje przy zatwierdzeniu szablonu. Przykładowo, po wpisaniu **80** dla metrowej maskownicy dostaniesz 80 cm na ścianie i 20 cm w plecaku. Reszta krótsza niż 10 cm jest odpadem. Jeśli zabraknie miejsca na odcinek, anuluj podgląd, zwolnij miejsce i spróbuj ponownie. Zdjęta maskownica zachowuje długość po cięciu.
+
+#### Narożniki i trójniki
+
+Kształtki są w komplecie z maskownicami. Podgląd pokazuje pasujące połączenie. Po przykręceniu drugiej części gra zakłada kształtkę automatycznie. Po zdjęciu odcinka zdejmuje również kształtkę.
+
+- **Narożnik wewnętrzny lub zewnętrzny** powstaje, gdy dosuniesz do rogu poziome maskownice na dwóch sąsiednich ścianach na tej samej wysokości. Przewód skręca wokół krawędzi ściany.
+- **Trójnik** powstaje, gdy dosuniesz koniec prostopadłej maskownicy do boku drugiej na tej samej ścianie. Zamontuj gniazda w odgałęzieniach i otwórz pokrywy. Od każdego portu LAN poprowadź osobną skrętkę do wolnego portu patch panelu. Kable mogą korzystać ze wspólnego kanału, dopóki mieszczą się w nim kolejne przewody.
+
+| Przycięcie do 80 cm | Gotowe rozgałęzienie |
+| --- | --- |
+| ![Podgląd trójnika i pozostałej długości](docs/pc/fit-plan.jpg) | ![Trójnik na drodze do gniazd LAN](docs/pc/fit-tee.jpg) |
+
+| Narożnik wewnętrzny | Narożnik zewnętrzny |
+| --- | --- |
+| ![Kanał w narożniku magazynu](docs/pc/fit-inner.jpg) | ![Kanał wokół narożnika magazynu](docs/pc/fit-outer.jpg) |
 
 #### Maskownice i przejścia między pokojami
 

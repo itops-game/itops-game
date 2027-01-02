@@ -1979,7 +1979,7 @@ func _build_hud() -> void:
 	hud_hint.offset_right = -18
 	hud_hint.offset_bottom = 42
 	_style(hud_hint, 16, Color(0.85, 0.9, 1.0))
-	hud_hint.text = "WASD ruch  |  Shift bieg  |  E użyj  |  R zdejmij  |  Q odłóż  |  C kucnij  |  F opcje  |  T złącza  |  B poradnik  |  Kółko zoom  |  Esc kursor"
+	hud_hint.text = "WASD ruch  |  Shift bieg  |  E użyj  |  R zdejmij  |  Q odłóż  |  I plecak  |  X schowaj  |  C kucnij  |  F opcje  |  T złącza  |  B poradnik  |  Kółko zoom  |  Esc kursor"
 	root.add_child(hud_hint)
 
 	hud_msg = Label.new()
@@ -2164,6 +2164,7 @@ func use_cable(id: String,cm: int) -> bool:
 	return true
 
 func device_label(t: String) -> String:
+	if t in Hardware.Kit.DUCTS and t==held_device: return Hardware.Kit.duct_label(t,held_media)
 	if t.begins_with("reel"):
 		return Hardware.label_of(t)+" · "+Hardware.Kit.distance_text(reel_remaining(t))
 	if t in Hardware.CABLE_MBPS and t==held_device:
@@ -3101,7 +3102,7 @@ func _spawn_held_visual(type: String) -> void:
 		edge = 0.105
 		root.add_child(grip)
 	elif type in Hardware.Kit.ITEMS:
-		var item := Hardware.Kit.display(type, 0.245 if type not in ["rj45", "flash", "wifi_usb", "receiver"] else 0.115,held_media.get("cut_end",-1),reel_remaining(type))
+		var item := Hardware.Kit.display(type, 0.245 if type not in ["rj45", "flash", "wifi_usb", "receiver"] else 0.115,held_media.get("cut_end",-1),reel_remaining(type),held_media.get("duct_cm",0))
 		root.add_child(item)
 		item.rotation.x = -0.32
 		item.position.y = 0.056
@@ -3329,6 +3330,7 @@ func _message(text: String) -> void:
 	hud_msg.modulate.a = 1.0
 	if _msg_tween and _msg_tween.is_valid():
 		_msg_tween.kill()
+	if field and field.cabling.preview: return
 	_msg_tween = create_tween()
 	_msg_tween.tween_interval(2.0)
 	_msg_tween.tween_property(hud_msg, "modulate:a", 0.0, 0.8)

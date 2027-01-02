@@ -55,9 +55,17 @@ func build(id: String, mounted: bool) -> Node3D:
 				var bracket := Node3D.new()
 				bracket.name = "LeftEar" if side<0 else "RightEar"
 				root.add_child(bracket)
-				bracket.position = Vector3(side*0.220,0,d*0.0005)
+				bracket.position = Vector3(side*(w*0.5+1)*0.001,0,d*0.0005)
 				var pc := preload("res://scripts/pc_model.gd")
 				pc._box(bracket,0,0,-24,2.4,40,49,STEEL)
+				if w<438:
+					# Bridge a compact patch chassis to the standard 19-inch flanges.
+					var reach := (438-w)*0.5
+					pc._box(bracket,side*reach/2,0,1.8,reach,43,3.6,STEEL).name = "Extension"
+					for y in [-16,16]:
+						pc._box(bracket,side*reach/2,y,-2,reach,3,5,BLACK)
+					for i in 3:
+						pc._box(bracket,side*reach*(0.38+i*0.12),0,3.8,4,19,0.6,INK)
 				for depth in [-12,-36]:
 					for y in [-12,12]:
 						pc._disc(bracket,side*1.6,y,depth,3,1.8,INK).rotation.z = PI/2

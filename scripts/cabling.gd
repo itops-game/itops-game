@@ -35,6 +35,26 @@ var spool := ""
 var sections := []
 var board: Control
 var runs := []
+var fittings := []
+
+func refresh_fittings() -> void:
+	for fitting in fittings: fitting.queue_free()
+	fittings.clear()
+	var ducts := get_tree().get_nodes_in_group("raceways").filter(func(d): return d.ready_for_wire())
+	var cuts := {}
+	for i in ducts.size():
+		for j in range(i):
+			var joint := Path.Joint.between(ducts[i],ducts[j])
+			if not joint: continue
+			if joint.kind==Path.Joint.TEE:
+				if not cuts.has(joint.a): cuts[joint.a] = []
+				cuts[joint.a].append(joint)
+			var model := Node3D.new()
+			add_child(model)
+			Path.Joint.build(model,joint)
+			fittings.append(model)
+	for duct in ducts:
+		if duct.has_method("side_walls"): duct.side_walls(cuts.get(duct,[]))
 
 func _ready() -> void:
 	field = get_parent()
@@ -108,7 +128,7 @@ func context(body: Node,use: bool) -> String:
 			return "[E] Wybierz tor RJ45   •   "+Kit.ITEMS[held]
 	return ""
 
-func plan(wall: Node3D,id: String,position_override = null,normal_override = null) -> void:
+func plan(wall: Node3D,id: String,position_override = null,normal_override = null,cut_cm := 0) -> void:
 	var ray: RayCast3D = field.player.ray
 	var normal := ray.get_collision_normal()
 	var pos := ray.get_collision_point()
@@ -127,6 +147,10 @@ func plan(wall: Node3D,id: String,position_override = null,normal_override = nul
 	if id=="rack": extent = Vector3(0.70,stored.height,stored.depth+0.12)
 	elif id in Kit.DUCTS:
 		var dim: Vector3 = Kit.DUCTS[id]/1000.0
+		var stock := Kit.duct_cm(id,game.held_media)
+		if not cut_cm: cut_cm = stock
+		if cut_cm<10 or cut_cm>stock: return
+		dim.z = cut_cm*0.01
 		rotate = vertical
 		extent = Vector3(dim.x,dim.z,dim.y) if rotate else Vector3(dim.z,dim.x,dim.y)
 	elif thickness>0.25:
@@ -147,10 +171,15 @@ func plan(wall: Node3D,id: String,position_override = null,normal_override = nul
 		lock_work()
 		await preload("res://scripts/wall_action.gd").animate(self,pos,Basis(Vector3.UP,angle),false)
 		unlock_work()
+	if id in Kit.DUCTS:
+		var rest := Kit.duct_cm(id,game.held_media)-cut_cm
+		if rest>=10 and not field.pack.store(id,{"duct_cm":rest}):
+			game._message("Brak miejsca w plecaku na resztę maskownicy")
+			return
 	var part := Fixture.new()
 	game.add_child(part)
 	part.global_transform = Transform3D(Basis(Vector3.UP,angle)*Basis(Vector3.BACK,PI/2 if rotate else 0.0),pos+normal*0.001)
-	part.setup(self,id,stored if id=="rack" else null)
+	part.setup(self,id,stored if id=="rack" else null,cut_cm)
 	if id=="rack": template = part
 	elif id=="bore":
 		var other := Fixture.new()
@@ -206,6 +235,9 @@ func endpoint(p: Dictionary) -> Vector3:
 
 func mount_lan(part: Node3D) -> void:
 	if not part.ready_for_wire() or game.held_device!="lan_socket": return
+	if part.span<0.23:
+		game._message("Gniazdo wymaga co najmniej 23 cm maskownicy")
+		return
 	var aim: Vector3 = field.player.ray.get_collision_point()
 	var x := clampf(snappedf(part.to_local(aim).x,0.01),-part.span/2+0.115,part.span/2-0.115)
 	var point := part.to_global(Vector3(x,0,part.depth+0.013))

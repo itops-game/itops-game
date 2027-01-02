@@ -58,7 +58,7 @@ func _build() -> void:
 		var extent: float = {"monitor":0.615, "keyboard":0.31, "mouse":0.115}.get(device_type,0.38 if device_type in DeviceFactory.Hardware.Kit.DUCTS else 0.20)
 		var game := get_tree().get_first_node_in_group("game")
 		var cm: int = game.reel_remaining(device_type) if game else DeviceFactory.Hardware.Kit.FULL_REEL_CM
-		var model := DeviceFactory.Hardware.Kit.display(device_type, extent,get_meta("medium",{}).get("cut_end",-1),cm)
+		var model := DeviceFactory.Hardware.Kit.display(device_type, extent,get_meta("medium",{}).get("cut_end",-1),cm,get_meta("medium",{}).get("duct_cm",0))
 		var size: Vector3 = model.get_meta("size")
 		if device_type != "monitor":
 			model.rotation.x = -PI/2
@@ -67,6 +67,7 @@ func _build() -> void:
 		model.position.y = size.y * 0.5
 		add_child(model)
 		_label = game.device_label(device_type) if game and device_type.begins_with("reel") else _device_label(device_type)
+		if device_type in DeviceFactory.Hardware.Kit.DUCTS: _label = DeviceFactory.Hardware.Kit.duct_label(device_type,get_meta("medium",{}))
 	elif DeviceFactory.Hardware.is_part(device_type):
 		var comp: Node3D = DeviceFactory.make_component(device_type)
 		add_child(comp)
